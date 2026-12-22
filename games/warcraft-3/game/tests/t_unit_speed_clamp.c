@@ -114,7 +114,7 @@ TEST(wc3_unit_speed_clamp, aura_and_boots_stop_at_the_maximum) {
 }
 
 /* The minimum is for a unit that can move. A unit without a speed keeps 0, and so does one an effect holds through
- * its speed (Aerial Shackles' Bmlt roots its target). A unit only slowed to nothing still gets the minimum. */
+ * its speed (Aerial Shackles' Bmlt stuns its target). A unit only slowed to nothing still gets the minimum. */
 TEST(wc3_unit_speed_clamp, unit_that_cannot_move_keeps_zero) {
     static UnitBalance_t const tower = { .speed = 0.0f, .isBuilding = true }, footman = { .speed = 270.0f };
     speedFix_t f;
@@ -126,7 +126,7 @@ TEST(wc3_unit_speed_clamp, unit_that_cannot_move_keeps_zero) {
     slow = speed_unit(&footman, 200);
     T_FEQ(speed_of(still), 0.0f, 0.001f);
     T_ASSERT(unit_addstatus(held, "Bmlt", 1));
-    T_ASSERT(unit_hasstatusstate(held, WC3_STATUS_STATE_ROOTED));
+    T_ASSERT(unit_hasstatusstate(held, WC3_STATUS_STATE_STUNNED));
     T_ASSERT(!S_UnitCanTranslate(held));
     T_FEQ(speed_of(held), 0.0f, 0.001f);
     unit_removestatus(held, unit_findstatus(held, MAKEFOURCC('B','m','l','t')), STATUS_REMOVE_DISPEL);

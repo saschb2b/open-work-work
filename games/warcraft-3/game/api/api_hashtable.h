@@ -1,5 +1,6 @@
-/* Patch 1.24 hashtable natives: parent+child keys to typed slots. Not a gamecache substitute.
- * Tables live in level.hashtables[]; nested HT_HANDLE slots store the JASS type for save/load. */
+/* Patch 1.24 hashtable natives. Not a gamecache substitute.
+ * level.hashtables[] has the handles (core/g_hashtable.c) and the script machine what is saved in them (jass/jtable.c),
+ * as an entry holds its object like a variable. docs/games/warcraft-3/hashtables.md has the measured rules. */
 
 /* Bob Jenkins lookup2 (SStrHash2): uppercase + '/'→'\\' then mix; empty → 0. */
 static uint32_t hashtable_sstrhash2(cstring_t text) {
@@ -55,59 +56,7 @@ static uint32_t hashtable_sstrhash2(cstring_t text) {
     return c;
 }
 
-static hashtableEntry_t *hashtable_find(hashtable_t *table, int32_t parent, int32_t child, hashtableSlotType_t type) {
-    uint32_t i;
-    if (!table || !table->inuse) return NULL;
-    for (i = 0; i < table->num_entries; i++) {
-        hashtableEntry_t *e = table->entries + i;
-        if (e->parent == parent && e->child == child && e->type == type) return e;
-    }
-    return NULL;
-}
-
-static hashtableEntry_t *hashtable_ensure(hashtable_t *table, int32_t parent, int32_t child, hashtableSlotType_t type) {
-    if (!table || table->retired) return NULL;
-    hashtableEntry_t *e = hashtable_find(table, parent, child, type);
-    if (e) return e;
-    if (!G_HashtableReserve(table, table->num_entries + 1)) return NULL;
-    e = table->entries + table->num_entries++;
-    memset(e, 0, sizeof(*e));
-    e->parent = parent;
-    e->child = child;
-    e->type = type;
-    return e;
-}
-
-static void hashtable_remove_at(hashtable_t *table, uint32_t index) {
-    if (!table || index >= table->num_entries) return;
-    table->entries[index] = table->entries[table->num_entries - 1];
-    table->num_entries--;
-}
-
-static void hashtable_remove(hashtable_t *table, int32_t parent, int32_t child, hashtableSlotType_t type) {
-    uint32_t i;
-    if (!table) return;
-    for (i = 0; i < table->num_entries; i++) {
-        hashtableEntry_t *e = table->entries + i;
-        if (e->parent == parent && e->child == child && e->type == type) {
-            hashtable_remove_at(table, i);
-            return;
-        }
-    }
-}
-
-/* A destroyed group's entry loads as null. A removed unit's does not: it loads as the removed unit through the serial
- * the entry recorded (HT_LOAD_HANDLE), as 1.29.2's tables, which hold a reference to what they store, give it. */
-static handle_t hashtable_live_handle(handle_t h) {
-    uint32_t id;
-    return h && G_JassGroupIndex(h, &id) && !G_JassGroupValid(h) ? NULL : h;
-}
-
-uint32_t InitHashtable(jass_t *j) {
-    hashtable_t *hashtable = G_AllocHashtable();
-    if (!hashtable) return jass_pushnullhandle(j, "hashtable");
-    return jass_pushlighthandle(j, hashtable, "hashtable");
-}
+uint32_t InitHashtable(jass_t *j) { return jass_pushlighthandle(j, G_AllocHashtable(), "hashtable"); }
 
 uint32_t GetHandleId(jass_t *j) {
     cstring_t type = jass_handletypename(j, 1);
@@ -124,253 +73,145 @@ uint32_t StringHash(jass_t *j) {
     return jass_pushinteger(j, (int32_t)hashtable_sstrhash2(jass_checkstring(j, 1)));
 }
 
+/* The entry that the first three arguments name. False for null and for a table that FlushParentHashtable ended. */
+static bool hashtable_key(jass_t *j, JASSTYPEID type, jassKey_t *key) {
+    *key = (jassKey_t){ .parent = jass_checkinteger(j, 2), .child = jass_checkinteger(j, 3), .type = type };
+    return G_HashtableIndex(jass_checkhandle(j, 1, "hashtable"), &key->table);
+}
+
+static bool hashtable_save(jass_t *j, JASSTYPEID type) {
+    jassKey_t key;
+    bool const live = hashtable_key(j, type, &key);
+    if (live) jass_tablesave(j, key, 4);
+    return live;
+}
+
+/* 1.29.2 takes neither null nor an object that is gone. The entry keeps what it had (hashtable-ended.j "save"). */
+static uint32_t hashtable_save_handle(jass_t *j, cstring_t type) {
+    jass_checkhandle(j, 4, type); /* warns about another type */
+    return jass_pushboolean(j, jass_handlelives(j, 4) && hashtable_save(j, jasstype_handle));
+}
+
+/* False without an entry. `handle` is the type a handle is asked for as. */
+static bool hashtable_load(jass_t *j, JASSTYPEID type, cstring_t handle) {
+    jassKey_t key;
+    return hashtable_key(j, type, &key) && jass_tableload(j, key, handle);
+}
+
+static uint32_t hashtable_have(jass_t *j, JASSTYPEID type) {
+    jassKey_t key;
+    return hashtable_key(j, type, &key) ? jass_tablehas(j, key) : jass_pushboolean(j, false);
+}
+
+static uint32_t hashtable_remove(jass_t *j, JASSTYPEID type) {
+    jassKey_t key;
+    if (hashtable_key(j, type, &key)) jass_tableremove(j, key);
+    return 0;
+}
+
 uint32_t SaveInteger(jass_t *j) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    hashtableEntry_t *e = hashtable_ensure(table, jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_INTEGER);
-    if (e) e->value.integer = jass_checkinteger(j, 4);
+    jass_checkinteger(j, 4);
+    hashtable_save(j, jasstype_integer);
     return 0;
 }
-
 uint32_t SaveReal(jass_t *j) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    hashtableEntry_t *e = hashtable_ensure(table, jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_REAL);
-    if (e) e->value.real = jass_checknumber(j, 4);
+    jass_checknumber(j, 4);
+    hashtable_save(j, jasstype_real);
     return 0;
 }
-
 uint32_t SaveBoolean(jass_t *j) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    hashtableEntry_t *e = hashtable_ensure(table, jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_BOOLEAN);
-    if (e) e->value.boolean = jass_checkboolean(j, 4);
+    jass_checkboolean(j, 4);
+    hashtable_save(j, jasstype_boolean);
     return 0;
 }
-
 uint32_t SaveStr(jass_t *j) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    cstring_t text = jass_checknullablestring(j, 4);
-    hashtableEntry_t *e;
-    if (!table) return jass_pushboolean(j, false);
-    e = hashtable_ensure(table, jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING);
-    if (!e) return jass_pushboolean(j, false);
-    e->string_null = text == NULL;
-    if (text) snprintf(e->value.string, sizeof(e->value.string), "%s", text);
-    return jass_pushboolean(j, true);
+    jass_checknullablestring(j, 4);
+    return jass_pushboolean(j, hashtable_save(j, jasstype_string));
 }
 
-/* A base-typed native can store a concrete subtype, such as a unit passed to SaveWidgetHandle. */
-static bool hashtable_save_handle(jass_t *j, int32_t parent, int32_t child, cstring_t type) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    handle_t value = jass_checkhandle(j, 4, type);
-    cstring_t actual = jass_handletypename(j, 4);
-    hashtableEntry_t *e;
-    if (!table || !value) return false;
-    e = hashtable_ensure(table, parent, child, HT_HANDLE);
-    if (!e) return false;
-    if (actual) type = actual;
-    e->value.handle = value;
-    e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
-    e->script_id = jass_handlestoredid(j, 4); /* keep the original public ID even after slot reuse */
-    snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
-    return true;
-}
+uint32_t LoadInteger(jass_t *j) { return hashtable_load(j, jasstype_integer, NULL) ? 1 : jass_pushinteger(j, 0); }
+uint32_t LoadReal(jass_t *j) { return hashtable_load(j, jasstype_real, NULL) ? 1 : jass_pushnumber(j, 0.0f); }
+uint32_t LoadBoolean(jass_t *j) { return hashtable_load(j, jasstype_boolean, NULL) ? 1 : jass_pushboolean(j, false); }
+uint32_t LoadStr(jass_t *j) { return hashtable_load(j, jasstype_string, NULL) ? 1 : jass_pushnullhandle(j, "string"); }
 
-/* Old saves recorded "widget" even for unit, item and destructable entries. Resolve only the saved lifetime. */
-static cstring_t hashtable_load_handle_type(hashtableEntry_t const *e) {
-    edict_t const *ent = e->value.handle;
-    if (!strcmp(e->handle_type, "widget") && G_HandleIsEdict(e->value.handle, NULL) &&
-        G_JassHandleSerial(e->value.handle, "widget") == e->serial) {
-        if (G_IsItem(ent)) return "item";
-        if (G_IsDestructable(ent)) return "destructable";
-        if (ent->unit_state) return "unit";
-    }
-    return e->handle_type;
-}
+uint32_t HaveSavedInteger(jass_t *j) { return hashtable_have(j, jasstype_integer); }
+uint32_t HaveSavedReal(jass_t *j) { return hashtable_have(j, jasstype_real); }
+uint32_t HaveSavedBoolean(jass_t *j) { return hashtable_have(j, jasstype_boolean); }
+uint32_t HaveSavedString(jass_t *j) { return hashtable_have(j, jasstype_string); }
+uint32_t HaveSavedHandle(jass_t *j) { return hashtable_have(j, jasstype_handle); }
 
-uint32_t LoadInteger(jass_t *j) {
-    hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_INTEGER);
-    return jass_pushinteger(j, e ? e->value.integer : 0);
-}
+uint32_t RemoveSavedInteger(jass_t *j) { return hashtable_remove(j, jasstype_integer); }
+uint32_t RemoveSavedReal(jass_t *j) { return hashtable_remove(j, jasstype_real); }
+uint32_t RemoveSavedBoolean(jass_t *j) { return hashtable_remove(j, jasstype_boolean); }
+uint32_t RemoveSavedString(jass_t *j) { return hashtable_remove(j, jasstype_string); }
+uint32_t RemoveSavedHandle(jass_t *j) { return hashtable_remove(j, jasstype_handle); }
 
-uint32_t LoadReal(jass_t *j) {
-    hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_REAL);
-    return jass_pushnumber(j, e ? e->value.real : 0.0f);
-}
-
-uint32_t LoadBoolean(jass_t *j) {
-    hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_BOOLEAN);
-    return jass_pushboolean(j, e ? e->value.boolean : false);
-}
-
-uint32_t LoadStr(jass_t *j) {
-    hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING);
-    return e && !e->string_null ? jass_pushstring(j, e->value.string) : jass_pushnullhandle(j, "string");
-}
-
-uint32_t HaveSavedInteger(jass_t *j) {
-    return jass_pushboolean(j, !!hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_INTEGER));
-}
-uint32_t HaveSavedReal(jass_t *j) {
-    return jass_pushboolean(j, !!hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_REAL));
-}
-uint32_t HaveSavedBoolean(jass_t *j) {
-    return jass_pushboolean(j, !!hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_BOOLEAN));
-}
-uint32_t HaveSavedString(jass_t *j) {
-    return jass_pushboolean(j, !!hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING));
-}
-uint32_t HaveSavedHandle(jass_t *j) {
-    return jass_pushboolean(j, !!hashtable_find(jass_checkhandle(j, 1, "hashtable"),
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_HANDLE));
-}
-
-uint32_t RemoveSavedInteger(jass_t *j) {
-    hashtable_remove(jass_checkhandle(j, 1, "hashtable"), jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_INTEGER);
-    return 0;
-}
-uint32_t RemoveSavedReal(jass_t *j) {
-    hashtable_remove(jass_checkhandle(j, 1, "hashtable"), jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_REAL);
-    return 0;
-}
-uint32_t RemoveSavedBoolean(jass_t *j) {
-    hashtable_remove(jass_checkhandle(j, 1, "hashtable"), jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_BOOLEAN);
-    return 0;
-}
-uint32_t RemoveSavedString(jass_t *j) {
-    hashtable_remove(jass_checkhandle(j, 1, "hashtable"), jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING);
-    return 0;
-}
-uint32_t RemoveSavedHandle(jass_t *j) {
-    hashtable_remove(jass_checkhandle(j, 1, "hashtable"), jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_HANDLE);
-    return 0;
-}
-
+/* The whole table ends with this, not only its entries: what is saved in it afterwards is lost, as in 1.29.2. */
 uint32_t FlushParentHashtable(jass_t *j) {
     hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    if (table && table->inuse) {
-        if (table->entries) gi.MemFree(table->entries);
-        table->entries = NULL;
-        table->num_entries = table->capacity = 0;
-        /* Releasing the registry slot would let another table reuse this script handle. */
-        table->retired = true;
-    }
+    uint32_t index;
+    if (!G_HashtableIndex(table, &index)) return 0;
+    jass_tableflush(j, index);
+    G_EndJassNumber(table->script_id);
+    table->inuse = false;
     return 0;
 }
 
 uint32_t FlushChildHashtable(jass_t *j) {
-    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    int32_t parent = jass_checkinteger(j, 2);
-    uint32_t i;
-    if (!table) return 0;
-    for (i = 0; i < table->num_entries; ) {
-        if (table->entries[i].parent == parent) hashtable_remove_at(table, i);
-        else i++;
-    }
+    int32_t const parent = jass_checkinteger(j, 2);
+    uint32_t index;
+    if (G_HashtableIndex(jass_checkhandle(j, 1, "hashtable"), &index)) jass_tableflushparent(j, index, parent);
     return 0;
 }
 
 #define HT_SAVE_HANDLE(Name, Type) \
-uint32_t Save##Name##Handle(jass_t *j) { \
-    return jass_pushboolean(j, hashtable_save_handle(j, jass_checkinteger(j, 2), jass_checkinteger(j, 3), Type)); \
-}
-#define HT_LOAD_HANDLE(Name, Type) \
+uint32_t Save##Name##Handle(jass_t *j) { return hashtable_save_handle(j, Type); }
+#define HT_HANDLE(Name, Type) \
+HT_SAVE_HANDLE(Name, Type) \
 uint32_t Load##Name##Handle(jass_t *j) { \
-    hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"), \
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_HANDLE); \
-    handle_t value = e ? hashtable_live_handle(e->value.handle) : NULL; \
-    if (!value) return jass_pushnullhandle(j, Type); \
-    cstring_t actual = hashtable_load_handle_type(e); \
-    if (!jass_handletypeis(j, actual, Type)) return jass_pushnullhandle(j, Type); \
-    return jass_pushidentifiedhandle(j, value, actual, e->serial, e->script_id); \
+    return hashtable_load(j, jasstype_handle, Type) ? 1 : jass_pushnullhandle(j, Type); \
 }
 
-HT_SAVE_HANDLE(Player, "player")
-HT_SAVE_HANDLE(Widget, "widget")
-HT_SAVE_HANDLE(Destructable, "destructable")
-HT_SAVE_HANDLE(Item, "item")
-HT_SAVE_HANDLE(Unit, "unit")
-HT_SAVE_HANDLE(Ability, "ability")
-HT_SAVE_HANDLE(Timer, "timer")
-HT_SAVE_HANDLE(Trigger, "trigger")
-HT_SAVE_HANDLE(TriggerCondition, "triggercondition")
-HT_SAVE_HANDLE(TriggerAction, "triggeraction")
-HT_SAVE_HANDLE(TriggerEvent, "event")
-HT_SAVE_HANDLE(Force, "force")
-HT_SAVE_HANDLE(Group, "group")
-HT_SAVE_HANDLE(Location, "location")
-HT_SAVE_HANDLE(Rect, "rect")
-HT_SAVE_HANDLE(BooleanExpr, "boolexpr")
-HT_SAVE_HANDLE(Sound, "sound")
-HT_SAVE_HANDLE(Effect, "effect")
-HT_SAVE_HANDLE(UnitPool, "unitpool")
-HT_SAVE_HANDLE(ItemPool, "itempool")
-HT_SAVE_HANDLE(Quest, "quest")
-HT_SAVE_HANDLE(QuestItem, "questitem")
-HT_SAVE_HANDLE(DefeatCondition, "defeatcondition")
-HT_SAVE_HANDLE(TimerDialog, "timerdialog")
-HT_SAVE_HANDLE(Leaderboard, "leaderboard")
-HT_SAVE_HANDLE(Multiboard, "multiboard")
-HT_SAVE_HANDLE(MultiboardItem, "multiboarditem")
-HT_SAVE_HANDLE(Trackable, "trackable")
-HT_SAVE_HANDLE(Dialog, "dialog")
-HT_SAVE_HANDLE(Button, "button")
-HT_SAVE_HANDLE(TextTag, "texttag")
-HT_SAVE_HANDLE(Lightning, "lightning")
-HT_SAVE_HANDLE(Image, "image")
-HT_SAVE_HANDLE(Ubersplat, "ubersplat")
-HT_SAVE_HANDLE(Region, "region")
-HT_SAVE_HANDLE(FogState, "fogstate")
-HT_SAVE_HANDLE(FogModifier, "fogmodifier")
+HT_HANDLE(Player, "player")
+HT_HANDLE(Widget, "widget")
+HT_HANDLE(Destructable, "destructable")
+HT_HANDLE(Item, "item")
+HT_HANDLE(Unit, "unit")
+HT_HANDLE(Ability, "ability")
+HT_HANDLE(Timer, "timer")
+HT_HANDLE(Trigger, "trigger")
+HT_HANDLE(TriggerCondition, "triggercondition")
+HT_HANDLE(TriggerAction, "triggeraction")
+HT_HANDLE(TriggerEvent, "event")
+HT_HANDLE(Force, "force")
+HT_HANDLE(Group, "group")
+HT_HANDLE(Location, "location")
+HT_HANDLE(Rect, "rect")
+HT_HANDLE(BooleanExpr, "boolexpr")
+HT_HANDLE(Sound, "sound")
+HT_HANDLE(Effect, "effect")
+HT_HANDLE(UnitPool, "unitpool")
+HT_HANDLE(ItemPool, "itempool")
+HT_HANDLE(Quest, "quest")
+HT_HANDLE(QuestItem, "questitem")
+HT_HANDLE(DefeatCondition, "defeatcondition")
+HT_HANDLE(TimerDialog, "timerdialog")
+HT_HANDLE(Leaderboard, "leaderboard")
+HT_HANDLE(Multiboard, "multiboard")
+HT_HANDLE(MultiboardItem, "multiboarditem")
+HT_HANDLE(Trackable, "trackable")
+HT_HANDLE(Dialog, "dialog")
+HT_HANDLE(Button, "button")
+HT_HANDLE(TextTag, "texttag")
+HT_HANDLE(Lightning, "lightning")
+HT_HANDLE(Image, "image")
+HT_HANDLE(Ubersplat, "ubersplat")
+HT_HANDLE(Region, "region")
+HT_HANDLE(FogState, "fogstate")
+HT_HANDLE(FogModifier, "fogmodifier")
+HT_HANDLE(Hashtable, "hashtable")
+HT_HANDLE(Frame, "framehandle")
 HT_SAVE_HANDLE(Agent, "agent")
-HT_SAVE_HANDLE(Hashtable, "hashtable")
-HT_SAVE_HANDLE(Frame, "framehandle")
-
-HT_LOAD_HANDLE(Player, "player")
-HT_LOAD_HANDLE(Widget, "widget")
-HT_LOAD_HANDLE(Destructable, "destructable")
-HT_LOAD_HANDLE(Item, "item")
-HT_LOAD_HANDLE(Unit, "unit")
-HT_LOAD_HANDLE(Ability, "ability")
-HT_LOAD_HANDLE(Timer, "timer")
-HT_LOAD_HANDLE(Trigger, "trigger")
-HT_LOAD_HANDLE(TriggerCondition, "triggercondition")
-HT_LOAD_HANDLE(TriggerAction, "triggeraction")
-HT_LOAD_HANDLE(TriggerEvent, "event")
-HT_LOAD_HANDLE(Force, "force")
-HT_LOAD_HANDLE(Group, "group")
-HT_LOAD_HANDLE(Location, "location")
-HT_LOAD_HANDLE(Rect, "rect")
-HT_LOAD_HANDLE(BooleanExpr, "boolexpr")
-HT_LOAD_HANDLE(Sound, "sound")
-HT_LOAD_HANDLE(Effect, "effect")
-HT_LOAD_HANDLE(UnitPool, "unitpool")
-HT_LOAD_HANDLE(ItemPool, "itempool")
-HT_LOAD_HANDLE(Quest, "quest")
-HT_LOAD_HANDLE(QuestItem, "questitem")
-HT_LOAD_HANDLE(DefeatCondition, "defeatcondition")
-HT_LOAD_HANDLE(TimerDialog, "timerdialog")
-HT_LOAD_HANDLE(Leaderboard, "leaderboard")
-HT_LOAD_HANDLE(Multiboard, "multiboard")
-HT_LOAD_HANDLE(MultiboardItem, "multiboarditem")
-HT_LOAD_HANDLE(Trackable, "trackable")
-HT_LOAD_HANDLE(Dialog, "dialog")
-HT_LOAD_HANDLE(Button, "button")
-HT_LOAD_HANDLE(TextTag, "texttag")
-HT_LOAD_HANDLE(Lightning, "lightning")
-HT_LOAD_HANDLE(Image, "image")
-HT_LOAD_HANDLE(Ubersplat, "ubersplat")
-HT_LOAD_HANDLE(Region, "region")
-HT_LOAD_HANDLE(FogState, "fogstate")
-HT_LOAD_HANDLE(FogModifier, "fogmodifier")
-HT_LOAD_HANDLE(Hashtable, "hashtable")
-HT_LOAD_HANDLE(Frame, "framehandle")
 
 #undef HT_SAVE_HANDLE
-#undef HT_LOAD_HANDLE
+#undef HT_HANDLE

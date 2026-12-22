@@ -84,6 +84,7 @@ State that outlived a test and broke another, and where it is reset now:
 | `currentplayer`, GetLocalPlayer's player | `GetLocalPlayer()` blocks ran for the wrong player | `reset_test_state` |
 | The pathing map, a 10x10 one from `wc3_pathfinding` | units outside it could not move | `reset_test_state` (no map, as at start) |
 | `g_models[]`, filenames cached at indices a `game_test_media.ModelIndex` stub handed out | a later model got another model's sequences | `reset_test_state` (`G_FreeModels`) |
+| Which units have regenerated in this frame (`s_regen_clock.c`), by entity number, serial and time | after `wc3_tranquility.timers_read_the_life_as_it_comes`, the Hero of `wc3_paused_hero_regeneration.*` missed 0.1 s | `reset_test_state` (`S_BeginFrameRegen`) |
 | `world.info`'s default zoom override | the next camera reset used 1800 instead of 1650 | the test that sets it restores it |
 | A staged difficulty transition (`ChangeLevel`) | a later `gameresult_reduce_difficulty` did nothing | `reset_test_state` (`G_TestResetScoreTransition`) |
 | The `menu_*` console commands, registered by the first test that called `M_Init` | 53 of test-menu's 191 tests failed alone, `menu_fdf.options_video_mode_*` among them (issue #497) | `test_command_imports` (`UI_RegisterMenuCommands`) |

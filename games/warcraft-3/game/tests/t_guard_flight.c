@@ -4,7 +4,7 @@
 #include "guard_terrain.h"
 
 /* #2014. The Shade flees the attacker, then attack-moves to its guard point. */
-static void gf_hit(float range, bool removed, bool replace) {
+static void gf_hit(float range, bool armed, bool removed, bool replace) {
     static UnitData_t const data = { .canFlee = true };
     reset_entities();
     setup_test_world();
@@ -19,8 +19,7 @@ static void gf_hit(float range, bool removed, bool replace) {
     edict_t *src = boulder_unit("odoc", 0, -400), *u = boulder_unit("ushd", 1, 100);
     src->unit_state->attack1.range = range;
     u->data.UnitData = &data;
-    u->data.UnitWeapons = NULL;
-    u->unit_state->attack1.type = ATK_NONE;
+    if (!armed) u->data.UnitWeapons = NULL, u->unit_state->attack1.type = ATK_NONE;
     G_CreepGuardInit(u);
     G_BotUnitReady(u);
     if (removed) G_BotRemoveGuardPosition(u);
@@ -46,9 +45,11 @@ static void gf_hit(float range, bool removed, bool replace) {
     reset_entities();
 }
 
-TEST(wc3_guard_flight, tower) { gf_hit(700, false, false); }
-TEST(wc3_guard_flight, doctor) { gf_hit(600, false, false); }
-TEST(wc3_guard_flight, footman) { gf_hit(90, false, false); }
-TEST(wc3_guard_flight, replacement_move) { gf_hit(400, false, true); }
-TEST(wc3_guard_flight, removed_guard) { gf_hit(600, true, false); }
+TEST(wc3_guard_flight, tower) { gf_hit(700, false, false, false); }
+TEST(wc3_guard_flight, doctor) { gf_hit(600, false, false, false); }
+TEST(wc3_guard_flight, footman) { gf_hit(90, false, false, false); }
+TEST(wc3_guard_flight, replacement_move) { gf_hit(400, false, false, true); }
+TEST(wc3_guard_flight, removed_guard) { gf_hit(600, false, true, false); }
+/* #2139. So does an armed guard whose attacker its weapon cannot hurt (creep-flee.j). It ran 300 under an Attack order. */
+TEST(wc3_guard_flight, armed_guard) { gf_hit(90, true, false, false); }
 #endif

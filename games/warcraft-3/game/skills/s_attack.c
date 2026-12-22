@@ -612,9 +612,11 @@ bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
 /* Unlike an explicit Attack order, a counterattack never targets the
  * attacker's own units (e.g. after Charm changes the damage source owner). */
 static bool attack_can_retaliate(edict_t const *attacker, edict_t const *target) {
-    /* #3083: nor one inside the minimum range: 1.29.2's Mortar Team runs from the Footman that hits it there. */
+    /* #3083: nor one inside the minimum range: 1.29.2's Mortar Team runs from the Footman that hits it there.
+     * Fix (#2139): nor an invulnerable one, by a script or under Divine Shield: 1.29.2's units run from it too
+     * (hit-by-invulnerable.j). Ours went for it and struck it for nothing. */
     return attacker && target && attacker->s.player != target->s.player && !S_AttackTooClose(attacker, target) &&
-        attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker), false);
+        !S_UnitInvulnerable(target) && attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker), false);
 }
 
 /* Keep attack-move anchored to its authored point across waypoint ring recycling.
@@ -702,6 +704,12 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     }
 }
 
+static bool attack_is_computers(edict_t const *unit) {
+    gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
+    /* MAP_CONTROL_COMPUTER */
+    return client && client->ps.number == unit->s.player && client->jass.controller == 1;
+}
+
 /* A computer's direct Attack finishes with 851974 after its backswing (#1737). Let the immediate order be current
  * in its callbacks, and keep a replacement order they issue. The home path publishes its own point-order sequence. */
 static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target) {
@@ -709,10 +717,7 @@ static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target
         attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
         !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
         G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
-    gameClient_t const *client = G_GetPlayerClientByNumber(attacker->s.player);
-    /* MAP_CONTROL_COMPUTER */
-    return client && client->ps.number == attacker->s.player && client->jass.controller == 1 &&
-        !G_BotGuardRemoved(attacker);
+    return attack_is_computers(attacker) && !G_BotGuardRemoved(attacker);
 }
 
 static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
@@ -1355,6 +1360,12 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
 static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg) {
     jassDamageEvent_t const ev = { .target = target, .source = dmg->source, .damage = dmg->amount };
     attack_hit_reacts(&ev, dmg->source, HIT_PENDING);
+}
+
+/* The answer to a spell's hit for nothing, whose event S_SpellHoldTouch raised before. */
+void S_SpellHitAnswer(edict_t *target, edict_t *caster) {
+    jassDamageEvent_t const ev = { .target = target, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
+    attack_hit_reacts(&ev, caster, HIT_PENDING);
 }
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
@@ -2248,17 +2259,14 @@ static bool attack_pressed_on(edict_t const *ent, edict_t const *target, float g
 /* Centralize attack-range geometry so buffered cooldown range and true firing
  * range share the same footprint/minimum-range-independent distance contract. */
 static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *target, attackReach_t reach, vec2_t const *at) {
-    unitAttack_t const *attack;
-    float range, ensnare_range;
-
     if (!ent || !target) return true;
-
-    /* Ensnare DataC forces the bound unit's own attacks to melee range. */
-    ensnare_range = S_EnsnareMeleeRange(ent);
-    attack = attack_profile(ent, target);
-    /* An armed arrow is shot from its ability's Rng where that reaches further (#1445); the weapon's range bound it. */
-    range = ensnare_range > 0.0f ? ensnare_range : MAX(attack->range, S_ArrowCastRange(ent));
-    if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
+    unitAttack_t const *attack = attack_profile(ent, target);
+    /* An armed arrow is shot from its ability's Rng where that reaches further (#1445); the weapon's range bound it.
+     * Fix (#2139): Ensnare's Melee Attack Range is the least a netted unit reaches, 128 where a Footman's is 90. Ours
+     * took it for the reach of every one, so a netted Rifleman shot no further than that; 1.29.2's hits at 400 and a
+     * Wind Rider at 400 (tools/parity/probes/net-range.j). */
+    float range = MAX(MAX(attack->range, S_ArrowCastRange(ent)), S_EnsnareMeleeRange(ent));
+    if (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent)))
         range += MAX(0.0f, attack->rangeBuffer);
     float const gap = attack_target_distance(ent, target, at);
     return gap > range && !(range < ATTACK_REACH_MIN * 2.0f && attack_pressed_on(ent, target, gap, at));
@@ -2281,6 +2289,11 @@ static bool attack_pressed_on(edict_t const *ent, edict_t const *target, float g
 
 float S_AttackReachGap(edict_t const *ent, edict_t const *target) {
     return attack_target_distance(ent, target, &ent->s.origin2) - attack_profile(ent, target)->range;
+}
+
+/* The unit cannot leave its place, as a tower or under a net, and the target is out of its reach from there. */
+bool S_AttackHeldShort(edict_t const *ent, edict_t const *target) {
+    return (G_UnitStandsFast(ent) || S_UnitIsBound(ent)) && attack_target_out_of_range_for_mode(ent, target, ATTACK_REACH_BASE);
 }
 
 /* Steering needs the same unbuffered range as the first swing, evaluated at the end of the open line. */
@@ -2322,9 +2335,10 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
      * gives priority 0 is still acquired. */
     if (target->targtype == TARG_WARD && target->data.UnitData && !target->data.UnitData->priority) return false;
     /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
-     * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816). */
-    if (G_UnitStandsFast(attacker) && attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE))
-        return false;
+     * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816).
+     * Fix (#2139): nor can a unit under a net or in Purge's pause. 1.29.2's takes on the enemy beside it, and one it
+     * does not reach once it is free (net-acquire.j); ours turned to the far one and marched on the spot. */
+    if (S_AttackHeldShort(attacker, target)) return false;
     /* Fix (#3083): nobody picks a target inside its minimum range. 1.29.2's idle Mortar Team leaves the Footman beside
      * it alone and fires at the one 600 or 900 away, as it does on an attack-move and on patrol (attack-misfit.j,
      * dead-zone.j). Only towers looked: a mobile one took the near Footman and backed off from it. */
@@ -2552,7 +2566,10 @@ static void ai_attack_walk(edict_t *ent) {
             attack_finish_after_combat(ent, ent->goalentity, "immobile_target_out_of_range");
             return;
         }
-        if (!S_UnitCanTranslate(ent)) return;
+        /* Fix (#2139): a Footman that Purge caught on his way to an enemy he took on himself strikes the one that comes up
+         * beside him meanwhile (net-acquire.j); ours waited for the end of the pause. */
+        if (S_UnitIsBound(ent) && attack_retarget_nearer(ent)) return;
+        if (S_WalkWaits(ent)) return;
         float const before = ent->facing;
         /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
          * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
@@ -2668,6 +2685,9 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * struck in its cast point answered the blow and lost its cast, effect and cooldown with it; one struck in its
      * backswing cut it short. 1.29.2's Paladin, struck all through Holy Light, held its whole 1.67 s castbsw. */
     if (origin != ATTACK_ORDERED && S_SpellIsCasting(self)) return;
+    /* Fix (#2139): a unit that is held where it is does not answer an enemy that shoots it from out of its reach
+     * (net-hit.j, net-acquire.j). Ours took it up and marched on the spot. */
+    if (origin != ATTACK_ORDERED && S_UnitIsBound(self) && S_AttackHeldShort(self, target)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide
@@ -2722,6 +2742,16 @@ static void ai_attack_react(edict_t *ent) {
 }
 
 static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
+
+/* A net ends the way to an enemy: 1.29.2's Footman told to attack one, or after one he took on himself, has no order
+ * under it, strikes what comes up beside him and looks for an enemy again once he is free (net-acquire.j, #2139). Ours
+ * kept its target and no eye for anybody else. A computer's unit gets its order again there (ensnare-order.j), and a
+ * camp's creep takes its next target by its own rule (creep_guard_retarget). */
+void S_AttackNetEnds(edict_t *unit) {
+    if ((unit->currentmove != &attack_move_walk && unit->currentmove != &attack_move_react) || !unit->goalentity ||
+        unit->orders->creep_guard_enabled || attack_is_computers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;
+    attack_finish_after_combat(unit, unit->goalentity, "netted");
+}
 
 /* idle-clock.j: an idle missile attacker already facing its victim starts on a movement update.
  * A turn, approach or cooldown still belongs to the unit thinker. */
@@ -2803,8 +2833,9 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     if (!self || M_IsDead(self) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
         !S_AttackCanTarget(self, target))
         return false;
-    /* Fix (#3025): 1.29.2's Guard Tower refused a unit and an item 900 away; ours took both and fired at neither. */
-    if (G_UnitStandsFast(self) && attack_target_out_of_range_for_mode(self, target, ATTACK_REACH_BASE)) return false;
+    /* Fix (#3025): 1.29.2's Guard Tower refused a unit and an item 900 away; ours took both and fired at neither. So
+     * does a unit under a net, roots or Purge's pause (net-new-orders.j, #2139), which marched on the spot here. */
+    if (S_AttackHeldShort(self, target)) return false;
     if (!G_CutChannelForOrder(self)) return false; /* #3278 */
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = NULL;
@@ -3085,7 +3116,7 @@ static void ai_attack_ground_walk(edict_t *ent) {
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     if (attack_ground_out_of_range(ent)) {
         if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
-        if (!S_UnitCanTranslate(ent)) return;
+        if (S_WalkWaits(ent)) return;
         unit_changeangle(ent);
         unit_moveindirection(ent);
     } else if (attack_ground_too_close(ent, &G_GetChannel(ent)->origin)) {
@@ -3127,6 +3158,15 @@ void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *st
 
 static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);
+}
+
+/* A stun or a pause stops the swing (S_WorkStartsOver): the attack goes back to its approach, where a target in reach is
+ * struck anew. The cooldown of a blow that was dealt runs on. */
+void S_AttackStartsOver(edict_t *self) {
+    self->wait = 0.0f;
+    attack_undo_windup(self);
+    if (self->currentmove->proc == CAbilityAttackGround) attack_ground_walk(self);
+    else attack_walk(self);
 }
 
 /* Fix (#3107): the rest of the cooldown that the shot's start set. It was counted afresh from the end of the animation,
@@ -3271,7 +3311,7 @@ static void ai_attackmove_walk(edict_t *ent) {
     float distance = M_DistanceToGoal(ent);
     float move_distance = unit_movedistance(ent);
 
-    if (!S_UnitCanTranslate(ent)) return;
+    if (S_WalkWaits(ent)) return;
     if (S_MovePointArrival(ent, move_distance)) {
         if (!G_UnitQueuedOrderCount(ent)) S_MoveCrowdMarkSettled(ent, &wp->s.origin2);
         ent->orders->attackmove_waypoint = NULL;

@@ -32,6 +32,22 @@ o (immediate), p (point) or t (target) with the order id.
 Before, ours refused the stunned unit's walks and spells and took the rest at once, with their events. The paused unit took
 every order with its event, and its own order was lost. Units read their old order or 0.
 
+## What a stun leaves of an order
+
+Cyclone, Sleep, Aerial Shackles and Storm Bolt leave the order a unit had
+(`tools/parity/probes/hold-keeps-order.j` and `net-on-errands.j`, a player's units):
+
+- An event with order 851973 begins the stun, `t` for Cyclone and Storm Bolt, `p` for Sleep and Aerial Shackles. The unit
+  reads 851973 as long as it lasts.
+- It stands upright and does not turn, also one stopped in a swing, at a tree or at a repair (`input-held-poses.j`).
+- Afterwards its order comes again with its event: `p move`, `t attack`, `t harvest`. A walk goes on. A fight, a chop or a
+  repair begins with a new swing.
+- A `move` it was told meanwhile comes instead.
+
+Ours let a cycloned or sleeping unit go on with what was left of its swing and showed the pose it was caught in
+(`S_WorkStartsOver`, `skills/s_bind.c`). It raises neither the events at the stun's start nor those at its end. A net,
+Entangling Roots and Purge do not stun: [units held where they are](bound-units.md).
+
 ## In the code
 
 - `G_HoldScriptOrder` answers for the three script order funnels (`G_ScriptImmediateOrder`, `G_ScriptPointOrder`,
@@ -62,7 +78,6 @@ current order now matches 1.29.2's, `undefend` included, except:
 - A second order during one stun. Ours keeps the later one.
 - A player's click on a stunned unit, group orders (`GroupPointOrder`) and queued orders (`BlzQueue*`). They go the
   ordinary way.
-- Bash, War Stomp, Sleep, Cyclone, Ensnare and the other holds. Every stun with the stunned state holds orders here. A
-  sleeping unit takes its orders as before.
+- Bash, War Stomp and the other stuns. Every stun with the stunned state holds orders here.
 - A target or immediate order that a paused unit goes on with. Only the walk's event comes again.
 - An order the unit could not take at all. Ours holds it and refuses it once the stun is over.

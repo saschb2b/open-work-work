@@ -75,6 +75,7 @@ void G_FreeLeaderboard(leaderboard_t *board) {
         level.player_leaderboards[i] = -1;
         level.leaderboard_dirty_clients |= leaderboard_client_mask(i);
     }
+    G_EndJassNumber(board->script_id);
     memset(board, 0, sizeof(*board));
     board->id = (uint32_t)index;
 }

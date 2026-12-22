@@ -61,7 +61,8 @@ every edict in use (number, type, owner, position, facing, model, health, mana, 
 at level 2 a `WC3 state edict:` line for each edict whose hash changed that frame. The tool names the first frame
 whose hashes differ and the edicts that changed differently in it, or says that only a random stream did (a draw
 nothing shows yet); it exits 1 on a difference. `wc3_state_hash 1` prints the frame lines only. A lobby game draws
-its seed per game and is not meant to repeat.
+its seed per game and repeats only when `wc3_seed N` names it
+([computer against computer](match-runner.md#one-game-again)).
 
 ### What each part covers
 

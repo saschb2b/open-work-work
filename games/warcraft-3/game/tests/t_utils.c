@@ -11,6 +11,7 @@
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
 #include "../skills/s_channel_end.h"
+#include "../skills/s_hit_clock.h"
 #include "../skills/s_move_crowd.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
@@ -233,6 +234,10 @@ void reset_test_state(void) {
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
+    /* Who has regenerated in this frame, by entity number, serial and time, which all start over with each test: the
+     * Hero of wc3_paused_hero_regeneration missed 0.1 s after wc3_tranquility.timers_read_the_life_as_it_comes. */
+    S_BeginFrameRegen();
+    G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     S_TestChannelEnd = NULL;
@@ -290,7 +295,6 @@ void reset_test_state(void) {
     G_ClearLeaderboardRegistry();
     G_ClearTerrainPathEdits();
     G_ClearMultiboardRegistry();
-    G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
     strlcpy(level.map_path, "Maps\\Campaign\\SaveTest.w3m", sizeof(level.map_path));
@@ -328,7 +332,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
     string_t buf = gi.MemAlloc(len + 1);
     memcpy(buf, src, len + 1);
 
-    if (level.vm) { jass_close(level.vm); level.vm = NULL; }
+    if (level.vm) { G_ClearJassNumbers(); jass_close(level.vm); level.vm = NULL; }
 
     jass_sethost(&MAKE(jassHost_t,
         .MemAlloc         = gi.MemAlloc,
@@ -343,10 +347,8 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
         .HandleId         = G_JassHandleId,
-        .HostObjectId     = G_JassHostObjectId,
+        .Numbers          = &jass_numbers,
         .IsZeroHandle     = G_JassIsZeroHandle,
-        .NewOwnedObjectId = G_NewJassOwnedId,
-        .ObjectIdValid    = G_JassObjectIdValid,
         .HandleSerial     = G_JassHandleSerial,
         .VariableChanged  = G_JassVariableChanged,
     ));

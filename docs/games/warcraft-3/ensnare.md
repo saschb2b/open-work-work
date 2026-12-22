@@ -26,7 +26,8 @@ See [creep combat effects](creep-combat-effects.md).
 
 The net binds one living enemy/neutral unit on impact for `Dur` /
 `HeroDur`. Air units lose `AI_FLYING` on impact so ground attacks can hit them,
-then descend to the support surface over `DataA`.
+then descend to the support surface over `DataA`. What the unit was told stays,
+but for work at a place: see [a unit that is held where it is](bound-units.md).
 
 The Raider's `OrcAbilityFunc.txt` profile gives a homing missile at 1500 units/s.
 `G_LaunchMissile` takes the first step at EFFECT. Otherwise a new slot outside
@@ -56,7 +57,7 @@ WorldEdit `AbilityMetaData` labels (`WESTRING_AEVAL_ENS*`):
 | --- | ---: | --- | --- |
 | `DataA` | 0.6 | Air Unit Lower Duration | seconds to land (and to rise on expiry); `<=0` snaps |
 | `DataB` | 200 | Air Unit Height | land start height when `DataA>0` |
-| `DataC` | 128 | Melee Attack Range | ensnared unit's attack range while bound |
+| `DataC` | 128 | Melee Attack Range | the least the netted unit's own attack [reaches](bound-units.md#reach) |
 
 ROC omits `BuffID`; apply `Bens` (`CBuffEnsnare`) as the documented fallback
 (same pattern as empty `Aams` → `Bams` / empty `Acyc` → `Bcyc`). TFT
@@ -83,10 +84,11 @@ CAbilityEnsnare (owns AI_FLYING, phases, restoration)
   -> A_STATUS_REFRESH: ground while a bind remains, else restore flight
   -> A_STATUS_REMOVE: start rise when DataA>0, restore flight only when no
      other bind remains; runs before the slot wipe so authored data is valid
-order_move
-  -> S_UnitIsEnsnared / BEer reject movement
+s_bind.c (bound-units.md)
+  -> S_NetEndsWork at the impact: the work at a place ends, every other order stays
+  -> S_UnitIsBound / S_WalkWaits: the walk waits for the net's end, a new one is taken
 s_attack range
-  -> S_EnsnareMeleeRange returns DataC while ensnared
+  -> S_EnsnareMeleeRange returns DataC while ensnared; the attack reaches at least that far
 ```
 
 Land uses buff age against `DataA` with start height `DataB` (else authored

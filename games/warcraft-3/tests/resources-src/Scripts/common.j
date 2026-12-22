@@ -11,6 +11,7 @@ type unit             extends widget
 type destructable     extends widget
 type item             extends widget
 type itempool         extends handle
+type unitpool         extends handle
 type itemtype         extends handle
 type effect           extends agent
 type effecttype       extends handle
@@ -19,12 +20,14 @@ type terraindeformation extends handle
 type player           extends agent
 type quest            extends handle
 type questitem        extends handle
+type defeatcondition  extends agent
 type playergameresult extends handle
 type trigger          extends handle
 type event            extends handle
 type eventid          extends handle
 type race             extends handle
 type triggeraction    extends handle
+type triggercondition extends agent
 type playerevent      extends handle
 type gameevent        extends handle
 type playerunitevent  extends handle
@@ -52,6 +55,7 @@ type fgamestate       extends gamestate
 type limitop          extends handle
 type pathingtype      extends handle
 type fogstate         extends handle
+type fogmodifier      extends agent
 type unittype        extends handle
 type attacktype      extends handle
 type damagetype      extends handle
@@ -79,6 +83,8 @@ type timerdialog     extends agent
 type leaderboard     extends agent
 type dialog          extends agent
 type button          extends agent
+type trackable       extends agent
+type ability         extends agent
 
 // Cinematic skip regression uses the same event and local-player guards as campaign scripts.
 native GetTriggerEventId          takes nothing returns eventid

@@ -185,4 +185,51 @@ TEST(wc3_gold_mine_admission, six_peons_take_turns_without_shortening_the_stay) 
     T_EQ(mine->resources, 12110u);
     gma_cleanup(rows, old);
 }
+
+/* 1.29.2's netted miners stayed outside a free mine for the 12 s of their nets and went on afterwards (net-on-workers.j,
+ * #2139). One that waits its turn is passed over, and has no miner before it to call it in later. */
+TEST(wc3_gold_mine_admission, a_netted_waiter_is_passed_over_and_goes_in_when_it_is_free) {
+    slkTestData_t *rows, *old;
+    edict_t *mine = gma_world(&rows, &old);
+    edict_t *occupant = gma_peon(-480, 0);
+    edict_t *held = gma_peon(-400, -80);
+    edict_t *next = gma_peon(-400, 80);
+
+    T_ASSERT(G_IssueUnitTargetOrder(occupant, "harvest", mine, false, 0));
+    gma_step(1);
+    T_ASSERT(S_GoldMineWorkerIsInside(occupant));
+    T_ASSERT(G_IssueUnitTargetOrder(held, "harvest", mine, false, 0));
+    gma_step(1);
+    T_ASSERT(G_IssueUnitTargetOrder(next, "harvest", mine, false, 0));
+    gma_step(1);
+    T_STREQ(held->currentmove->animation, "stand");
+    T_NOT_NULL(unit_applystatus(held, &(status_application_t){ .buff = "Beng", .level = 1, .duration = 3.0f }));
+    S_NetEndsWork(held); /* waiting is no work */
+    gma_step(12);
+    T_ASSERT(S_GoldMineWorkerIsInside(next));
+    T_ASSERT(!S_GoldMineWorkerIsInside(held));
+    gma_step(10);
+    T_ASSERT(!S_GoldMineWorkerIsInside(next));
+    T_ASSERT(!S_GoldMineWorkerIsInside(held));
+    T_EQ(G_GetCurrentOrderId(held), G_OrderId("harvest"));
+    gma_step(10);
+    T_ASSERT(S_GoldMineWorkerIsInside(held));
+    gma_cleanup(rows, old);
+}
+
+TEST(wc3_gold_mine_admission, a_netted_worker_beside_the_mine_goes_in_when_it_is_free) {
+    slkTestData_t *rows, *old;
+    edict_t *mine = gma_world(&rows, &old);
+    edict_t *worker = gma_peon(-400, -80);
+
+    T_ASSERT(G_IssueUnitTargetOrder(worker, "harvest", mine, false, 0));
+    T_ASSERT(worker->currentmove->travel);
+    T_NOT_NULL(unit_applystatus(worker, &(status_application_t){ .buff = "Beng", .level = 1, .duration = 1.0f }));
+    gma_step(8);
+    T_ASSERT(!S_GoldMineWorkerIsInside(worker));
+    T_EQ(G_GetCurrentOrderId(worker), G_OrderId("harvest"));
+    gma_step(5);
+    T_ASSERT(S_GoldMineWorkerIsInside(worker));
+    gma_cleanup(rows, old);
+}
 #endif

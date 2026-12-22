@@ -31,9 +31,9 @@ LINE = re.compile(r'PROBE t=\s*([-\d.]+) (\S+) (\S) (.*)')
 NEAR = 300.0  # world units; "near the goal": a 12-Footman block's members all stand within this of their point
 
 
-def splice(script: str, probe: str, name: str | None = None) -> str:
+def splice(script: str, probe: str, name: str | None = None, melee: bool = False) -> str:
     """The map's war3map.j with the probe in: its globals, its functions before main, main without the melee
-    triggers and ending in Route_Start(name)."""
+    triggers and ending in Route_Start(name). With melee the map's own game goes on beside the probe."""
     block = re.search(r'^// globals\n(.*?)^// endglobals', probe, re.S | re.M)
     # Generated JASS marks library boundaries with "//endglobals from ...".
     end = re.search(r'^[ \t]*endglobals\b', script, re.M)
@@ -43,7 +43,8 @@ def splice(script: str, probe: str, name: str | None = None) -> str:
     script = script[:end.start()] + decls + script[end.start():]
     head, main = script.split("\nfunction main takes", 1)
     body, rest = main.split("\nendfunction", 1)
-    body = re.sub(r'\n\s*call (InitCustomTriggers|RunInitializationTriggers)\(\s*\)', "", body)
+    if not melee:
+        body = re.sub(r'\n\s*call (InitCustomTriggers|RunInitializationTriggers)\(\s*\)', "", body)
     start = 'Probe_Start()' if name is None else f'Route_Start("{name}")'
     return head + "\n" + probe + "\nfunction main takes" + body + f'\n    call {start}' + \
         "\nendfunction" + rest

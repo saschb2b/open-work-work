@@ -616,11 +616,16 @@ static void ai_cargo_board_walk(edict_t *unit) {
         if (!cargo_board_worker(unit, transport)) cargo_board_cancel(unit);
         return;
     }
-    if (!unit->goalentity || !unit->goalentity->inuse) {
+    /* Fix (#2139): the finished mine's footprint puts a Wisp that waited beside its core out of reach. It kept the waiting
+     * move and slid back in its stand pose, and once its standing clip began again it had no movement record left, which
+     * ended the game. It walks in from there as from an order. */
+    bool const waited = unit->currentmove == &cargo_board_move_wait;
+    if (waited || !unit->goalentity || !unit->goalentity->inuse) {
         if (!cargo_prepare_board_approach(unit, transport)) {
             cargo_board_cancel(unit);
             return;
         }
+        if (waited) unit_setmove(unit, &cargo_board_move_walk);
     }
     distance = M_DistanceToGoal(unit);
     step = unit_movedistance(unit);

@@ -80,4 +80,28 @@ TEST(wc3_same_game_every_run, a_direct_launch_fights_the_same_whatever_the_clock
     uint64_t const first = sgr_play(1), second = sgr_play(0x5eed1e55u);
     T_EQ(first, second);
 }
+
+static cstring_t sgr_seed; /* what `+set wc3_seed` gave the run */
+static double sgr_clock; // milliseconds; the process clock G_RunSeed reads
+
+static cstring_t sgr_cvar(cstring_t name, cstring_t fallback) { return strcmp(name, "wc3_seed") ? fallback : sgr_seed; }
+static double sgr_now(void) { return sgr_clock; }
+
+/* A lobby game takes its seed from the clock. tools/oww_match.py names one, so that each game differs and any of them
+ * can be played again (#2139). */
+TEST(wc3_same_game_every_run, a_run_starts_from_the_seed_it_is_given) {
+    cstring_t (*cvar)(cstring_t, cstring_t) = gi.CvarString;
+    double (*clock)(void) = gi.MonotonicMilliseconds;
+    gi.CvarString = sgr_cvar, gi.MonotonicMilliseconds = sgr_now;
+    sgr_seed = "4000000007";
+    T_EQ(G_RunSeed(), 4000000007u);
+    sgr_seed = "0";
+    T_EQ(G_RunSeed(), 0u);
+    sgr_seed = "";
+    sgr_clock = 0.0;
+    uint32_t const first = G_RunSeed();
+    sgr_clock = 1048576.0; /* a bit the seconds that pass between the two calls do not reach */
+    T_NE(G_RunSeed(), first);
+    gi.CvarString = cvar, gi.MonotonicMilliseconds = clock;
+}
 #endif

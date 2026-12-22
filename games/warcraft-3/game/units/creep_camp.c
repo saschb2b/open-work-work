@@ -55,12 +55,13 @@ static bool creep_can_answer(edict_t const *creep) {
 }
 
 /* One creep hears of `enemy`. An idle or sleeping one goes for it, and one at war may throw its spell at it; a creep
- * under an order does neither. True when it came. */
+ * under an order does neither. Nor does anyone for an invulnerable enemy (creep-flee.j, #2139): ours struck it for
+ * nothing. True when it came. */
 static bool creep_answer(edict_t *creep, edict_t *enemy) {
     float const reach = CREEP_ANSWER_RANGE + MAX(0.0f, creep->collision) + MAX(0.0f, enemy->collision);
     bool const idle = creep->currentmove->think == ai_stand || G_UnitIsSleeping(creep);
     if (!idle && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return false;
-    if (Vector2_distance(&creep->s.origin2, &enemy->s.origin2) > reach ||
+    if (Vector2_distance(&creep->s.origin2, &enemy->s.origin2) > reach || S_UnitInvulnerable(enemy) ||
         !S_SpellIsEnemy(creep, enemy) || !S_AttackCanTarget(creep, enemy)) return false;
     if (idle) G_CreepGuardProvoke(creep, enemy);
     bool const came = idle && S_UnitAttackTarget(creep) == enemy;

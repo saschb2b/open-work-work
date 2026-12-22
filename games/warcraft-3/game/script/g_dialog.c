@@ -151,7 +151,9 @@ void G_JassDialogClear(jassDialog_t *dialog) {
     dialog->visible_players = 0;
     FOR_LOOP(i, level.dialog_button_count) {
         jassDialogButton_t *button = &level.dialog_buttons[i];
-        if (button->dialog_id == dialog->id) button->inuse = false;
+        if (!button->inuse || button->dialog_id != dialog->id) continue;
+        G_EndJassNumber(button->script_id);
+        button->inuse = false;
     }
     dialog->message[0] = '\0';
     /* A displayed dialog is rebuilt only on a subsequent DialogDisplay call. */
@@ -161,6 +163,7 @@ void G_JassDialogDestroy(jassDialog_t *dialog) {
     if (!G_JassDialog(dialog)) return;
     DialogDebug("destroy dialog=%u", dialog->id);
     G_JassDialogClear(dialog);
+    G_EndJassNumber(dialog->script_id);
     dialog->inuse = false;
     dialog->visible_players = 0;
 }

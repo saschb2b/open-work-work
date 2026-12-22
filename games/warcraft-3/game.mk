@@ -399,6 +399,12 @@ test-oww-tick:
 	python3 tests/test_oww_tickprof.py
 	python3 tests/test_oww_tickhash.py
 
+# `oww.py match`: the lobby it writes, what it reads of a game and how it counts (tools/oww_match.py), on made-up
+# servers.
+.PHONY: test-oww-match
+test-oww-match:
+	python3 tests/test_oww_match.py
+
 # tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites), and
 # tools/oww.py build hands make the data folder .wc3data names (tools/oww.py make_data_args).
 .PHONY: test-oww-test
@@ -671,7 +677,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-lan-share test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-unity-shards test-oww-retail test-oww-clicks test-oww-input test-oww-media test-oww-clean test-oww-tick test-oww-test test-oww-ccache test-oww-data test-mkdocs-editor-nav test-design-system test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-android-build test-portmaster-build test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-lan-share test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-unity-shards test-oww-retail test-oww-clicks test-oww-input test-oww-media test-oww-clean test-oww-tick test-oww-match test-oww-test test-oww-ccache test-oww-data test-mkdocs-editor-nav test-design-system test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-android-build test-portmaster-build test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		test-site $(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-window test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression

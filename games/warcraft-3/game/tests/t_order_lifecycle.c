@@ -1109,10 +1109,10 @@ TEST(wc3_order_lifecycle, returning_creep_ignores_enemy_and_settles_beside_occup
     T_ASSERT(enemy->inuse);
 }
 
-/* An Ensnared returning creep stands in acquisition range of an enemy. Retail
- * returning creeps ignore enemies; the root only delays the return, and once it
- * expires the creep walks home and goes idle with no attack order. */
-TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) {
+/* A held returning creep stands in acquisition range of an enemy. Retail returning creeps ignore enemies; the hold only
+ * delays the return, and once it expires the creep walks home and goes idle with no attack order. Its walk waits under a
+ * net and ends with Entangling Roots (#2139, t_bind_orders.c), after which the guard sends it home again. */
+static void returning_creep_held(cstring_t buff, bool walk_ends) {
     creep_guard_setup_frame_world();
     edict_t *creep = scheduled_creep(-800, 100, 0);
     edict_t *enemy;
@@ -1122,13 +1122,15 @@ TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) 
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_RETURNING);
     /* The enemy arrives once the return is under way: one in range at combat end would be the creep's next target. */
     enemy = review_order_unit_at(100, 300, 0);
-    T_ASSERT(unit_addtimedstatus(creep, "BEer", 1, 2.0f));
+    T_ASSERT(unit_addtimedstatus(creep, buff, 1, 2.0f));
+    if (walk_ends) S_RootsEndOrder(creep);
     for (frame = 0; frame < 10; frame++) {
         creep_guard_run_frames(1);
         T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_RETURNING);
         T_ASSERT(!creep_guard_attacking(creep));
     }
-    T_ASSERT(creep->currentmove && creep->currentmove->think == ai_stand);
+    T_ASSERT(creep->currentmove);
+    T_EQ(creep->currentmove->think == ai_stand, walk_ends);
     T_FEQ(creep->s.origin2.x, 100, 0.001f);
     for (frame = 0; frame < 400 && creep->orders->creep_guard_phase == CREEP_GUARD_RETURNING; frame++) {
         creep_guard_run_frames(1);
@@ -1139,6 +1141,9 @@ TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) 
     T_ASSERT(!creep_guard_attacking(creep));
     T_ASSERT(enemy->inuse);
 }
+
+TEST(wc3_order_lifecycle, netted_returning_creep_ignores_enemy_then_walks_home) { returning_creep_held("Beng", false); }
+TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) { returning_creep_held("BEer", true); }
 
 /* A live Attack reaching a returning creep (Taunt, bot AI) is leashed combat,
  * never a failed return Move whose exhausted budget strands an unleashed fight. */

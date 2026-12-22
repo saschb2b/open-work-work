@@ -186,7 +186,7 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the speed 0 (any bonus aside) while
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
   translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
-  at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
+  at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their walk, and their speed stays the nominal one.
 - **Speed items and Wind Walk are percentages like the others.** See [the bonus fields](#which-field-holds-a-movement-speed-bonus).
 - **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
   the unit minimum of 150 is what a player sees, and the 140 only shows for a map or a unit type with a lower

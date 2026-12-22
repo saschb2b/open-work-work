@@ -106,6 +106,7 @@ uint32_t CreateDeadDestructableZ(jass_t *j) {
 }
 uint32_t RemoveDestructable(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
+    if (d) jass_endhandlenumber(j, 1);
     G_RemoveDestructable(d);
     return 0;
 }

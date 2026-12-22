@@ -1,16 +1,16 @@
 #ifdef BZ_TESTS
 /*
- * t_hashtable_stale_handle.c — a hashtable entry holding a removed unit, item or destructable keeps naming that
- * removed object, never what took its edict slot.
+ * t_hashtable_stale_handle.c — a hashtable entry holding a removed unit, item or destructable never gives what took
+ * that object's edict slot.
  *
- * 1.29.2's hashtables hold a reference to every handle saved in them, so a removed unit's entry still loads as the
- * removed unit: not null, the same GetHandleId, equal to a variable holding it, and natives given it do nothing. The
- * entry kept the raw edict pointer, so once G_Spawn gave the slot to something else LoadUnitHandle returned the
- * newcomer, the bug t_stale_handle.c covers for handles held in variables (Footmen Frenzy 9.0 removed a defeated
- * team's shops every 5 seconds and each call removed whatever had taken their slots). A save wrote the newcomer's id
- * for such an entry, so the load handed it the newcomer for good.
+ * In 1.29.2 the entry stays and loads as null, a removed unit's from the next timer on (hashtable-ended.j and
+ * hashtable-ended-when.j in tools/parity/probes/). A variable that held the unit is not null: it has the same
+ * GetHandleId, and natives given it do nothing. Our entry kept the raw edict pointer, so once G_Spawn gave the slot to
+ * something else LoadUnitHandle returned the newcomer, the bug t_stale_handle.c covers for handles held in variables
+ * (Footmen Frenzy 9.0 removed a defeated team's shops every 5 seconds and each call removed whatever had taken their
+ * slots). A save wrote the newcomer's id for such an entry, so the load handed it the newcomer for good.
  *
- * Covered: a unit entry while its slot is free and after a unit of another player took it; item, destructable and
+ * Covered: a unit entry at its removal and after a unit of another player took the slot; item, destructable and
  * widget entries; and a save holding a removed unit's entry and a live unit's entry.
  */
 #include "test.h"
@@ -50,28 +50,33 @@ static char const hs_script[] =
     "  call SaveUnitHandle(ht, 2, 0, newcomer)\n"
     "endfunction\n"
     "function check_removed takes nothing returns nothing\n"
-    "  local unit u = LoadUnitHandle(ht, 1, 0)\n"
-    "  call BJassAssert(HaveSavedHandle(ht, 1, 0), \"the removed unit's entry is kept\")\n"
-    "  call BJassAssert(u != null, \"a removed unit's entry loads as the removed unit, not null\")\n"
-    "  call BJassAssert(u == copy, \"the entry and a variable name the same removed unit\")\n"
-    "  call BJassAssert(GetHandleId(u) == shop_id, \"a removed unit keeps its handle id\")\n"
-    "  call BJassAssert(GetUnitTypeId(u) == 0, \"a removed unit has no type\")\n"
-    "  call BJassAssert(GetOwningPlayer(u) == null, \"a removed unit has no owner\")\n"
-    "  call BJassAssert(GetOwningPlayer(copy) == null, \"nor has it through a variable, also while its slot is free\")\n"
+    "  call BJassAssert(LoadUnitHandle(ht, 1, 0) != null, \"at its removal the entry still names the unit\")\n"
+    "  call BJassAssert(LoadUnitHandle(ht, 1, 0) == copy, \"as the variable does\")\n"
+    "  call BJassAssert(GetUnitTypeId(copy) == 0, \"a removed unit has no type, also while its slot is free\")\n"
+    "  call BJassAssert(GetOwningPlayer(copy) == null, \"nor an owner\")\n"
     "endfunction\n"
-    "function touch_shop takes nothing returns nothing\n"
-    "  local unit u = LoadUnitHandle(ht, 1, 0)\n"
-    "  call BJassAssert(u != newcomer, \"a removed unit is not the unit that took its slot\")\n"
-    "  call BJassAssert(LoadUnitHandle(ht, 2, 0) == newcomer, \"the newcomer's own entry names it\")\n"
-    "  call BJassAssert(GetUnitTypeId(newcomer) == 'hfoo', \"the newcomer is a footman\")\n"
+    "function check_gone takes nothing returns nothing\n"
+    "  call BJassAssert(HaveSavedHandle(ht, 1, 0), \"the removed unit's entry is kept\")\n"
+    "  call BJassAssert(LoadUnitHandle(ht, 1, 0) == null, \"and loads as null\")\n"
+    "  call BJassAssert(copy != null and copy != newcomer, \"the variable still names the removed unit\")\n"
+    "  call BJassAssert(GetHandleId(copy) == shop_id, \"which keeps its handle id\")\n"
+    "  call BJassAssert(GetUnitTypeId(copy) == 0, \"has no type\")\n"
+    "  call BJassAssert(GetOwningPlayer(copy) == null, \"and no owner\")\n"
+    "endfunction\n"
+    "function touch takes unit u returns nothing\n"
     "  call SetUnitPosition(u, 900.0, 900.0)\n"
     "  call SetUnitOwner(u, Player(3), true)\n"
     "  call KillUnit(u)\n"
     "  call RemoveUnit(u)\n"
     "endfunction\n"
+    "function touch_shop takes nothing returns nothing\n"
+    "  call BJassAssert(LoadUnitHandle(ht, 2, 0) == newcomer, \"the newcomer's own entry names it\")\n"
+    "  call BJassAssert(GetUnitTypeId(newcomer) == 'hfoo', \"the newcomer is a footman\")\n"
+    "  call touch(LoadUnitHandle(ht, 1, 0))\n"
+    "  call touch(copy)\n"
+    "endfunction\n"
     "function check_after_load takes nothing returns nothing\n"
-    "  call BJassAssert(HaveSavedHandle(ht, 1, 0), \"the removed unit's entry is kept\")\n"
-    "  call BJassAssert(LoadUnitHandle(ht, 1, 0) == null, \"a removed unit's entry saves as null, like a variable\")\n"
+    "  call check_gone()\n"
     "  call BJassAssert(LoadUnitHandle(ht, 2, 0) == newcomer, \"the newcomer's entry still names it\")\n"
     "  call BJassAssert(GetOwningPlayer(LoadUnitHandle(ht, 2, 0)) == Player(2), \"the newcomer is player 2's\")\n"
     "endfunction\n"
@@ -79,7 +84,7 @@ static char const hs_script[] =
     "  call RemoveUnit(LoadUnitHandle(ht, 2, 0))\n"
     "endfunction\n"
     "function check_newcomer_removed takes nothing returns nothing\n"
-    "  call BJassAssert(GetUnitTypeId(LoadUnitHandle(ht, 2, 0)) == 0, \"a loaded entry ends with its unit\")\n"
+    "  call BJassAssert(HaveSavedHandle(ht, 2, 0) and LoadUnitHandle(ht, 2, 0) == null, \"a loaded entry ends too\")\n"
     "endfunction\n";
 
 /* The footman of `player` the script created. */
@@ -101,8 +106,9 @@ static bool hs_call(cstring_t function) {
     return false;
 }
 
-/* The removed unit's entry, before and after a unit of player 2 took its slot: it loads as the removed unit while the
- * slot is free, and removing it again through the entry leaves the newcomer, whatever natives the script calls. */
+/* The removed unit's entry, before and after a unit of player 2 took its slot: it loads as the removed unit while time
+ * stands still and as null then, and removing it again through the entry or through the variable leaves the newcomer,
+ * whatever natives the script calls. */
 TEST(wc3_hashtable_stale_handle, removed_unit_entry_leaves_the_unit_that_took_its_slot) {
     edict_t *shop, *newcomer;
 
@@ -115,11 +121,12 @@ TEST(wc3_hashtable_stale_handle, removed_unit_entry_leaves_the_unit_that_took_it
     T_ASSERT(shop && !shop->inuse);
     T_ASSERT(hs_call("check_removed"));
     level.time += HS_REUSE_MS;
+    T_ASSERT(hs_call("check_gone"));
     T_ASSERT(hs_call("spawn_newcomer"));
     newcomer = hs_unit_of(2);
     T_ASSERT(newcomer == shop); /* the premise: the newcomer took the removed shop's slot */
     T_ASSERT(hs_call("remove_shop"));
-    T_ASSERT(hs_call("check_removed"));
+    T_ASSERT(hs_call("check_gone"));
     T_ASSERT(hs_call("touch_shop"));
     T_ASSERT(newcomer && newcomer->inuse);
     if (newcomer && newcomer->inuse) {
@@ -130,8 +137,8 @@ TEST(wc3_hashtable_stale_handle, removed_unit_entry_leaves_the_unit_that_took_it
     }
 }
 
-/* Item, destructable and widget entries removed, their slots taken by units: the entries read as removed objects and
- * the natives given them leave the units. */
+/* Item, destructable and widget entries removed, their slots taken by units: the entries load as null and the natives
+ * given that leave the units. */
 TEST(wc3_hashtable_stale_handle, removed_item_destructable_and_widget_entries_leave_their_slots_next_units) {
     static char const dest_slk[] =
         "ID;PWXL;N;E\n"
@@ -163,9 +170,12 @@ TEST(wc3_hashtable_stale_handle, removed_item_destructable_and_widget_entries_le
         "  call RemoveUnit(LoadUnitHandle(ht, 4, 0))\n"
         "endfunction\n"
         "function touch_all takes nothing returns nothing\n"
-        "  call BJassAssert(GetItemTypeId(LoadItemHandle(ht, 2, 0)) == 0, \"a removed item has no type\")\n"
+        "  call BJassAssert(HaveSavedHandle(ht, 2, 0) and LoadItemHandle(ht, 2, 0) == null, \"a removed item\")\n"
+        "  call BJassAssert(HaveSavedHandle(ht, 3, 0) and LoadDestructableHandle(ht, 3, 0) == null, \"a removed tree\")\n"
+        "  call BJassAssert(HaveSavedHandle(ht, 4, 0) and LoadWidgetHandle(ht, 4, 0) == null, \"a removed widget\")\n"
+        "  call BJassAssert(GetItemTypeId(LoadItemHandle(ht, 2, 0)) == 0, \"no item type\")\n"
         "  call BJassAssert(GetDestructableTypeId(LoadDestructableHandle(ht, 3, 0)) == 0, \"no destructable type\")\n"
-        "  call BJassAssert(GetWidgetLife(LoadWidgetHandle(ht, 4, 0)) == 0.0, \"a removed widget has no life\")\n"
+        "  call BJassAssert(GetWidgetLife(LoadWidgetHandle(ht, 4, 0)) == 0.0, \"no life\")\n"
         "  call SetItemPosition(LoadItemHandle(ht, 2, 0), 900.0, 900.0)\n"
         "  call KillDestructable(LoadDestructableHandle(ht, 3, 0))\n"
         "  call SetWidgetLife(LoadWidgetHandle(ht, 4, 0), 1.0)\n"

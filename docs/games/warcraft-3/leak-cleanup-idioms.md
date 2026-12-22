@@ -52,10 +52,10 @@ lifetime remain separate from the initial playback rule.
 handle ends its own way (`games/warcraft-3/jass/jdo.c`):
 
 - **Handles the VM owns** (locations, rects, forces, ...: `API_ALLOC`) are marked `invalid` by
-  `jass_invalidateownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
+  `jass_destroyownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
 - **Light handles** (groups, units, timers, text tags) record the host's serial when pushed
   (`G_JassHandleSerial` in `script/handle_serial.c`, given the type the handle was pushed with: only a `group` is looked up as a group, since some light handles are encoded values, not pointers), and `jass_handleended` compares it with the object's current
-  one. Handle equality compares the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
+  one. Handle equality compares the numbers, the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
   one more each time `G_AllocJassGroup` gives the slot out again, `~serial` while the slot is free
   (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start
   over at the same lifetime.
@@ -63,11 +63,13 @@ handle ends its own way (`games/warcraft-3/jass/jdo.c`):
 All JASS agent handle families (units, items, destructables, timers, groups, locations, triggers, forces, rects,
 effects, dialogs, buttons, multiboards, multiboard items, leaderboards, quests, quest items, regions, fog
 modifiers, hashtables, gamecaches, sounds, camera setups, timer dialogs, item pools, boolexprs, trigger
-conditions/actions, and events) receive a public ID from one continuous monotonic `0x100000+` creation counter
+conditions/actions, and events) receive a public ID from one `0x100000+` creation counter
 ([#1917](https://github.com/saschb2b/open-work-work/issues/1917)). A retired handle held in a script variable
-retains that ID without access to the old object or its replacement, including across save/load. An integer
-keyed by the old ID remains readable, and a stale stored group or removed unit handle in a hashtable never
-aliases a later slot occupant. Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,
+retains that ID without access to the old object or its replacement, including across save/load. A hashtable entry
+retains it too, but [loads as null](hashtables.md#when-an-entry-loads-as-null). Once no variable or entry names a
+destroyed object, [the next one gets its ID](handle-numbers.md#when-a-number-is-used-again), so a map that cleans up
+keeps its IDs low. An integer that kept the old ID can then find the new object's data.
+Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,
 `image`, `ubersplat`, `terraindeformation`) stay outside `0x100000+`. Covered by `wc3_jass_handle_ids.*`.
 
 ## Leaking costs
@@ -92,6 +94,24 @@ column. To repeat, pack a probe with `prepare` in `tools/oww_parity.py` into a m
 ```bash
 python3 tools/oww.py tick Maps/leak-leak.w3m --home build/tickleak/home --debug --runs 2 [--profile]
 ```
+
+### A script that cleans up keeps its size
+
+What the values that name one object share is a `jassref_t`, counted by those values. The last one frees it
+(`jass_freeref` in `jdo.c`), and with it the object when the VM owns that. Until December 2026 that held only for
+the VM's own objects. The record of a host's object (a unit, player, group, timer or trigger) stayed behind each time
+a native returned one, however well the map cleaned up. Measured on Lost Temple (release build, the process's
+resident memory once a second) with a 0.02 s timer that passes units and points through variables, arguments, arrays
+and a hashtable 200 times and makes and removes 200 locations and 5 groups:
+
+| Run | Memory at the start | Memory at the end |
+|---|---:|---:|
+| before, 160 s of game time | 477 MiB | 813 MiB, growing by 2 MiB each game second |
+| now, 160 s | 474 MiB | 501 MiB |
+| now, 610 s | 472 MiB | 500 MiB, the same for the last 500 s |
+
+`wc3_jass_handle_memory.*` counts the allocations that 200 more runs of a function leave, for each way a script gets
+or passes a handle. It has to be none.
 
 ## Measuring
 

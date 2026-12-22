@@ -428,6 +428,7 @@ static void G_RetainConsumedItemForUseEvent(edict_t *item);
 
 /* A perishable item without charges ends. */
 static void item_end_spent(edict_t *item) {
+    G_SpendJassNumber(item->script_id);
     G_EndItemLife(item, G_ItemState(item)->carrier);
     G_RetainConsumedItemForUseEvent(item);
 }

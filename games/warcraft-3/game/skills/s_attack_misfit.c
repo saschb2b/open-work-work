@@ -1,5 +1,6 @@
 /* s_attack_misfit.c: an attack at a unit no weapon of the attacker hits, or at one inside its minimum range (#3082,
- * #3083). Played in 1.29.2 by tools/parity/probes/input-misfit.txt. A click names the reason. The right button gives the
+ * #3083), or at one out of its reach while a net, roots or Purge's pause holds it (#2139). Played in 1.29.2 by
+ * tools/parity/probes/input-misfit.txt and input-held-clicks.txt. A click names the reason. The right button gives the
  * target order all the same, and the unit walks up to the target as a follower does. The Attack button orders nothing
  * while no selected unit can hit the target; with one that can, it gives the target order to all of them, and the others
  * walk up to it under that order. A script's order goes to the target's place instead (S_AttackOrderUsesPoint,
@@ -24,7 +25,12 @@ cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target) {
     uint32_t list = 0;
     if (!(target->svflags & SVF_MONSTER) || M_IsDead((edict_t *)target) || !misfit_armed(ent)) return NULL;
     if (S_UnitInvulnerable(target)) return "Notinvulnerable";
-    if (S_AttackCanTarget(ent, target)) return S_AttackTooClose(ent, target) ? "UnderRange" : NULL;
+    if (S_AttackCanTarget(ent, target)) {
+        if (S_AttackTooClose(ent, target)) return "UnderRange";
+        /* Fix (#2139): ours took the attack of a unit under a net, roots or Purge's pause at an enemy it cannot walk to,
+         * and it marched on the spot without a word (input-held-clicks.j). */
+        return S_UnitIsBound(ent) && S_AttackHeldShort(ent, target) ? "Notinrange" : NULL;
+    }
     FOR_LOOP(i, 2) if (S_UnitAttackSlotEnabled(ent, i)) list |= attacks[i]->targetsAllowed;
     if (list & kind) return S_UnitSpellImmune(target) ? "Immunetomagic" : NULL;
     if (!(list & (WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR))) return "Nounits";

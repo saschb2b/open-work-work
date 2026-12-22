@@ -66,7 +66,6 @@
 #include "units/ghost_draw.h"
 #include "script/jass_ability_presentation.h"
 #include <stdarg.h>
-#include <time.h>
 
 struct game_export globals;
 struct game_import gi;
@@ -1208,10 +1207,8 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
-        .HostObjectId       = G_JassHostObjectId,
+        .Numbers            = &jass_numbers,
         .IsZeroHandle       = G_JassIsZeroHandle,
-        .NewOwnedObjectId   = G_NewJassOwnedId,
-        .ObjectIdValid      = G_JassObjectIdValid,
         .HandleSerial       = G_JassHandleSerial,
     ));
 
@@ -1254,7 +1251,7 @@ static void G_InitGame(void) {
     /* A new random sequence per run. libc rand() had one only by accident (the renderer's particles drew from it);
      * the in-engine tests keep seed 1, the start they were written against. SetRandomSeed and the SC2API seed
      * still set it later. */
-    G_SeedRandom((uint32_t)time(NULL) ^ (uint32_t)gi.MonotonicMilliseconds());
+    G_SeedRandom(G_RunSeed());
 #endif
     fprintf(stderr, "Game initialization.\n");
     fprintf(stderr, "Game is starting up.\n");
@@ -1312,6 +1309,7 @@ static void G_ShutdownGame(void) {
     G_PreloadReset();
     UI_ResetHud();
     gi.SetPaused(false);
+    G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();

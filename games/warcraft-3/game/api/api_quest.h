@@ -119,7 +119,7 @@ uint32_t CreateDefeatCondition(jass_t *j) {
     return 1;
 }
 uint32_t DestroyDefeatCondition(jass_t *j) {
-    //handle_t whichCondition = jass_checkhandle(j, 1, "defeatcondition");
+    jass_destroyownedhandle(j, 1, "defeatcondition");
     return 0;
 }
 uint32_t DefeatConditionSetDescription(jass_t *j) {

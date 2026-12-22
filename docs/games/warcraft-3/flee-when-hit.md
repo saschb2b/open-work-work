@@ -4,6 +4,18 @@ A unit that has nothing to answer a hit with runs from the enemy that hit it. Un
 Footman whose `Aatk` a script removed, a wisp, a dummy. So does an armed unit whose weapon cannot reach the hitter,
 such as a Footman hit by a Gryphon Rider. Issue #1580. An idle [worker](#idle-workers) runs although it is armed.
 
+**An invulnerable hitter (#2139).** An armed unit runs from it as well, whether a script or Divine Shield protects it,
+and its friends stay where they are. Ours went for it and struck it for nothing. `hit-by-invulnerable.j`, 1.29.2: a
+Footman and a Rifleman hit once from 300 away, by a Footman beside them that attacks on, and by a Paladin under Divine
+Shield all got the Attack order to the point 300 away, again at each hit that found them idle. A Footman that was on an
+attack-move, fought another enemy or stood on Hold Position stayed at it.
+
+**A creep** steps back instead (`creep-flee.j`): Move (851986) straight away to the hitter's range plus 100, 190 from a
+Footman, 500 from a Rifleman, 550 from a Gryphon Rider. There it stands for good, also once the hitter is gone, and steps
+back again at the next hit: an invulnerable Footman drove a Gnoll 2000 away from its camp in 20 s. Its neighbour 200 away
+never came. It needs no sight of the hitter: 1000 away at midnight, when a Gnoll sees 800, gave the same step. Ours sent
+both at the invulnerable Footman, and a hitter the Gnoll could not reach had it run 300 as a player's unit does.
+
 **Who owns the defender matters (#2188).** Run
 `python3 tools/oww.py parity tools/parity/probes/unarmed-owner.j --record`. The probe reverses the owners
 of a disarmed Crypt Lord and its attacking Footman at the same spot. Both retail runs agreed. From
@@ -93,7 +105,8 @@ Still different in that probe: the item rows
 
 - it is idle: no [job](#a-job-comes-first), not a creep walking home;
 - the attacker is an enemy (`S_SpellIsEnemy`);
-- no weapon of the target can hit back (`attack_can_retaliate`), or it is an [idle worker](#idle-workers);
+- no weapon of the target can hit back or the attacker is invulnerable (`attack_can_retaliate`), or the target is an
+  [idle worker](#idle-workers);
 - it is not attacking already.
 
 When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). That function refuses in these cases:
@@ -102,12 +115,14 @@ When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). T
 - The unit cannot move (`AI_IMMOBILE`).
 - It is on Hold Position.
 - It is channelling or casting.
-- Its owner cannot see the attacker (`S_UnitIsHiddenFromPlayer`, `G_FowPlayerCanHoverEntity`).
+- Its owner cannot see the attacker (`S_SpellCasterSees`). The neutral owners have no fog and see everybody.
+- A net, roots or Purge's pause holds it ([units held where they are](bound-units.md)).
 
-**Unarmed computer guards (#2014).** Before the ordinary response, `G_BotFleeGuard`
-in `ai/g_bot_home.c` checks for a spawn guard without an AI script or enabled weapons.
-When the attacker has a matching primary weapon, the guard takes Move (851986) straight away
-by the weapon range plus 100. At the end of that move a non-Hero attack-moves to its original post.
+**The step (#2014, #2139).** Two kinds of unit take `S_FleeStep` instead of the 300: Move (851986) straight away from the
+attacker by the range of its primary weapon plus 100, if that weapon can hit the unit. A Neutral Hostile creep stays at
+its end (`creep_flee`). A computer's spawn guard without an AI script goes back (`G_BotFleeGuard`, `ai/g_bot_home.c`): at
+the end of that move a non-Hero attack-moves to its original post. In ours only an unarmed guard did, though an armed one
+hit by an invulnerable enemy does the same in 1.29.2 (`creep-flee.j`, scene 8).
 `BOT_HOMING_STEP` records the flee destination so a replacement move cancels the return.
 `G_BotMoveEnded` passes the finished step to the existing spawn return. Removing the guard
 also removes that assignment.
@@ -165,9 +180,12 @@ The 300-unit Attack order uses the same [point arrival](move-end-point.md) as Mo
 ## Differences that remain
 
 - Our walks start about 0.1 s before 1.29.2's after the order, on the flee and on a plain move alike.
+- A creep's step ends with the immediate order 851974 in 1.29.2. Ours raises it for a computer's units only.
 
 ## Tests and probes
 
-- `wc3_unarmed_flee.*` (`games/warcraft-3/game/tests/t_unarmed_flee.c`), `wc3_abun_unarmed.*` (`t_abun_unarmed.c`)
+- `wc3_unarmed_flee.*` (`games/warcraft-3/game/tests/t_unarmed_flee.c`), `wc3_guard_flight.*` (`t_guard_flight.c`),
+  `wc3_abun_unarmed.*` (`t_abun_unarmed.c`)
 - `tools/oww.py parity tools/parity/probes/flee-distance.j` (also `flee-sight.j`, `flee-cases.j`, `flee-order.j`,
-  `unarmed-flee.j`, `abun-disarm.j`). A changed probe needs `--record`, which runs 1.29.2 again.
+  `unarmed-flee.j`, `abun-disarm.j`, `hit-by-invulnerable.j`, `creep-flee.j`). A changed probe needs `--record`, which
+  runs 1.29.2 again.

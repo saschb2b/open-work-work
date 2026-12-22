@@ -48,6 +48,13 @@ typedef enum {
     jasstype_cfunction,
 } JASSTYPEID;
 
+/* An entry of a hashtable: the host's slot of the table, both keys and the kind of value, as each kind has its own. */
+typedef struct {
+    uint32_t table;
+    int32_t parent, child;
+    JASSTYPEID type;
+} jassKey_t;
+
 /* JASSHOST and JASSMODE moved to jass_api.h — included above */
 
 typedef struct {
@@ -135,7 +142,6 @@ uint32_t jass_pushnull(jass_t *j);
 uint32_t jass_pushinteger(jass_t *j, int32_t value);
 uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type);
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
-uint32_t jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, uint32_t script_id);
 uint32_t jass_pushboolexpr(jass_t *j, jassFunc_t const *func, cstring_t type);
 uint32_t jass_pushnumber(jass_t *j, float value);
 uint32_t jass_pushboolean(jass_t *j, bool value);
@@ -146,10 +152,20 @@ uint32_t jass_pushnullhandle(jass_t *j, cstring_t type);
 uint32_t jass_pushlocalplayer(jass_t *j); /* GetLocalPlayer() outside a player's context: one player per lane */
 /* A native presenting to one machine, called in the shared context: run it in each player's context, answer per player */
 uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native);
+
+/* Hashtables (jtable.c). What an entry holds keeps its object and number like a variable. */
+void jass_tablesave(jass_t *j, jassKey_t key, int index); /* the argument at `index` */
+bool jass_tableload(jass_t *j, jassKey_t key, cstring_t type); /* pushes it, a handle as `type`; false: no entry */
+uint32_t jass_tablehas(jass_t *j, jassKey_t key); /* pushes whether there is one */
+void jass_tableremove(jass_t *j, jassKey_t key);
+void jass_tableflushparent(jass_t *j, uint32_t table, int32_t parent);
+void jass_tableflush(jass_t *j, uint32_t table);
+bool jass_handlelives(jass_t *j, int index); /* an argument that a hashtable takes: neither null nor gone */
 handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type);
 handle_t jass_alloc(long size);
 void jass_free(handle_t ptr);
 jassContext_t const *jass_getcontext(jass_t *j);
+edict_t *jass_triggerunit(jassContext_t const *context); /* GetTriggerUnit */
 bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_callchattrigger_now(jass_t *j, trigger_t *trigger, uint32_t player, cstring_t text, cstring_t matched);

@@ -140,7 +140,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
-- [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order.
+- [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order, a creep out of the hitter's reach.
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
@@ -195,6 +195,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [Orders Without A Target, And Orders Without A Name](bare-orders.md): who takes `move`, `attack`, `harvest` or `repair` without a target and stops, and the ids `OrderId2String` does not know.
 - [Orders To A Stunned Or Paused Unit](held-orders.md): a stunned unit's order waits for the stun's end, a paused unit refuses all but `stop`, and both read 851973.
+- [Units Held Where They Are](bound-units.md): what a net, Entangling Roots and Purge's pause leave of an order, what the unit takes, refuses and fights then, and its dark buttons.
 - [Orders To A Unit That Is Not The Player's](neutral-orders.md): `IssueNeutral*Order` on any unit, what a stranger's unit refuses, and the answer to a building as a point order.
 - [What A Script May Aim A Spell At](script-spell-aims.md): the order natives with a spell on a unit, at a point and without a target, and the events each raises.
 - [Two Abilities On One Order](shared-orders.md): which spell of a unit takes an order two of them answer, and the cooldown each keeps for itself.
@@ -250,7 +251,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [DotA Custom-Map Playability](dota-map-playability.md): protected-MPQ load, hashtable demand, and map-imported object data for DotA 6.83d.
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants
-- [Handle numbers](handle-numbers.md): where `GetHandleId`'s count starts, when players and placed trees get theirs and what each native takes, measured in 1.29.2
+- [Handle numbers](handle-numbers.md): where `GetHandleId`'s count starts, when players and placed trees get theirs, what each native takes and when a number is used again, measured in 1.29.2
+- [Hashtables](hashtables.md): what an entry holds, when it loads as null, what each player's machine keeps, the order of a flush, limits and saves, measured in 1.29.2
 - [Group member order](group-member-order.md): which unit `FirstOfGroup` gives, the ids a group sorts by and the order queries meet units in, measured in 1.29.2
 - [Leak Cleanup Idioms](leak-cleanup-idioms.md): DestroyGroup, RemoveLocation, DestroyTrigger in a run-once trigger, DestroyEffect, dummy casters, fading text tags and maps that never clean up, measured against 1.29.2
 - [Ability Coverage](architecture/ability-coverage.md)
@@ -299,6 +301,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
 - [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [Footman Frenzy's research order](footman-frenzy-ai-research.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [the units a script takes from it](player-ai-released-units.md), [where a computer builds](ai-build-site.md), [where its expansion hall goes](ai-expansion-site.md), [when its units step back from a fight](ai-unit-flee.md), [when its town is threatened](ai-town-threatened.md), [when its Hero drinks a healing potion](ai-hero-potion-hit.md), [the walk of its attack captain](player-ai-captain-walk.md) and [that captain's retreat and allied defence, measured](player-ai-captain-measured.md).
+- [Computer against computer](match-runner.md): `tools/oww.py match`, series of games between two computers without a window, and who wins how often.
 - [Spell Events Of Repairing, Loading And Unloading](work-spell-events.md): when Repair, Load, Drop and a Burrow's Battle Stations and Stand Down raise the spell events, what they name, and which work raises none.
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [The hold after an instant cast](instant-cast-acquire-hold.md): an instant cast or a toggle stops the unit acquiring until its next ordinary order.

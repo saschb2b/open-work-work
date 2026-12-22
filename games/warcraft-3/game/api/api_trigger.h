@@ -59,10 +59,14 @@ static void QuestPeonStageLogRegistration(trigger_t *trigger, EVENTTYPE type,
 }
 
 uint32_t CreateTrigger(jass_t *j) {
-    uint32_t const script_id = G_UpcomingJassObjectId(j);
+    uint32_t script_id = G_AllocJassObjectId(j);
     trigger_t *trigger = G_AllocJassTrigger();
-    if (!trigger) { jass_rterror(j, "CreateTrigger: trigger registry is full"); return 0; }
-    trigger->script_id = level.last_jass_object_id = script_id;
+    if (!trigger) {
+        G_ReturnNewestJassObjectId(&script_id);
+        jass_rterror(j, "CreateTrigger: trigger registry is full");
+        return 0;
+    }
+    trigger->script_id = script_id;
     return jass_pushlighthandle(j, trigger, "trigger");
 }
 uint32_t DestroyTrigger(jass_t *j) {
@@ -76,6 +80,7 @@ uint32_t DestroyTrigger(jass_t *j) {
     if (!whichTrigger->destroyed) {
         whichTrigger->destroyed = true;
         whichTrigger->destroyed_at = level.time;
+        G_EndJassTriggerNumbers(whichTrigger);
     }
     FOR_LOOP(i, MAX_EVENTS) {
         event_t *event = &level.events.handlers[i];
@@ -210,6 +215,13 @@ uint32_t GetTriggerExecCount(jass_t *j) {
     trigger_t const *whichTrigger = jass_checkhandle(j, 1, "trigger");
     return jass_pushinteger(j, whichTrigger && !whichTrigger->destroyed ? (int32_t)whichTrigger->exec_count : 0);
 }
+/* DestroyTrigger gives an event's number back with the trigger's, whatever became of its unit, region or item before.
+ * 1.29.2 never gives back the one of an event about a timer, a dialog or a button that the script made, so those three
+ * natives push theirs without this (#2897, handle-reuse-events.j). */
+static uint32_t push_event(jass_t *j, event_t *event) {
+    G_JoinJassEvent(event->trigger, event);
+    return jass_pushlighthandle(j, G_EventHandle(event), "event");
+}
 /* Registrations own their subject/filter/limit data. Dispatch installs event
  * response context before conditions and actions, then restores it for nested
  * triggers; state-limit events fire on the qualifying transition. */
@@ -226,7 +238,7 @@ uint32_t TriggerRegisterVariableEvent(jass_t *j) {
     variable = gi.MemAlloc(strlen(varName) + 1); strcpy(variable, varName);
     evt->trigger = whichTrigger; evt->variable = variable; evt->limitop = *opcode; evt->limitval = limitval;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_VARIABLE_LIMIT, NULL, "variable");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterTimerEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -239,7 +251,7 @@ uint32_t TriggerRegisterTimerEvent(jass_t *j) {
     if (!(evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED))) return jass_pushnullhandle(j, "event");
     evt->trigger = whichTrigger; evt->timer = timer;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_TIMER_EXPIRED, NULL, "timer");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterTimerExpireEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -263,7 +275,7 @@ uint32_t TriggerRegisterGameStateEvent(jass_t *j) {
     evt->limitop = opcode ? *opcode : 0;
     evt->limitval = limitval;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_STATE_LIMIT, NULL, "game-state");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterDialogEvent(jass_t *j) {
     trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
@@ -293,7 +305,7 @@ static uint32_t api_register_unsupported(jass_t *j) {
     event_t *event = trigger ? G_MakeEvent(EVENT_UNSUPPORTED) : NULL;
     if (!event) return jass_pushnullhandle(j, "event");
     event->trigger = trigger;
-    return jass_pushlighthandle(j, event, "event");
+    return push_event(j, event);
 }
 uint32_t TriggerRegisterGameEvent(jass_t *j) {
     trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
@@ -304,7 +316,7 @@ uint32_t TriggerRegisterGameEvent(jass_t *j) {
     registration = G_MakeEvent((EVENTTYPE)*game_event);
     if (!registration) return jass_pushnullhandle(j, "event");
     registration->trigger = trigger;
-    return jass_pushlighthandle(j, registration, "event");
+    return push_event(j, registration);
 }
 
 /* The engine has no tournament finish events. Use the ordinary melee results. */
@@ -330,7 +342,7 @@ uint32_t TriggerRegisterEnterRegion(jass_t *j) {
     evt->filter = filter;
     evt->region = region;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_ENTER_REGION, NULL, "enter-region");
-    return jass_pushlighthandle(j, G_EventHandle(evt), "event");
+    return push_event(j, evt);
 }
 uint32_t GetTriggeringRegion(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
@@ -349,7 +361,7 @@ uint32_t TriggerRegisterLeaveRegion(jass_t *j) {
     evt->filter = filter;
     evt->region = region;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_LEAVE_REGION, NULL, "leave-region");
-    return jass_pushlighthandle(j, G_EventHandle(evt), "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterTrackableHitEvent(jass_t *j) {
     if (!jass_checkhandle(j, 2, "trackable")) return jass_pushnullhandle(j, "event");
@@ -369,7 +381,7 @@ uint32_t TriggerRegisterPlayerEvent(jass_t *j) {
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, *whichPlayerEvent, evt->subject, "player");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t GetTriggerPlayer(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->playerState, "player");
@@ -397,7 +409,7 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
                 evt->subject ? (long)(evt->subject - globals.edicts) : -1L,
                 whichTrigger ? (int)whichTrigger->disabled : -1);
     }
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -409,7 +421,7 @@ uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
     evt->state = *whichAlliance;
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 /* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
  * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the
@@ -432,7 +444,7 @@ uint32_t TriggerRegisterPlayerStateEvent(jass_t *j) {
     evt->trigger = whichTrigger; evt->state = *whichState; evt->limitop = *opcode; evt->limitval = limitval;
     evt->limit_seen = G_PlayerStateValue(PLAYER_NUM(whichPlayer), *whichState);
     QuestPeonStageLogRegistration(whichTrigger, EVENT_PLAYER_STATE_LIMIT, evt->subject, "player-state");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -452,7 +464,7 @@ uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
         memcpy(pattern, chatMessageToDetect ? chatMessageToDetect : "", size);
         evt->variable = pattern;
     }
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterDeathEvent(jass_t *j) {
     /* Fire whichTrigger when whichWidget dies.  "widget" is the base type of
@@ -469,7 +481,7 @@ uint32_t TriggerRegisterDeathEvent(jass_t *j) {
     G_SetEventSubject(evt, whichWidget);
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_UNIT_DEATH, evt->subject, "death");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterUnitStateEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -495,7 +507,7 @@ uint32_t TriggerRegisterUnitStateEvent(jass_t *j) {
     evt->limitop = *opcode;
     evt->limitval = limitval;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_STATE_LIMIT, whichUnit, "unit-state");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterUnitEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -519,7 +531,7 @@ uint32_t TriggerRegisterUnitEvent(jass_t *j) {
                 whichUnit ? (cstring_t)&whichUnit->class_id : "----",
                 whichTrigger ? (int)whichTrigger->disabled : -1);
     }
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterFilterUnitEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -533,7 +545,7 @@ uint32_t TriggerRegisterFilterUnitEvent(jass_t *j) {
     G_SetEventSubject(evt, whichUnit);
     evt->trigger = whichTrigger;
     evt->filter = filter;
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerRegisterUnitInRange(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -548,7 +560,7 @@ uint32_t TriggerRegisterUnitInRange(jass_t *j) {
     evt->range = range;
     evt->filter = filter;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_UNIT_IN_RANGE, evt->subject, "unit-in-range");
-    return jass_pushlighthandle(j, evt, "event");
+    return push_event(j, evt);
 }
 uint32_t TriggerAddCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -582,11 +594,15 @@ uint32_t TriggerAddCondition(jass_t *j) {
     }
     return jass_pushlighthandle(j, condition, "triggercondition");
 }
+static void condition_free(gTriggerCondition_t *condition) {
+    G_EndJassNumber(condition->script_id);
+    gi.MemFree(condition);
+}
 uint32_t TriggerRemoveCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerCondition_t *whichCondition = jass_checkhandle(j, 2, "triggercondition");
     if (!whichTrigger || !whichCondition) return 0;
-    REMOVE_FROM_LIST(gTriggerCondition_t, whichCondition, whichTrigger->conditions, gi.MemFree);
+    REMOVE_FROM_LIST(gTriggerCondition_t, whichCondition, whichTrigger->conditions, condition_free);
     return 0;
 }
 uint32_t TriggerClearConditions(jass_t *j) {
@@ -595,7 +611,7 @@ uint32_t TriggerClearConditions(jass_t *j) {
     /* DELETE_LIST frees the nodes without resetting the owning pointer. */
     gTriggerCondition_t *conditions = whichTrigger->conditions;
     whichTrigger->conditions = NULL;
-    DELETE_LIST(gTriggerCondition_t, conditions, gi.MemFree);
+    DELETE_LIST(gTriggerCondition_t, conditions, condition_free);
     return 0;
 }
 uint32_t TriggerAddAction(jass_t *j) {
@@ -629,20 +645,20 @@ uint32_t TriggerAddAction(jass_t *j) {
     }
     return jass_pushlighthandle(j, action, "triggeraction");
 }
+static void action_free(gTriggerAction_t *action) {
+    G_EndJassNumber(action->script_id);
+    gi.MemFree(action);
+}
 uint32_t TriggerRemoveAction(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerAction_t *whichAction = jass_checkhandle(j, 2, "triggeraction");
     if (!whichTrigger || !whichAction) return 0;
-    REMOVE_FROM_LIST(gTriggerAction_t, whichAction, whichTrigger->actions, gi.MemFree);
+    REMOVE_FROM_LIST(gTriggerAction_t, whichAction, whichTrigger->actions, action_free);
     return 0;
 }
 uint32_t TriggerClearActions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    gTriggerAction_t *actions;
-    if (!whichTrigger) return 0;
-    actions = whichTrigger->actions;
-    whichTrigger->actions = NULL;
-    DELETE_LIST(gTriggerAction_t, actions, gi.MemFree);
+    if (whichTrigger) G_LoseTriggerActions(whichTrigger);
     return 0;
 }
 uint32_t TriggerSleepAction(jass_t *j) {
@@ -772,18 +788,13 @@ uint32_t TriggerExecuteWait(jass_t *j) {
     jass_executetriggerwait(j, whichTrigger, context ? context->unit : NULL);
     return 0;
 }
-/* Fix (#3072): a player's SUMMON gave the summoner. 1.29.2's trigger unit there is the summoned one (event-filters.j),
- * while the unit's own SUMMON keeps the summoner. */
-uint32_t GetTriggerUnit(jass_t *j) {
-    jassContext_t const *context = jass_getcontext(j);
-    return jass_pushlighthandle(j, context->eventType == EVENT_PLAYER_UNIT_SUMMON ? context->source : context->unit, "unit");
-}
+uint32_t GetTriggerUnit(jass_t *j) { return jass_pushlighthandle(j, jass_triggerunit(jass_getcontext(j)), "unit"); }
 uint32_t GetTriggerWidget(jass_t *j) {
     /* The widget whose event fired this trigger.  Units/destructables/items are
      * all edicts, and the dispatcher passes the subject edict in as the context
      * unit (jass_executetrigger), so a death-registered trigger sees the dying
      * destructable here — e.g. SaveDyingWidget -> WidgetDropItem loot drops. */
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "widget");
+    return JassPushWidget(j, jass_getcontext(j)->unit);
 }
 
 uint32_t GetTriggerDestructable(jass_t *j) {
@@ -813,7 +824,7 @@ uint32_t BlzTriggerRegisterPlayerSyncEvent(jass_t *j) {
         memcpy(copy, prefix, size);
         evt->variable = copy;
     }
-    return jass_pushlighthandle(j, G_EventHandle(evt), "event");
+    return push_event(j, evt);
 }
 uint32_t BlzSendSyncData(jass_t *j) {
     cstring_t prefix;

@@ -155,7 +155,7 @@ TEST(wc3_spell, naga_ensnare_shows_fallback_buff_target_effect) {
     G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
 }
 
-/* Ground Bens keeps the order_move early-return lock used with BEer. */
+/* Ground Bens holds its victim where it is. The victim takes a walk for when it is free (1.29.2, #2139): t_bind_orders.c. */
 TEST(wc3_spell, ensnare_ground_bens_blocks_move) {
     ensFix_t fix; ens_setup(&fix, ENS_BENS_SLK);
     edict_t *wp;
@@ -174,9 +174,9 @@ TEST(wc3_spell, ensnare_ground_bens_blocks_move) {
     T_FEQ(fix.ground->unitinfo.FlyHeight, 0, 0.001f);
 
     wp = Waypoint_add(&(vec2_t){200, 0});
-    fix.ground->goalentity = NULL;
     order_move(fix.ground, wp);
-    T_ASSERT(fix.ground->goalentity != wp);
+    T_ASSERT(fix.ground->goalentity == wp);
+    T_ASSERT(!S_UnitCanTranslate(fix.ground));
     ens_done(fix);
 }
 
@@ -196,9 +196,9 @@ TEST(wc3_spell, ensnare_flyer_lands_and_locks) {
     T_ASSERT(fix.flyer->s.origin.z < 179.0f);
 
     wp = Waypoint_add(&(vec2_t){240, 0});
-    fix.flyer->goalentity = NULL;
     order_move(fix.flyer, wp);
-    T_ASSERT(fix.flyer->goalentity != wp);
+    T_ASSERT(fix.flyer->goalentity == wp);
+    T_ASSERT(!S_UnitCanTranslate(fix.flyer));
     ens_done(fix);
 }
 
@@ -253,11 +253,12 @@ TEST(wc3_spell, ensnare_roc_empty_buffid_and_recast) {
     T_EQ(G_UnitStatusLevel(fix.ground, BZ_BENS), 1);
     wp = Waypoint_add(&(vec2_t){300, 0});
     order_move(fix.ground, wp);
-    T_ASSERT(fix.ground->goalentity != wp);
+    T_ASSERT(fix.ground->goalentity == wp);
+    T_ASSERT(!S_UnitCanTranslate(fix.ground));
     ens_done(fix);
 }
 
-/* DataA/B lower FlyHeight over time; AI_FLYING clears immediately; DataC sets melee range. */
+/* DataA/B lower FlyHeight over time; AI_FLYING clears immediately; DataC is the least the unit's attack reaches. */
 TEST(wc3_spell, ensnare_flyer_gradual_land_uses_dataa_datab) {
     ensFix_t fix; ens_setup(&fix, ENS_GRADUAL_SLK);
     float mid;

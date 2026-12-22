@@ -324,7 +324,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 181 saves the time to a repair's next payment (native 321). */
 /* Browser version 182 saves the autocast a unit's other form has on (native 322). */
 /* Browser version 183 has queued buildings that are not paid (native 323). */
-static uint32_t const save_version = 183;
+/* Browser version 184 saves what holds each handle number and which numbers are free (native 324). */
+/* Browser version 185 has what a hashtable holds in the script machine's snapshot (native 325). */
+static uint32_t const save_version = 185;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -584,7 +586,9 @@ static uint32_t const save_version = 183;
 /* Version 321 has buildwork_t's gold_wait and lumber_wait, seconds to a repair's next payment, for what it owed (#3322). */
 /* Version 322 adds unitState_t.form_type and form_autocast: the autocast a unit's other form has on (#3324). */
 /* Version 323 has queued buildings without an indicator, which are not paid, and a queued Hold's id (#3328). */
-static uint32_t const save_version = 323;
+/* Version 324 appends G_JassNumberSnapshot and keeps the handle number of every hashtable entry (#2897). */
+/* Version 325 has what a hashtable holds in the script machine's snapshot, and from when it gives null for an object. */
+static uint32_t const save_version = 325;
 
 #endif
 
@@ -1031,10 +1035,9 @@ static field_t const texttag_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
-/* entries/capacity stay process-owned; WriteHashtables persists the entry payload. */
 static field_t const hashtable_fields[] = {
     F(ghashtable_s, inuse, F_INT),
-    F(ghashtable_s, retired, F_INT),
+    F(ghashtable_s, serial, F_INT),
     F(ghashtable_s, script_id, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -2781,130 +2784,6 @@ static bool ReadGroups(FILE *f, uint32_t count) {
     return true;
 }
 
-/* Nested HT_HANDLE types without a host domain (location/lightning/...) restore as null. */
-static void hashtable_log_unsupported_type(cstring_t type) {
-    static char last[MAX_HASHTABLE_TYPE];
-    if (!type) type = "";
-    if (!strcmp(last, type)) return;
-    snprintf(last, sizeof(last), "%s", type);
-    fprintf(stderr, "WC3 LoadGame: hashtable nested handle type '%s' has no host domain; restoring null\n", type);
-}
-
-static bool WriteHashtableEntry(FILE *f, hashtableEntry_t const *e) {
-    uint32_t type = (uint32_t)e->type;
-    int handle_id = -1;
-    if (!SaveBytes(f, &e->parent, sizeof(e->parent)) || !SaveBytes(f, &e->child, sizeof(e->child)) ||
-        !SaveBytes(f, &type, sizeof(type))) return false;
-    switch (e->type) {
-    case HT_INTEGER: return SaveBytes(f, &e->value.integer, sizeof(e->value.integer));
-    case HT_REAL: return SaveBytes(f, &e->value.real, sizeof(e->value.real));
-    case HT_BOOLEAN: return SaveBytes(f, &e->value.boolean, sizeof(e->value.boolean));
-    case HT_STRING: {
-        uint8_t present = !e->string_null;
-        return SaveBytes(f, &present, sizeof(present)) &&
-               (!present || SaveBytes(f, e->value.string, sizeof(e->value.string)));
-    }
-    case HT_HANDLE:
-        if (!SaveBytes(f, e->handle_type, sizeof(e->handle_type))) return false;
-        /* A removed unit's entry is null like a variable holding it: its slot's next occupant would have been written
-         * as the entry's id and handed to the entry after the load. */
-        if (e->value.handle && e->handle_type[0] && G_JassHandleSerial(e->value.handle, e->handle_type) == e->serial) {
-            uint32_t id = 0;
-            if (G_SaveJassHandle(e->handle_type, e->value.handle, &id)) handle_id = (int)id;
-            /* Stale or unsupported nested handles become null; keep the type string. */
-        }
-        return SaveBytes(f, &handle_id, sizeof(handle_id));
-    default:
-        fprintf(stderr, "WC3 SaveGame: unknown hashtable slot type %u\n", (unsigned)type);
-        return false;
-    }
-}
-
-static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
-    uint32_t type = 0;
-    int handle_id = -1;
-    memset(e, 0, sizeof(*e));
-    if (!LoadBytes(f, &e->parent, sizeof(e->parent)) || !LoadBytes(f, &e->child, sizeof(e->child)) ||
-        !LoadBytes(f, &type, sizeof(type))) return false;
-    e->type = (hashtableSlotType_t)type;
-    switch (e->type) {
-    case HT_INTEGER: return LoadBytes(f, &e->value.integer, sizeof(e->value.integer));
-    case HT_REAL: return LoadBytes(f, &e->value.real, sizeof(e->value.real));
-    case HT_BOOLEAN: return LoadBytes(f, &e->value.boolean, sizeof(e->value.boolean));
-    case HT_STRING: {
-        uint8_t present;
-        if (!LoadBytes(f, &present, sizeof(present)) || present > 1) return false;
-        e->string_null = present == 0;
-        return !present || (LoadBytes(f, e->value.string, sizeof(e->value.string)) &&
-                            e->value.string[sizeof(e->value.string) - 1] == '\0');
-    }
-    case HT_HANDLE: {
-        jassHandleDomain_t domain;
-        if (!LoadBytes(f, e->handle_type, sizeof(e->handle_type)) ||
-            !LoadBytes(f, &handle_id, sizeof(handle_id))) return false;
-        e->handle_type[sizeof(e->handle_type) - 1] = 0;
-        if (handle_id < 0 || !e->handle_type[0]) { e->value.handle = NULL; return true; }
-        if (!JassHandleDomain(e->handle_type, &domain)) {
-            hashtable_log_unsupported_type(e->handle_type);
-            e->value.handle = NULL;
-            return true;
-        }
-        e->value.handle = G_LoadJassHandle(e->handle_type, (uint32_t)handle_id);
-        e->serial = G_JassHandleSerial(e->value.handle, e->handle_type); /* the restored edict's lifetime, saved with it */
-        e->script_id = G_JassHostObjectId(e->value.handle, e->handle_type);
-        return true;
-    }
-    default:
-        fprintf(stderr, "WC3 LoadGame: unknown hashtable slot type %u\n", (unsigned)type);
-        return false;
-    }
-}
-
-static bool WriteHashtables(FILE *f) {
-    FOR_LOOP(i, MAX_HASHTABLES) {
-        hashtable_t *table = &level.hashtables[i];
-        uint32_t count;
-        if (!table->inuse) continue;
-        count = table->num_entries;
-        if (count > MAX_HASHTABLE_ENTRIES) {
-            fprintf(stderr, "WC3 SaveGame: hashtable %u entry count %u exceeds %u\n",
-                (unsigned)i, (unsigned)count, (unsigned)MAX_HASHTABLE_ENTRIES);
-            return false;
-        }
-        if (!SaveBytes(f, &count, sizeof(count))) return false;
-        FOR_LOOP(j, count) {
-            if (!WriteHashtableEntry(f, table->entries + j)) {
-                fprintf(stderr, "WC3 SaveGame: failed at hashtable %u entry %u\n", (unsigned)i, (unsigned)j);
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-static bool ReadHashtables(FILE *f) {
-    FOR_LOOP(i, MAX_HASHTABLES) {
-        hashtable_t *table = &level.hashtables[i];
-        uint32_t count = 0;
-        if (table->entries) { gi.MemFree(table->entries); table->entries = NULL; }
-        table->num_entries = table->capacity = 0;
-        if (!table->inuse) continue;
-        if (!LoadBytes(f, &count, sizeof(count)) || count > MAX_HASHTABLE_ENTRIES) {
-            fprintf(stderr, "WC3 LoadGame: failed at hashtable %u header\n", (unsigned)i);
-            return false;
-        }
-        if (count && !G_HashtableReserve(table, count)) return false;
-        FOR_LOOP(j, count) {
-            if (!ReadHashtableEntry(f, table->entries + j)) {
-                fprintf(stderr, "WC3 LoadGame: failed at hashtable %u entry %u\n", (unsigned)i, (unsigned)j);
-                return false;
-            }
-            table->num_entries = j + 1;
-        }
-    }
-    return true;
-}
-
 #ifdef __EMSCRIPTEN__
 /* The native format packs these hashes in the high half of 64-bit pointer
  * slots. wasm32 cannot do that: append the hashes after each raw edict, in
@@ -3372,13 +3251,15 @@ bool WriteGame(cstring_t filename) {
         }
     }
     if (!WritePools(f)) { fprintf(stderr, "WC3 SaveGame: failed at lifecycle pools\n"); goto done; }
-    /* After edicts: nested HT_HANDLE unit/item slots call G_LoadJassHandle, which
+    /* After edicts: the unit and item handles in variables and hashtables call G_LoadJassHandle, which
      * requires restored inuse bits. SV_Map runs main() first, so a pre-edict
      * resolve would see baseline slots and drop script-created units. */
-    if (!WriteHashtables(f)) { fprintf(stderr, "WC3 SaveGame: failed at hashtables\n"); goto done; }
     if (!WriteJass(f)) { fprintf(stderr, "WC3 SaveGame: failed at jass\n"); goto done; }
     if (!G_WriteHeroNames(f)) { fprintf(stderr, "WC3 SaveGame: failed at Hero names\n"); goto done; }
     if (!G_BotSnapshot(&(jassSnapshot_t){ f, WriteJassBytes }, false)) goto done;
+    if (!G_JassNumberSnapshot(&(jassSnapshot_t){ f, WriteJassBytes }, false)) {
+        fprintf(stderr, "WC3 SaveGame: failed at handle numbers\n"); goto done;
+    }
     if (!WriteFooter(f)) { fprintf(stderr, "WC3 SaveGame: failed at footer/checksum\n"); goto done; }
     ok = true;
 done:
@@ -3422,49 +3303,6 @@ static void RebindEntityModels(edict_t *ent) {
         ent->unit_state->attack2.weapon == WPN_MSPLASH || ent->unit_state->attack2.weapon == WPN_MBOUNCE ||
         ent->unit_state->attack2.weapon == WPN_ALINE || ent->unit_state->attack2.weapon == WPN_MLINE)
         ent->unit_state->attack2.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[1].art);
-}
-
-static bool ValidateSavedObjectIds(void) {
-    if (level.last_jass_object_id && !G_JassObjectIdValid(level.last_jass_object_id)) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS object id cursor\n");
-        return false;
-    }
-    FOR_LOOP(i, level.num_timers) if (level.timers[i].script_id &&
-        (!level.timers[i].lifetime_serial || !G_JassObjectIdValid(level.timers[i].script_id))) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS timer identity at slot %u\n", (unsigned)i);
-        return false;
-    }
-    FOR_LOOP(i, level.num_triggers) if (level.triggers[i].script_id &&
-        (!level.triggers[i].lifetime_serial || !G_JassObjectIdValid(level.triggers[i].script_id))) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS trigger identity at slot %u\n", (unsigned)i);
-        return false;
-    }
-    FOR_LOOP(i, level.num_effects) if (level.effects[i].script_id && !G_JassObjectIdValid(level.effects[i].script_id))
-        return false;
-    FOR_LOOP(i, MAX_HASHTABLES) if (level.hashtables[i].inuse && level.hashtables[i].script_id &&
-        !G_JassObjectIdValid(level.hashtables[i].script_id)) return false;
-    FOR_LOOP(i, level.num_regions) if (level.regions[i].inuse && level.regions[i].script_id &&
-        !G_JassObjectIdValid(level.regions[i].script_id)) return false;
-    FOR_LOOP(i, MAX_EVENTS) if (level.events.handlers[i].inuse && level.events.handlers[i].script_id &&
-        !G_JassObjectIdValid(level.events.handlers[i].script_id)) return false;
-    FOR_LOOP(i, MAX_JASS_DIALOGS) if (level.dialogs[i].inuse && level.dialogs[i].script_id &&
-        !G_JassObjectIdValid(level.dialogs[i].script_id)) return false;
-    FOR_LOOP(i, MAX_JASS_DIALOG_BUTTONS) if (level.dialog_buttons[i].inuse && level.dialog_buttons[i].script_id &&
-        !G_JassObjectIdValid(level.dialog_buttons[i].script_id)) return false;
-    FOR_LOOP(i, MAX_MULTIBOARDS) if (level.multiboards[i].inuse && level.multiboards[i].script_id &&
-        !G_JassObjectIdValid(level.multiboards[i].script_id)) return false;
-    FOR_LOOP(i, MAX_MULTIBOARD_ITEMS) if (level.multiboard_items[i].inuse && level.multiboard_items[i].script_id &&
-        !G_JassObjectIdValid(level.multiboard_items[i].script_id)) return false;
-    FOR_LOOP(i, ARRAY_COUNT(level.leaderboards)) if (level.leaderboards[i]->inuse && level.leaderboards[i]->script_id &&
-        !G_JassObjectIdValid(level.leaderboards[i]->script_id)) return false;
-    FOR_LOOP(i, MAX_TIMERDIALOGS) if (level.timer_dialogs[i].inuse && level.timer_dialogs[i].script_id &&
-        !G_JassObjectIdValid(level.timer_dialogs[i].script_id)) return false;
-    FOR_LOOP(i, MAX_QUESTS) if (level.quests[i].inuse) {
-        if (level.quests[i].script_id && !G_JassObjectIdValid(level.quests[i].script_id)) return false;
-        FOR_LOOP(j, MAX_QUESTITEMS) if (level.quests[i].items[j].inuse && level.quests[i].items[j].script_id &&
-            !G_JassObjectIdValid(level.quests[i].items[j].script_id)) return false;
-    }
-    return true;
 }
 
 bool ReadGame(cstring_t filename) {
@@ -3522,6 +3360,7 @@ bool ReadGame(cstring_t filename) {
         main_generation[i] = event->inuse && event->type != EVENT_GAME_ENTER_REGION &&
             event->type != EVENT_GAME_LEAVE_REGION ? event->handle_generation + 1 : 0;
     }
+    G_ClearJassNumbers(); /* main()'s counts; nothing read below counts until the saved ones are back at the end */
     if (!ReadMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 LoadGame: failed at level state\n"); fclose(f); return false;
     }
@@ -3532,7 +3371,7 @@ bool ReadGame(cstring_t filename) {
         fclose(f);
         return false;
     }
-    if (!ValidateSavedObjectIds()) { fclose(f); return false; }
+    if (!G_SavedObjectIdsValid()) { fclose(f); return false; }
     G_RebuildEventRegistryCache();
     /* A slot main() filled is live in the save, or the game retired it since (G_RetireEvent moves the generation on):
      * main()'s unit, trigger or timer went in play. Only region events were let through before, so any save past a
@@ -3610,13 +3449,15 @@ bool ReadGame(cstring_t filename) {
         }
     }
     if (!ReadPools(f)) { fprintf(stderr, "WC3 LoadGame: failed at lifecycle pools\n"); goto failed_entities; }
-    /* Nested hashtable unit/item handles resolve here, after edict inuse is restored. */
-    if (!ReadHashtables(f)) { fprintf(stderr, "WC3 LoadGame: failed at hashtables\n"); goto failed_entities; }
-    /* Sound-handle presentation state is part of the VM-owned handle payload;
+    /* Unit and item handles resolve here, after edict inuse is restored.
+     * Sound-handle presentation state is part of the VM-owned handle payload;
      * the snapshot version rejects older layouts before reconstruction. */
     if (!ReadJass(f)) { fprintf(stderr, "WC3 LoadGame: failed at jass\n"); goto failed_entities; }
     if (!G_ReadHeroNames(f)) { fprintf(stderr, "WC3 LoadGame: failed at Hero names\n"); goto failed_entities; }
     if (!G_BotSnapshot(&(jassSnapshot_t){ f, ReadJassBytes }, true)) goto failed_entities;
+    if (!G_JassNumberSnapshot(&(jassSnapshot_t){ f, ReadJassBytes }, true)) {
+        fprintf(stderr, "WC3 LoadGame: failed at handle numbers\n"); goto failed_entities;
+    }
     {
         saveFooter_t footer;
         /* ReadFooter already verified the checksum. The current payload must

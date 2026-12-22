@@ -17,6 +17,7 @@
   tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
   tools/oww.py clean [--yes]                        what finished agent sessions left; removed with --yes (oww_clean.py)
   tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
+  tools/oww.py match MAP A B [--games N]            computer against computer without a window; wins of each (oww_match.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
@@ -960,6 +961,19 @@ def main() -> int:
                                    "(default: the server tick's; '' for every thread)")
     k.add_argument("--top", type=int, default=20, help="--profile: functions printed of each ranking")
     k.add_argument("--profile-us", type=int, default=2000, help="--profile: microseconds of CPU between samples")
+    a = sub.add_parser("match", help="two computers against each other without a window, and how often each wins")
+    a.add_argument("map", help="melee map relative to WC3DATA, or the full path of one")
+    for name in "ab":
+        a.add_argument(name, metavar=name.upper(), help="RACE[:LEVEL], e.g. undead:normal; insane without a level")
+    a.add_argument("--games", type=int, default=4, help="games to play, the sides in swapped slots every other one")
+    a.add_argument("--minutes", type=float, default=60.0, help="game time after which a game is undecided")
+    a.add_argument("--jobs", type=int, default=0, help="games at once (default: half the processors)")
+    a.add_argument("--seed", type=int, help="the first game's seed, one more for each after it (default: the clock)")
+    a.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
+                   help="write FILE into the map as PATH, e.g. Scripts/human.ai=mine.ai; repeatable")
+    a.add_argument("--name", default="", help="folder in build/match/ (default: from the map and the sides)")
+    a.add_argument("--timeout", type=float, default=3600.0, help="wall seconds one game may take")
+    a.add_argument("--debug", action="store_true", help="the debug build instead of build/release")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
@@ -1053,6 +1067,13 @@ def main() -> int:
                                 if args.profile else None, args.hash)
         print(text)
         return 0 if ok else 1
+    if args.cmd == "match":
+        import oww_match
+        try:
+            return oww_match.run(args)
+        except (OSError, ValueError) as error:
+            print(f"match: {error}", file=sys.stderr)
+            return 2
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)

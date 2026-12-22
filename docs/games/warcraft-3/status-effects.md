@@ -77,6 +77,9 @@ others alerted anybody or was answered.
 where the missile lands. A trigger on it can remove either unit or order the caster elsewhere; the spell then ends
 without its effect, and a channel with its order. Tests: `games/warcraft-3/game/tests/t_spell_touch.c`.
 
+A net, Entangling Roots and Purge raise it by `S_SpellHoldTouch`, without the answer. That comes from `S_SpellHoldAnswer`
+once the hold lies, as [a held unit answers](bound-units.md#whom-it-fights).
+
 ## Source identity and application
 
 `unit_applystatus(unit, &app)` accepts a `status_application_t` and returns the

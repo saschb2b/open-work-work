@@ -53,6 +53,28 @@ typedef enum {
 /* Forward-declared; the game module defines playerState_s. */
 struct playerState_s;
 
+/* A handle's public number (GetHandleId). 1.29.2 gives a number that nothing holds any more to the next object it makes
+ * (#2897), so a value keeps with it which of the number's owners it means. {0} for a handle without one. */
+typedef struct {
+    uint32_t id;
+    uint32_t life; /* the number's owners up to this one */
+} jassNumber_t;
+
+/* The host's count of what holds each number: the object itself until its end, and every variable, argument, array
+ * element and hashtable entry set to it. The VM counts its values (jnumber.c), the host the rest (handle_reuse.c). */
+typedef struct {
+    uint32_t (*Of)(handle_t value, cstring_t type);    /* a host object's number, given on first sight; 0: it has none */
+    uint32_t *(*Slot)(handle_t value, cstring_t type); /* where the object keeps it; NULL: it is not the host's to keep */
+    uint32_t (*New)(jass_t *j, cstring_t type);        /* the number of a new VM-owned object */
+    bool (*Valid)(uint32_t id);                        /* a number the host has given, for saves */
+    uint32_t (*Life)(uint32_t id);
+    void (*Hold)(jassNumber_t number);
+    void (*Drop)(jassNumber_t number, handle_t value, cstring_t type); /* `value` was one that held it */
+    void (*End)(jassNumber_t number);                  /* its object was destroyed */
+    /* Hashtables give null for its object by now. `ended` is what the handle says, for a number without a count. */
+    bool (*Gone)(jassNumber_t number, bool ended);
+} jassNumbers_t;
+
 typedef struct {
     handle_t (*MemAlloc)(long size);
     void   (*MemFree)(handle_t ptr);
@@ -69,10 +91,7 @@ typedef struct {
     int32_t (*HandleId)(handle_t value);
     /* A live host slot with public ID zero can compare equal to null without losing its identity. */
     bool (*IsZeroHandle)(handle_t value);
-    /* Public object IDs for the tracked native lifetimes and VM-owned objects, with save-time range validation. */
-    uint32_t (*HostObjectId)(handle_t value, cstring_t type);
-    uint32_t (*NewOwnedObjectId)(jass_t *j, cstring_t type);
-    bool (*ObjectIdValid)(uint32_t id);
+    jassNumbers_t const *Numbers; /* public numbers of host and VM-owned objects; NULL: handles have none */
     /* Which lifetime of a host object `value` points at: a serial that changes when its storage is given to another
      * object (an edict slot to the next unit), 0 for an object without lifetimes. The VM records it when the host
      * pushes a light handle; jass_checkhandle gives NULL once it changed, so a removed unit's handle never reaches
@@ -193,10 +212,18 @@ handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
  * 1.29.2 does. NULL for any other handle. */
 int32_t const *jass_tovaluehandle(jass_t *j, int index);
 int32_t jass_gethandleid(jass_t *j, int index);
-/* The creation-order public ID captured on the handle ref, or 0 for non-identified handles. */
-uint32_t jass_handlestoredid(jass_t *j, int index);
-/* Mark a VM-owned, correctly typed handle unusable across all aliases. */
-void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
+/* The public number the handle has carried since it was made, which stays with it when its object is gone. */
+jassNumber_t jass_handlenumber(jass_t *j, int index);
+/* The argument's object is destroyed: another gets its number once nothing holds it. */
+void jass_endhandlenumber(jass_t *j, int index);
+/* Mark a VM-owned, correctly typed handle unusable across all aliases; false for one that is not or already was. */
+bool jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
+/* The same for a type whose number 1.29.2 gives to another object after it, which a sound's never is. */
+void jass_destroyownedhandle(jass_t *j, int index, cstring_t type);
+/* Where a condition's or filter's function keeps its number; 0 there makes the next Condition() of it a new object. */
+uint32_t *jass_functionnumber(jassFunc_t const *func);
+/* A trigger or unit is gone: threads that still answer it keep its number until they end. */
+void jass_holdthreads(jass_t *j, handle_t object, jassNumber_t number);
 /* Shared by aliases of an owned handle; allocate on first use when size is nonzero. */
 handle_t jass_ownedhandletransient(jass_t *j, int index, cstring_t type, uint32_t size);
 uint32_t  jass_pushnull(jass_t *j);
@@ -207,12 +234,6 @@ uint32_t  jass_pushboolean(jass_t *j, bool value);
 uint32_t  jass_pushstring(jass_t *j, cstring_t value);
 uint32_t  jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
-/* A host object's handle as it was at lifetime `serial` (jassHost_t.HandleSerial when the host stored it, as a
- * hashtable entry does): once the object's storage holds another lifetime it names the removed object, like a
- * handle held in a variable since then. jass_pushlighthandle is this with the object's current serial. */
-uint32_t  jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial);
-/* Same as jass_pushlifetimehandle, preserving an explicit public script_id even after slot reuse. */
-uint32_t  jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, uint32_t script_id);
 uint32_t  jass_pushboolexpr(jass_t *j, struct jass_function const *func, cstring_t type);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
