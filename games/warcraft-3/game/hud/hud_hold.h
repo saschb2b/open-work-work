@@ -8,6 +8,4 @@ bool HUD_HoldShown(edict_t *holder, gameClient_t *viewer);   /* does this player
 bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder); /* since the last call for this view */
 void HUD_WriteHold(edict_t *holder, cstring_t name);
 
-cstring_t HUD_UnitClassLabel(edict_t const *ent); /* hud_infopanel.c: the class under a unit's name, NULL without one */
-
 #endif

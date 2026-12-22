@@ -1434,14 +1434,6 @@ void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
 }
 #endif
 
-/* The class under a unit's name. The Abomination shows its Undead classification, independent of the player's race
- * (#2363), and a Transport Ship that it is mechanical (#2433). */
-cstring_t HUD_UnitClassLabel(edict_t const *ent) {
-    if (ent->class_id == MAKEFOURCC('o','b','o','t') && G_UnitIsMechanical(ent))
-        return G_DataConfigValue("Categories", "MechanicalClass");
-    return G_UnitHasClassification(ent, 14) ? G_DataConfigValue("Categories", "UndeadClass") : NULL;
-}
-
 static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_hero, gameClient_t *viewer) {
     char class_text[128];
     frameDef_t *unit_action_label;
@@ -1504,9 +1496,9 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
             UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
             UI_SetHidden(hud.simple.SimpleClassValue, false);
         } else {
-            cstring_t const label = HUD_UnitClassLabel(ent);
-            UI_SetText(hud.simple.SimpleClassValue, "%s", label ? label : "");
-            UI_SetHidden(hud.simple.SimpleClassValue, !label || !*label);
+            HUD_UnitClassLine(ent, class_text, sizeof(class_text));
+            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
+            UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
         }
         hud.simple.SimpleProgressIndicator->Stat = 0;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, true);
@@ -1564,9 +1556,8 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     uint32_t slots[2], count = InfoPanelAttacks(ent, slots);
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
-        /* SimpleNameValue owns the Warcraft title font/anchors. Ordinary units
-         * have no synthetic "Level N <type>" line; Heroes use the XP bar in
-         * that slot instead of a duplicate level/class label. */
+        /* SimpleNameValue owns the Warcraft title font/anchors. Heroes use the XP bar in
+         * the slot of an ordinary unit's level and class (hud_class_line.c). */
         HideLegacyUnitStats();
         if (HUD_HoldShown(ent, viewer)) {
             HUD_WriteHold(ent, is_hero ? name : unit_name);

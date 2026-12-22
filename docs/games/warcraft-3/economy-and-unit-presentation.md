@@ -659,7 +659,7 @@ current-level XP fraction. Hovering the bar shows cumulative XP against the next
 `500 / 900` at the start of level 3 and `700 / 900` halfway through it. The capped bar reads `5400 / 5400` and is
 filled. The game authors the totals and the near-source placement marker on the status-bar frame. The shared
 info-panel presenter places the compact tooltip beside the bar with either Enhanced Tooltips setting.
-Ordinary units keep the class line empty. Heroes populate `SimpleClassValue` through
+Ordinary units show [a creep's level and one class](unit-class-line.md) there. Heroes populate `SimpleClassValue` through
 `INFOPANEL_LEVEL_CLASS`, for example `Level 2 Paladin`. Runtime values may override a status-bar value, but its geometry and anchors
 stay FDF-authored.
 
