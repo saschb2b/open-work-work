@@ -43,7 +43,7 @@ Runtime checks should cover at least:
 24. Select an unfinished Human building and verify `CmdCancelBuild` appears; clicking either it or the active construction icon cancels the structure.
 25. Cancel an undamaged Human construction with known paid costs and verify the payer receives the 75% base gold/lumber refund, while subsequent cancellation attempts refund nothing.
 26. Cancel a Human construction with primary/additional builders and verify every Repair participant is released and stops spending power-build resources.
-27. Verify construct-cancel events precede the ordinary death events and `GetCancelledStructure()` resolves the unfinished building.
+27. Verify construct-cancel events follow the ordinary death events and `GetCancelledStructure()` resolves the unfinished building.
 28. Cancel or destroy a footprint-bearing building and verify the vacated footprint becomes pathable immediately.
 29. Enter normal building placement and verify the snapped footprint displays an approximately 90%-alpha green per-cell terrain plan beneath the ghost.
 30. Move the ghost across unwalkable/unbuildable terrain or outside the map and verify only affected preview cells turn red.
@@ -52,7 +52,7 @@ Runtime checks should cover at least:
 33. Verify a build-on-target structure keeps normal ghost snapping but does not display the coloured grid until parent-target preview metadata is implemented.
 34. Start Orc construction and verify the Peon is hidden, paused, invulnerable, and returned outside the completed/cancelled structure.
 35. Start Undead construction and verify the Acolyte remains visible for the summon-work window, is released before completion, and the building continues autonomously.
-36. Start Night Elf Ancient construction and verify the Wisp leaves Food Used while inside, is consumed on completion, and is restored with Food Used on cancellation/destruction.
+36. Start Night Elf Ancient construction and verify the Wisp leaves Food Used while inside, is consumed on completion, is restored with Food Used on cancellation, and dies with the site on destruction.
 37. Attempt standard or Human Repair on autonomous Orc/Undead/Night Elf construction and verify it is rejected rather than adding a second construction clock.
 38. Save/load while a race-owned construction worker is attached and verify the `construction.worker` edict reference and lifecycle flags round-trip.
 39. Place a gold-return Town Hall-class ghost 704 by 256 world units (749.1) from a live Gold Mine and verify the whole preview footprint is red and clicking reports `Unable to build so close to the gold mine.`; move the snapped centre to exactly 768 units on an axis and verify the mine-distance rule no longer rejects it.

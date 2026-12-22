@@ -432,9 +432,10 @@ static bool cannibalize_command(edict_t *caster, edict_t *clent, abilityitem_t c
         show_no_usable_corpse(caster);
         return false;
     }
-    if (cannibalize_in_range(caster, corpse)) {
+    /* Fix (#3292): one that stands at the corpse begins after its order too, as in 1.29.2; it cast inside the call.
+     * Only one that cannot walk, whose approach would be refused, still does. */
+    if (cannibalize_in_range(caster, corpse) && !cannibalize_can_approach(caster))
         return S_CastNoTargetSpell(caster, spell->code);
-    }
     {
         edict_t *approach = cannibalize_approach_target(corpse);
         if (!approach || !cannibalize_can_approach(caster)) return false;
@@ -588,6 +589,11 @@ static edict_t *raise_dead_corpse(edict_t *caster, uint32_t code, float range) {
     return corpse;
 }
 
+/* The corpse `caster`'s Raise Dead `code` would raise now, which its events name (spell_cast_event); NULL for none. */
+edict_t *S_RaiseDeadCorpse(edict_t *caster, uint32_t code) {
+    return raise_dead_corpse(caster, code, raise_dead_search_range(caster));
+}
+
 static bool raise_dead_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     float range;
     (void)st;
@@ -618,6 +624,7 @@ static void raise_dead_spawn_group(edict_t *caster, abilityitem_t const *spell, 
         raise_dead_add_authored_buff(summon, buff, level);
         G_SpawnAbilityEffectAtPoint(spell->code, WC3_EFFECT_EFFECT, 0, &summon->s.origin2, true);
         gi.LinkEntity(summon);
+        G_RunEventsNow(); /* one Skeleton's before the next is raised (#3078, S_SummonAbilityUnits) */
     }
 }
 

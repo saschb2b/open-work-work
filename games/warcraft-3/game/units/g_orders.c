@@ -37,8 +37,11 @@
  * to "avengerform" and "unavengerform": its profile names "sphinxform", which has no id. Orb of Annihilation (Afak, and
  * Quill Spray, ANak, of its code) is bound to its three as Cold Arrows is: neither profile names an order (#3323,
  * destroyer-form-orders.j: ours refused all of them and raised events of id 0). Mana Shield (ANms) is bound to its two
- * for the creeps' ACmf, whose profile names "manashield", which has no id. A name appears twice when two stock abilities
- * share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's ability catalog through G_OrderDefinitionInfo. */
+ * for the creeps' ACmf, whose profile names "manashield", which has no id. Raise Dead (Arai) is bound to its three and
+ * to "instant": 1.29.2 refuses a script's "raisedead" and casts on that (#3292, corpse-targets.j); the three stay its
+ * own orders (ability_class_orders reads the first three rows). A name appears twice when two stock abilities share its
+ * order. Read by G_OrderId, G_OrderId2String and the SC2 API's ability catalog through
+ * G_OrderDefinitionInfo. */
 typedef struct {
     cstring_t name;
     uint32_t id;
@@ -201,10 +204,10 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "curseoff", 852192, 0 },
     { "freezingbreath", 852195, 0 },
     { "possession", 852196, 0 },
-    { "raisedead", 852197, 0 },
-    { "raisedeadon", 852198, 0 },
-    { "raisedeadoff", 852199, 0 },
-    { "instant", 852200, 0 },
+    { "raisedead", 852197, MAKEFOURCC('A','r','a','i') },
+    { "raisedeadon", 852198, MAKEFOURCC('A','r','a','i') },
+    { "raisedeadoff", 852199, MAKEFOURCC('A','r','a','i') },
+    { "instant", 852200, MAKEFOURCC('A','r','a','i') },
     { "requestsacrifice", 852201, 0 },
     { "restoration", 852202, 0 },
     { "restorationon", 852203, 0 },

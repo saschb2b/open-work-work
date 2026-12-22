@@ -12,11 +12,40 @@ typedef struct walkPart_s {
     walkTiming_t timing;
 } walkPart_t;
 
-typedef struct {
-    walkPart_t *head, *tail;
-} walkBatch_t;
+typedef struct { walkPart_t *head; } walkBatch_t; /* in the order of walk_compare */
 
 static walkBatch_t *collecting;
+
+/* How many waypoints were handed out since the one `unit` walks to: the fewer, the later its order came. A walk to
+ * anything else (a unit, an item) counts as the oldest; who comes first there is not measured. */
+static uint32_t walk_age(edict_t const *unit) {
+    uint32_t const count = level.waypoints.count;
+    uint32_t const slot = unit->goalentity ? (uint32_t)(unit->goalentity - g_edicts) - level.waypoints.base : count;
+    return slot < count ? (level.waypoints.cursor + count - 1 - slot) % count : UINT32_MAX;
+}
+
+/* Which of two units that cross in one tick comes first. Fix (#3196): 1.29.2 takes the one that was ordered last
+ * (region-moment-order.j); ours went by entity. Units sent to one point share its waypoint, and the newer one counts as
+ * the one ordered later. */
+static int walk_compare(edict_t const *a, edict_t const *b) {
+    uint32_t const left = walk_age(a), right = walk_age(b);
+    if (left != right) return left < right ? -1 : 1;
+    return (a->serial < b->serial) - (a->serial > b->serial);
+}
+
+static int compare_walkers(void const *a, void const *b) {
+    return walk_compare(*(edict_t *const *)a, *(edict_t *const *)b);
+}
+
+/* The region triggers of the units that moved in this frame's entity pass. A filter can move or remove a later one. */
+void G_TouchWalkers(edict_t **walkers, uint32_t count) {
+    qsort(walkers, count, sizeof(*walkers), compare_walkers);
+    FOR_LOOP(i, count) {
+        edict_t *ent = walkers[i];
+        if (ent->inuse && G_UnitIsWorldActive(ent) && memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
+            G_TouchRegions(ent, &ent->old_origin);
+    }
+}
 
 static bool walk_crosses(vec2_t const *from, vec2_t const *to) {
     if (floorf(from->x / REGION_CELL_SIZE) == floorf(to->x / REGION_CELL_SIZE) &&
@@ -53,9 +82,9 @@ vec2_t G_WalkCrossing(edict_t *unit, vec2_t end, walkTiming_t timing) {
         *part = (walkPart_t){ .unit = unit, .goal = unit->goalentity, .spawn = unit->spawn_time,
             .generation = move_goal_generation(unit->goalentity), .point = at, .end = end,
             .timing = { timing.stride, timing.stride } };
-        if (collecting->tail) collecting->tail->next = part;
-        else collecting->head = part;
-        collecting->tail = part;
+        walkPart_t **link = &collecting->head;
+        while (*link && walk_compare(unit, (*link)->unit) >= 0) link = &(*link)->next;
+        part->next = *link, *link = part;
         return at;
     }
     return end;

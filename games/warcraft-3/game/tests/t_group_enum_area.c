@@ -104,4 +104,35 @@ TEST(wc3_group_enum_area, range_includes_the_radius) {
         "  call BJassAssert(not IsUnitInGroup(outside, g), \"a unit at distance 501 is excluded\")\n"
         "endfunction\n"));
 }
+
+/* An invisible ward or trap wears the flag of a unit ShowUnit hides, and area queries left it out with those; 1.29.2
+ * finds a Sentry Ward (summon-spots.j, #3158). ShowUnit(ward, false) on it is not told apart. */
+TEST(wc3_group_enum_area, an_invisible_ward_is_found) {
+    static uint32_t const wards[] = {
+        MAKEFOURCC('A', 'e', 'y', 'e'), // Sentry Ward
+        MAKEFOURCC('A', 's', 't', 'a'), // Stasis Trap
+    };
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  unit ward = null\n"
+        "  group g = CreateGroup()\n"
+        "endglobals\n"
+        "function CheckWard takes nothing returns nothing\n"
+        "  call GroupEnumUnitsInRange(g, 200.0, 100.0, 200.0, null)\n"
+        "  call BJassAssert(IsUnitInGroup(ward, g), \"in range\")\n"
+        "  call GroupEnumUnitsInRect(g, Rect(0.0, 0.0, 400.0, 200.0), null)\n"
+        "  call BJassAssert(IsUnitInGroup(ward, g), \"in the rect\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  set ward = CreateUnit(Player(0), 'hfoo', 200.0, 100.0, 0.0)\n"
+        "endfunction\n"));
+    FOR_LOOP(i, sizeof(wards) / sizeof(*wards)) {
+        FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h', 'f', 'o', 'o'))
+            ent->summon_ability = wards[i], ent->s.renderfx |= RF_HIDDEN;
+        jass_callbyname(level.vm, "CheckWard", false);
+        T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
+    }
+}
 #endif

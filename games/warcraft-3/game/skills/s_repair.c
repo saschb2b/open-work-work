@@ -320,7 +320,9 @@ static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bo
         return handler == CAbilityRepair && data && site->paused &&
                (primary || data->level[0].data[3].number > 0.0f);
     }
-    return target->health.value < target->health.max_value;
+    /* A target that turned whole at the worker's hands or by a script keeps it at work until it next looks (#3274). */
+    workCast_t const *cast = G_GetWorkCast(ent);
+    return target->health.value < target->health.max_value || (cast && cast->finished && ent->build == target);
 }
 
 static float repair_range(AbilityData_t const *data, edict_t const *target) {
@@ -378,6 +380,7 @@ static bool repair_cast_begin(edict_t *ent) {
     if (S_WorkCastActive(ent)) return true;
     if (!S_WorkCastBegin(ent, work->ability, building, work->self_given ? NULL : &building->s.origin2) ||
         ent->build != building) return false;
+    G_GetWorkCast(ent)->finished = !G_GetConstruction(building);
     if (S_RepairPayFirst(ent, building)) return true;
     /* The player spent the money while the worker walked (#3322). */
     repair_stop_reason(ent, "unaffordable");
@@ -633,12 +636,13 @@ static void ai_repair(edict_t *ent) {
                 if (building->serial != building_serial) ent->build = NULL;
                 repair_stop_reason(ent, "construction_complete");
             }
-        } else if (!S_RepairPay(ent, building, (float)FRAMETIME / 1000.0f)) {
+        } else if (S_RepairPay(ent, building, (float)FRAMETIME / 1000.0f) == REPAIR_SHORT) {
             FILTER_EDICTS(other, S_RepairHelps(other, building)) repair_stop_reason(other, "unaffordable");
         }
         return;
     }
 
+    bool whole = hp->value >= hp->max_value;
     if (data) {
         UnitBalance_t const *balance = building->data.UnitBalance;
         float seconds = (float)FRAMETIME / 1000.0f;
@@ -656,12 +660,14 @@ static void ai_repair(edict_t *ent) {
         float total_time = duration * time_ratio;
         hp_rate = hp->max_value / total_time;
         G_AddHealth(building, hp_rate * seconds);
-        if (hp->value < hp->max_value && !S_RepairPay(ent, building, seconds)) {
+        repairPay_t const pay = S_RepairPay(ent, building, seconds);
+        if (pay == REPAIR_SHORT) {
             repair_stop_reason(ent, "unaffordable");
             return;
         }
+        whole = pay == REPAIR_WHOLE;
     }
-    if (hp->value >= hp->max_value) {
+    if (whole) {
         G_SetHealth(building, hp->max_value);
         /* Repair completes the worker's order; the target may still be training, researching, or attacking. */
         repair_stop_reason(ent, "repair_complete");

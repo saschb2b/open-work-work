@@ -52,6 +52,11 @@ A hundred more hostile creeps made by `main` add about 60. A hundred Ogres of Pl
 A unit counts in the first cell its collision box touches inside the query's box. 64 Footmen 32 apart are met in runs
 of eight, along both axes. The filter runs in this order. The group then sorts by the rules above.
 
+The area queries leave out units `ShowUnit` hides and those with Locust, before the filter. An invisible ward or trap is
+in: 1.29.2's `GroupEnumUnitsInRect` found a Sentry Ward (`summon-spots.j`,
+[#3158](https://github.com/saschb2b/open-work-work/issues/3158)), ours left it out with the hidden ones, whose render flag
+it shares. Not measured: `IsUnitHidden` for a ward, and a ward a script hides. Test: `wc3_group_enum_area.*`.
+
 ## Gaps
 
 - The exact number of free places differs by a few units from map to map (first table). What a creep frees is not read

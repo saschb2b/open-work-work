@@ -12,6 +12,7 @@
 #include "skills/s_channel_end.h"
 #include "units/leave_orders.h"
 #include "units/moving_building.h"
+#include "units/script_order.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -459,16 +460,18 @@ void G_RunEntities(void) {
         if (!ent->inuse) continue;
         G_RunEntity(ent);
     }
+    static edict_t *walkers[MAX_ENTITIES];
+    uint32_t walked = 0;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
         if (!ent->inuse) continue;
         /* A new unit nobody told of (a Hippogryph Rider, a Rune of Rebirth's) enters in the frame it was made. A
          * trainee is made when it is queued here, and waits for ShowTrainedUnit. */
         if (!G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) G_UnitEnteredWorld(ent);
-        if (!G_UnitIsWorldActive(ent)) continue;
-        if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t))) continue;
-        G_TouchRegions(ent, &ent->old_origin);
+        if (!(ent->svflags & SVF_MONSTER) || !G_UnitIsWorldActive(ent)) continue;
+        if (memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t))) walkers[walked++] = ent;
     }
+    G_TouchWalkers(walkers, walked);
     G_LookForUnitsInRange();
     G_RunRescues();
 }
@@ -509,6 +512,26 @@ static bool events_hold(gameEvent_t const *evt) {
     return true;
 }
 
+/* The order whose own event runs, where it was over before the event could: "stop" and 851974 of a unit taking up a
+ * guard, each ended as it is given (G_PublishGuardOrders). Owner: events_execute; read by GetUnitCurrentOrder. */
+typedef struct { edict_t const *unit; uint32_t id; } endedOrder_t;
+static endedOrder_t events_ended_order;
+
+uint32_t G_EndedOrderInItsEvent(edict_t const *unit) {
+    return unit && events_ended_order.unit == unit ? events_ended_order.id : 0;
+}
+
+/* Fix (#3334): 1.29.2 runs an order's triggers inside the order, so GetUnitCurrentOrder reads a guard's "stop" and
+ * 851974 there and 0 once CreateUnit is back (destroyer-form-orders.j, case "poor"); ours read 0 in both events. An
+ * order a trigger gives the unit in there runs its own events first and takes the outer one's place. */
+static void events_execute(gameEvent_t *evt, uint32_t n) {
+    bool const issued = evt->type == EVENT_PLAYER_UNIT_ISSUED_ORDER || evt->type == EVENT_UNIT_ISSUED_ORDER;
+    endedOrder_t const outer = events_ended_order;
+    if (issued) events_ended_order = MAKE(endedOrder_t, evt->edict, G_GetCurrentOrderId(evt->edict) ? 0 : evt->value);
+    G_ExecuteEvent(evt, n);
+    if (issued) events_ended_order = outer.unit == evt->edict ? MAKE(endedOrder_t, NULL) : outer;
+}
+
 /* Dispatch every queued event in order. Each is taken off the queue before its triggers see it, so G_RunEventsNow
  * from inside one of them goes on with the next and never dispatches it twice. */
 static void events_drain(uint32_t end) {
@@ -519,7 +542,7 @@ static void events_drain(uint32_t end) {
         gameEvent_t evt = *G_QueuedEvent(n);
         if (events_now && event_is_touch(evt.type) && events_hold(&evt)) continue;
         if (G_RegionEventsLast(&evt)) continue;
-        G_ExecuteEvent(&evt, n);
+        events_execute(&evt, n);
         *G_QueuedEvent(n) = evt;
         /* The unit-scoped event is published last of an order's two (G_PublishIssuedImmediateOrder). */
         if (evt.type == EVENT_UNIT_ISSUED_ORDER && evt.edict && evt.edict->inuse &&

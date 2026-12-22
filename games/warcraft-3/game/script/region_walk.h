@@ -22,6 +22,7 @@ void G_UnitCrossed(edict_t *ent, vec2_t const *old_position);
 typedef struct { float first, stride; } walkTiming_t;
 void G_RunEntityFrame(void);
 void G_TouchRegions(edict_t *ent, vec2_t const *from);
+void G_TouchWalkers(edict_t **walkers, uint32_t count);
 vec2_t G_WalkCrossing(edict_t *unit, vec2_t end, walkTiming_t timing);
 
 #endif

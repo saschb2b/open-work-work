@@ -15,6 +15,7 @@ typedef struct {
     uint32_t target_spawn; /* its spawn_time: a reused slot is not the target */
     vec2_t point;          /* world point they name */
     bool has_point;        /* false: GetSpellTargetX and Y read 0 */
+    bool finished;         /* a repair whose target was no building site as it began: S_RepairPay sees it whole (#3274) */
 } workCast_t;
 
 bool S_WorkCastActive(edict_t const *unit);

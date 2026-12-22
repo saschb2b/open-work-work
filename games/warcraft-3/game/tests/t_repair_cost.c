@@ -23,6 +23,7 @@ static rcostKind_t const rcost_castle = { 2500, 1065, 625, 120 };
 static rcostKind_t const rcost_haven = { 1500, 400, 195, 3 };
 static rcostKind_t const rcost_altar = { 900, 180, 50, 60 };
 static rcostKind_t const rcost_hut = { 125, 0, 0, 3 };
+static rcostKind_t const rcost_ziggurat = { 550, 150, 50, 50 };
 
 typedef struct {
     slkTestData_t *rows, *old;
@@ -241,6 +242,41 @@ TEST(wc3_repair_cost, a_free_repair_runs_to_its_end_without_money) {
     rcost_end(&w);
 }
 
+/* #3274: the worker sees that its target is whole only as it looks at the purse, with a payment and each full second
+ * after one. 1.29.2 worked on a Farm 15 short until 1.89 s, its second gold, and on a Ziggurat 15 short until 2.01 s,
+ * the lumber's second second, with a third of a point still missing (work-spell-events.j). */
+static void rcost_mends(rcostKind_t const *kind, uint32_t frames) {
+    rcost_t w;
+    rcost_begin(&w, kind, 64.0f);
+    rcost_money(&w, 500, 500);
+    w.building->health.value = kind->life - 15.0f;
+    T_ASSERT(rcost_order(&w));
+    T_EQ(rcost_until_stop(&w, 100), frames);
+    T_FEQ(w.building->health.value, kind->life, 0.01f);
+    rcost_end(&w);
+}
+
+TEST(wc3_repair_cost, a_mended_farm_ends_the_work_at_its_next_gold) { rcost_mends(&rcost_farm, 19); }
+
+TEST(wc3_repair_cost, a_ziggurat_ends_it_with_less_than_a_point_missing) { rcost_mends(&rcost_ziggurat, 20); }
+
+/* A script heals the Farm at 0.3 s (worker-ends.j): the Peasant works on to the full second and pays nothing for it. */
+TEST(wc3_repair_cost, a_healed_target_keeps_its_worker_until_it_looks) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    rcost_money(&w, 500, 500);
+    T_ASSERT(rcost_order(&w));
+    rcost_frames(3);
+    G_SetHealth(w.building, rcost_farm.life);
+    rcost_frames(6);
+    T_ASSERT(rcost_works(&w));
+    T_EQ(G_GetCurrentOrderId(w.worker), G_OrderId("repair"));
+    T_EQ(rcost_until_stop(&w, 100), 1);
+    T_ASSERT(rcost_left(&w, 499, 499));
+    T_EQ(G_GetCurrentOrderId(w.worker), 0);
+    rcost_end(&w);
+}
+
 TEST(wc3_repair_cost, auto_repair_picks_nothing_it_cannot_pay) {
     rcost_t w;
     rcost_begin(&w, &rcost_farm, 64.0f);
@@ -440,6 +476,21 @@ TEST(wc3_repair_cost, the_end_of_the_building_costs_nothing) {
         T_ASSERT(rcost_left(&w, 498, 498));
         rcost_end(&w);
     }
+}
+
+/* A helper worked on a building site: the finished building lets it go at once, as in 1.29.2 (#3274, case "help"). */
+TEST(wc3_repair_cost, a_finished_building_lets_its_helpers_go_at_once) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    edict_t *second = rcost_join(&w, 0, 48);
+    rcost_frames(3);
+    G_CompleteConstruction(w.building);
+    rcost_frames(1);
+    T_ASSERT(!rcost_works(&w) && !second->build);
+    rcost_end(&w);
 }
 
 TEST(wc3_repair_cost, a_save_keeps_the_time_to_the_next_payment) {

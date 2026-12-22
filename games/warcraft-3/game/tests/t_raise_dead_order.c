@@ -149,4 +149,64 @@ TEST(wc3_raise_dead_order, the_command_card_still_raises) {
     rdo_end(&fix);
 }
 
+/* Whom the player's spell events queued since `from` name, one letter each in their order: c the corpse, u the
+ * caster, - nobody. */
+static cstring_t rdo_named(uint32_t from, edict_t const *caster, edict_t const *corpse) {
+    static EVENTTYPE const types[] = {
+        EVENT_PLAYER_UNIT_SPELL_CHANNEL, EVENT_PLAYER_UNIT_SPELL_CAST, EVENT_PLAYER_UNIT_SPELL_EFFECT,
+        EVENT_PLAYER_UNIT_SPELL_FINISH, EVENT_PLAYER_UNIT_SPELL_ENDCAST,
+    };
+    static char told[16];
+    uint32_t n = 0;
+    for (uint32_t e = from; e < level.events.write && n + 1 < sizeof(told); e++) {
+        gameEvent_t const *event = G_QueuedEvent(e);
+        FOR_LOOP(i, sizeof(types) / sizeof(types[0])) {
+            if (event->type != types[i]) continue;
+            T_ASSERT(!event->has_point);
+            told[n++] = event->source == corpse ? 'c' : event->source == caster ? 'u' : '-';
+        }
+    }
+    told[n] = '\0';
+    return told;
+}
+
+/* #3292: a script's "instant" casts Raise Dead in 1.29.2, and CHANNEL, CAST and EFFECT name the corpse, FINISH and
+ * ENDCAST nobody (tools/parity/probes/corpse-targets.j). Ours refused the order and named the caster on all five. */
+TEST(wc3_raise_dead_order, instant_raises_and_its_events_name_the_corpse) {
+    rdoFix_t fix;
+    edict_t *corpse, *caster = rdo_begin(&fix, &corpse);
+    uint32_t const from = level.events.write;
+    fix.weapons.castPoint = 0.5f; /* unec's; a cast that ends inside its order ends the order */
+    T_EQ(G_StringOrderId("instant"), 852200);
+    T_ASSERT(G_IssueImmediateOrderById(caster, 852200));
+    T_EQ(G_GetCurrentOrderId(caster), 852200);
+    rdo_run();
+    T_ASSERT(!corpse->inuse);
+    T_STREQ(rdo_named(from, caster, corpse), "ccc--");
+    rdo_end(&fix);
+}
+
+/* Cannibalize does the same, and a stopped one's ENDCAST names nobody either. Beside its corpse it begins after the
+ * order (spell-target-self.j, case 46); ours cast inside it. */
+TEST(wc3_raise_dead_order, cannibalize_begins_after_its_order_and_names_the_corpse) {
+    rdoFix_t fix;
+    edict_t *corpse, *caster = rdo_begin(&fix, &corpse), *clent = &g_edicts[0];
+    uint32_t const from = level.events.write;
+    corpse->s.origin2.x = RDO_X + 40.0f; /* in contact */
+    gi.LinkEntity(corpse);
+    clent->client = &game.clients[0]; clent->inuse = true;
+    clent->client->connected = true; clent->client->ps.number = 0;
+    clent->client->menu.ability_code = RDO_EAT;
+    G_SelectEntity(clent->client, caster);
+    S_AbilityCommand(clent, S_AbilityItem(RDO_EAT).ability);
+    T_STREQ(rdo_named(from, caster, corpse), "");
+    rdo_run();
+    T_STREQ(rdo_named(from, caster, corpse), "ccc");
+    T_ASSERT(caster->health.value > 100.0f);
+    unit_issueimmediateorder(caster, "stop");
+    rdo_run();
+    T_STREQ(rdo_named(from, caster, corpse), "ccc-");
+    rdo_end(&fix);
+}
+
 #endif

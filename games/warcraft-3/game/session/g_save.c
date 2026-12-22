@@ -330,7 +330,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 187 saves each player's tenths of gold and lumber (native 327). */
 /* Browser version 188 has registrations of the type EVENT_WIDGET_DEATH (native 328). */
 /* Browser version 189 has item cooldowns under keys of their own and spell missiles with a rank (native 329). */
-static uint32_t const save_version = 189;
+/* Browser version 190 marks a repair whose target was no building site as it began (native 330). */
+static uint32_t const save_version = 190;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -596,7 +597,8 @@ static uint32_t const save_version = 189;
 /* Version 327 adds playerScript_t.tenths: what upkeep left of a player's gains beyond whole gold and lumber (#2139). */
 /* Version 328 has TriggerRegisterDeathEvent's registrations as EVENT_WIDGET_DEATH; an older one hears no tree any more. */
 /* Version 329 has item cooldowns under keys of their own (#3345) and spell missiles that carry their rank (#3182). */
-static uint32_t const save_version = 329;
+/* Version 330 has workCast_t.finished: a repair whose target was no building site as it began (#3274). */
+static uint32_t const save_version = 330;
 
 #endif
 

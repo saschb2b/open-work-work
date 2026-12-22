@@ -205,8 +205,11 @@ Still different or not measured:
 
 ## Known limitations
 
-- A right click on an item by a unit without an inventory raises `smart` with the item in 1.29.2 and leaves the unit
-  where it is; ours raises nothing ([#3101](https://github.com/saschb2b/open-work-work/issues/3101)).
+- A right click on an item by a unit without an inventory raises `smart` with the item and leaves the unit standing
+  without an order, a walk it was on included (`input-behind-tree.j`, s12 and s21,
+  [#3101](https://github.com/saschb2b/open-work-work/issues/3101)). Ours raised nothing. A script's `smart` on the item is
+  refused without an event in both. Not measured: the click with Shift, which does nothing here.
+  Test: `wc3_smart_tree_walk.a_footman_right_clicking_an_item_stands_and_tells_of_it`.
 - An item's use, a click on its slot or a script's `UnitUseItem*`, issues the slot's order (`useslot1`..6, 852008
   and on) as a point, target or immediate order, as in 1.29.2 ([the slot order](script-item-use.md#the-slot-order)).
 

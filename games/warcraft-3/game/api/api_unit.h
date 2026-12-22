@@ -1,4 +1,5 @@
 #include "units/acquisition.h"
+#include "units/construction_cancel.h"
 #include "units/corpse_decay.h"
 #include "units/hero_level.h"
 #include "skills/s_cargo_query.h"
@@ -9,6 +10,7 @@
 #include "units/script_clip.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
+#include "player/script_selection.h"
 #include "script/region_walk.h"
 #include "script/unit_state_death.h"
 #include "api_order_result.h"
@@ -257,6 +259,7 @@ uint32_t RemoveUnit(jass_t *j) {
          * the unit and fired nothing. Cut before the removal queues, which turns the unit's handle null. A repair, load
          * or unload (#3201) and a begun cast (#3278) likewise; after the call the unit reads no order. */
         G_CutChannelForOrder(whichUnit);
+        if (G_CancelSiteOfBuilder(whichUnit)) G_RunEventsNow(); /* within the call too (#3326) */
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
         G_DeferScriptUnitRemoval(whichUnit);
         G_EndCurrentOrder(whichUnit);
@@ -279,6 +282,7 @@ uint32_t ShowUnit(jass_t *j) {
         whichUnit->s.renderfx &= ~RF_HIDDEN;
     } else {
         whichUnit->s.renderfx |= RF_HIDDEN;
+        G_ScriptDropHidden(whichUnit);
     }
     G_SetUnitFlag(whichUnit, UNIT_FLAG_SCRIPT_HIDDEN, !show);
     is_hidden = !!(whichUnit->s.renderfx & RF_HIDDEN);
@@ -753,7 +757,8 @@ uint32_t GetUnitCurrentOrder(jass_t *j) {
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
     jassContext_t const *event = jass_getcontext(j);
-    uint32_t const order = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
+    uint32_t const current = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
+    uint32_t const order = current ? current : G_EndedOrderInItsEvent(whichUnit);
     bool const issuing = event->unit == whichUnit && (event->eventType == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER ||
                                                       event->eventType == EVENT_UNIT_ISSUED_POINT_ORDER);
     return jass_pushinteger(j, (int32_t)(issuing && order == ORDER_ID_PATROLLING ? (uint32_t)event->eventValue : order));

@@ -83,8 +83,6 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
   start up to a frame later.
 - A Peon or Wisp 288 from a finished building's centre walks 0.13 s before it repairs, an Acolyte 0.04 s. Ours counts
   them in reach at once.
-- A building healed to full life by a script. 1.29.2's worker was still at it 0.5 s later; ours ends on the next frame
-  ([#3274](https://github.com/saschb2b/open-work-work/issues/3274)).
 - An order other than stop, smart, move, attack at a point or repair. Its ENDCAST comes first, but
   `GetUnitCurrentOrder` in that trigger already reads the new order.
 - When the Burrow dies, 1.29.2 raises a second `board` target order for each Peon on its way, before the ENDCAST. When it

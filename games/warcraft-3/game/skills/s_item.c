@@ -847,7 +847,8 @@ BZ_ABILITY_PROC(CAbilityLevelMod) {
 
 /* Figurine items and Book of the Dead share AIfs. Most figurines author one
  * summoned unit in DataC; Book of the Dead authors two unit types in DataC/D
- * with their counts in DataA/B. */
+ * with their counts in DataA/B. Fix (#3078): each unit's summon triggers run before the next is made, as in 1.29.2
+ * (enter-ways.j, case "figurine"); all were made first, so a trigger that counts or removes them saw them all. */
 static bool item_figurine_apply(edict_t *target, uint32_t code, uint32_t level) {
     uint32_t first_unit = S_SpellDataId(code, level, 3);
     uint32_t second_unit = S_SpellDataId(code, level, 4);
@@ -867,6 +868,7 @@ static bool item_figurine_apply(edict_t *target, uint32_t code, uint32_t level) 
         if (!summon) continue;
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
         summoned++;
+        G_RunEventsNow();
     }
     return summoned != 0;
 }

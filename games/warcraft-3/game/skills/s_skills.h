@@ -913,6 +913,7 @@ edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell, bo
 bool S_AncestralSpiritFits(edict_t *caster, edict_t *corpse);
 void S_AIAncestralSpirit(edict_t *unit);
 edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
+edict_t *S_RaiseDeadCorpse(edict_t *caster, uint32_t code);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 bool S_SpellIsUnitForm(uint32_t code);

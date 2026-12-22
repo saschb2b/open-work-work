@@ -5,6 +5,7 @@
 #include "units/ability_requires.h"
 #include "units/building_upgrade.h"
 #include "hud/command_card_refresh.h"
+#include "units/construction_cancel.h"
 #include "units/construction_finish.h"
 #include "units/production_tick.h"
 #include "units/site_clear.h"
@@ -20,7 +21,6 @@ typedef enum {
 } placeUnits_t;
 
 #define WC3_BUILD_START_LIFE 0.10f
-#define WC3_CONSTRUCTION_REFUND_RATE 0.75 // fraction; 1.29.2's Misc ConstructionRefundRate; used when the data has no key
 #define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
 #define WC3_REFUND_EPSILON 0.0001 // resources; lifts 0.29 * 100 = 28.999... back to 29 before a refund is rounded down
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
@@ -30,7 +30,7 @@ typedef enum {
 
 static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_unit);
 
-#define WC3_UNDEAD_BUILD_WORK_MS 2267 // milliseconds; Warsmash CBehaviorUndeadBuild summon-work window
+#define WC3_UNDEAD_BUILD_WORK_MS 1000 // ms from the site's start to the Acolyte's order reading 0 (1.29.2, joins2.j; it was Warsmash's 2267, #3273)
 #define ID_SPIKED_BARRICADES_UPGRADE MAKEFOURCC('R', 'o', 's', 'p')
 #define ID_SPIKED_BARRICADES_ABILITY MAKEFOURCC('A', 's', 'p', 'i')
 #define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
@@ -1438,7 +1438,7 @@ bool G_TryStartBuildingUpgrade(buildingUpgradeStartParams_t const *params) {
 bool G_StartBuildingUpgrade(edict_t *b, uint32_t id) { return G_TryStartBuildingUpgrade(&(buildingUpgradeStartParams_t){ .building = b, .unit_id = id }); }
 
 /* A number from the [Misc] table (MiscGame.txt, then a map's war3mapMisc.txt over it). */
-static double G_MiscRate(cstring_t key, double stock) {
+double G_MiscRate(cstring_t key, double stock) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
     /* BZ_HARDCODED_DATA_FALLBACK: the stock value, only when the active data set leaves the key out. */
     return value && *value ? atof(value) : stock;
@@ -2312,64 +2312,11 @@ void G_StopConstruction(edict_t *building) {
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
 }
 
-/* ConstructionDamageRefundPenalty (1.29.2: 1) takes the share of the site's full life that damage took while it was
- * built off the refund: paid * ConstructionRefundRate * (1 - damage / max life), the share in single precision and the
- * product rounded down once, as tools/parity/probes/construct-refund.j measured: a Barracks (160 gold, 60 lumber,
- * 1500 life) hit for 300 gives back 95 and 35, not the exact 96 and 36. A damaged site used to refund as an undamaged
- * one. */
-static int32_t G_ConstructionCancelRefund(edict_t const *building, construction_t const *site, int32_t paid) {
-    float const share = building->health.max_value > 0.0f ? site->damage / building->health.max_value : 0.0f;
-    if (share <= 0.0f || G_MiscRate("ConstructionDamageRefundPenalty", 1.0) == 0.0)
-        return G_CancelRefund("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE, paid);
-    return paid > 0 ? (int32_t)MAX(0.0, paid * G_MiscRate("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE) * (1.0 - share)) : 0;
-}
-
 /* The hit points a building under construction loses to damage count against its cancel refund, healed or not; a
- * script setting its life lower (SetWidgetLife) takes nothing (1.29.2, the probe above). */
+ * script setting its life lower (SetWidgetLife) takes nothing (1.29.2, construct-refund.j). */
 void G_ConstructionDamaged(edict_t *building, float damage) {
     construction_t *site = G_GetConstruction(building);
     if (site && damage > 0.0f) site->damage += damage;
-}
-
-/* A player cancellation is distinct from destruction: publish the Warcraft
- * construct-cancel events and refund only the recorded base construction
- * payment, then use ordinary unit death for selection/food/death semantics. */
-bool G_CancelStructureConstruction(edict_t *building) {
-    construction_t *site = G_GetConstruction(building);
-    gameClient_t *payer;
-    int32_t gold, lumber;
-
-    if (!building || !building->inuse || !site || (building->svflags & SVF_DEADMONSTER)) {
-        return false;
-    }
-#ifdef WC3_DEBUG_BUILD
-    fprintf(stderr, "WC3_BUILD construction-cancel building=%ld id=%.4s health=%.1f/%.1f progress=%.1f payer=%d\n",
-            (long)(building - g_edicts), (cstring_t)&building->class_id, building->health.value,
-            building->health.max_value, site->progress, site->payer);
-#endif
-
-    /* A fixed 75% before, so a map's ConstructionRefundRate (Units\MiscGame.txt: "for cancelled construction")
-     * changed nothing. */
-    gold = site->paid ? G_ConstructionCancelRefund(building, site, site->gold) : 0;
-    lumber = site->paid ? G_ConstructionCancelRefund(building, site, site->lumber) : 0;
-    payer = G_GetPlayerClientByNumber(site->payer);
-
-    G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);
-    G_PublishEvent(building, EVENT_UNIT_CONSTRUCT_CANCEL);
-
-    if (site->paid && payer &&
-        payer->ps.number == site->payer) {
-        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
-        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
-        site->paid = false;
-        G_InvalidateCommands(payer);
-        G_MarkMultiboardPlayerDirty(payer->ps.number);
-        if (payer->connected)
-            G_RefreshResourceBar(G_GetPlayerEntityByNumber(payer->ps.number));
-    }
-
-    unit_die(building, NULL);
-    return true;
 }
 
 void G_CompleteConstruction(edict_t *building) {

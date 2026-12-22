@@ -13,8 +13,11 @@ bool S_RepairHelps(edict_t const *ent, edict_t const *building);
 cstring_t S_RepairShort(edict_t const *ent, edict_t const *building, uint32_t code, bool primary);
 /* The worker begins. false: one of the resources is missing, and the work must not start. */
 bool S_RepairPayFirst(edict_t *ent, edict_t const *building);
-/* It has worked for so long. false: one is missing, and the work is over, at a building site for every helper. */
-bool S_RepairPay(edict_t *ent, edict_t const *building, float seconds);
+/* What the worker finds when it looks at its player's purse and at the target (S_RepairPay): it goes on, one of the
+ * resources is missing, or a finished target is whole. The last two end the work. */
+typedef enum { REPAIR_GOES_ON, REPAIR_SHORT, REPAIR_WHOLE } repairPay_t;
+/* It has worked for so long. REPAIR_SHORT ends the work of every helper at a building site. */
+repairPay_t S_RepairPay(edict_t *ent, edict_t const *building, float seconds);
 /* A helper has left the building site: the others go on. */
 void S_RepairHelperLeft(edict_t const *building);
 /* One of the helpers is the first builder now: the others begin anew. */

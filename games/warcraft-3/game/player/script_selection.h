@@ -7,5 +7,6 @@
 void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool selected);
 void G_ScriptSelectUnit(player_t const *player, edict_t *unit, bool selected);
 void G_ScriptClearSelection(player_t const *player);
+void G_ScriptDropHidden(edict_t *unit);
 
 #endif

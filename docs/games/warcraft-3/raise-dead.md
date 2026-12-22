@@ -55,6 +55,7 @@ order given once at 1 s with a Footman corpse at 150 to 300 and the caster's man
 | `raisedead` (Necromancer) | `IssueImmediateOrder`, by name and by id 852197 | false | nothing |
 | `raisedead`, autocast switched on first | `IssueImmediateOrder` | false | nothing |
 | `raisedead` | `IssueTargetOrder` on the corpse, `IssuePointOrder` at it | false | nothing |
+| `instant` (852200, Necromancer) | `IssueImmediateOrder` | true | cast on the nearest corpse ([below](#the-corpse-in-the-events)) |
 | `carrionscarabs` (Crypt Lord) | `IssueImmediateOrder`, `IssueTargetOrder`, `IssuePointOrder` | false | nothing |
 | `cannibalize` (a hurt Ghoul) | `IssueImmediateOrder` | false | nothing |
 | Rod of Necromancy (`rnec`) | `UnitUseItem` | false | nothing |
@@ -83,6 +84,18 @@ does. Test: `games/warcraft-3/game/tests/t_rod_script_use.c`.
 
 Their autocast on and off orders are not refused: `raisedeadon` from a script returned true in 1.29.2 and turned
 the autocast on, and does so here ([script orders](autocast.md#script-orders)); it was refused before issue #709.
+
+### The corpse in the events
+
+Measured in 1.29.2 with `tools/parity/probes/corpse-targets.j` and `spell-target-self.j`, case 46
+([#3292](https://github.com/saschb2b/open-work-work/issues/3292)). CHANNEL, CAST and EFFECT of Raise Dead and
+Cannibalize name the corpse the spell picked, with the point (0, 0). FINISH and ENDCAST name nobody, a stopped
+Cannibalize's ENDCAST included. Ours named the caster in all five. A unit beside its corpse begins to eat after its order,
+not inside it. `spell_cast_event` (`skills/s_spell.c`) names the corpse, and the four orders of `Arai` are bound in
+`units/g_orders.c`.
+
+Not matched: Carrion Beetles' events carry the corpse's point here and (0, 0) in 1.29.2, and a first try at a corpse it
+cannot raise ends there with FINISH and ENDCAST naming nobody, here with an ENDCAST naming it.
 
 ### A target spell ordered without a target
 

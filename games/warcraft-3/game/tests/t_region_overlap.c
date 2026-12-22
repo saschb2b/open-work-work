@@ -96,6 +96,11 @@ static char const rgo_script[] =
     "  call IssuePointOrder(rgo_unit[1], \"move\", -400.0, GetUnitY(rgo_unit[1]))\n"
     "  call IssuePointOrder(rgo_unit[2], \"move\", -400.0, GetUnitY(rgo_unit[2]))\n"
     "endfunction\n"
+    "function rgo_walk_in takes nothing returns nothing\n"
+    "  call IssuePointOrder(rgo_unit[3], \"move\", 400.0, GetUnitY(rgo_unit[3]))\n"
+    "  call IssuePointOrder(rgo_unit[1], \"move\", 400.0, GetUnitY(rgo_unit[1]))\n"
+    "  call IssuePointOrder(rgo_unit[2], \"move\", 400.0, GetUnitY(rgo_unit[2]))\n"
+    "endfunction\n"
     "function rgo_verify takes nothing returns nothing\n"
     "  call BJassAssert(rgo_log == \"%s\", \"[\" + rgo_log + \"] not [%s]\")\n"
     "endfunction\n"
@@ -168,9 +173,14 @@ TEST(wc3_region_overlap, actions_are_grouped_by_registration) {
     RGO_RUN("fC1 fA1 gC2 gA2 fC3 fA3 back: eC1 eC3 eA1 eA3 lC2 lA2 ", 1, "rgo_bring_two", "rgo_clear_log", "rgo_three_moves");
 }
 
-/* Walkers of one frame too, also when they leave. */
+/* Walkers of one frame too, also when they leave. The one ordered last comes first (#3196). */
 TEST(wc3_region_overlap, walkers_leave_grouped) {
-    RGO_RUN("gC1 gA1 gC2 gA2 lC1 lC2 lA1 lA2 ", 40, "rgo_in_west", "rgo_bring_two", "rgo_clear_log", "rgo_walk_west");
+    RGO_RUN("gC2 gA2 gC1 gA1 lC2 lC1 lA2 lA1 ", 40, "rgo_in_west", "rgo_bring_two", "rgo_clear_log", "rgo_walk_west");
+}
+
+/* Ordered 3, 1, 2, they come in as 2, 1, 3, whatever their age. */
+TEST(wc3_region_overlap, the_walker_ordered_last_enters_first) {
+    RGO_RUN("fC2 fB2 fC1 fB1 fC3 fB3 eC2 eC1 eC3 eB2 eB1 eB3 ", 40, "rgo_walk_in");
 }
 
 /* Made at their spots, the units have no number yet. The first enters C and A, the second C and B. */

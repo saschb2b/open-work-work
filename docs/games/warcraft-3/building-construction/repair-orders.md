@@ -46,6 +46,13 @@ If not, the worker stops with order 0 and no message. A Farm on 1 gold and 1 lum
 1.2 lumber a second, so none of its payments is a second old and only they ask: on 3 and 3 it stops at 1.45 s. A worker
 whose player spends the money while it walks arrives and stops without having worked.
 
+Only the same two moments see that the target is whole, less than one hit point missing included
+([#3274](https://github.com/saschb2b/open-work-work/issues/3274), `work-spell-events.j`, `worker-ends.j`). A Farm 15
+short, mended in 1.58 s, ends the work with its second gold at 1.89 s, and a Farm a script healed after 0.3 s ends it a
+full second after the first payment. A repair that costs nothing ends with the last of the damage. A helper at a
+building site stops as the building is done. Ours ended all of them at once. `workCast_t.finished` marks a repair whose
+target was no site as it began, `S_RepairPay` answers `REPAIR_WHOLE`.
+
 Ours took the order from a player with nothing, charged after the work it was for and named no missing resource.
 
 **At a building site** see [power building](human-power-building.md).
