@@ -121,3 +121,22 @@ bool S_IssueOrderSpells(spellOrder_t const *o) {
     }
     return false;
 }
+
+/* The orders 1.29.2 takes again while the cast they began lasts, its backswing too: the native answers true, nothing is
+ * raised and the first cast goes on (corpse-orders.j, burrow-spell-events.j). Other spells are S_SpellOrderedAgain's:
+ * those without a target answer false (Thunder Clap, recast-orders.j). */
+bool S_OrderCastGoesOn(edict_t *unit, uint32_t order) {
+    static struct { cstring_t order; abilityProc_t proc; } const casts[] = {
+        { "unloadallcorpses", CAbilityCorpseDrop },
+        { "battlestations", CAbilityBattlestations },
+        { "standdown", CAbilityStandDown },
+    };
+    FOR_LOOP(i, sizeof(casts) / sizeof(casts[0])) {
+        if (order != G_OrderId(casts[i].order)) continue;
+        FILTER_EDICTS(cast, cast->inuse && cast->owner == unit && cast->think == S_SpellTargetApproachThink) {
+            ability_t const *spell = S_SpellAbilityForCode(cast->class_id);
+            if (spell && spell->proc == casts[i].proc) return true;
+        }
+    }
+    return false;
+}

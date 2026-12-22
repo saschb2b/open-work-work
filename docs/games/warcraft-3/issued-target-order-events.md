@@ -138,7 +138,8 @@ and `GetOrderTargetItem()` the item and `GetOrderTargetUnit()` null. The Paladin
 it (`tools/parity/probes/burrow-stations.j`, #2158). `standdown` behaves the same. The engine publishes the event only
 once the ability's `A_ORDER` has accepted the order (`unit_issueimmediateorder`, `units/m_unit.c`). It then moves the
 event, with `G_RaiseQueuedEvents` (`core/g_event_order.c`), to where the queue stood before `A_ORDER` ran. Events the
-ability queued for other units follow it. Before, they came first.
+ability queued for other units follow it. Before, they came first. The Burrow's two orders are casts by now
+([#3272](work-spell-events.md#battle-stations-and-stand-down)), which publish their order before they begin.
 
 A script's no-target cast cannot be raised that way, because an instant cast runs its own CHANNEL, CAST and EFFECT
 triggers before it returns (`spell_effect_due`). 1.29.2 fired the issued-order trigger first and then those, all inside

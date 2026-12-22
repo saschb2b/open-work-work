@@ -27,13 +27,14 @@ typedef struct { slkTestData_t *rows, *old; edict_t *burrow, *peons[3]; } bsoWor
 /* Player 0's finished Burrow at the origin and three idle Peons 300 to 500 away. */
 static bsoWorld_t bso_begin(void) {
     static UnitAbilities_t const abilities = { .abilList = "Abun,Abtl,Astd" };
+    static UnitWeapons_t const weapons = { .castBackSwing = 0.51f }; /* the stock row's; the order lasts as long (#3272) */
     bsoWorld_t w = { parse_slk_string(bso_slk) };
 
     w.old = G_SetSLKRows("AbilityData", w.rows);
     reset_entities();
     setup_test_world();
     w.burrow = alloc_test_unit(MAKEFOURCC('o', 't', 'r', 'b'), 0.0f, 0.0f);
-    w.burrow->data.UnitAbilities = &abilities;
+    w.burrow->data.UnitAbilities = &abilities, w.burrow->data.UnitWeapons = &weapons;
     w.burrow->s.player = 0;
     w.burrow->stand = unit_stand;
     w.burrow->svflags |= SVF_MONSTER;

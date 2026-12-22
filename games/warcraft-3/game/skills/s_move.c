@@ -21,6 +21,7 @@
 #include "../script/region_walk.h"
 #include "../units/moving_building.h"
 #include "../units/point_order.h"
+#include "../units/script_order.h"
 #include "../units/stock.h"
 
 /* With move-time collision (block-and-slide), "blocked" now means the unit
@@ -3835,6 +3836,7 @@ void order_follow(edict_t *self, edict_t *target) {
         !follow_target_is_valid(self, target)) {
         return;
     }
+    if (!G_CutChannelForOrder(self)) return; /* #3278 */
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = NULL;
     self->orders->patrol_a = NULL;

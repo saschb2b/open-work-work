@@ -1,7 +1,9 @@
 /* Cargo abilities that let every occupant out at once: Drop Instant (Adri) and the Burrow's Stand Down (Astd). They
  * use only the cargo API in s_skills.h; the hold itself, loading and timed unloading are in s_cargo.c. */
 #include "s_skills.h"
+#include "s_cargo_query.h"
 #include "hud/command_card_refresh.h"
+#include "units/script_order.h"
 
 /* ---- Drop Instant (Adri): unload every occupant immediately ------------- */
 BZ_COMMAND_PROC(AbilityCargoDropInstant) {
@@ -14,17 +16,8 @@ BZ_COMMAND_PROC(AbilityCargoDropInstant) {
     G_RefreshCommandCardPreservingMode(clent);
 }
 
-/* ---- Stand Down (Astd): stop combat, then unload all Burrow occupants --- */
-void S_CargoStandDown(edict_t *caster) {
-    if (!caster || !S_CargoIsBurrow(caster)) return;
-
-    /* Stand Down is also the authoritative exit from the occupied Burrow
-     * combat state.  Disable the live attack/order before cargo removal so an
-     * in-progress repeating attack cannot keep driving after the Peons leave.
-     * Reuse normal Stop semantics so attack-move/patrol/follow state and queued
-     * orders are retired consistently with the command-card Stop button. */
-    order_stop_cleanup(caster);
-    caster->goalentity = NULL;
+/* ---- Stand Down (Astd): unload all Burrow occupants --- */
+static void standdown_release(edict_t *caster) {
     /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j). */
     cargo_t const *hold = G_GetCargo(caster);
     FOR_LOOP(i, hold ? hold->count * 2 : 0) {
@@ -35,18 +28,36 @@ void S_CargoStandDown(edict_t *caster) {
     while (hold && hold->count) S_CargoUnloadAt(caster, 0);
 }
 
-/* Fix (#1764): Stand Down answered only the command card; 1.29.2 takes a script's standdown too (burrow-stations.j). */
-BZ_ABILITY_PROC(CAbilityStandDown) {
-    bool issued = false;
+/* Stand Down of a Burrow whose data does not list it: the card shows the button all the same while it is occupied
+ * (hud_unit.c), and there is no ability to cast. Stop first, as the cast does, so that a repeating attack, an
+ * attack-move or a queued order does not go on without the Peons. */
+void S_CargoStandDown(edict_t *caster) {
+    if (!caster || !S_CargoIsBurrow(caster)) return;
+    order_stop_cleanup(caster);
+    caster->goalentity = NULL;
+    standdown_release(caster);
+}
 
-    if (msg == A_ORDER) return S_CargoIsBurrow(ent) && (S_CargoStandDown(ent), true);
-    if (msg != A_COMMAND) return false;
-    edict_t *clent = call && call->entity ? call->entity : ent;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, caster) {
-        if (!S_CargoIsBurrow(caster)) continue;
-        S_CargoStandDown(caster);
+/* The Burrow's two buttons: every selected Burrow gets the order, with its events (#3272); they raised none. */
+void S_CargoBurrowsOrder(edict_t *clent, cstring_t order) {
+    bool const down = !strcmp(order, "standdown");
+    bool issued = false;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, burrow) {
+        if (!S_CargoIsBurrow(burrow) || S_OrderCastGoesOn(burrow, G_OrderId(order))) continue;
+        if (down && !G_UnitSpellForOrder(burrow, order)) S_CargoStandDown(burrow);
+        else if (!unit_issueimmediateorder(burrow, order)) continue;
         issued = true;
     }
     if (issued) G_RefreshCommandCardPreservingMode(clent);
-    return true;
+}
+
+/* Fix (#3272): Stand Down let the Peons out without a word and stayed the Burrow's order. In 1.29.2 it is a cast with
+ * its spell events, over after the Burrow's backswing, on an empty Burrow too (burrow-spell-events.j). */
+BZ_ABILITY_PROC(CAbilityStandDown) {
+    switch (msg) {
+    case A_VALIDATE: return S_CargoIsBurrow(ent);
+    case A_EXECUTE: standdown_release(ent); return true;
+    case A_COMMAND: S_CargoBurrowsOrder(call && call->entity ? call->entity : ent, "standdown"); return true;
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
 }
