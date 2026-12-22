@@ -112,9 +112,6 @@ BZ_ABILITY_PROC(CAbilitySimpleSpell) {
         if (!call->entity) return false;
         spell_cmd(call->entity);
         return true;
-    case A_TARGET_MODE_EXIT:
-        S_SpellCursorSplat(call->entity, 0.0f);
-        return true;
     case A_VALIDATE: return true;
     /* A toggle whose procedure keeps no other state is on while it holds its own status (Magic Defense, Poison
      * Arrows), which S_ToggleUnitAbilityStatus and the timed status of its rawcode add and take away. */
@@ -2727,19 +2724,15 @@ bool S_SpellEntityTarget(edict_t *clent, edict_t *target) {
              spell_ability_entity_target_selected(clent, target));
 }
 
-static void spell_target_mode_exit(edict_t *clent) {
-    abilityitem_t item = S_AbilityItem(S_SpellCurrentCode(clent, 0));
-    abilityCall_t call = MAKE(abilityCall_t, .item = &item, .entity = clent);
-    if (item.ability) S_AbilityMessage(G_GetMainSelectedUnit(clent->client), A_TARGET_MODE_EXIT, &call);
-}
-
-/* The generic command/HUD paths can clear target selection without knowing
- * which ability owns its cursor presentation. Dispatch cleanup through the
- * active ability while its target callback is still available. */
+/* The command and HUD paths end a target mode without knowing whose it is; they call this while its callback is still
+ * set. The circle and the building under the cursor go for every mode. Only a spell was told to take its circle back
+ * before, so Attack Ground's stayed when another unit was selected, and a spell's or a Tiny item's stayed under an item
+ * picked up or aimed over it, for the player and its allies. */
 void S_AbilityTargetModeExit(edict_t *clent) {
     if (!clent || !clent->client ||
         (!clent->client->menu.on_entity_selected && !clent->client->menu.on_location_selected)) return;
-    spell_target_mode_exit(clent);
+    S_SpellCursorSplat(clent, 0.0f);
+    spell_tiny_cursor_clear(clent);
 }
 
 bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target) {
@@ -3787,6 +3780,7 @@ void spell_cmd(edict_t *clent) {
             return;
         }
     }
+    if (aim != SPELL_TARGET_NONE) S_AbilityTargetModeExit(clent); /* an item is aimed while another mode is still open */
     switch (aim) {
     case SPELL_TARGET_NONE:
         spell_no_target_execute(clent);

@@ -234,3 +234,68 @@ TEST(wc3_ally_plans, a_structure_in_hand_fades_with_its_pointer) {
     apl_point(2, 100, 100), apl_run(1);
     T_EQ(apl_seen(0).ghosts[0].alpha, whole);
 }
+
+/* Attack Ground's circle goes with the order, also where the card is written anew and ends it: another unit selected,
+ * and Stop. Only a spell cleared its area there, so the circle stayed under the player's own cursor. */
+TEST(wc3_ally_plans, an_area_goes_with_its_order) {
+    static UnitWeapons_t const weapons = { .attacksEnabled = 1 };
+    FOR_LOOP(i, 2) {
+        edict_t *siege, *other;
+        char number[8];
+        apl_world();
+        siege = apl_unit(2, 0, 0), siege->data.UnitWeapons = &weapons, other = apl_unit(2, 128, 0);
+        siege->unit_state->attack1.type = ATK_SIEGE, siege->unit_state->attack1.weapon = WPN_ARTILLERY;
+        siege->unit_state->attack1.areaSmall = 175;
+        G_SelectEntity(game.clients + 2, siege);
+        apl_spy(true);
+        apl_point(2, 100, 100), apl_button(2, "CmdAttackGround"), apl_run(1);
+        T_FEQ(apl_own.area, 175, 0.001f); T_EQ(apl_seen(0).pointers[0].area_radius, 175);
+        snprintf(number, sizeof(number), "%u", (unsigned)other->s.number);
+        if (i) apl_button(2, "CmdStop");
+        else G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "select", number });
+        T_NULL(game.clients[2].menu.on_location_selected);
+        T_FEQ(apl_own.area, 0, 0.001f);
+        apl_run(10);
+        T_EQ(apl_seen(0).count.pointers, 1);
+        T_EQ(apl_seen(0).pointers[0].area, 0); T_EQ(apl_seen(0).pointers[0].area_radius, 0);
+        apl_spy(false);
+    }
+}
+
+/* While a spell is aimed the inventory still takes clicks: a right one picks the item up, a left one aims it. The spell
+ * is over then, and its circle goes with it, under the player's own cursor and under the one the ally sees. */
+TEST(wc3_ally_plans, an_item_taken_over_an_aimed_spell_takes_its_area_away) {
+    static cstring_t const clicks[] = { "itemdrag", "inventory" };
+    FOR_LOOP(i, 2) {
+        aplPack_t const kit = apl_kit("AInv,Aclf", "AHtb");
+        aplSeen_t seen;
+        apl_spy(true);
+        apl_button(2, "Aclf"), apl_run(1);
+        T_FEQ(apl_own.area, 300, 0.001f); T_EQ(apl_seen(0).pointers[0].area_radius, 300);
+        G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ clicks[i], "0" });
+        T_FEQ(apl_own.area, 0, 0.001f);
+        apl_run(10);
+        seen = apl_seen(0);
+        T_STREQ(apl_image(seen.pointers[0].icon), APL_ITEM_ART);
+        T_EQ(seen.pointers[0].area, 0); T_EQ(seen.pointers[0].area_radius, 0);
+        apl_spy(false);
+        apl_unpack(&kit);
+    }
+}
+
+/* The same for the building a Tiny item puts there: picked up instead of placed, the item is all there is in the hand. */
+TEST(wc3_ally_plans, an_item_picked_up_takes_its_structure_out_of_the_hand) {
+    aplPack_t const kit = apl_kit("AInv", "AIbl");
+    aplSeen_t seen;
+    apl_spy(true);
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "inventory", "0" }), apl_run(1);
+    T_EQ(apl_own.structure.model, G_UnitModel(G_UnitUI(APL_BARRACKS))); T_EQ(apl_seen(0).count.ghosts, 1);
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "itemdrag", "0" });
+    T_EQ(apl_own.structure.model, 0);
+    apl_run(10);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, 1); T_EQ(seen.count.ghosts, 0);
+    T_EQ(seen.pointers[0].interaction, WC3_POINTER_HOLDING);
+    apl_spy(false);
+    apl_unpack(&kit);
+}

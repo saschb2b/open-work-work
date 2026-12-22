@@ -1095,7 +1095,6 @@ typedef enum {
     A_NO_RETALIATE,     /* Damage query: return true to suppress automatic counter-attacks. */
     A_NO_SELF_ACQUIRE,  /* Self query: true when the unit acquires no enemy itself; others may still acquire it. */
     A_CANCEL,           /* Explicit cancellation: return to the unit's ordinary idle behavior. */
-    A_TARGET_MODE_EXIT, /* Target-selection UI is being cleared; owning ability releases its cursor presentation. */
     A_DEATH,            /* unit_die: ability-owned death behavior on the dying unit. */
     A_QUEUE_VALIDATE,   /* Train scheduler: queued item may progress this tick; return validity. Payload: call->entity producer and call->queue_item. */
     A_QUEUE_COMPLETE,   /* Train completion after placement: owner consumes inputs and activates the result. Payload: call->entity and call->queue_item. */
