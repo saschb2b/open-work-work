@@ -84,6 +84,11 @@ static optionsMenuItem_t const opt_player_colors[] = { /* r_player_colors: wc3Pl
     { "Classic", 0 },
     { "Reforged", 1 },
 };
+static optionsMenuItem_t const opt_ally_plans[] = { /* cl_ally_plans: the game's allyPlans_t (player/ally_plans.h) */
+    { "OFF", 0 },
+    { "Cursors", 1 },
+    { "All", 2 },
+};
 static optionsMenuItem_t const opt_aa[] = {
     { "OFF", 0 },
     { "FXAA", 1 },
@@ -137,6 +142,7 @@ static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("Deny Indicator:", "cl_deny_indicator", opt_toggle, 0), /* "Denied" over a unit its own side killed (#566) */
     OPT_ROW("Mine Workers:", "cl_mine_workers", opt_toggle, 0), /* the worker count over a gold mine (issue #565) */
     OPT_ROW("Quick Cast:", "cl_quick_cast", opt_toggle, 0), /* a spell's hotkey casts at the cursor (issue #569) */
+    OPT_ROW("Ally Plans:", "cl_ally_plans", opt_ally_plans, 0), /* what allies are about to do (ally-plans.md) */
 };
 
 #define VIDEO_ROW_COUNT (sizeof(video_rows) / sizeof(*video_rows)) // rows; the Video page's popups below Gamma

@@ -1,0 +1,253 @@
+/*
+ * cl_peers.c — what the other players of the game show of their screens while they play, and what this client tells of
+ * its own (common/peers.h, docs/architecture/network.md#peers).
+ *
+ * The game decides who shows what to whom, what a pointer looks like, which command it is about to give and when it
+ * fades. This file keeps each frame's snapshot, moves the pointers on between two samples and draws: the pointers and
+ * their names under the HUD, a mark for each on the minimap, the structures about to be placed among the entities, and
+ * the selections as rings (renderMark_t). The other way round it tells the game where this client's own pointer is,
+ * only while the game asks for it (CURSOR_INPUT_REPORT).
+ */
+#include "cl_peers.h"
+#include "cl_input_local.h"
+#include "cl_replay.h"
+#include "ui_layout.h"
+#include "common/peers.h"
+
+#define PEER_REPORT_MSEC 100 // ms between two reports; the game's frame, so that each is worth one sample to the others
+#define PEER_REPEAT_MSEC 1000 // ms; a pointer at rest is told again this often: a report goes out once and may be lost
+#define PEER_SPAN_MIN 50 // ms; the shortest time a pointer takes to its next sample, when two frames came at once
+#define PEER_SPAN_MAX 250 // ms; the longest, so that after a gap it catches up instead of crawling
+#define PEER_GLIDE_MAX 1500.0f // world units, about a screen; one that went further in a frame jumped (minimap, camera)
+#define PEER_AREA_ALPHA 170 // 0..255; a spell area at full strength, below the player's own (180)
+#define PEER_ICON_SIZE 0.019f // UI units; half a command button, so that the pointer stays the first thing seen
+#define PEER_ICON_X 0.013f // UI units right of the pointer's tip, clear of the hand and the crosshair
+#define PEER_ICON_Y 0.004f // UI units below it
+#define PEER_NAME_X 0.006f // UI units right of the pointer's tip
+#define PEER_NAME_Y 0.027f // UI units below it, under the hand and the icon
+#define PEER_MAP_ARM 4.0f // window pixels; half a minimap mark's length, longer than a unit's dot is wide
+#define PEER_MAP_HALF 1.0f // window pixels; half its thickness
+
+typedef struct {
+    peerPointer_t now; /* the newest sample */
+    vec2_t from;       /* world units; where it was drawn when that sample came */
+    float from_alpha;  /* 0..255; how strong */
+} peer_t;
+
+/* The newest snapshot. A server frame replaces it whole, so nothing here outlives a player who stopped showing. */
+static struct {
+    peersHeader_t count;
+    peer_t pointers[MAX_PEERS];
+    peerGhost_t ghosts[MAX_PEER_GHOSTS];
+    peerMark_t marks[MAX_PEER_MARKS];
+    uint32_t at, span; /* CL_RealTime() ms it came, and the ms its pointers take to their samples */
+} peers;
+
+static struct {
+    inputCmd_t cmd; /* the last report */
+    uint32_t at;    /* CL_RealTime() ms it went out */
+    bool sent;      /* since the game asked */
+} report;
+
+/* `at` goes too: the next snapshot is the first again and its pointers take the longest span to fade in. */
+void CL_ClearPeers(void) { peers.count = (peersHeader_t){ 0 }, peers.at = 0; }
+
+/* How far the pointers are on their way from where they were drawn to the newest sample, 0..1. Real time, not the
+ * scene's: in a paused game, when players show each other the plan, the scene's clock stands still. */
+static float CL_PeersShare(void) {
+    uint32_t const age = CL_RealTime() - peers.at;
+    return age < peers.span ? (float)age / (float)peers.span : 1.0f;
+}
+
+static vec2_t CL_PeerPoint(peer_t const *peer) {
+    return Vector2_lerp(&peer->from, &(vec2_t){ peer->now.x, peer->now.y }, CL_PeersShare());
+}
+
+static float CL_PeerAlpha(peer_t const *peer) { return LerpNumber(peer->from_alpha, peer->now.alpha, CL_PeersShare()); }
+
+/* A pointer's new sample starts at the place it is drawn at now, found by its id; one that was not there before, or
+ * jumped, is at the new place at once. A new one still fades in. */
+static peer_t CL_PeerSample(peerPointer_t const *now, peer_t const *old, uint32_t num_old) {
+    peer_t peer = { .now = *now, .from = { now->x, now->y } };
+    FOR_LOOP(i, num_old) {
+        if (old[i].now.id != now->id) continue;
+        peer.from_alpha = old[i].from_alpha;
+        if (Vector2_distance(&old[i].from, &peer.from) <= PEER_GLIDE_MAX) peer.from = old[i].from;
+        break;
+    }
+    return peer;
+}
+
+/* The BZ_GAME_DATAGRAM_PEERS section of a server frame. */
+bool CL_ParsePeers(sizeBuf_t *msg) {
+    uint32_t const left = msg->cursize - msg->readcount, now = CL_RealTime(), num_old = peers.count.pointers;
+    peersHeader_t count = { 0 };
+    peerPointer_t pointer;
+    peer_t old[MAX_PEERS];
+
+    if (left >= sizeof(count)) memcpy(&count, msg->data + msg->readcount, sizeof(count));
+    if (left < sizeof(count) || count.pointers > MAX_PEERS || count.ghosts > MAX_PEER_GHOSTS || count.marks > MAX_PEER_MARKS ||
+        left - sizeof(count) < peers_size(&count)) {
+        fprintf(stderr, "CL_ParsePeers: %u pointers, %u ghosts and %u marks in %u bytes\n", (unsigned)count.pointers,
+                (unsigned)count.ghosts, (unsigned)count.marks, (unsigned)left);
+        return false;
+    }
+    FOR_LOOP(i, num_old) {
+        old[i] = peers.pointers[i];
+        old[i].from = CL_PeerPoint(peers.pointers + i), old[i].from_alpha = CL_PeerAlpha(peers.pointers + i);
+    }
+    MSG_Read(msg, &peers.count, sizeof(peers.count));
+    FOR_LOOP(i, count.pointers) {
+        MSG_Read(msg, &pointer, sizeof(pointer));
+        peers.pointers[i] = CL_PeerSample(&pointer, old, num_old);
+    }
+    MSG_Read(msg, peers.ghosts, count.ghosts * sizeof(*peers.ghosts));
+    MSG_Read(msg, peers.marks, count.marks * sizeof(*peers.marks));
+    peers.span = MIN(PEER_SPAN_MAX, MAX(PEER_SPAN_MIN, now - peers.at));
+    peers.at = now;
+    return true;
+}
+
+/* A structure another player is about to place: the building itself, see-through and half its player's colour, and as
+ * still as the player's own. It is no entity of the game: the pointer does not take it. */
+static void CL_AddPeerGhost(peerGhost_t const *ghost) {
+    color32_t const team = re.TeamColor(ghost->color);
+    renderEntity_t ent = {
+        .origin = { ghost->x, ghost->y, re.GetHeightAtPoint(ghost->x, ghost->y) },
+        .model = ghost->model < MAX_MODELS ? cl.models[ghost->model] : NULL,
+        .team = ghost->color, .scale = ghost->scale, .angle = ghost->angle, .frame = ghost->frame, .oldframe = ghost->frame,
+        .tint = { 128 + team.r / 2, 128 + team.g / 2, 128 + team.b / 2, ghost->alpha }, .tint_valid = true,
+        .flags = RF_MDX_EMISSION_PAUSED | RF_MDX_ANIMATION_PAUSED | RF_NO_SHADOW | RF_NOT_SELECTABLE,
+    };
+    if (ent.model) V_AddEntity(&ent);
+}
+
+static void CL_AddPeerArea(peer_t const *peer) {
+    renderDecal_t decal = {
+        .origin = CL_PeerPoint(peer), .color = re.TeamColor(peer->now.color), .radius = peer->now.area_radius,
+        .texture = peer->now.area < MAX_IMAGES ? cl.pics[peer->now.area] : NULL,
+    };
+    decal.color.a = (uint8_t)(PEER_AREA_ALPHA * CL_PeerAlpha(peer) / 255.0f);
+    if (peer->now.area && decal.texture && decal.radius > 0) V_AddDecal(&decal);
+}
+
+void CL_AddPeers(void) {
+    FOR_LOOP(i, peers.count.ghosts) CL_AddPeerGhost(peers.ghosts + i);
+    FOR_LOOP(i, peers.count.pointers) CL_AddPeerArea(peers.pointers + i);
+}
+
+/* A selected entity is found in the view by its number, so its ring moves with it. One that is not in the view (just
+ * gone, or outside a trimmed snapshot) has no ring. */
+void CL_MarkPeers(viewDef_t *view) {
+    static struct { uint16_t slot; uint8_t rings; } seen[MAX_CLIENT_ENTITIES]; /* slot: 1 + the entity's index, 0 none */
+    static renderMark_t marks[MAX_PEER_MARKS];
+
+    view->marks = marks, view->num_marks = 0;
+    if (!peers.count.marks) return;
+    memset(seen, 0, sizeof(seen));
+    /* Backwards, so that of an entity's two models (a carried one follows it) the first is found. */
+    for (uint32_t i = MIN(view->num_entities, (uint32_t)MAX_CLIENT_ENTITIES); i--;)
+        if (view->entities[i].number && view->entities[i].number < MAX_CLIENT_ENTITIES) seen[view->entities[i].number].slot = (uint16_t)(i + 1);
+    FOR_LOOP(i, peers.count.marks) {
+        peerMark_t const *mark = peers.marks + i;
+        if (mark->entity >= MAX_CLIENT_ENTITIES || !seen[mark->entity].slot) continue;
+        marks[view->num_marks++] = (renderMark_t){ .entity = seen[mark->entity].slot - 1u,
+            .ring = seen[mark->entity].rings++, .color = re.TeamColor(mark->color) };
+    }
+}
+
+/* The player's name, in the player's colour on a dark edge: two colours can look alike, a name does not. */
+static void CL_DrawPeerName(peer_t const *peer, vec2_t at, color32_t color) {
+    uint32_t const name = peer->now.name, font = peers.count.font;
+    size2_t const window = re.GetWindowSize();
+    if (!name || name > CS_MAX_NAMES || !font || font >= MAX_FONTSTYLES || !cl.fonts[font] || !window.width || !window.height) return;
+    cstring_t const text = cl.configstrings[CS_GENERAL + (name - 1) / ENT_NAMES_PER_CS] + (name - 1) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+    drawText_t const draw = {
+        .font = cl.fonts[font], .text = text, .color = color, .textWidth = SCR_UICanvasWidth(),
+        .rect = { at.x + PEER_NAME_X, at.y + PEER_NAME_Y, SCR_UICanvasWidth(), UI_BASE_HEIGHT },
+        .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYTOP,
+        .shadowOffset = { SCR_UICanvasWidth() / window.width, UI_BASE_HEIGHT / window.height }, .shadowColor = { 0, 0, 0, 255 },
+    };
+    re.DrawText(&draw);
+}
+
+static void CL_DrawPeer(peer_t const *peer) {
+    vec2_t const at = CL_PeerPoint(peer);
+    color32_t color = re.TeamColor(peer->now.color), white = COLOR32_WHITE;
+    uint16_t const model = peer->now.model, icon = peer->now.icon;
+    vec2_t screen;
+
+    color.a = white.a = (uint8_t)CL_PeerAlpha(peer);
+    if (!color.a || !SCR_ProjectWorldPoint(&(vec3_t){ at.x, at.y, re.GetHeightAtPoint(at.x, at.y) }, &screen)) return;
+    if (model && model < MAX_MODELS && cl.models[model])
+        re.DrawCursor(&(drawCursor_t){ .peer = true, .game = true, .model = cl.models[model], .interaction = peer->now.interaction,
+                                       .origin = screen, .tint = color, .time = CL_RealTime() });
+    if (icon && icon < MAX_IMAGES && cl.pics[icon])
+        re.DrawImage(cl.pics[icon], &(rect_t){ screen.x + PEER_ICON_X, screen.y + PEER_ICON_Y, PEER_ICON_SIZE, PEER_ICON_SIZE }, NULL, white);
+    CL_DrawPeerName(peer, screen, color);
+}
+
+/* Over the world and under the HUD, as if the pointers were part of the scene. */
+void CL_DrawPeers(void) { FOR_LOOP(i, peers.count.pointers) CL_DrawPeer(peers.pointers + i); }
+
+/* A small cross for each pointer, dark around its player's colour: the shape tells it from the units' dots. */
+void CL_DrawPeersMinimap(void) {
+    uiCanvas_t const *canvas = CL_Canvas();
+    if (!canvas->window.width || !canvas->window.height) return;
+    float const x = canvas->scene.w / canvas->window.width, y = canvas->scene.h / canvas->window.height;
+    FOR_LOOP(i, peers.count.pointers) {
+        peer_t const *peer = peers.pointers + i;
+        vec2_t const at = CL_PeerPoint(peer);
+        color32_t const team = re.TeamColor(peer->now.color);
+        uint8_t const alpha = (uint8_t)CL_PeerAlpha(peer);
+        vec2_t screen;
+        if (!alpha || !re.WorldToMinimap(&at, &screen)) continue;
+        FOR_LOOP(pass, 2) {
+            float const edge = pass ? 0 : 1, arm = PEER_MAP_ARM + edge, half = PEER_MAP_HALF + edge;
+            color32_t const color = pass ? MAKE(color32_t, team.r, team.g, team.b, alpha) : MAKE(color32_t, 0, 0, 0, alpha);
+            re.DrawFill(&(rect_t){ screen.x - arm * x, screen.y - half * y, 2 * arm * x, 2 * half * y }, color);
+            re.DrawFill(&(rect_t){ screen.x - half * x, screen.y - arm * y, 2 * half * x, 2 * arm * y }, color);
+        }
+    }
+}
+
+/* Where this client's pointer is over the world: under it, at the map place it is over on the minimap, or where a held
+ * structure would go. Nowhere over the rest of the HUD, while it turns or drags the camera, behind a dialog and in a
+ * window without focus. Typing a chat line keeps it: players point at what they write about. */
+static bool CL_PointerWorld(vec2_t *world) {
+    vec2_t at = mouse.origin;
+    vec3_t point;
+    if (!CL_InputFocused() || cl.playerstate.client_ui_state != CLIENT_UI_GAME || (cls.key_dest != key_game && cls.key_dest != key_message) ||
+        SCR_LayoutModalActive() || CL_WindowModalActive() || CL_MouseCaptured()) return false;
+    if (!CL_PlacementPointer(&at)) {
+        if (re.TraceMinimap(at.x, at.y, world)) return true;
+        if (CL_MouseOverGameplayUI()) return false;
+    }
+    if (!CL_PlacementPoint(at.x, at.y, &point)) return false;
+    *world = (vec2_t){ point.x, point.y };
+    return true;
+}
+
+static int16_t CL_WorldShort(float value) { return (int16_t)MAX(INT16_MIN, MIN(INT16_MAX, value)); }
+
+/* Every client frame. Nothing goes out unless somebody watches, then at most one report for each of the game's frames,
+ * and only one a second from a pointer that does not move. */
+void CL_ReportPointer(void) {
+    inputCmd_t cmd = { .action = BZ_INPUT_POINTER };
+    uint32_t const now = CL_RealTime(), age = now - report.at;
+    vec2_t world;
+
+    if (cls.state != ca_active || CL_ReplayActive() || !(cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT)) {
+        report.sent = false;
+        return;
+    }
+    if (report.sent && age < PEER_REPORT_MSEC) return;
+    if (CL_PointerWorld(&world)) {
+        cmd.pointer.on = true, cmd.pointer.x = CL_WorldShort(world.x), cmd.pointer.y = CL_WorldShort(world.y);
+    }
+    if (report.sent && age < PEER_REPEAT_MSEC && cmd.pointer.on == report.cmd.pointer.on &&
+        cmd.pointer.x == report.cmd.pointer.x && cmd.pointer.y == report.cmd.pointer.y) return;
+    MSG_WriteByte(&cls.netchan.message, clc_input);
+    MSG_WriteInput(&cls.netchan.message, &cmd);
+    report.cmd = cmd, report.at = now, report.sent = true;
+}

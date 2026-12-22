@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "player/ally_plans.h"
 #include "units/unit_form.h"
 
 #ifdef WC3_DEBUG_AUTOCAST
@@ -1763,6 +1764,7 @@ void S_AbilityCommand(edict_t *clent, ability_t const *ability) {
     if (!S_AbilityHasCommand(ability)) return;
     item = MAKE(abilityitem_t, .code = clent->client->menu.ability_code, .ability = ability);
     call = MAKE(abilityCall_t, .item = &item, .entity = clent);
+    G_PlanCommand(clent, ability);
     S_AbilityMessage(G_GetMainSelectedUnit(clent->client), A_COMMAND, &call);
 }
 

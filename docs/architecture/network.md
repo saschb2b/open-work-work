@@ -848,6 +848,27 @@ chat line only to its recipients' clients. Retail's targets and the flow are in 
 III sets it under `iseedeadpeople` ([chat cheats](../games/warcraft-3/chat-cheats.md#iseedeadpeople)). A v55 client
 fogs its minimap there.
 
+## Peers
+
+Protocol 82. What other players let a client see of their screens while they play, for a game that has such a feature;
+Warcraft III's is [Ally Plans](../games/warcraft-3/ally-plans.md). Two parts, neither of which goes out unless
+somebody watches:
+
+- **Client to server.** `clc_input` has the action `BZ_INPUT_POINTER`: a byte (on the world or not) and two shorts, the
+  ground point in world units. The client sends it only while the game holds `CURSOR_INPUT_REPORT` in the player's
+  `UI_PLAYERSTAT_CURSOR_FLAGS`, in the unreliable part's packet like camera input: at most one each 100 ms, repeated once
+  a second at rest because a lost one is not sent again.
+- **Server to client.** The game datagram's header word has the flag `BZ_GAME_DATAGRAM_PEERS` (0x1000, so the weather
+  count is down to its low 12 bits). The section stands after the tints and before the terrain mask: a `peersHeader_t`,
+  then its `peerPointer_t`, `peerGhost_t` and `peerMark_t` records (`common/peers.h`). It is the whole of what this
+  recipient is shown; a frame without the flag means nothing. A section that is not whole ends the frame's parsing with
+  a log line.
+
+The records hold what is drawn and where, never why: colours, alphas, configstring indices and world points. The client
+moves a pointer on from where it is drawn to the newest sample over the time between two frames.
+
+A v81 client would read the flag as 4096 weather effects, and a v81 server would refuse the input action.
+
 ## Tooltip placement (protocol 76)
 
 A leading `UI_TOOLTIP_NEAR_SOURCE` byte (0x11) in a frame's tooltip string selects a compact box anchored to the

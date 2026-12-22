@@ -6,6 +6,7 @@
 #include "cl_configstrings.h"
 #include "cl_replay.h"
 #include "cl_input_local.h"
+#include "cl_peers.h"
 #include "sound/s_local.h"
 #include "tr_public.h"
 #include "common/map_load_debug.h"
@@ -38,6 +39,7 @@ static struct {
     int num_entities;
     int num_decals;
     int num_splat_rects;
+    int own_entities, own_decals; /* the scene without what other players show, which V_RefreshPeers adds */
 } view_state;
 
 /* cl_debug_entities prints paused construction's render inputs once per second,
@@ -465,6 +467,7 @@ static void V_ClearScene(void) {
     view_state.num_decals = 0;
     view_state.num_splat_rects = 0;
     cl.viewDef.num_entities = 0;
+    cl.viewDef.num_marks = 0;
     cl.viewDef.num_decals = 0;
     cl.viewDef.num_splat_rects = 0;
     cl.viewDef.splat_before_entity = 0;
@@ -658,6 +661,15 @@ static void CL_RefreshCursorSplat(void) {
     cl.viewDef.cursor_area_radius = decal->radius;
 }
 
+/* What the other players show goes into the scene last, and anew every frame: they plan on while the game is paused,
+ * when the rest of the scene stays as it was (V_AdvanceSceneTime). */
+static void V_RefreshPeers(void) {
+    view_state.num_entities = view_state.own_entities, view_state.num_decals = view_state.own_decals;
+    CL_AddPeers();
+    cl.viewDef.num_entities = view_state.num_entities, cl.viewDef.num_decals = view_state.num_decals;
+    CL_MarkPeers(&cl.viewDef);
+}
+
 static void CL_UpdateMovingEntity(viewMovingEntity_t const *m, float frac) {
     centity_t const *ent = &cl.ents[m->entity_index];
     renderEntity_t *re = &view_state.entities[m->render_slot];
@@ -744,6 +756,7 @@ static void CL_AddEntities(void) {
     
     CL_AddBuilding();
     CL_AddCursorSplat();
+    view_state.own_entities = view_state.num_entities, view_state.own_decals = view_state.num_decals;
 
     cl.viewDef.num_entities = view_state.num_entities;
     cl.viewDef.entities = view_state.entities;
@@ -983,6 +996,7 @@ void V_RenderView(void) {
         CL_AddEntities();
     }
 
+    V_RefreshPeers();
     CL_RefreshCursorSplat();
     V_UpdateEnvironmentLighting(&cl.viewDef, true);
     SCR_SetupViewBlend(&cl.viewDef, &cl.playerstate, cl.pics);
@@ -1457,6 +1471,7 @@ TEST(client_camera, first_paused_world_frame_builds_initial_view) {
     cl.viewDef = saved; cl.playerstate = saved_ps; cl.num_active = saved_active;
     re = api; cls.state = saved_state; world_loaded = loaded; world_view_built = built;
 }
+#include "cl_peers_scene_test.inc"
 
 /* The renderer writes the frame it draws into both samples of an EF_FRAME_CLOCK entity (R_AdvanceFrameClocks). A
  * frame between snapshots reuses the scene entities, so the client hands such an entity its two samples again; a

@@ -23,6 +23,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Interface | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Interface | Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | Interface | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Mine Workers. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
+| Interface | Ally Plans | `cl_ally_plans` | OFF (0, the default, 1.29.2 shows nothing of it), Cursors (1: allies' pointers, armed orders and structures to be placed) or All (2: their selections too); only between allies who both turned it on; below Quick Cast; `CVAR_USERINFO`, so the game decides ([Ally Plans](games/warcraft-3/ally-plans.md)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |
@@ -65,7 +66,8 @@ Support's row is hidden with the other dead rows.
 
 Limits a new row must keep:
 
-- **Seven rows.** `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it
+- **Seven rows.** Ally Plans took the last one ([#2962](https://github.com/saschb2b/open-work-work/issues/2962)).
+  `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it
   needs a page of its own, and the right box has no room for a sixth tab: it holds five (Gameplay, Video, Graphics,
   Interface, Sound), and a sixth sits on OK's box. That is why the [hotkey editor](games/warcraft-3/hotkey-editor.md)
   opens from a Hotkeys button on Gameplay's Custom Keyboard Shortcuts row instead of a tab (owner decision on

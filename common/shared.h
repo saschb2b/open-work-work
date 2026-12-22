@@ -733,7 +733,9 @@ enum {
     /* This target mode consumes world points even when a scene entity is hit. */
     CURSOR_INPUT_LOCATION_POINT = 1u << 1,
     /* This target mode takes scenery (a tree): its click stops there instead of at a unit behind it. */
-    CURSOR_INPUT_SCENERY = 1u << 2
+    CURSOR_INPUT_SCENERY = 1u << 2,
+    /* Somebody watches this player's pointer: the client says where it is (BZ_INPUT_POINTER) while this is set. */
+    CURSOR_INPUT_REPORT = 1u << 3
 };
 
 _Static_assert(UI_PLAYERSTAT_CURSOR_FLAGS < MAX_STATS,
@@ -752,6 +754,7 @@ typedef enum {
     BZ_INPUT_VIEW,
     BZ_INPUT_MOVE,
     BZ_INPUT_CAMERA_PREFERENCE,
+    BZ_INPUT_POINTER, /* where the pointer is over the world, only while CURSOR_INPUT_REPORT asks for it */
 } INPUTACTION;
 enum {
     BZ_MOVE_FORWARD = 1 << 0,
@@ -766,6 +769,7 @@ typedef struct inputCmd_s {
         struct { vec3_t angles; float distance; } view;
         struct { uint32_t buttons, msec; } move;
         struct { float default_distance, maximum_distance; } camera_preference;
+        struct { bool on; int16_t x, y; } pointer; /* world units; off: over the HUD, or the window has no focus */
     };
 } inputCmd_t;
 

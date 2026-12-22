@@ -2,6 +2,7 @@
 #include "s_ai_cast.h"
 #include "s_channel_end.h"
 #include "s_hit_clock.h"
+#include "player/ally_plans.h"
 #include "units/script_order.h"
 #include "hud/command_card_refresh.h"
 #ifdef BZ_TESTS
@@ -918,6 +919,7 @@ void S_SpellCursorSplat(edict_t *clent, float radius) {
         radius = 0.0f;
     }
     G_QuickCastArea(clent, radius);
+    G_PlanArea(clent, image, radius);
     gi.Write(PF_BYTE, &(int32_t){ svc_cursor_splat });
     gi.Write(PF_SHORT, &image);
     gi.Write(PF_FLOAT, &radius);

@@ -9,6 +9,7 @@
  */
 
 #include "g_local.h"
+#include "player/ally_plans.h"
 #include "script/wait_clock.h"
 #include "common/game_options.h"
 #include "common/player_colors.h"
@@ -198,6 +199,7 @@ void G_PausedFrame(uint32_t msec) {
         if (UI_AgeTextMessages(game.clients + i, msec)) game.clients[i].presentation_dirty = true;
     PauseWriteMessages();
     G_UpdateTimerDialogs();
+    G_RunAllyPlans(true);
     G_PausedScriptTurns(msec);
 }
 

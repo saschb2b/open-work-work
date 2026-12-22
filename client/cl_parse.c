@@ -16,6 +16,7 @@
 #include "client.h"
 #include "cl_clock.h"
 #include "cl_window.h"
+#include "cl_peers.h"
 #include "cl_replay.h"
 #include "cl_statistics.h"
 #include "sound/s_local.h"
@@ -540,6 +541,11 @@ void CL_ParseFrame(sizeBuf_t *msg) {
             cl.ents[number].tint_valid = true;
         }
         if (++cl.entities_generation == 0) cl.entities_generation = 1;
+    }
+    if (!(header & BZ_GAME_DATAGRAM_PEERS)) CL_ClearPeers();
+    else if (!CL_ParsePeers(msg)) {
+        msg->readcount = msg->cursize;
+        return;
     }
     if (has_terrain_mask && !CL_ParseTerrainMaskChunk(msg)) {
         msg->readcount = msg->cursize;

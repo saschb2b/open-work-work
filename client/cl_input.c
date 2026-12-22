@@ -1,5 +1,6 @@
 #include "cl_input_local.h"
 #include "cl_control_groups.h"
+#include "cl_peers.h"
 #include "cl_replay.h"
 #include "ui_layout.h"
 #include "client/cl_editor.h"
@@ -2766,6 +2767,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     CL_FlushPinch();
     if (hover_update_pending && !gamepad.cursor.active) CL_UpdateHover((float)hover_motion.x, (float)hover_motion.y);
     CL_InputFrame();
+    CL_ReportPointer();
 }
 
 void CL_Input(void) {

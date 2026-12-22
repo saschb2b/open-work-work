@@ -21,6 +21,7 @@ KNOWN_AS(modelInfo_s, modelInfo_t);
 
 #include "tr_draw.h"
 #include "tr_hdr.h"
+#include "tr_marks.h"
 #include "tr_text.h"
 #include "tr_view_blend.h"
 
@@ -134,6 +135,8 @@ typedef struct {
     float lerpfrac;
     uint32_t num_entities;
     renderEntity_t *entities;
+    uint32_t num_marks;
+    renderMark_t const *marks; /* other players' selections, on entities above (tr_marks.h) */
     uint32_t num_decals;
     renderDecal_t *decals;
     uint32_t num_splat_rects;
@@ -210,6 +213,7 @@ typedef struct {
     color32_t tint;
     uint32_t time; /* Presentation milliseconds; continues while simulation is paused. */
     bool hover; /* A live, selectable world target is under the pointer. */
+    bool peer; /* Another player's pointer, in its colour (tint), drawn beside this client's own. */
 } drawCursor_t;
 
 /* Captured straight-alpha RGBA image (top-to-bottom) of the game's default cursor for a hardware OS cursor
