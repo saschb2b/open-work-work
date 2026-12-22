@@ -45,7 +45,7 @@ little, rarely or once.
 | Player state stats, resource bar | Only the client's own player; Team Resources needs the owner's advanced-control grant |
 | `svc_fogofwar` | Unicast, the recipient's own grid only |
 | Game datagram: tints, weather | Tints per recipient through `G_SnapshotCanSeeEntity`; weather is map-authored and global |
-| Game datagram: peers ([Ally Plans](../games/warcraft-3/ally-plans.md)) | Only between players who both turned it on, treat each other as allies and share sight. A selected entity goes through `G_SnapshotCanSeeEntity` of the viewer; pointers and structures to be placed are the ally's own and name no entity; `wc3_ally_plans.*` |
+| Game datagram: peers ([Ally Plans](../games/warcraft-3/ally-plans.md)) | Only of players who are allied with the recipient both ways and share their sight with it. A selected entity goes through `G_SnapshotCanSeeEntity` of the viewer; pointers and structures to be placed are the ally's own and name no entity; `wc3_ally_plans.*` |
 | Floating text | Miss, critical and deny to players who see the unit (`G_UnitTextViewers`); income and bounty per recipient |
 | `svc_minimap_ping` | Unicast; completion pings to the owner, attack alerts to the owner and allies it asks for help |
 | Chat | Per recipient: allies, observers, private |

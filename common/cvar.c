@@ -804,6 +804,6 @@ static void Cvar_InitOptions(void) {
     Cvar_GetD("cl_mine_workers",  "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the number of your workers on each mine they harvest, over the mine (Reforged 2.0's counter)");
     Cvar_GetD("cl_ally_plans",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
-              "share plans with allies who also turned this on: 1=see their pointers, armed commands and structures "
-              "to be built, 2=their selections too; yours are shown to them at 1 and 2");
+              "what your allies are about to do: 1=their pointers, armed commands and structures to be built, "
+              "2=their selections too; each player's own, whatever the allies have chosen");
 }

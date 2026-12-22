@@ -1,13 +1,13 @@
 #ifndef PLAYER_ALLY_PLANS_H
 #define PLAYER_ALLY_PLANS_H
 
-/* Ally Plans: allies who turned it on see each other's pointers, what each is about to order and what each has selected
+/* Ally Plans: a player who turned it on sees its allies' pointers, what each is about to order and what each has selected
  * (player/g_ally_plans.c, docs/games/warcraft-3/ally-plans.md). A machine is named by its view's selection bit
  * (G_ClientViewBit), so two that share a player have a plan each. Nothing here is saved. */
 
 #include "g_local.h"
 
-/* The Options row's choice, cl_ally_plans. Any but OFF shows all of one's own; the choice is what one sees. */
+/* The Options row's choice, cl_ally_plans: what the player sees of its allies, whatever they chose for themselves. */
 typedef enum {
     ALLY_PLANS_OFF,
     ALLY_PLANS_CURSORS, /* pointers, armed commands and structures to be built */

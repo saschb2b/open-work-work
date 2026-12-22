@@ -8,7 +8,8 @@
  * rest and takes it where it writes the player's own pointer (G_PlanCursor), so an ally sees what that player sees.
  *
  * Who is shown to whom is worked out anew every tick (G_RunAllyPlans), since a game may change alliances, sight and
- * players at any time: both have the option on, each treats the other as an ally, and the one shown shares its sight.
+ * players at any time: whoever has the option on is shown each player it is allied with both ways and who shares its
+ * sight. What that player chose for itself does not matter, it needs to turn nothing on.
  * Every frame carries all that a machine is shown (G_WriteAllyPlans, common/peers.h), so a lost one costs nothing.
  *
  * The choice is a preference and a plan lives no longer than the pointer that makes it, so nothing here is saved: a
@@ -32,9 +33,9 @@
 
 /* What one machine shows the others. */
 typedef struct {
-    bool told;       /* its client has sent a choice; a computer player has none */
+    bool told;       /* its client has sent a choice, as each does before begin; a computer player has none */
     bool armed;      /* its next click gives an order */
-    uint8_t choice;  /* allyPlans_t */
+    uint8_t choice;  /* allyPlans_t: what it wants to see of the others */
     uint8_t player;  /* player number */
     UINAME as;       /* the person's name at a co-op guest's machine; empty at the player's own */
     uint32_t sees;   /* the slots whose plans it is shown now */
@@ -44,7 +45,7 @@ typedef struct {
         int16_t x, y;  /* world units; where it was last on */
         uint32_t rest; /* ms it has not moved */
     } pointer;
-    char command[PLAN_COMMAND_LEN]; /* ran since the pointer was last written; its icon is looked up if it armed one */
+    char command[PLAN_COMMAND_LEN]; /* the last one while something is armed; empty once its icon is looked up */
     uint8_t interaction;            /* wc3PointerInteraction_t */
     uint16_t model, icon;           /* CS_MODELS, CS_IMAGES */
     uint16_t area, radius;          /* CS_IMAGES, world units */
@@ -86,35 +87,13 @@ static bool G_PlanShared(plan_t const *viewer, plan_t const *shown) {
            G_PlayerTreatsPlayerAsAlly(shown->player, viewer->player) && G_FowPlayersShareVision(viewer->player, shown->player);
 }
 
-/* Turned on in a game, where nothing appears while the others have it off: say who shares and who does not. */
-static void G_TellPlanPartners(edict_t *clent, plan_t const *plan) {
-    static cstring_t const says[] = { "Ally Plans: shared with %s.", "Ally Plans: off for %s. Each of you needs it on." };
-    char names[2][512] = { "", "" }, line[600];
-    FOR_LOOP(i, MAX_PEERS) {
-        plan_t const *other = plans + i;
-        gameClient_t const *client = G_PlanClient(other);
-        char name[G_COLOR_NAME_LEN], *list = names[!other->choice];
-        if (!client || other == plan || !G_PlanShared(plan, other)) continue;
-        G_PlayerColorNameAs(client, clent->client, other->as, name);
-        if (*list) strlcat(list, ", ", sizeof(*names));
-        strlcat(list, name, sizeof(*names));
-    }
-    FOR_LOOP(off, 2) {
-        if (!*names[off]) continue;
-        snprintf(line, sizeof(line), says[off], names[off]);
-        UI_ShowText(clent, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
-    }
-}
-
 /* "userinfo cl_ally_plans <choice>" (G_UserinfoCommand): before begin and whenever the player changes it. */
 void G_SetAllyPlans(edict_t *clent, int32_t choice) {
     plan_t *plan = G_ClientPlan(clent->client);
     cstring_t const as = G_ClientViewName(clent);
-    bool const was = plan->choice;
     plan->told = true, plan->player = (uint8_t)clent->client->ps.number;
     plan->choice = (uint8_t)MAX(ALLY_PLANS_OFF, MIN(ALLY_PLANS_ALL, choice));
     snprintf(plan->as, sizeof(plan->as), "%s", as ? as : "");
-    if (!was && plan->choice && clent->client->connected) G_TellPlanPartners(clent, plan);
 }
 
 /* The client reports the same place again now and then, in case a report was lost: that is no move. */
@@ -127,12 +106,12 @@ void G_PlanPointer(edict_t const *clent, inputCmd_t const *cmd) {
     plan->pointer.on = cmd->pointer.on;
 }
 
-/* A spell's registry row serves every rawcode made from it, each with an icon of its own; a command word has one. */
+/* A spell's registry row serves every rawcode made from it, each with an icon of its own; a command word has one. Kept
+ * whether or not somebody watches: an ally may turn the option on while the order is armed. */
 void G_PlanCommand(edict_t const *clent, ability_t const *ability) {
     plan_t *plan = G_ClientPlan(clent->client);
     bool const spell = strlen(ability->classname) == 4;
-    if (plan->choice)
-        snprintf(plan->command, sizeof(plan->command), "%s", spell ? GetClassName(clent->client->menu.ability_code) : ability->classname);
+    snprintf(plan->command, sizeof(plan->command), "%s", spell ? GetClassName(clent->client->menu.ability_code) : ability->classname);
 }
 
 void G_PlanArea(edict_t const *clent, int32_t image, float radius) {
@@ -179,9 +158,10 @@ void G_PlanCursor(gameClient_t *client) {
     uint32_t *stats = client->ps.stats;
     uint32_t site;
 
-    if (plans_watched & G_ClientViewBit(client)) stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_REPORT;
-    if (!plan->choice) return;
     plan->armed = client->menu.on_entity_selected || client->menu.on_location_selected;
+    if (!plan->armed) plan->icon = plan->area = plan->radius = 0, *plan->command = '\0';
+    if (!(plans_watched & G_ClientViewBit(client))) return;
+    stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_REPORT;
     site = plan->armed ? G_PlacedStructure(client) : 0;
     if (site != plan->site.id) G_PlanSiteLook(plan, site);
     /* The structure stands for the pointer, as on the player's own screen. */
@@ -190,10 +170,9 @@ void G_PlanCursor(gameClient_t *client) {
     plan->interaction = stats[UI_PLAYERSTAT_CURSOR_INTERACTION] == WC3_POINTER_SIGNALING ? WC3_POINTER_IDLE
                                                                                         : (uint8_t)stats[UI_PLAYERSTAT_CURSOR_INTERACTION];
     if (plan->interaction == WC3_POINTER_HOLDING) plan->icon = (uint16_t)stats[UI_PLAYERSTAT_CURSOR_IMAGE];
-    else if (!plan->armed || site) plan->icon = 0;
+    else if (site) plan->icon = 0;
     else if (*plan->command) plan->icon = G_PlanIcon(client, plan->command);
     *plan->command = '\0';
-    if (!plan->armed) plan->area = plan->radius = 0;
 }
 
 /* How strongly the pointer is shown: at full strength while it moves or aims, then fading. A pause does not count as
@@ -212,12 +191,12 @@ void G_RunAllyPlans(bool paused) {
     uint32_t playing = 0;
 
     plans_watched = 0;
-    FOR_LOOP(i, MAX_PEERS) if (plans[i].choice && G_PlanClient(plans + i)) playing |= 1u << i;
+    FOR_LOOP(i, MAX_PEERS) if (G_PlanClient(plans + i)) playing |= 1u << i;
     FOR_LOOP(i, MAX_PEERS) {
         plan_t *plan = plans + i;
         plan->sees = 0;
         /* A cinematic hides the player's own interface, so it hides the others' too. */
-        if (!(playing & 1u << i) || G_PlanClient(plan)->ps.client_ui_state != CLIENT_UI_GAME) continue;
+        if (!plan->choice || !(playing & 1u << i) || G_PlanClient(plan)->ps.client_ui_state != CLIENT_UI_GAME) continue;
         FOR_LOOP(j, MAX_PEERS) if (j != i && (playing & 1u << j) && G_PlanShared(plan, plans + j)) plan->sees |= 1u << j;
         plans_watched |= plan->sees;
     }

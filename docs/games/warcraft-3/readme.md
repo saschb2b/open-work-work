@@ -147,8 +147,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Spell Book (`Aspb`)](spell-book.md): submenu layout, shared cooldowns (`DataB`), `DataE` merging, disabled passive containers, item Spell Books, measured in 1.29.2
 - [Hotkey editor (Options, Hotkeys page)](hotkey-editor.md)
 - [Quick Cast](quick-cast.md): the option that casts a targeted spell at the cursor on its hotkey
-- [Ally Plans](ally-plans.md): the option that shows allies each other's pointers, armed orders, structures to be placed
-  and selections
+- [Ally Plans](ally-plans.md): the option that shows your allies' pointers, armed orders, structures to be placed and
+  selections
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)

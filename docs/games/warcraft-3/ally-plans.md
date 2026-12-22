@@ -1,9 +1,10 @@
 # Ally Plans
 
-Ally Plans is an Interface option beyond 1.29.2: allies see what each other is about to do while it is still a plan.
+Ally Plans is an Interface option beyond 1.29.2: you see what your allies are about to do while it is still a plan.
 1.29.2 shows an ally's order only once it is given, by what the units do. The option is off by default
 (`cl_ally_plans 0`), on both Options screens' Interface page
-([Gameplay and Sound options](../../gameplay-and-sound-options.md)).
+([Gameplay and Sound options](../../gameplay-and-sound-options.md)). Whoever turns it on sees the plans; the allies
+need to turn nothing on.
 
 ## What the player sees
 
@@ -20,11 +21,11 @@ Ally Plans is an Interface option beyond 1.29.2: allies see what each other is a
 - In a paused game pointers do not grow old: players stop the game to show each other something.
 - A cinematic hides the pointers with the rest of the interface.
 - What an order leads to is the game's own feedback as before; the option adds no sound and no message to it.
-- Turned on in a running game, a line says which allies share their plans and which have the option off.
+- Turned on in a running game, or in a pause, it works at once, with what the allies have already armed.
 
 ## Who sees whom
 
-- Both have the option on. Any value above 0 shows the others all of one's own; the value picks what one sees.
+- The option is the viewer's alone. What an ally chose for itself changes nothing in what others see of it.
 - Each treats the other as an ally, and the one shown shares its sight with the viewer: a pointer and a selection tell
   where a player looks.
 - Two machines of one player ([co-op campaign](coop-campaign.md)) are two pointers with a name each, and always may.
@@ -41,8 +42,10 @@ Through the `game-design` skill (`references/interface/guidance-and-feedback.md`
 
 - **The plan, not the result.** Everything shown comes before the click: where, what with, and on whom. It is
   feedforward for the team, as the player's own cursor, area preview and building ghost are for the player.
-- **Off by default, and mutual.** It changes what the player sees, and what others see of the player, so nobody is
-  watched without having asked for it. Whoever watches is watched.
+- **One switch, the viewer's.** Off by default, as every option beyond retail that changes what the player sees
+  ([#577](https://github.com/saschb2b/open-work-work/issues/577)). The first version showed two allies to each other only
+  when both had it on; the owner turned that down: one would switch it on, see nothing, and have to talk the others into
+  it. So there is no way to hide one's own plans from allies who share sight.
 - **Shape before colour.** An ally's ring is broken and the player's own is whole, each pointer carries a name, and
   the minimap's crosses are no unit dots, so no two things are told apart by colour alone. Colours follow the viewer's
   own [ally color mode](team-colors.md#ally-color-mode-in-the-world).
@@ -83,7 +86,7 @@ and the pointers with the next reports.
 
 A pointer is 20 bytes, a structure 20 and a selected entity 4, after a header of 8. Three allies with twelve units
 selected each are 212 bytes a frame, 2.1 KB a second. Each watched client sends at most 7 bytes ten times a second.
-A game in which nobody has a partner sends nothing and asks no client for its pointer.
+A game in which nobody has it on, or nobody has a human ally, sends nothing and asks no client for its pointer.
 
 ## Tests
 

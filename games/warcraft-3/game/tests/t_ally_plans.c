@@ -1,9 +1,9 @@
 #ifdef BZ_TESTS
 /*
  * t_ally_plans.c — Ally Plans (docs/games/warcraft-3/ally-plans.md), an option beyond 1.29.2, which shows nothing of
- * another player's screen: allies who have turned it on see each other's pointers, what each is about to order there
- * and what each has selected. The tests read what a machine is sent, the BZ_GAME_DATAGRAM_PEERS section of its game
- * datagram; what the client makes of it is tests/test_net_peers.c's.
+ * another player's screen: who turns it on sees its allies' pointers, what each is about to order there and what each
+ * has selected. The tests read what a machine is sent, the BZ_GAME_DATAGRAM_PEERS section of its game datagram; what
+ * the client makes of it is tests/test_net_peers.c's.
  */
 #include "t_quick_cast.h"
 #include "t_utils.h"
@@ -149,23 +149,58 @@ TEST(wc3_ally_plans, two_allies_see_each_others_pointer) {
     T_ASSERT(!apl_seen(1).shown);
 }
 
-/* Nobody is shown to an ally who keeps the option off, nor sees one: what one sees one also shows. */
-TEST(wc3_ally_plans, it_takes_both_allies) {
-    FOR_LOOP(off, 2) {
+/* The option is what its own player sees. An ally who keeps it off sees nothing and is seen all the same, pointer,
+ * order and selection: whoever wants to see plans has nobody to talk into it first. */
+TEST(wc3_ally_plans, one_player_turning_it_on_is_enough) {
+    FOR_LOOP(i, 2) {
+        uint32_t const off = i * 2, on = 2 - off;
+        aplSeen_t seen;
         apl_world();
-        apl_choose(off * 2, "0");
-        apl_point(0, 10, 10), apl_point(2, 20, 20), apl_run(1);
-        T_ASSERT(!apl_seen(0).shown);
-        T_ASSERT(!apl_seen(2).shown);
-        apl_choose(off * 2, "1");
-        apl_point(0, 10, 10), apl_point(2, 20, 20), apl_run(1);
-        T_EQ(apl_seen(0).count.pointers, 1);
-        T_EQ(apl_seen(2).count.pointers, 1);
+        apl_choose(off, "0");
+        G_SelectEntity(game.clients + off, apl_unit(off, 0, 0));
+        G_ClientCommand(g_edicts + off, 2, (cstring_t[]){ "button", "CmdAttack" });
+        apl_point(off, 10, 10), apl_point(on, 20, 20), apl_run(1);
+        T_ASSERT(!apl_seen(off).shown);
+        seen = apl_seen(on);
+        T_EQ(seen.count.pointers, 1); T_EQ(seen.count.marks, 1);
+        T_EQ(seen.pointers[0].id, off); T_EQ(seen.pointers[0].x, 10);
+        T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
     }
 }
 
-/* Both have to treat each other as an ally and the one shown has to share its sight; who watches from outside the game,
- * sees the whole map or is gone takes no part. Each is read every tick, as a game may change it at any time. */
+/* An ally may start to watch at any time: what is armed already shows whole, a command, a spell with its area and a
+ * structure in hand alike, and what was armed and cancelled unwatched does not come back. */
+TEST(wc3_ally_plans, an_order_armed_before_somebody_watches_shows_whole) {
+    qcWorld_t w = qc_begin("300", false);
+    aplSeen_t seen;
+
+    T_ASSERT(G_TestPushAbilityConfig("[Aclf]\nArt=" APL_ART "\n"));
+    apl_players(), apl_choose(2, "0");
+    G_ClientCommand(w.player, 2, (cstring_t[]){ "button", "Aclf" });
+    apl_run(3);
+    T_ASSERT(!apl_seen(2).shown);
+    apl_choose(2, "2"), apl_run(1), apl_point(0, 100, 100), apl_run(1);
+    seen = apl_seen(2);
+    T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
+    T_EQ(seen.pointers[0].area_radius, 300);
+    T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
+    apl_choose(2, "0"), apl_run(1);
+    G_ClientCommand(w.player, 2, (cstring_t[]){ "button", "CmdCancel" });
+    apl_choose(2, "2"), apl_run(1), apl_point(0, 100, 100), apl_run(1);
+    seen = apl_seen(2);
+    T_EQ(seen.pointers[0].icon, 0); T_EQ(seen.pointers[0].area, 0); T_EQ(seen.pointers[0].area_radius, 0);
+    G_TestPopAbilityConfig();
+    qc_end(&w);
+
+    apl_world(), apl_choose(0, "0");
+    apl_builder(), apl_run(3);
+    apl_choose(0, "1"), apl_run(1), apl_point(2, 300, 200), apl_run(1);
+    T_EQ(apl_seen(0).count.ghosts, 1);
+    T_EQ(apl_seen(0).pointers[0].model, 0);
+}
+
+/* Both have to treat each other as an ally and the one shown has to share its sight; who only watches the game, was
+ * taken out of it or has left takes no part. Each is read every tick, as a game may change it at any time. */
 TEST(wc3_ally_plans, only_an_ally_in_the_game_is_shown) {
     FOR_LOOP(i, 6) {
         gameClient_t *client = game.clients + 2;
@@ -184,12 +219,19 @@ TEST(wc3_ally_plans, only_an_ally_in_the_game_is_shown) {
     }
 }
 
-/* A client reports its pointer only while the game asks (CURSOR_INPUT_REPORT), so nobody pays for what nobody sees. */
+static bool apl_asked(uint32_t player) {
+    return game.clients[player].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT;
+}
+
+/* A client reports its pointer only while the game asks (CURSOR_INPUT_REPORT), so nobody pays for what nobody sees. The
+ * asking follows who watches, not who has the option on. */
 TEST(wc3_ally_plans, only_a_watched_pointer_is_asked_for) {
     apl_world(), apl_run(1);
-    FOR_LOOP(i, 3) T_EQ(!!(game.clients[i].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT), i != 1);
+    T_ASSERT(apl_asked(0)); T_ASSERT(!apl_asked(1)); T_ASSERT(apl_asked(2));
     apl_choose(2, "0"), apl_run(1);
-    FOR_LOOP(i, 3) T_EQ(game.clients[i].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT, 0u);
+    T_ASSERT(!apl_asked(0)); T_ASSERT(!apl_asked(1)); T_ASSERT(apl_asked(2));
+    apl_choose(0, "0"), apl_run(1);
+    FOR_LOOP(i, 3) T_ASSERT(!apl_asked(i));
 }
 
 /* A pointer that rests points at nothing any more: after four seconds it fades within one, and it is back at once when
@@ -214,8 +256,8 @@ TEST(wc3_ally_plans, a_pointer_at_rest_fades_and_comes_back) {
     T_ASSERT(!apl_seen(0).shown);
 }
 
-/* In a pause players show each other the plan: a resting pointer stays, a moved one is seen, and two who turn the option
- * on then are asked for their pointers although no frame runs. */
+/* In a pause players show each other the plan: a resting pointer stays, a moved one is seen, and when somebody turns the
+ * option on then, its allies are asked for their pointers although no frame runs. */
 TEST(wc3_ally_plans, a_paused_game_goes_on_showing_plans) {
     apl_world();
     apl_point(2, 100, 100), apl_run(1);
@@ -223,12 +265,11 @@ TEST(wc3_ally_plans, a_paused_game_goes_on_showing_plans) {
     T_EQ(apl_seen(0).pointers[0].alpha, 255);
     apl_point(2, 300, 100), globals.PausedFrame(FRAMETIME);
     T_EQ(apl_seen(0).pointers[0].x, 300);
-    apl_choose(2, "0"), globals.PausedFrame(FRAMETIME);
+    apl_choose(0, "0"), globals.PausedFrame(FRAMETIME);
     T_ASSERT(!apl_seen(0).shown);
-    T_EQ(game.clients[0].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT, 0u);
-    apl_choose(2, "2"), globals.PausedFrame(FRAMETIME);
-    T_ASSERT(game.clients[0].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT);
-    T_ASSERT(game.clients[2].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT);
+    T_ASSERT(!apl_asked(2)); T_ASSERT(apl_asked(0));
+    apl_choose(0, "2"), globals.PausedFrame(FRAMETIME);
+    T_ASSERT(apl_asked(2)); T_ASSERT(apl_asked(0));
 }
 
 /* The Attack button pressed and not yet clicked anywhere: the pointer aims and carries the button's icon, and does not
@@ -391,7 +432,7 @@ TEST(wc3_ally_plans, selections_are_marked_on_what_the_viewer_sees) {
     T_EQ(seen.marks[1].entity, mine->s.number); T_EQ(seen.marks[1].color, 1);
     T_EQ(seen.marks[2].entity, mine->s.number); T_EQ(seen.marks[2].color, 2);
 
-    /* Cursors alone: one sees no selections and still shows one's own. */
+    /* Cursors alone: one sees no selections, and is seen as before. */
     apl_choose(0, "1"), apl_point(2, 10, 10), apl_run(1);
     T_EQ(apl_seen(0).count.pointers, 1);
     T_EQ(apl_seen(0).count.marks, 0);
@@ -495,26 +536,5 @@ TEST(wc3_ally_plans, a_new_map_forgets_every_plan) {
     T_ASSERT(apl_seen(0).shown);
     G_ResetClientViews(), apl_run(1);
     T_ASSERT(!apl_seen(0).shown);
-}
-
-/* Turned on during a game, when nothing may appear because the others have it off: the player who did is told who shares
- * and who does not, once. Before begin, between its two values and when nobody is an ally it says nothing. */
-TEST(wc3_ally_plans, turning_it_on_in_a_game_names_who_shares) {
-    messageLine_t const *lines = game.clients[0].message.lines;
-    apl_world();
-    level.alliances[0][1] = level.alliances[1][0] = level.alliances[0][2];
-    apl_choose(1, "0"), apl_choose(0, "0");
-    memset(&game.clients[0].message, 0, sizeof(game.clients[0].message));
-    apl_choose(0, "1");
-    T_STREQ(lines[0].text, "Ally Plans: off for |cff0042ffBob|r. Each of you needs it on.");
-    T_STREQ(lines[1].text, "Ally Plans: shared with |cff1ce6b9Cem|r.");
-    T_ASSERT(!lines[2].inuse);
-    apl_choose(0, "2");
-    T_ASSERT(!lines[2].inuse);
-
-    memset(level.alliances, 0, sizeof(level.alliances));
-    memset(&game.clients[0].message, 0, sizeof(game.clients[0].message));
-    apl_choose(0, "0"), apl_choose(0, "2");
-    T_ASSERT(!lines[0].inuse);
 }
 #endif
