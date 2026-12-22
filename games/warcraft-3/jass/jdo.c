@@ -1931,6 +1931,15 @@ static void jass_deletearray(jassArrayTable_t *table) {
     jass_free(table);
 }
 
+/* No value holds the object any more. A light handle's record used to stay behind, one for each unit, player or trigger
+ * that a native gave the script, so a map with a busy timer grew by megabytes a second. */
+static void jass_freeref(jassref_t *ref, handle_t value) {
+    if (ref->tracked_item) { jass_release_item(ref); return; }
+    if (!ref->light) jass_free(value);
+    SAFE_DELETE(ref->transient, jass_free);
+    jass_free(ref);
+}
+
 void jass_setnull(jassVar_t *var) {
     if (!var || !var->type) {
         return;
@@ -1954,16 +1963,9 @@ void jass_setnull(jassVar_t *var) {
     switch (type) {
         case jasstype_handle:
             jass_dropnumber(var); /* first: at the last one the host may still need the object */
-            if (var->ref && var->ref->refs > 0) {
-                var->ref->refs--;
-                if (!var->ref->refs && var->ref->tracked_item) jass_release_item(var->ref);
-                var->value = NULL;
-                var->ref = NULL;
-            } else {
-                SAFE_DELETE(var->value, jass_free);
-                if (var->ref) SAFE_DELETE(var->ref->transient, jass_free);
-                SAFE_DELETE(var->ref, jass_free);
-            }
+            if (var->ref && !--var->ref->refs) jass_freeref(var->ref, var->value);
+            var->value = NULL;
+            var->ref = NULL;
             break;
         case jasstype_code:
         case jasstype_cfunction:
@@ -2089,7 +2091,7 @@ uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type) {
     if (value) {
         var->value = value;
         var->ref = jass_alloc(sizeof(*var->ref));
-        *var->ref = (jassref_t){ .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .type = var->type };
     }
     return 1;
 }
@@ -3206,7 +3208,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             if (!var->value) return false;
             var->ref = jass_alloc(sizeof(*var->ref));
             if (!var->ref) return false;
-            *var->ref = (jassref_t){ .invalid = true, .number = number, .type = type };
+            *var->ref = (jassref_t){ .refs = 1, .invalid = true, .number = number, .type = type };
         } else var->value = NULL;
         return true;
     }
@@ -3215,7 +3217,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             !jass_snapshot_io(snapshot, var->value, sizeof(uint32_t))) return false;
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        *var->ref = (jassref_t){ .size = sizeof(uint32_t), .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .size = sizeof(uint32_t), .type = var->type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_HOST) {
@@ -3236,10 +3238,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             !(var->value = (handle_t)find_function(j, name))) { SAFE_DELETE(name, jass_free); return false; }
         SAFE_DELETE(name, jass_free);
         if (identified) *jass_functionnumber(var->value) = number.id;
-        var->ref = jass_alloc(sizeof(*var->ref));
-        if (!var->ref) return false;
-        *var->ref = (jassref_t){ .refs = 1, .number = number, .type = type };
-        return true;
+        return (var->ref = jass_lightref(j, var->value, (jassref_t){ .refs = 1, .number = number, .type = type })) != NULL;
     }
     if (encoding != JASS_SNAPSHOT_HANDLE_OWNED || !jass_snapshot_ownedhandle(type->name) ||
         !jass_snapshot_io(snapshot, &id, sizeof(id)) || !id ||
@@ -3258,7 +3257,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         return false;
     }
     item->id = id; item->size = size; item->type = type->name;
-    *item->ref = (jassref_t){ .size = size, .id = id, .number = number, .type = type };
+    *item->ref = (jassref_t){ .refs = 1, .size = size, .id = id, .number = number, .type = type };
     ADD_TO_LIST(item, snapshot->handles);
     var->value = item->value; var->ref = item->ref;
     jass_root(j)->next_handle_id = MAX(jass_root(j)->next_handle_id, id);
