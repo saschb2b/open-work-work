@@ -388,7 +388,7 @@ static bool HTTP_Run(cstring_t url, httpRequest_t *req, string_t err, size_t err
     uint32_t const start_ms = SDL_GetTicks(), total_ms = req->total_s * 1000u;
     long code = 0;
     bool ok = false;
-    cstring_t const ua = req->json ? "Mozilla/5.0 OpenWorkWork/" BZ_VERSION : HTTP_USER_AGENT;
+    cstring_t const ua = req->agent ? req->agent : HTTP_USER_AGENT;
     if (!HTTP_Available()) return snprintf(err, errsz, "no HTTPS client (libcurl) on this system"), false;
 #ifdef HTTP_CURL
     CURL *sess = curl.easy_init();
