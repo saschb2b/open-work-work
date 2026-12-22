@@ -40,7 +40,7 @@ static frameDef_t *mvf_frame(cstring_t name) { return UI_FindChildFrame(UI_FindF
 
 TEST(menu_view_replay, opens_folders_and_goes_back_up) {
     menuImport_t saved = mi;
-    frameDef_t *ok, *list;
+    frameDef_t *ok, *list, *note;
     uiMapListState_t const *rows;
 
     test_glue_setup();
@@ -66,6 +66,7 @@ TEST(menu_view_replay, opens_folders_and_goes_back_up) {
     T_EQ(rows->selected, 0u);
     T_ASSERT(ok->disabled);
     T_STREQ(UI_FindChildFrame(mvf_frame("MapInfoPane"), "MapDescValue")->Text, " ");
+    T_ASSERT((note = UI_FindChildFrame(mvf_frame("MapInfoPane"), "ViewReplayNote")) && !strcmp(note->Text, " "));
     T_ASSERT(UI_FindChildFrame(mvf_frame("MapInfoPane"), "MaxPlayersIcon")->hidden); /* no map, no map icon */
     T_STREQ(list->MapListControl.ActivateCommand, "menu_replay_open");
     captured_command[0] = '\0';

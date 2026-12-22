@@ -177,19 +177,6 @@ static void MapBrowser_AddDescription(void) {
     UI_SetPoint(mb.desc, FRAMEPOINT_TOPLEFT, mb.desc_label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
 }
 
-/* A line of the pane's small text in the middle of the preview's box, saying why it is empty: the picture is on its
- * way, or the site has none this game can show. An empty box said neither. */
-static void MapBrowser_AddPreviewNote(void) {
-    if (!mb.pane.MapDescValue || !mb.pane.MinimapImageBackdrop || !(mb.note = UI_CloneFrameTree(mb.pane.MapDescValue, mb.pane.MapInfoPane)))
-        return;
-    snprintf(mb.note->Name, sizeof(mb.note->Name), "MapBrowserPreviewNote");
-    mb.note->Font.Justification.Horizontal = FONT_JUSTIFYCENTER, mb.note->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
-    mb.note->AnyPointsSet = false; /* the description's anchors came with the clone: below its label, to the bottom */
-    UI_SetSize(mb.note, mb.pane.MinimapImage ? mb.pane.MinimapImage->Width : 0.13125f, 0.0f);
-    UI_SetPoint(mb.note, FRAMEPOINT_CENTER, mb.pane.MinimapImageBackdrop, FRAMEPOINT_CENTER, 0.0f, 0.0f);
-    UI_SetHidden(mb.note, false);
-}
-
 /* The container's map list or info pane: the copy LocalMultiplayerJoin already holds when the LAN screen was built
  * before the clone was made, else a new one from the template. */
 static frameDef_t *MapBrowser_Child(frameDef_t *container, frameDef_t *template_root, cstring_t name) {
@@ -238,11 +225,13 @@ static bool MapBrowser_Build(void) {
         UI_BindMapList(root, &mb.list, mb.f.GameListLabel, MB_VISIBLE_ROWS, "menu_mapsite_select %u");
         snprintf(root->MapListControl.ActivateCommand, sizeof(root->MapListControl.ActivateCommand), "menu_mapsite_get");
     }
-    if ((root = MapBrowser_Child(mb.f.MapInfoPaneContainer, mb.pane_template.MapInfoPane, "MapInfoPane")) && MapInfoPane_Bind(&mb.pane, root))
+    if ((root = MapBrowser_Child(mb.f.MapInfoPaneContainer, mb.pane_template.MapInfoPane, "MapInfoPane")) &&
+        MapInfoPane_Bind(&mb.pane, root)) {
         UI_LayoutMapInfoPane(root);
+        mb.note = UI_MapPreviewNote(&mb.pane, "MapBrowserPreviewNote");
+    }
     FOR_LOOP(i, MB_INFO_ROWS) MapBrowser_AddInfoRow(i, i ? mb.label[i - 1] : mb.f.GameSpeedLabel);
     MapBrowser_AddDescription();
-    MapBrowser_AddPreviewNote();
     MapBrowser_AddPopup(&mb.players, "Players", ui_player_choices, ui_player_choice_count, "menu_mapsite_players");
     MapBrowser_AddPopup(&mb.sort, "Sort", mb_sorts, sizeof(mb_sorts) / sizeof(*mb_sorts), "menu_mapsite_sort");
     mb.players.chosen = players, mb.sort.chosen = sort; /* a rebuilt screen shows the choices made before the game */
