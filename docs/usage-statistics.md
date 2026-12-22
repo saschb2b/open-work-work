@@ -29,9 +29,9 @@ uses it.
 | `/game` | page view, then `game-open` | The game client finishes initialization, including a direct start |
 | `/game` | `local-session`, `remote-session`, `replay-start` | First active snapshot. Local includes a multiplayer host. Remote counts joining a host. Replay takes precedence over connection type. |
 
-An event's data holds only `version` and `platform`. The service receives the connection IP and the User-Agent
-`Mozilla/5.0 (<system>) OpenWorkWork`. The client supplies no player identifier, chat, map name, path, save or replay
-contents.
+Every request has the version as its page title, such as `Open Work Work 0.22.0`. An event's data holds only `version`
+and `platform`. The service receives the connection IP and the User-Agent `Mozilla/5.0 (<system>) OpenWorkWork`. The
+client supplies no player identifier, chat, map name, path, save or replay contents.
 
 ## Reading it in Umami
 
@@ -39,6 +39,8 @@ contents.
   Releases 0.10.0 to 0.21.1 sent named events alone, so their players never appear there.
 - **Events** counts each named event from every release. Its properties break them down by version and platform.
 - **Sessions** and **Realtime** count both kinds. Realtime shows a start within seconds.
+- Filter any of them by **Page title** for one version. A filter on the events' `version` property empties the Overview,
+  because a page view has no properties. Releases up to 0.21.1 sent no title.
 
 All of them hold only players who chose **Allow**, so they are a lower bound.
 
