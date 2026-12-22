@@ -3298,8 +3298,8 @@ static bool G_HeroSetXPInternal(edict_t *ent, uint32_t xp, uint32_t level) {
             G_HeroModifySkillPoints(ent, 1);
             G_PublishEvent(ent, EVENT_PLAYER_HERO_LEVEL);
             G_PublishEvent(ent, EVENT_UNIT_HERO_LEVEL);
-            G_BotHeroLevelUp(ent);
         }
+        G_BotHeroSkills(ent);
     }
     return newLevel > oldLevel;
 }
