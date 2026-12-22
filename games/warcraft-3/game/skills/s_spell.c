@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "s_ai_cast.h"
 #include "s_channel_end.h"
+#include "s_form_autocast.h"
 #include "s_hit_clock.h"
 #include "player/ally_plans.h"
 #include "units/script_order.h"
@@ -1718,12 +1719,14 @@ bool S_SpellIsRising(edict_t const *unit) {
 
 /* The new form's autocast issues its on order during a takeoff's hold, the row's Altitude Adjustment Duration (DataC)
  * after the effect. Fix (#3323): 1.29.2's Destroyer issued `flamingattack` 1.0 s into its 1.1 s, under `avengerform`
- * (destroyer-form-orders.j); ours did inside the form's order. Storm Crow Form's hold (0.6 s) ends ahead of its DataC
- * (1 s), and 1.29.2's crow issues none (#1866). An unset DataC is the first step after the effect. */
+ * (destroyer-form-orders.j); ours did inside the form's order. An unset DataC is the first step after the effect.
+ * Fix (#3324): a hold that ends ahead of the DataC, Storm Crow Form's (0.6 s and 1 s), has the order at its end. Ours
+ * issued none, which 1.29.2's crow does without the research for its Faerie Fire (crow-landing-autocast.j). */
 static void spell_rise_think(edict_t const *thinker, edict_t *caster) {
     uint32_t const code = thinker->class_id, level = MAX(1u, S_SpellLevel(caster, code));
-    float const rest = S_SpellNumber(code, ABILITY_NUMBER_DURATION, level) - MAX(0.001f, S_SpellData(code, level, 3));
-    if (rest < 0.0f || G_Time() - (G_GetChannel(thinker)->phase_end - (uint32_t)(rest * 1000.0f + 0.5f)) >= FRAMETIME) return;
+    float const rest = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, level) - MAX(0.001f, S_SpellData(code, level, 3)));
+    uint32_t const due = G_GetChannel(thinker)->phase_end - (uint32_t)(rest * 1000.0f + 0.5f);
+    if (G_Time() - due >= FRAMETIME) return; /* not yet, or past */
     S_RiseAutocastOrder(caster);
     G_RunEventsNow(); /* its triggers read the form's order */
 }

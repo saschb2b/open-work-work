@@ -2629,6 +2629,7 @@ typedef struct {
     abilityCooldownSet_t cooldown_sets[MAX_UNIT_COOLDOWN_SETS];
     edictAbilities_s overrides;
     uint32_t autocast;
+    uint32_t form_type, form_autocast; /* the type it turned from last and the autocast that had on (s_form_autocast.c) */
     uint32_t passive_count; /* live entries in passive[] */
     unitPassiveModifier_t passive[MAX_UNIT_PASSIVE_MODIFIERS]; /* held item/ability stat bonuses, see the type */
 } unitState_t;

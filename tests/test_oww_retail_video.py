@@ -65,6 +65,23 @@ class VideoSettingsTest(unittest.TestCase):
         self.write(f'{oww_retail_video.SECTION} 5\n"gamma"=dword:0000001e')
         self.assertIn("at Medium detail", oww_retail_video.prepare(self.prefix, "800x600"))
 
+    def test_a_new_prefix_has_seen_the_intro(self):
+        """1.29.2 plays it before the map otherwise: 189 seconds where Wine has the decoder, past most time limits."""
+        self.write(OTHER, LAST)
+        oww_retail_video.prepare(self.prefix, "1024x768")
+        seen = f'{oww_retail_video.MISC} '
+        self.assertEqual([block.split("\n")[1:] for block in self.blocks() if block.startswith(seen)],
+                         [['"seenintromovie"=dword:00000001']])
+        before = self.blocks()
+        oww_retail_video.prepare(self.prefix, "1024x768")
+        self.assertEqual(self.blocks(), before)
+
+    def test_other_values_beside_the_seen_intro_are_kept(self):
+        self.write(f'{oww_retail_video.MISC} 5\n"seenintromovie"=dword:00000000\n"hd"=dword:00000001', LAST)
+        oww_retail_video.prepare(self.prefix, "1024x768")
+        self.assertEqual(self.blocks()[1].split("\n")[1:], ['"seenintromovie"=dword:00000001', '"hd"=dword:00000001'])
+        self.assertIn(LAST, self.blocks())
+
     def test_a_prefix_without_a_registry_says_so(self):
         self.assertIn("user.reg", oww_retail_video.prepare(self.prefix, "800x600"))
 

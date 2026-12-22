@@ -151,8 +151,8 @@ static void mol_cvar_set(cstring_t name, cstring_t value) {
 }
 
 /* What allies see of each other has a page of its own between Interface and Sound: the shared list from the top, each
- * line below the last, a checkbox's words beside it, and each box its own cvar. Being seen is on until a player opts
- * out, seeing off until one turns it on (docs/games/warcraft-3/ally-plans.md). */
+ * line below the last, a checkbox's words beside it, and each box its own cvar. Seeing and being seen are both on until
+ * the player opts out (docs/games/warcraft-3/ally-plans.md). */
 TEST(menu_options_layout, multiplayer_page_says_who_sees_whose_plans) {
     menuImport_t saved = mi;
     frameDef_t *panel, *button;
@@ -194,7 +194,7 @@ TEST(menu_options_layout, multiplayer_page_says_who_sees_whose_plans) {
         above = at;
         if (!check) continue;
         T_ASSERT(words->Points.x[FPP_MIN].used && words->Points.x[FPP_MIN].relativeTo == box);
-        T_EQ(!!(box->ui_flags & UIFLAG_CHECKED), line->control == OPTC_SHARE_PLANS);
+        T_ASSERT(box->ui_flags & UIFLAG_CHECKED);
         FOR_LOOP(click, 2) {
             bool const on = !(box->ui_flags & UIFLAG_CHECKED);
             box->ui_flags ^= UIFLAG_CHECKED;

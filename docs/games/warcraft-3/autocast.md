@@ -54,13 +54,12 @@ unit initialization, spawn calls `G_ApplyDefaultAutocast(unit)`, which passes
 the ability the unit carries for that value through
 `G_SetUnitAutocast(unit, rawcode, true)`. This keeps `edict.autocast_code`,
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
-glow synchronized. A morph runs the same spawn, so the new form's default
-applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`). In `unit-morphs.j` the Druid takes off
-without issuing `faeriefireon`. The order fires once on landing, under the form's own order: its event reads
-`unravenform` as the current order, which stays to the landing's `ENDCAST` (`spell-end-moments.j`, #3293). A takeoff
-issues it once its altitude's change is over (`DataC`), if its hold (`Dur`) lasts that long: the Destroyer's
-`flamingattack` came 1.0 s into its 1.1 s, while the crow's hold of 0.6 s ends ahead of its 1 s (`spell_rise_think`,
-`destroyer-form-orders.j`, #3323). A newly created crow still uses the normal creation path (#1866).
+glow synchronized.
+
+A unit that turns into its other form takes up that form's own switch
+([each form keeps its own switch](form-autocast.md#each-form-keeps-its-own-switch)). A default whose research is
+missing is selected but off, and the research switches it on
+([a default whose research comes late](form-autocast.md#a-default-whose-research-comes-late)).
 
 ### The default names the base rawcode
 
@@ -100,7 +99,7 @@ numbers); the `AbilityData.slk` rows of `Arai` and `Ambt` have the same columns
 as Heal `Ahea`, which is off unless `auto` names it; and the Func profile of
 `Arai` has the same `Order`/`Orderon`/`Orderoff` triple as Heal, while `Ambt`
 has only `Order=recharge`. The game does it in its ability classes, so here it
-is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
+is a table too: `autocast_on_codes` in `s_form_autocast.c`, by AbilityData `code`.
 
 `G_ApplyDefaultAutocast` reads it after `auto`:
 
@@ -124,8 +123,7 @@ Dead off (#1841, #2824). In 1.29.2 all of `unec`, custom `unec`, and Footman cop
 with `Arai`/`ACrd` and blank `auto` issued no birth toggle and accepted `raisedeadon`
 (while `nhhr` authors `auto=Arai` explicitly). The birth fallback table now contains
 only `Ambt`; authored `auto` still takes precedence. Computer Priests and custom
-`w3u`/`w3a` Heal copies continue healing after `healoff` (#2309, #2824), and custom
-Druid of the Talon `Arav` takeoffs suppress `faeriefireon` just like `edot`/`edtm`.
+`w3u`/`w3a` Heal copies continue healing after `healoff` (#2309, #2824).
 
 Replenish's profile names only `Order=recharge`, its cast. Its on and off orders are the order table's
 `rechargeon` and `rechargeoff`, bound to Ambt there (`g_orders.c`); `S_ToggleOrder` reads a class's own on and off
@@ -139,9 +137,9 @@ even though `Ambt.Cool1=0`. Omitting the backswing lets both casts land before 1
 0, 420 and 41 at 2 s. `wc3_moon_well_sequence.*` covers those integer reads.
 
 Everything after the selection is the ordinary contract: the player's toggle
-clears it and nothing brings it back, a morph or an illusion goes through the
-same spawn ([Illusions](#illusions)), and a hero that learns such an ability
-later is not switched on, because the default is applied at spawn only.
+clears it and nothing brings it back, an illusion goes through the same spawn
+([Illusions](#illusions)), and a hero that learns such an ability later is not
+switched on, because the default is applied at spawn only.
 
 Raise Dead's autocast looks for corpses whose edge is within the caster type's acquire of its own edge, not within
 the row's `Area1` (900), as 1.29.2 does ([Raise Dead's corpse search](raise-dead.md)).
@@ -158,31 +156,6 @@ corpse is raised at the row's count and cost, a wounded friend inside `Area` is
 restored at `DataB` well mana per life point, either one switched off does
 nothing more, the alias and `auto` precedence hold, a Crypt Lord's Carrion
 Beetles stay off, and an illusion follows `IllusionsGetAutocast`.
-
-### A default whose research is pending
-
-Selecting an autocast and casting it are separate. `A_AUTOCAST_SET` is not
-gated by research, so a Shaman (`auto=Ablo`, `[Ablo] Requires=Rost`,
-`Requiresamount=2`) trained before Shaman Master Training keeps `Ablo` as its
-selection (`unit_state.autocast`, `AI_AUTOCAST_ACTIVE`). Until the research
-completes:
-
-- `G_UnitAutocastIsOn` answers false, so the command card shows no glow and
-  `G_TryUnitAutocast` does nothing;
-- `A_AUTOCAST_ACQUIRE` stays gated by `G_UnitAbilityResearchAvailable` in
-  `S_AbilityMessage`.
-
-When the research completes, the same selection is on, for units that already
-exist and for later ones, with no hook on the research and no extra saved
-state. The selection is the only memory of the default: a toggle (command card,
-order or script) replaces or clears it, and a cleared one does not come back
-with the research.
-
-A unit made while the research is missing issues no on order. `tools/parity/probes/autocast-pending-order.j` (#3293)
-made a Shaman, a Dryad and a Crypt Fiend for Player 0 before their research, and none issued one, nor did the Fiend as
-it rose from its burrow; made after it, all three did, and the Fiend issued `webon` (852212) on rising. Ours issued it
-every time. In 1.29.2 the research itself makes the standing Fiend and Shaman issue the order; ours issues none
-([#3296](https://github.com/saschb2b/open-work-work/issues/3296), with a crow made as one that lands).
 
 ### Illusions
 
@@ -290,7 +263,7 @@ before it returned:
 | Neutral Hostile Shadow Priest, Kobold Geomancer | `creephealon`, `slowon`, then `stop` and an order with no name |
 | Neutral Hostile Paladin, Ogre (no autocast) | `stop` and an order with no name |
 
-`G_ApplyDefaultAutocast` (`s_skills.c`), the last step of a unit's spawn, publishes the on order once it has switched
+`G_ApplyDefaultAutocast` (`s_form_autocast.c`), the last step of a unit's spawn, publishes the on order once it has switched
 the autocast on, and ends it at once (`G_EndCurrentOrder`): `GetIssuedOrderId` reads it, `GetUnitCurrentOrder`
 reads 0. Units placed with the map are made the same way; a trigger registered after them does not hear it
 ([a trigger registered late](trigger-events.md#a-trigger-registered-late)). Test: `t_autocast_birth_order.c`.
@@ -540,7 +513,8 @@ Tests: `t_autocast_order_event.c`, `wc3_save.autocast_cast_issued_round_trip`.
 ### Who a debuff goes to
 
 Storm Crow Faerie Fire (`Afa2`) has **Always Autocast** (`Fae2`, DataB) set. It can pick an idle enemy.
-When Enchanted Crows (`Reec`) unlocks that selected autocast, the next frame can scan again. In 1.29.2
+When Enchanted Crows (`Reec`) [switches that autocast on](form-autocast.md#a-default-whose-research-comes-late), the
+next frame can scan again. In 1.29.2
 the crow facing a paused Footman 300 away had already spent 45 mana and applied `Bfae` half a second after
 research. Both `IssueTargetOrder` and order ID 852149 then returned false during cooldown. With autocast off
 both succeeded. The order name was correct throughout (#2244, `tools/parity/probes/ability-requires.j`,

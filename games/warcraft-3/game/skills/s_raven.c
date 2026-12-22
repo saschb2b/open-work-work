@@ -206,14 +206,6 @@ static bool raven_is_on(edict_t *unit, uint32_t code) {
     return raven_form_data(unit, code, &form) && unit->class_id == form.raven_type;
 }
 
-/* True when a unit just morphed from a Raven Form ability's normal form into
- * its alternate flying form (e.g. edot -> edtm or a custom w3u Talon pair). */
-bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type) {
-    ravenForm_t form;
-    return unit && previous_type && raven_form_data(unit, 0, &form) &&
-           previous_type == form.base_type && unit->class_id == form.raven_type;
-}
-
 /* Fix (#1689, #1718, #1670): Storm Crow Form is a cast. Its orders took the immediate path, so 1.29.2's Cost1 (50
  * each way) was never taken, a Druid without Redt turned anyway, and the landing (DataD + Dur, 1.6 s) turned at once.
  * The shared cast now pays, validates and holds; the takeoff turns at its effect, the landing at A_MORPH_END. */

@@ -1,6 +1,6 @@
 #include "s_skills.h"
+#include "s_form_autocast.h"
 #include "player/ally_plans.h"
-#include "units/unit_form.h"
 
 #ifdef WC3_DEBUG_AUTOCAST
 int G_AutocastDebugLevel(void) {
@@ -21,13 +21,6 @@ static cstring_t const robo_goblin_orders[] = { "robogoblin", "unrobogoblin", NU
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
-/* Abilities that start with autocast on for a computer player's unit whose UnitAbilities.slk `auto` cell is blank,
- * by AbilityData `code`. Human players start off (#1696, #1793). Retail 1.29.2 also starts Raise Dead (Arai/ACrd) off
- * for every computer/neutral unit with a blank `auto` cell (#1841, #2824); units like Heretic (nhhr) author auto=Arai.
- * Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
-static uint32_t const autocast_on_codes[] = {
-    MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
-};
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
@@ -1537,14 +1530,6 @@ bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
         G_UnitAbilityLevel(ent, code) && G_UnitAbilityResearchAvailable(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
 }
 
-/* UnitAbilities.slk `auto` (object field `udaa`) names the base rawcode even where abilList carries an alias of it
- * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. The ability the unit
- * actually has, so the alias's own cost, range and data are what the autocast uses; 0 for none. */
-static uint32_t G_UnitAutoAbility(edict_t *ent) {
-    uint32_t const code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
-    return !code || G_UnitAbilityLevel(ent, code) ? code : S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
-}
-
 /* The autocast the unit casts: the one switched on. Fix (#939): a Neutral Hostile unit also casts its `auto` one
  * switched off. 1.29.2's creep Shadow Priest took "creephealoff" (true, then false a second time) and healed on every
  * 1.53 s, and its Kobold Geomancer slowed after "slowoff", where player 0's Shadow Priest healed nobody; the engine
@@ -1552,60 +1537,12 @@ static uint32_t G_UnitAutoAbility(edict_t *ent) {
 static uint32_t G_UnitAutocastCode(edict_t *ent) {
     if (ent->aiflags & AI_AUTOCAST_ACTIVE) return ent->unit_state->autocast;
     if (!ent->unit_state) return 0;
-    if (ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE) return G_UnitAutoAbility(ent);
+    if (ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE) return S_UnitAutoAbility(ent);
     /* A computer Priest (and custom w3u/w3a copies) still used Heal after healoff (#2309, #2824). */
     gameClient_t const *owner = G_GetPlayerClientByNumber(ent->s.player);
     if (!owner || owner->jass.controller != 1) return 0; /* MAP_CONTROL_COMPUTER */
-    uint32_t const code = G_UnitAutoAbility(ent);
+    uint32_t const code = S_UnitAutoAbility(ent);
     return code && G_AbilityCode(code) == MAKEFOURCC('A','h','e','a') ? code : 0;
-}
-
-void G_ApplyDefaultAutocast(edict_t *ent) {
-    G_ApplyFormAutocast(ent, 0);
-}
-
-/* The on order of a morphing unit's autocast: its events alone, as the morph's order stays the unit's current one. */
-static void form_autocast_order(edict_t *ent, uint32_t id) {
-    G_PublishEventWithValue(ent, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
-    G_PublishEventWithValue(ent, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
-}
-
-/* A unit that took off issues its new form's autocast now, at the end of its altitude's change (spell_rise_think). */
-void S_RiseAutocastOrder(edict_t *ent) {
-    uint32_t const code = ent->unit_state ? ent->unit_state->autocast : 0;
-    if (code && G_UnitAutocastIsOn(ent, code)) form_autocast_order(ent, G_OrderId(S_ToggleOrder(code, true)));
-}
-
-void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
-    uint32_t code = G_UnitAutoAbility(ent);
-    /* A unit has one autocast slot, so an `auto` the unit carries keeps it; otherwise the first
-     * fallback ability the game switches on for computer players takes it. */
-    playerType_t const player_type = level.mapinfo && ent->s.player < MAX_PLAYERS
-        ? level.mapinfo->players[ent->s.player].playerType : kPlayerTypeNone;
-    FOR_LOOP(i, code || player_type == kPlayerTypeHuman ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes)) {
-        if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
-    }
-    /* Fix (#3293): no order while the autocast waits for its research. 1.29.2's Shaman and Dryad made without theirs issued
-     * none, nor did a Crypt Fiend made or risen from its burrow without Web (autocast-pending-order.j); ours did. */
-    if (!code || !G_SetUnitAutocast(ent, code, true) || !G_UnitAutocastIsOn(ent, code)) return;
-    /* Fix (#3323): a unit that takes off issues it later (S_RiseAutocastOrder); the Destroyer did as it turned. */
-    if (previous_type && S_SpellIsRising(ent)) return;
-    /* Storm Crow (and custom w3u/w3a Talon pairs) takes its Faerie Fire default silently on takeoff.
-     * Landing still issues faeriefireon (#1866, #2824). */
-    if ((G_AbilityCode(code) == MAKEFOURCC('A','f','a','e') || code == MAKEFOURCC('A','f','a','2')) &&
-        S_RavenIsTakeoff(ent, previous_type)) return;
-    /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
-     * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
-     * issued nothing. A trigger registered later does not hear it (#937). */
-    uint32_t const id = G_OrderId(S_ToggleOrder(code, true));
-    /* Fix (#3293): a form that turns back keeps its order. 1.29.2's landing Druid and rising Crypt Fiend read
-     * `unravenform` and `unburrow` at their autocast's order and to ENDCAST (spell-end-moments.j); ours ended it here. */
-    if (previous_type && G_GetCurrentOrderId(ent) && S_SpellIsHeld(ent)) {
-        form_autocast_order(ent, id);
-        return;
-    }
-    G_PublishIssuedImmediateOrder(ent, id, ent->s.player, S_ToggleOrder(code, true));
-    G_EndCurrentOrder(ent);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */
