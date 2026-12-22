@@ -2119,8 +2119,8 @@ typedef struct {
     uint32_t ability;
     bool primary;
     bool self_given; /* the worker's own: an autocast's or its building site's; the spell events name no place (#3201) */
-    float gold_accum;
-    float lumber_accum;
+    float gold_wait;   /* seconds until the next gold is paid; s_repair_cost.c */
+    float lumber_wait; /* the same for lumber */
 } buildwork_t;
 
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
