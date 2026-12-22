@@ -19,6 +19,21 @@ void G_CustomizeRing(edict_t const *unit, entityState_t *state) {
     if (G_UnitRingOnWater(unit, state)) state->flags |= EF_SELECTION_CIRCLE_ON_WATER;
 }
 
+/* Move origin from the unit's position to where the client draws its model: an even footprint's centre is half a cell
+ * west and south of it (WC3_PositionModel). */
+static void unit_draw_place(edict_t const *unit, vec3_t *origin) {
+    entityState_t drawn = unit->s;
+    SET_FLAG(drawn.flags, EF_SELECTION_CIRCLE_ON_WATER, G_UnitRingOnWater(unit, &drawn));
+    WC3_PositionModel(&drawn, origin);
+}
+
+/* 1.29.2 has a unit's "+10" and its blow's "90!" rise from there too (input-gain-place.j, #2139). */
+vec3_t G_UnitDrawPlace(edict_t const *unit) {
+    vec3_t origin = unit->s.origin;
+    unit_draw_place(unit, &origin);
+    return origin;
+}
+
 /* Size and place of the art a unit wears, in a snapshot or, when the art leaves the unit, in its own state.
  * Fix (#3109): the art kept its own size on a scaled unit. 1.29.2 draws it at the unit's live scale, from the unit's
  * data or SetUnitScale, and leaves out what BlzSetSpecialEffectScale gave it (input-effect-scale.j).
@@ -28,7 +43,5 @@ void G_PoseAttachedEffect(edict_t const *effect, entityState_t *state) {
     edict_t const *unit = effect->goalentity;
     if (!G_UnitHasFlag(effect, UNIT_FLAG_SPECIAL_EFFECT) || effect->movetype != MOVETYPE_LINK || !unit) return;
     state->scale = unit->s.scale;
-    entityState_t drawn = unit->s;
-    SET_FLAG(drawn.flags, EF_SELECTION_CIRCLE_ON_WATER, G_UnitRingOnWater(unit, &drawn));
-    WC3_PositionModel(&drawn, &state->origin);
+    unit_draw_place(unit, &state->origin);
 }

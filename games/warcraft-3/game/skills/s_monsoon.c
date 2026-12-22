@@ -18,7 +18,7 @@ void monsoon_think(edict_t *ent) {
             float damage = S_SpellData(code, rank, 1);
             if (G_UnitIsStructure(target))
                 damage *= S_SpellData(code, rank, 3);
-            if (damage > 0.0f) S_SpellDamage(target, ent->owner, (int)damage);
+            if (damage > 0.0f) S_SpellDamage(target, ent->owner, damage);
         }
     }
 }

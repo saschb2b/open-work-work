@@ -259,6 +259,13 @@ a running `StartGetEnemyBase` still has to look at, the nearest so far with the 
 of the last look (`botEnemies_t`, #2139). Until then it was one unit and the time at which it was to be known.
 Regression: `wc3_bot_enemy.the_search_goes_on_after_a_load`.
 
+Version 329 (browser 189) changes what some fields mean, with the layout as before. A cooldown of an item group carries
+the top bit of its code's first byte, [apart from a spell's](shared-orders.md#every-ability-has-its-own-cooldown), and one
+whose start and end are equal is a spell a script reset at that moment. A spell's missile and Rain of Fire's burn keep the
+rank of their cast (`edict_t.resources`, `edict_t.variation`) and read their
+[amount, fraction and all](attack-damage.md#damage-is-a-real-number), from the ability's data. A missile in the air or a
+burn of an older save names no rank.
+
 Version 328 (browser 188) has the registrations of `TriggerRegisterDeathEvent` as `EVENT_WIDGET_DEATH`, the event trees,
 items and units [now raise for it](widget-death-events.md). The layout is as before, but a registration of an older save
 is of the unit's death event, which no tree and no item raises any more.

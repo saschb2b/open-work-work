@@ -814,7 +814,7 @@ TEST(retail_item_effect, item_cooldown_id_blocks_shared_item_use) {
     retailEffectFixture_t f;
     edict_t *player, *dust;
     gameClient_t *client;
-    uint32_t const shared_cooldown = MAKEFOURCC('A','0','0','1');
+    uint32_t shared_cooldown;
 
     re_init(&f, ability_slk, items);
     player = G_GetPlayerEntityByNumber(0);
@@ -825,6 +825,7 @@ TEST(retail_item_effect, item_cooldown_id_blocks_shared_item_use) {
     G_SelectEntity(client, f.hero);
     dust = re_equip(&f, "dust", 0);
     dust->data.ItemData = &item_data;
+    shared_cooldown = G_ItemCooldownCode(dust, FS_SLKKey("AItb"));
 
     G_UseItem(f.hero, 0);
     T_NOT_NULL(unit_findstatus(f.enemy, FS_SLKKey("Bdet")));
@@ -1560,7 +1561,7 @@ TEST(retail_item_effect, pnvu_click_has_timed_invulnerability_and_cooldown) {
     T_ASSERT(S_UnitHasStatus(f.hero, FS_SLKKey("Bvul")));
     T_ASSERT(S_UnitInvulnerable(f.hero));
     T_EQ(G_GetItem(potion)->charges, 1);
-    T_ASSERT(!S_SpellCooldownReady(f.hero, FS_SLKKey("AIvu")));
+    T_ASSERT(!S_SpellCooldownReady(f.hero, G_ItemCooldownCode(potion, FS_SLKKey("AIvu"))));
     T_ASSERT(!S_SpellAllowsTarget(FS_SLKKey("A001"), f.enemy, f.hero));
     T_ASSERT(!S_SpellDamage(f.hero, f.enemy, 17));
     G_UseItem(f.hero, 0);

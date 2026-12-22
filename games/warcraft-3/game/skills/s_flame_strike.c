@@ -95,9 +95,9 @@ void flame_strike_tick(edict_t *ent) {
             if (buff && S_PulseHeld(target, FS_SLKKey(buff))) continue;
             if (limit > 0 && total > limit) hit *= limit / total;
             /* The marker owns its TargetArt and lasts one pulse in either phase (#1786). */
-            if (hit >= 1.0f && !S_UnitInvulnerable(target) && marker_end > now)
+            if (hit > 0.0f && !S_UnitInvulnerable(target) && marker_end > now)
                 S_SpellApplyTimedStatus(target, buff, rank, (marker_end - now) / 1000.0f);
-            S_SpellDamage(target, ent->owner, (int)hit);
+            S_SpellDamage(target, ent->owner, hit);
         }
 #undef BZ_FLAME_HITS
         /* Flame Strike also burns trees and debris inside its fire radius. */

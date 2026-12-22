@@ -18,7 +18,7 @@ static void entangling_roots_tick(edict_t *target, heroabilitystatus_t *slot) {
     while (unit_status_take_due_tick(slot, ENTANGLING_ROOTS_TICK_MS, G_Time())) {
         /* Damage can recurse through unit_updatestatuses(); advance first. */
         /* Deadline already advanced by the shared scheduler helper. */
-        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }

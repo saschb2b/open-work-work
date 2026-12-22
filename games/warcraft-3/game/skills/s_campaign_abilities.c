@@ -75,7 +75,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityShockwaveCampaign) { S_ShockwaveExecute(caster, st, 
 BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    uint32_t damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
+    float const damage = MAX(1.0f, S_SpellData(spell->code, level, 1));
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
     FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellHurtsSide(spell->code, caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
         S_SpellDamage(target, caster, damage);
@@ -144,7 +144,7 @@ static void abolish_execute(edict_t *caster, edict_t *target, uint32_t code) {
         G_InvalidateUnitInfoPanel(target);
     }
     if (abolish_hurts(caster, code, target))
-        affected |= S_SpellDamage(target, caster, (int)S_SpellData(code, S_SpellLevel(caster, code), 2));
+        affected |= S_SpellDamage(target, caster, S_SpellData(code, S_SpellLevel(caster, code), 2));
     if (affected) G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
 }
 
@@ -637,7 +637,7 @@ BZ_ABILITY_PROC(CAbilityParasiteCampaign) {
             /* The deadline advances before damage because lethal hits invoke
              * A_STATUS_DEATH recursively through unit_die. */
             float damage = MAX(0.0f, S_SpellData(code, rank, 1));
-            if (damage > 0.0f) S_SpellTickDamage(ent, source, (int)damage, TICK_PLAIN);
+            if (damage > 0.0f) S_SpellTickDamage(ent, source, damage, TICK_PLAIN);
             if (M_IsDead(ent)) break;
         }
         return true;

@@ -50,12 +50,11 @@ static bool fan_of_knives_can_damage(edict_t *target) {
            !G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE);
 }
 
-static void fan_of_knives_damage(edict_t *target, edict_t *caster, int damage) {
-    if (damage <= 0 || !fan_of_knives_can_damage(target)) return;
+static void fan_of_knives_damage(edict_t *target, edict_t *caster, float damage) {
+    if (damage <= 0.0f || !fan_of_knives_can_damage(target)) return;
     uint32_t const defense = target->unit_state ? target->unit_state->defense_type : 0;
-    float const multiplier = G_AttackTypeDamageMultiplier(ATK_SPELLS, defense);
-    int const dealt = (int)((float)damage * multiplier);
-    if (dealt > 0) T_Damage(target, caster, dealt);
+    float const dealt = damage * G_AttackTypeDamageMultiplier(ATK_SPELLS, defense);
+    if (dealt > 0.0f) T_Damage(target, caster, dealt);
 }
 
 /* The radial art has no target. Each selected victim gets an independent
@@ -63,7 +62,7 @@ static void fan_of_knives_damage(edict_t *target, edict_t *caster, int damage) {
 static void fan_of_knives_hit(edict_t *knife) {
     edict_t *caster = S_SpellProjectileOwner(knife), *target = S_SpellProjectileTarget(knife);
     if (caster && target && S_SpellIsAliveTarget(target))
-        fan_of_knives_damage(target, caster, knife->damage);
+        fan_of_knives_damage(target, caster, S_SpellData(knife->class_id, knife->resources, 1));
     G_FreeEdict(knife);
 }
 static umove_t fan_of_knives_move = { "stand", NULL, fan_of_knives_hit };
@@ -175,7 +174,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     uint32_t const level = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     float const per_target = MAX(0.0f, S_SpellData(spell->code, level, 1));
-    int const damage = (int)per_target;
     float const maxtotal = S_SpellData(spell->code, level, 2);
     cstring_t speed_text = S_SpellString(spell->code, "Missilespeed", 0);
     float const speed = speed_text ? atof(speed_text) : 0.0f;
@@ -183,7 +181,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     if (radius <= 0.0f) radius = 400.0f;
     /* An empty or zero-damage cast still has its normal spell presentation. */
     fan_of_knives_play_visuals(caster, spell->code, level, radius);
-    if (damage <= 0) return;
+    if (per_target <= 0.0f) return;
 
     /* Maximum damage is a budget for full-strength victims, NOT an amount to
      * distribute over every unit inside the area. DataB <= 0 is uncapped.
@@ -214,13 +212,13 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
             edict_t *target = candidates[i].unit;
             knife->s.origin.z = target->s.origin.z + G_UnitImpactZ(target->class_id);
             knife->svflags |= SVF_NOCLIENT;
-            knife->damage = damage;
+            knife->resources = level; /* the hit reads its damage, fraction and all */
             knife->spawn_time = G_Time(); /* No physics step on the cast frame, whatever the slot order. */
             knife->velocity = speed / 1000.0f;
             knife->movetype = MOVETYPE_FLYMISSILE;
             knife->currentmove = &fan_of_knives_move;
         } else {
-            fan_of_knives_damage(candidates[i].unit, caster, damage);
+            fan_of_knives_damage(candidates[i].unit, caster, per_target);
         }
         if (maxtotal > 0.0f) remaining -= per_target;
     }
@@ -256,7 +254,7 @@ static void shadow_strike_tick(edict_t *victim, heroabilitystatus_t *slot) {
         float const before = victim->health.value;
         /* The shared scheduler advances the deadline before recursive damage
          * or death notifications can redispatch this status. */
-        if (damage > 0.0f && S_SpellTickDamage(victim, caster, (int)damage, TICK_ANSWERED))
+        if (damage > 0.0f && S_SpellTickDamage(victim, caster, damage, TICK_ANSWERED))
             shadow_strike_emit_text(victim, (int)(before - victim->health.value + 0.5f), false);
         if (M_IsDead(victim)) break;
     }
@@ -286,6 +284,9 @@ static bool shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code)
     return true;
 }
 
+/* DataE, what lands with the missile before the poison. */
+static float shadow_strike_hit_damage(uint32_t code, uint32_t rank) { return MAX(1.0f, S_SpellData(code, rank, 5)); }
+
 static void shadow_strike_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile);
     edict_t *caster = S_SpellProjectileOwner(missile);
@@ -294,7 +295,7 @@ static void shadow_strike_projectile_hit(edict_t *missile) {
         S_SpellAllowsTarget(missile->class_id, caster, target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target) && S_SpellTouch(target, caster)) {
         float const before = target->health.value;
-        if (S_SpellDamage(target, caster, missile->damage))
+        if (S_SpellDamage(target, caster, shadow_strike_hit_damage(missile->class_id, missile->resources)))
             shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
         /* 1.29.2 raises a second zero once the poison lies, as for each unit of Acid Bomb and Drunken Haze. */
         if (!M_IsDead(target) && shadow_strike_apply(caster, target, missile->class_id)) S_DisableEvent(target, caster);
@@ -323,12 +324,12 @@ BZ_ABILITY_PROC(CAbilityShadowStrike) {
             call->target->entity, speed, &shadow_strike_projectile_move);
 
         if (missile)
-            missile->damage = (uint32_t)MAX(1.0f, S_SpellData(call->item->code, level, 5)); /* DataE */
+            missile->resources = level;
         else {
             edict_t *target = call->target->entity;
             float const before = target->health.value;
             if (!S_SpellTouch(target, ent)) return true;
-            if (S_SpellDamage(target, ent, (int)MAX(1.0f, S_SpellData(call->item->code, level, 5))))
+            if (S_SpellDamage(target, ent, shadow_strike_hit_damage(call->item->code, level)))
                 shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
             if (!M_IsDead(target) && shadow_strike_apply(ent, target, call->item->code)) S_DisableEvent(target, ent);
         }

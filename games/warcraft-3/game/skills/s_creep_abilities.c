@@ -150,7 +150,7 @@ static void burning_oil_status_tick(edict_t *target, heroabilitystatus_t *slot) 
     if (!target || !slot || !source) { if (target && slot) unit_expirestatus(target, slot); return; }
     damage = MAX(0.0f, S_SpellData(code, slot->rank, 1));
     while (unit_status_take_due_tick(slot, BURNING_OIL_TICK_MS, G_Time())) {
-        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
@@ -239,7 +239,7 @@ static void liquid_fire_tick(edict_t *target, heroabilitystatus_t *slot) {
     }
     damage = MAX(0.0f, S_SpellData(ID_LIQUID_FIRE, slot->rank, 1));
     while (unit_status_take_due_tick(slot, LIQUID_FIRE_TICK_MS, G_Time())) {
-        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
@@ -307,7 +307,7 @@ static void death_damage_aoe_apply(edict_t *source, uint32_t code, uint32_t leve
         float damage;
         if (dist > part_r) continue;
         damage = dist <= full_r ? full_d : part_d;
-        if (damage > 0.0f) T_Damage(target, source, (int)damage);
+        if (damage > 0.0f) T_Damage(target, source, damage);
     }
     FILTER_EDICTS(target, death_damage_aoe_allows_destructable(code, level, target)) {
         float dist = Vector2_distance(&target->s.origin2, origin);

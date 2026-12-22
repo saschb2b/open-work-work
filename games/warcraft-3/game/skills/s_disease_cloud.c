@@ -121,7 +121,7 @@ static void disease_tick(edict_t *target, heroabilitystatus_t *slot) {
         uint32_t code = slot->data, rank = slot->rank;
         /* T_Damage updates statuses too: advance before damage to prevent recursive ticks. */
         /* Deadline already advanced by the shared scheduler helper. */
-        S_SpellTickDamage(target, source, (int)S_SpellData(code, rank, 2), TICK_PLAIN);
+        S_SpellTickDamage(target, source, S_SpellData(code, rank, 2), TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }

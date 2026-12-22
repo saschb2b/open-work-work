@@ -159,9 +159,13 @@ void earthquake_think(edict_t *ent) {
             if (structure_buff)
                 (void)S_SpellApplyTimedStatus(target, structure_buff, level, EARTHQUAKE_PULSE_MS / 1000.0f);
             if (earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
-                S_SpellDamage(target, ent->owner, (int)damage);
+                S_SpellDamage(target, ent->owner, damage);
         } else if (G_UnitTargetType(target) == TARG_GROUND && buff) {
+            /* Fix (#3178): a unit that began to shake stood there. 1.29.2's goes for the Far Seer, and so does its friend,
+             * though no damage event is raised (buff-events.j). */
+            bool const fresh = !unit_findstatus(target, FS_SLKKey(buff));
             (void)S_SpellApplyTimedStatus(target, buff, level, EARTHQUAKE_SLOW_SECS);
+            if (fresh) S_SpellHoldAnswer(target, ent->owner);
         }
     }
     FILTER_EDICTS(target, earthquake_hits_destructable(target, targets, radius, &ent->s.origin2))
@@ -514,16 +518,17 @@ static float death_coil_missile_speed(uint32_t code) {
 
 static void death_coil_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile), *caster = S_SpellProjectileOwner(missile);
+    float const amount = MAX(0.0f, S_SpellData(missile->class_id, missile->resources, 1));
     bool applied = false;
 
     if (caster && caster->inuse && S_SpellIsAliveTarget(target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
         if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
             /* An undead unit of a player who is only passive gets the zero before its life (#3103, buff-events.j). */
-            if (S_SpellTouch(target, caster)) S_SpellHeal(target, missile->damage), applied = true;
+            if (S_SpellTouch(target, caster)) S_SpellHeal(target, amount), applied = true;
         } else if (!G_UnitIsUndead(target) && !S_SharesSpells(caster, target) && !S_UnitSpellImmune(target) &&
                    !S_UnitInvulnerable(target)) {
-            applied = S_SpellTouch(target, caster) && S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
+            applied = S_SpellTouch(target, caster) && S_SpellDamage(target, caster, amount * 0.5f);
         }
         if (applied) G_SpawnAbilityEffectTarget(missile->class_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
     }
@@ -536,8 +541,7 @@ static void death_coil_execute(edict_t *caster, spellTarget_t st, abilityitem_t 
                                                      death_coil_missile_speed(spell->code),
                                                      &death_coil_projectile_move);
 
-    if (!missile) return;
-    missile->damage = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1));
+    if (missile) missile->resources = level; /* the hit reads its amount; edict_t.damage cut the fraction off (#3182) */
 }
 
 static edict_t *reincarnation_spawn_tombstone(vec2_t const *point) {
@@ -1625,7 +1629,7 @@ BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
             .ability_id = call->item->code, .source = ent, .target = call->target->entity,
             .duration_ms = G_LightningMs(S_SpellData(call->item->code, level, 2)),
         });
-        S_SpellDamage(call->target->entity, ent, (int)S_SpellData(call->item->code, level, 3));
+        S_SpellDamage(call->target->entity, ent, S_SpellData(call->item->code, level, 3));
         G_SpawnAbilityEffectTarget(call->item->code, WC3_EFFECT_TARGET, 0, call->target->entity, NULL, true);
         return true;
     }
@@ -1705,7 +1709,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
             .source = caster, .target = target, /* 1.29.2 cuts it off at Dur (0.7 s), before it has faded (#3165) */
             .duration_ms = G_LightningMs(S_SpellDuration(spell->code, level, false)), .fade_ms = LIGHTNING_FADE_MS,
         });
-        S_SpellDamage(target, caster, (int)MAX(1.0f, S_SpellData(spell->code, level, 1)));
+        S_SpellDamage(target, caster, MAX(1.0f, S_SpellData(spell->code, level, 1)));
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
     }
 }
@@ -1813,6 +1817,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityHowlOfTerror) {
         if (buff && strlen(buff) >= 4)
             S_SpellApplyTimedTargetStatus(target, spell->code, level, buff,
                                           S_SpellResistantDuration(spell->code, level, target));
+        /* Fix (#3178): it stood there; 1.29.2's goes for the caster, with its friends, and no damage event is raised
+         * (buff-events.j). */
+        S_SpellHoldAnswer(target, caster);
     }
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 }
@@ -1887,14 +1894,14 @@ static void doom_execute(edict_t *caster, spellTarget_t st, abilityitem_t const 
 static void doom_tick(edict_t *victim, heroabilitystatus_t *slot) {
     edict_t *caster;
     uint32_t code, rank;
-    int damage;
+    float damage;
     if (!victim || !slot || !slot->level) return;
     code = slot->source_ability;
     rank = slot->rank;
     caster = S_SpellStatusSource(slot);
-    damage = (int)MAX(0.0f, S_SpellData(code, rank, 1));
+    damage = S_SpellData(code, rank, 1);
     while (unit_status_take_due_tick(slot, DOOM_TICK_MS, G_Time())) {
-        if (damage > 0) {
+        if (damage > 0.0f) {
             /* Doom is a Level 6 Ultimate piercing Spell Immunity, and persists
              * if its original caster has died or been removed. */
             if (caster) S_SpellTickDamage(victim, caster, damage, TICK_ULTIMATE);

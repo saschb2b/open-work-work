@@ -39,18 +39,30 @@ endcast, the last letter of the ability, seconds from the order):
 | `Awrs` on cooldown | `order Hs Fs Ns Hg Cg`, 0.5 `Eg`, 1.17 `Fg Ng` |
 | both on cooldown | refused, no event |
 
-Two Wind Walks (`AOwk`, `ANwk`) or two Divine Shields (`AHds`, `ACds`), which have no cast point, are not both cast: one
-order spent the mana of one, and of the shields it was the one added last (`tools/parity/probes/own-buff-recast.j`). Ours
-casts both ([#3344](https://github.com/saschb2b/open-work-work/issues/3344)).
+**A spell that is over within its own order is cast alone, the newest first.** The caster is idle again before the next
+one is asked. So one order casts the last added of two Wind Walks (`AOwk`, `ANwk`), Divine Shields (`AHds`, `ACds`) or
+Immolations, and the next order the one before it. A spell on cooldown fires no event there. Avatar (`AHav`, `ANav`), which
+also needs no cast point, casts both, oldest first, as the spells with a cast point do (`same-order-pairs.j`,
+`own-buff-recast.j`, [#3344](https://github.com/saschb2b/open-work-work/issues/3344)). `spell_ends_in_order`
+(`skills/s_spell.c`) names the classes.
 
 ## Every ability has its own cooldown
 
 `Aslo` was cast 2.5 s after `ACsw`, whose cooldown is 8 s, though both are made from `Aslo`. Open Work Work kept
 cooldowns by the base ability, so two spells a map made from one, such as two Channels, shut each other off. A
 cooldown now belongs to the ability's own code. [Engineering Upgrade](goblin-tinker.md)'s replacements still
-keep the cooldown of the ability they replace, and items share by their `cooldownID`. In 1.29.2 an item does not share
-with a Hero's own spell of that code: a Potion of Divinity (`AHds`) leaves the Paladin's Divine Shield ready, and the
-other way round. Ours shuts both off ([#3345](https://github.com/saschb2b/open-work-work/issues/3345)).
+keep the cooldown of the ability they replace, and items share by their `cooldownID`. An item does not share with a
+Hero's own spell of that code: a Potion of Divinity (`AHds`) leaves the Paladin's Divine Shield ready, and the other way
+round (`own-buff-recast.j`, [#3345](https://github.com/saschb2b/open-work-work/issues/3345)). `G_ItemCooldownCode`
+(`units/g_items.c`) sets the top bit of an item group's code to keep the two apart.
+
+When a script ends a cooldown (`cooldown-moment.j`, [#3346](https://github.com/saschb2b/open-work-work/issues/3346)):
+
+| Call | An order in the same call or from a 0 s timer | 0.01 s later |
+| --- | --- | --- |
+| `UnitResetCooldown` | refused, though `BlzGetUnitAbilityCooldownRemaining` reads 0 | cast |
+| `BlzEndUnitAbilityCooldown` | cast | cast |
+| `UnitRemoveAbility`, then `UnitAddAbility` | cast | cast |
 
 ## In the code
 
@@ -61,6 +73,7 @@ when the last one ends. `S_SpellCooldownCode` is the key of a cooldown.
 
 ```sh
 python3 tools/oww.py test wc3-engine 'wc3_shared_orders.*'
+python3 tools/oww.py test wc3-engine 'wc3_cooldown_groups.*'
 python3 tools/oww.py parity shared-orders
 ```
 
@@ -68,5 +81,8 @@ python3 tools/oww.py parity shared-orders
 one: a Blood Mage that got `ACbn` from a script cannot learn `AHbn` in 1.29.2 (its level stays 0), so only `ACbn` is
 cast. Ours learns it and casts both.
 
-Not measured: the button of the older of two spells (here it casts the spell clicked), a channel or a morph beside
-another spell (here only the older one is cast), and a skill learned after a script's addition (here it stays behind).
+Two Starfalls channel side by side in 1.29.2 (`same-order-pairs.j`). Here a channel or a morph beside another spell casts
+only the older one.
+
+Not measured: the button of the older of two spells (here it casts the spell clicked), a morph beside another spell, and
+a skill learned after a script's addition (here it stays behind).

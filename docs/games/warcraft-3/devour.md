@@ -14,7 +14,7 @@ The requested alias is retained in the normal unit-target spell pipeline:
 |---|---|
 | `DataA` (`Dev1`) | Maximum level of a unit that may be swallowed, whoever owns it, unless its race is human, orc, undead or nightelf: a level 6 Mountain Giant is taken, level 6 creeps, naga and demons are not (`devour-levels.j`, #3065) |
 | Caster's `Advc` `DataB` (`Dev2`) | HP per second drained from the swallowed victim (stock 5); see below |
-| `Rng` | Unit-target acquisition/cast range |
+| `Rng` | Cast range, [from edge to edge](spell-cast-phases.md#how-far-a-spell-reaches) as every unit spell's: a Kodo swallows a Footman whose centre is 74 past the 100 (#3176) |
 | `Cost`, `Cool` | Shared mana/cooldown handling |
 | `targs` | Target-mask handling, combined with Devour-specific ground/non-Hero/organic/enemy checks |
 
@@ -27,7 +27,8 @@ which every stock devourer carries (`okod`, `nckb`, `nadr`, `nahy`, `nbwm`,
 340, 330, 320 (5/s); `Adev` `Dev1` set to 2 refuses a level-3 Ogre but still
 drains 5/s; `Advc` `Dev2` set to 2 drains 2/s. `devour_drain` reads it once
 at the swallow into the thinker's `wait`. A caster without `Advc` is refused
-(`spell-order-targets.j`, #3065). Before the fix the drain
+(`spell-order-targets.j`, #3065), and so is one that also has a transport's or a
+burrow's hold (`S_CargoHoldAlias`, #3181). Before the fix the drain
 was read from `Adev`'s absent `DataB`, so a stock Kodo never hurt its meal.
 
 Unlike a normal magic spell, Devour is physical and does not trigger Spell
@@ -49,8 +50,10 @@ while the caster already contains a living victim. Units that themselves have
    only) exactly 5 (#1753).
 3. The thinker ticks at the swallow and then at **1-second** intervals (1.29.2:
    a Ghoul is at 330 two seconds after the order) and deducts `Advc`'s `Dev2` directly
-   from life, without physical attack armor or retaliation. Caster movement,
-   combat, and ordinary orders do not cancel an ongoing digestion.
+   from life, without physical attack armor or retaliation. Each second raises the
+   victim's `EVENT_UNIT_DAMAGED` with the amount and the devourer as its source, after the
+   0 of the swallow (`buff-splash.j`, #3181); a trigger may heal, remove or free the victim there.
+   Caster movement, combat, and ordinary orders do not cancel an ongoing digestion.
 4. On lethal digestion, normal unit death processing attributes the kill to
    the caster. The swallowed model stays hidden and has no raisable corpse.
 5. On caster death (`unit_die`) or direct removal (`G_FreeEdict`), the still-
@@ -77,7 +80,7 @@ capacity/eligibility behavior is not covered by this implementation.
 Automated `wc3_devour.*` fixtures exercise the real ability dispatch and
 scheduler entry point, ordinary unit-target casting, a mid-digestion save/load
 round-trip, different `Dev1` values, the drain from `Advc` and a custom
-`Advc` alias (`wc3_devour_digest.*`), outside-damage blocking,
+`Advc` alias, its damage events and the refused cargo hold (`wc3_devour_digest.*`), outside-damage blocking,
 ejection after caster death/removal, final digestion, and forced victim
 removal. To run them on a developer build:
 

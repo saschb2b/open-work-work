@@ -329,6 +329,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 186 saves the fight of a computer's attack captain (native 326). */
 /* Browser version 187 saves each player's tenths of gold and lumber (native 327). */
 /* Browser version 188 has registrations of the type EVENT_WIDGET_DEATH (native 328). */
+/* Browser version 189 has item cooldowns under keys of their own and spell missiles with a rank (native 329). */
 /* Browser version 190 saves a computer's search for its nearest enemy and its mega target (native 330). */
 static uint32_t const save_version = 190;
 #else
@@ -595,6 +596,7 @@ static uint32_t const save_version = 190;
 /* Version 326 has botCaptain_t's foe, foe_born, foe_at, blow, turned and apart, for engaged: a captain's fight (#2139). */
 /* Version 327 adds playerScript_t.tenths: what upkeep left of a player's gains beyond whole gold and lumber (#2139). */
 /* Version 328 has TriggerRegisterDeathEvent's registrations as EVENT_WIDGET_DEATH; an older one hears no tree any more. */
+/* Version 329 has item cooldowns under keys of their own (#3345) and spell missiles that carry their rank (#3182). */
 /* Version 330 has bot_t.enemies, for enemy_base_target, _ready_time and _search_active: a computer's search (#2139). */
 static uint32_t const save_version = 330;
 

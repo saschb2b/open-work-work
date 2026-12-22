@@ -25,7 +25,7 @@ static void unstable_concoction_explode(edict_t *caster, edict_t *primary, uint3
 	if (!primary || (full_d <= 0.0f && part_d <= 0.0f)) return;
 	origin = primary->s.origin2;
 	if (part_r < full_r) part_r = full_r;
-	T_Damage(primary, caster, (int)full_d);
+	T_Damage(primary, caster, full_d);
 	FILTER_EDICTS(target, unstable_concoction_splash_allows(code, caster, primary, target)) {
 		float dist = Vector2_distance(&target->s.origin2, &origin), damage;
 		if (dist > part_r) continue;
@@ -35,7 +35,7 @@ static void unstable_concoction_explode(edict_t *caster, edict_t *primary, uint3
 			if (splash_spent >= max_d) break;
 			if (splash_spent + damage > max_d) damage = max_d - splash_spent;
 		}
-		T_Damage(target, caster, (int)damage);
+		T_Damage(target, caster, damage);
 		splash_spent += damage;
 	}
 }

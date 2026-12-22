@@ -173,13 +173,14 @@ static float mt_hit(edict_t *attacker, edict_t *target) {
     return MT_LIFE - target->health.value;
 }
 
-/* The one text of a miss: a whole message to each of the two players, at the attacker, in the test table's style. */
+/* The one text of a miss: a whole message to each of the two players, on the attacker's place (input-gain-place.j's
+ * s7, #2139: it used to hang ten units above it), in the test table's style. */
 static bool mt_shows_miss_at(edict_t const *attacker) {
     return mt.texts == 2 && mt.writes == 2 * MT_FIELDS &&
            mt.viewers[0] == &g_edicts[0] && mt.viewers[1] == &g_edicts[1] &&
            mt.svc == svc_temp_entity && mt.tent == TE_FLOATING_TEXT &&
            fabsf(mt.origin.x - attacker->s.origin.x) < 0.001f && fabsf(mt.origin.y - attacker->s.origin.y) < 0.001f &&
-           mt.origin.z > attacker->s.origin.z && !strcmp(mt.word, MT_WORD) &&
+           fabsf(mt.origin.z - attacker->s.origin.z) < 0.001f && !strcmp(mt.word, MT_WORD) &&
            (uint32_t)mt.color == 0xc81e140au && mt.font == MT_FONT && mt.lifetime == 4000 && mt.fade == 2500;
 }
 

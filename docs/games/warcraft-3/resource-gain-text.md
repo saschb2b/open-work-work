@@ -33,6 +33,28 @@ had its full brightness 1.98 s after the sale, and "+89" was dimmed at 2.3 s and
 fade after 2 s and ends after 3, gathered gold's after 1 and 2. `G_BountyGainEvent()` sends all three. Whether they show
 lumber was not measured. Here they do not, as [for a kill](#a-kills-payout-measured-in-1292).
 
+## Where it stands
+
+The text stands on its place as a [text tag](multiboard-and-texttag.md#text-tag-layout) does on its own, its lower left
+corner on it at 4:3. That place is where the unit's model is drawn. Measured in 1.29.2 beside text tags whose place is
+known, at 1024x768, 1440x900 and 1280x720 (`tools/parity/probes/input-gain-place.j` and `.txt`, #2139):
+
+| Text | Place |
+|---|---|
+| A bounty's, gathered gold's, Mana Burn's "-50", Shadow Strike's "75!" | 16 west and 16 south of the position of an Ogre Lord, a Peasant or a Priest, no height added |
+| Wind Walk's "40!" | on the position of the Blademaster, whose footprint is an odd number of cells wide |
+| A Gryphon Rider's bounty | at the height it flies |
+| A Wisp's "+5" lumber | 100 higher than the Wisp |
+| "miss" | on the attacker's position itself |
+
+The exe has one function for the place a unit is drawn at (0x693650, half a cell off for an even footprint). It serves
+the bounty (0x67b300), what is gathered (0xb78c20), critical strikes (0xc00240), Wind Walk (0xc36d40), Shadow Strike
+(0xc50230) and Mana Burn (0xc4b010). Only the Wisp's harvest (0xbbe710) hands over a height. The miss (0x6ee800) asks for
+the plain position (0x690e70).
+
+`G_UnitDrawPlace()` (`units/effect_attach.c`) is that place here, the one the art a unit wears already had. Until #2139
+every text hung ten above the unit's position (Warsmash's lift), from its upper left corner.
+
 ## Server-selected presentation contract
 
 `games/warcraft-3/game/hud/hud_resource_text.c` owns Warcraft data lookup and turns GOLD/LUMBER into resolved presentation values. The generic engine sees only `TE_FLOATING_TEXT` with this payload:
@@ -52,7 +74,7 @@ There are deliberately no `TE_GOLD_TEXT` / `TE_LUMBER_TEXT` shared enums and no 
 
 Built-in gold/lumber harvesting-income and resource-item-pickup labels go to the **credited player plus eligible advanced-shared-control allies**. The server checks `G_CanViewTeamResources(viewer, recipient)` for each connected viewer: the viewer allies the owner, and the owner grants the viewer advanced shared control (`level.alliances[owner][viewer]`, see [Team Resources](team-resources.md)). Shared vision and basic control alone do not qualify, nor does a hostile player with a forged advanced-control bit. Each eligible viewer receives a separate `TE_FLOATING_TEXT` via `gi.unicast()`; no unfiltered multicast carries income coordinates. A computer/disconnected owner still receives gameplay resources, and connected advanced-control allies can still see the label. If no connected viewer is eligible, no `gi.Write` is performed, avoiding dangling event bytes in the shared message buffer. Bounty remains **recipient-only**, regardless of advanced control; general JASS-authored `texttag` visibility is independent of this built-in resource-label policy.
 
-The writer itself, `G_MiscFloatingText`, is shared: its caller names the Misc key prefix, the words, the unit and the
+The writer itself, `G_MiscFloatingText`, is shared: its caller names the Misc key prefix, the words, the place and the
 viewers. The attack's [miss text](attack-damage.md#miss-text) (`hud/hud_miss_text.c`, prefix `Miss`) is its second
 user, with an audience of its own: every player who sees the attacker.
 
@@ -77,9 +99,11 @@ When active data omits a field, the implementation has narrow stock-compatible f
 | Gold | `255,220,0,255` | 2.0 s | 1.0 s | 0.024 UI |
 | Lumber | `0,200,80,255` | 2.0 s | 1.0 s | 0.024 UI |
 
-The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while Open Work Work fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data. JASS text tags no longer share it: 1.29.2 draws them their whole
-height tall, `height * 600` ([Text tag layout](multiboard-and-texttag.md#text-tag-layout)); the gain text is not
-measured yet.
+`*TextHeight` is a share of the viewport's height, as for JASS [text tags](multiboard-and-texttag.md#text-tag-layout).
+The viewport is 0.6 UI units tall and fonts are registered in thousandths of a unit, so the stock 0.024 is
+`0.024 * 600 = 14`. Measured at 1024x768 (`tools/parity/probes/input-gain-text.j`): 1.29.2's digits are 14 px tall and
+"+125" is 32 px wide. Until #2139 the factor was 500, after Warsmash's `TextHeight * 0.5`, and ours were 11 and 27. The
+[miss text](attack-damage.md#miss-text) has no height of its own and takes the gold text's.
 
 `*TextVelocity` is `x,y,?`: x and y are the share of the viewport's height the text crosses in a second, so the rise
 looks the same at every resolution; the third value, 100 in every stock key, is not measured and not read. A key that is
@@ -148,11 +172,13 @@ This patch does **not** use floating text as a reason to redesign incomplete gam
 
 - credit exactly 7 gold;
 - emit text `+7`, not `+10`;
-- anchor ten world units above the source position;
+- anchor where the source [is drawn](#where-it-stands), with no height added;
 - select the generic `TE_FLOATING_TEXT` event;
-- use the fallback gold colour/timing/font size when Misc data is absent;
-- encode 0/60 px/s built-in motion;
+- use the fallback gold colour/timing/font size/rise when Misc data is absent;
 - unicast once per eligible connected viewer (credited player and advanced-control allies; never multicast); and
 - skip networking entirely when no viewer is eligible, before serializing any payload.
+
+`wc3_combat_text.a_text_stands_where_its_unit_is_drawn` and `a_wisps_lumber_rises_from_above_it` cover the place, and
+`client_tent.a_floating_text_*` how it lies on the screen.
 
 Runtime visual validation should additionally exercise ordinary gold and lumber deposits and gold/lumber item pickups in both ROC and TFT data modes; verify that only the credited player and allies with active advanced control see each label (including when the owner is disconnected). Shared-vision/basic-control allies and enemies must receive no event, even through fog. Confirm independent rising/fading labels while workers immediately resume their normal harvesting loop.

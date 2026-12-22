@@ -624,11 +624,10 @@ static bool ai_cast_heal_spray(edict_t *caster, abilityitem_t const *item, uint3
 static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *best = NULL;
     float best_dist = FLT_MAX, range = S_SpellRange(item->code, level);
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellTargetInRange(caster, target, range) &&
-                  S_SpellAllowsAreaTarget(item->code, caster, target) &&
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(item->code, caster, target) &&
                   !S_UnitIsInvisibleToPlayer(target, caster->s.player) && S_DispelSense(caster, item->code, target)) {
         float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if (dist < best_dist) best = target, best_dist = dist;
+        if (dist <= range && dist < best_dist) best = target, best_dist = dist; /* a point's reach is to its centre */
     }
     return best && S_CastPointTargetSpell(caster, item->code, &best->s.origin2);
 }

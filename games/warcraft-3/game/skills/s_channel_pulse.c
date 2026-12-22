@@ -91,8 +91,8 @@ void S_RefreshChannelPulses(edict_t *area, edict_t *caster) {
 static void starfall_strike(edict_t *area, edict_t *caster, edict_t *target) {
     uint32_t const victim = target->serial, serial = area->serial;
     uint32_t const rank = S_SpellLevel(caster, area->class_id);
-    float const scale = S_SpellData(area->class_id, rank, 3);
-    float const damage = G_UnitIsStructure(target) && scale > 0 ? MAX(1.0f, area->damage * scale) : area->damage;
+    float const scale = S_SpellData(area->class_id, rank, 3), full = MAX(1.0f, S_SpellData(area->class_id, rank, 1));
+    float const damage = G_UnitIsStructure(target) && scale > 0 ? MAX(1.0f, full * scale) : full;
     cstring_t art = S_SpellBuffId(area->class_id, rank);
 #if BZ_COMPAT_WORKAROUNDS
     if (!art && G_AbilityCode(area->class_id) == MAKEFOURCC('A','E','s','f')) art = "AEsd";

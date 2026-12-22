@@ -121,8 +121,8 @@ static void phoenix_fire_burn(edict_t *target, heroabilitystatus_t *slot) {
      * the Phoenix has died or its edict slot has been recycled. In that case
      * apply damage without attributing it to a different unit incarnation. */
     while (unit_status_take_due_tick(slot, PHOENIX_FIRE_TICK_MS, G_Time())) {
-        int const damage = (int)MAX(0.0f, S_SpellData(slot->data, slot->rank, 2));
-        if (damage > 0) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
+        float const damage = S_SpellData(slot->data, slot->rank, 2);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
@@ -169,7 +169,8 @@ static void phoenix_fire_impact(edict_t *missile) {
     edict_t *source = S_SpellProjectileOwner(missile);
     if (source && S_SpellIsAliveTarget(target) &&
         S_SpellIsEnemy(source, target) && S_SpellAllowsTarget(missile->class_id, source, target)) {
-        if (S_SpellTouch(target, source) && S_SpellDamage(target, source, (int)missile->damage) && !M_IsDead(target))
+        float const damage = MAX(0.0f, S_SpellData(missile->class_id, missile->resources, 1));
+        if (S_SpellTouch(target, source) && S_SpellDamage(target, source, damage) && !M_IsDead(target))
             phoenix_fire_light(target, source, missile->class_id);
     }
     G_FreeEdict(missile);
@@ -207,7 +208,7 @@ static bool phoenix_fire_shoot(edict_t *ent, uint32_t alias, uint32_t level, uin
      * ordinary attack. The effect/caster and its travelling art are game-owned. */
     missile = S_SpawnUnitTargetSpellMissile(ent, alias, best, phoenix_fire_missile_speed(alias),
                                             &phoenix_fire_missile_move);
-    if (missile) missile->damage = (uint32_t)MAX(0.0f, S_SpellData(alias, level, 1));
+    if (missile) missile->resources = level; /* the impact reads its damage */
     return true;
 }
 

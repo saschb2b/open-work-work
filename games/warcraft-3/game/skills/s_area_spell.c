@@ -94,7 +94,7 @@ static bool blizzard_hits(edict_t *ent, edict_t *target) {
 static void blizzard_wave_damage(edict_t *ent) {
     edict_t *caster = ent->owner;
     uint32_t level = wave_level(ent), ntargets = 0;
-    float damage = (float)ent->damage;
+    float damage = MAX(1.0f, S_SpellData(ent->class_id, level, 2));
     float maxtotal = ent->velocity;
     float building_scale = S_SpellData(ent->class_id, level, 4);
     cstring_t const marker = S_SpellBuffToken(S_SpellBuffId(ent->class_id, level), 1);
@@ -109,9 +109,9 @@ static void blizzard_wave_damage(edict_t *ent) {
         if (G_UnitIsStructure(target))
             amount *= building_scale;
         /* #1786: the second token is visible during damage, until the next wave. */
-        if (amount >= 1.0f && marker && ent->wait > 0 && !S_UnitInvulnerable(target))
+        if (amount > 0.0f && marker && ent->wait > 0 && !S_UnitInvulnerable(target))
             S_SpellApplyTimedStatus(target, marker, level, ent->wait);
-        if (amount > 0.0f) S_SpellDamage(target, caster, (uint32_t)amount);
+        if (amount > 0.0f) S_SpellDamage(target, caster, amount);
     }
 }
 
@@ -499,7 +499,8 @@ void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t cod
 static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state, vec2_t const *start, float step) {
     uint32_t const count = globals.num_edicts;
     uint8_t *visited = carrion_wave_visited_map(wave, state, count);
-    uint32_t *hits = malloc((size_t)count * sizeof(*hits)), n = 0, damage;
+    uint32_t *hits = malloc((size_t)count * sizeof(*hits)), n = 0;
+    float damage;
     cstring_t const buff = S_SpellBuffId(state->ability, state->level);
     if (buff && step > 0) wave_refresh_marker(wave, state, buff, start, step, visited, count);
 
@@ -517,15 +518,15 @@ static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state
                 carrion_clamp((state->travelled + along) / MAX(0.001f, state->travel_distance), 0.0f, 1.0f);
             if (Vector2_distance(&target->s.origin2, &near) <= width + MAX(0.0f, target->collision)) hits[n++] = i;
         }
-        damage = (uint32_t)(state->capped && n && state->damage_per_target * n > state->remaining_damage ?
-            state->remaining_damage / n : state->damage_per_target);
+        damage = state->capped && n && state->damage_per_target * n > state->remaining_damage ?
+            state->remaining_damage / n : state->damage_per_target;
         FOR_LOOP(i, n) {
             edict_t *target = &globals.edicts[hits[i]];
-            if (!damage || !target->inuse || !carrion_wave_mark_visited(wave, target)) continue;
+            if (damage <= 0.0f || !target->inuse || !carrion_wave_mark_visited(wave, target)) continue;
             if (buff && !S_UnitInvulnerable(target))
                 S_SpellApplyTimedStatus(target, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
             if (S_SpellDamage(target, caster, damage) && state->capped)
-                state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)damage);
+                state->remaining_damage = MAX(0.0f, state->remaining_damage - damage);
         }
     }
     free(hits);
@@ -573,7 +574,7 @@ void rain_of_fire_burn_think(edict_t *burn) {
         /* Advance before damage: death callbacks can retire this target. */
         burn->resources--;
         burn->freetime += RAIN_FIRE_BURN_TICK_MS;
-        if (burn->damage > 0) S_SpellTickDamage(target, source, (int)burn->damage, TICK_PLAIN);
+        S_SpellTickDamage(target, source, S_SpellData(burn->class_id, wave_level(burn), 5), TICK_PLAIN);
         if (!burn->inuse) return;
         if (!S_SpellIsAliveTarget(target) ||
             target->spawn_time != G_GetChannel(burn)->target_spawn_time) break;
@@ -627,14 +628,14 @@ static void rain_of_fire_burn(edict_t *wave, edict_t *target, uint32_t rank) {
     edict_t *burn;
     if (burnbuf && dur > 0.0f) S_SpellApplyTimedStatus(target, burnbuf, rank, dur);
     if (rainbuf) S_SpellApplyTimedStatus(target, rainbuf, rank, wave->wait);
-    if (dps < 1.0f || !ticks || !S_SpellIsAliveTarget(target)) return;
+    if (dps <= 0.0f || !ticks || !S_SpellIsAliveTarget(target)) return;
     if ((burn = rain_of_fire_find_burn(wave->class_id, target))) {
         burn->resources = burn->freetime > last ? 0 : (last - burn->freetime) / RAIN_FIRE_BURN_TICK_MS + 1;
         return;
     }
     if (!(burn = S_SpellIdentityThinker(wave->owner, wave->class_id, target))) return;
     burn->svflags |= SVF_NOCLIENT;
-    burn->damage = (uint32_t)dps;
+    burn->variation = rank; /* its ticks read DataE (wave_level) */
     burn->resources = ticks;
     burn->freetime = G_Time();
     burn->think = rain_of_fire_burn_think;
@@ -690,7 +691,7 @@ static void rain_of_fire_wave_presentation(edict_t *wave) {
 
 static void rain_of_fire_wave_damage(edict_t *wave) {
     uint32_t const rank = wave_level(wave);
-    float amount = (float)wave->damage;
+    float amount = MAX(0.0f, S_SpellData(wave->class_id, rank, 2));
     float const limit = wave->velocity;
     float const building_multiplier = MAX(0.0f, S_SpellData(wave->class_id, rank, 4));
     cstring_t const marker = S_SpellBuffToken(S_SpellBuffId(wave->class_id, rank), 1);
@@ -699,14 +700,13 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
     FILTER_EDICTS(target, rain_of_fire_hits(wave, target)) count++;
     if (!count) return;
     /* DataF caps the pre-building-reduction damage across this wave. Stock
-     * caps take effect above five targets; do not round each hit *up* and
-     * exceed the cap after integer damage conversion. */
+     * caps take effect above five targets. */
     if (limit > 0.0f && amount * (float)count > limit)
         amount = limit / (float)count;
     FILTER_EDICTS(target, rain_of_fire_hits(wave, target)) {
         float const scaled = amount * (G_UnitIsStructure(target) ? building_multiplier : 1.0f);
         if (marker && S_PulseHeld(target, FS_SLKKey(marker))) continue;
-        if (scaled >= 1.0f && S_SpellDamage(target, wave->owner, (int)scaled) &&
+        if (scaled > 0.0f && S_SpellDamage(target, wave->owner, scaled) &&
             !M_IsDead(target) && !G_UnitIsStructure(target))
             rain_of_fire_burn(wave, target, rank);
     }
@@ -741,7 +741,6 @@ void starfall_think(edict_t *ent) {
 BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     uint32_t waves = (uint32_t)S_SpellData(spell->code, level, 1);
-    uint32_t damage = (uint32_t)S_SpellData(spell->code, level, 2);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     float wave_interval = S_SpellNumber(spell->code, ABILITY_NUMBER_CAST, level);
     edict_t *thinker;
@@ -760,7 +759,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
     thinker->s.origin.x = st.point.x;
     thinker->s.origin.y = st.point.y;
     thinker->collision = area > 0 ? area : 200.0f;
-    thinker->damage = damage ? damage : 1;
     thinker->resources = waves ? waves : 1;
     thinker->variation = level;
     thinker->velocity = S_SpellData(spell->code, level, 6); /* DataF = Max Damage per Wave */
@@ -866,7 +864,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
             thinker->s.sound = (uint16_t)G_AbilityEffectSoundIndex(effect_code, true);
     }
     thinker->collision = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
-    thinker->damage = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 2));
     thinker->resources = waves;
     thinker->variation = level;
     thinker->velocity = MAX(0.0f, S_SpellData(spell->code, level, 6));
@@ -998,7 +995,7 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
     uint32_t level = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     float duration = S_SpellDuration(spell->code, level, false);
-    uint32_t damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
+    float const damage = MAX(1.0f, S_SpellData(spell->code, level, 1));
     cstring_t buff = S_SpellBuffId(spell->code, level);
 
 #if BZ_COMPAT_WORKAROUNDS
@@ -1064,7 +1061,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
         float const damage = S_SpellData(spell->code, rank, 1);
         if (!frost_nova_current_unit(target, target_serial)) continue;
         if (target == primary) primary_in_area = true;
-        if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target) &&
+        if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) &&
             frost_nova_current_unit(target, target_serial)) {
             if (buff && strlen(buff) >= 4) {
                 heroabilitystatus_t *status = S_SpellApplyTimedStatus(
@@ -1077,7 +1074,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
     /* Resolve the directed hit after the area pass. A script can cancel the area hit without cancelling this one. */
     if (primary_in_area && frost_nova_current_unit(primary, primary_serial) && S_SpellIsAliveTarget(primary) &&
         !S_SharesSpells(caster, primary) && S_SpellAllowsTarget(spell->code, caster, primary))
-        S_SpellDamage(primary, caster, (int)S_SpellData(spell->code, rank, 2));
+        S_SpellDamage(primary, caster, S_SpellData(spell->code, rank, 2));
 }
 
 /* Name=Starfall
@@ -1090,7 +1087,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityStarfall) {
     thinker->s.origin.x = caster->s.origin.x;
     thinker->s.origin.y = caster->s.origin.y;
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     thinker->velocity = MAX(0.0f, S_SpellData(spell->code, level, 2));
     thinker->variation = (uint32_t)G_Rand();
     {

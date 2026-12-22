@@ -17,6 +17,7 @@
 #define DEFAULT_SPELL_AREA_CURSOR "ReplaceableTextures\\Selection\\SpellAreaOfEffect.blp"
 #define NEUTRAL_BOLT_INTERVAL 1001 // ms from one AI order to the next, inclusive at 1001 (#1174)
 #define NEUTRAL_SLEEP_INTERVAL 1000 // ms from any creep's order to the next Sleep, 999 blocked (#1684, #2267)
+#define COOLDOWN_RESET_MS 1 // ms a reset spell is still refused: a timer of 0 s fires 0.1 ms on and rounds up (#3346)
 typedef struct {
     edict_t *caster;
     uint32_t code, level;
@@ -295,6 +296,8 @@ static abilityCooldown_t *S_SpellAllocCooldown(edict_t *caster, uint32_t code) {
 
 bool S_SpellCooldownReady(edict_t *caster, uint32_t code) {
     abilityCooldown_t const *cooldown = S_SpellFindCooldown(caster, code);
+    if (cooldown && cooldown->start_time == cooldown->end_time)
+        return (int32_t)(S_CastTime() - cooldown->end_time) > COOLDOWN_RESET_MS;
     return !cooldown || (int32_t)(cooldown->end_time - G_Time()) <= 0;
 }
 
@@ -405,11 +408,14 @@ bool S_SpellSetUnitCost(edict_t *caster, uint32_t code, uint32_t level, int32_t 
     return true;
 }
 
-/* Every rank's set cooldown and cost leave with the ability (UnitRemoveAbility). */
+/* Every rank's set cooldown and cost leave with the ability (UnitRemoveAbility). Fix (#3346): so does the cooldown it is
+ * in. A map that takes a spell away and gives it back to refresh it found it still cooling down; 1.29.2 casts it in the
+ * same moment (cooldown-moment.j). */
 void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code) {
     FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0)
         if (caster->unit_state->cooldown_sets[i].code == code) memset(caster->unit_state->cooldown_sets + i, 0,
             sizeof(abilityCooldownSet_t));
+    S_SpellEndCooldown(caster, code);
 }
 
 void S_SpellEndCooldown(edict_t *caster, uint32_t code) {
@@ -424,6 +430,19 @@ void S_SpellResetCooldowns(edict_t *caster) {
     if (!caster) return;
     if (!caster->unit_state) return;
     memset(caster->unit_state->cooldowns, 0, sizeof(caster->unit_state->cooldowns));
+    S_SpellInvalidateCooldownUI(caster);
+}
+
+/* UnitResetCooldown. Fix (#3346): the spells were ready at once. 1.29.2 still refuses an order for one in the moment of
+ * the reset, in the same call or from a timer of 0 s, though the time left reads 0, and takes it 0.01 s later.
+ * BlzEndUnitAbilityCooldown and giving the spell anew free it at once (cooldown-moment.j). A cooldown without a length
+ * is one a script ended in the moment it names. */
+void S_SpellScriptResetCooldowns(edict_t *caster) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWNS : 0) {
+        abilityCooldown_t *cooldown = caster->unit_state->cooldowns + i;
+        if (cooldown->code && (int32_t)(cooldown->end_time - G_Time()) > 0)
+            cooldown->start_time = cooldown->end_time = S_CastTime();
+    }
     S_SpellInvalidateCooldownUI(caster);
 }
 
@@ -455,11 +474,16 @@ bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level) {
     return cost <= 0 || caster->mana.value >= cost;
 }
 
+/* Whether a spell with `range` reaches the unit it is aimed at. Fix (#3176): the range counted between the centres of the
+ * two and counts between their edges in 1.29.2, which cast Storm Bolt (600) from 663 at a Footman and 680 at a Kodo Beast,
+ * Sleep (800) from 858, and swallowed a Footman (100) from 174. At a point it counts from the caster's centre
+ * (spell-reach.j). */
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range) {
     if (!caster || !target) {
         return false;
     }
-    return range <= 0 || Vector2_distance(&caster->s.origin2, &target->s.origin2) <= range;
+    return range <= 0 || Vector2_distance(&caster->s.origin2, &target->s.origin2) <=
+        range + MAX(0.0f, caster->collision) + MAX(0.0f, target->collision);
 }
 
 /* 1.29.2's area spells take a unit whose collision circle reaches into the area, not only one whose centre is in it:
@@ -2183,7 +2207,8 @@ static bool spell_walks_to_corpse(ability_t const *spell) {
     return spell->proc == CAbilityAncestralSpirit || spell->proc == CAbilityCorpseLoad;
 }
 
-/* Use the same reach when accepting an aimed order and when checking each step of the walk (#2249). */
+/* The distance between the centres at which a spell that picks its target like a point (Kaboom!, a corpse's) is cast,
+ * the same for accepting the order and for each step of the walk (#2249). A unit spell's is S_SpellTargetInRange. */
 static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *target, float range) {
     if (spell->proc == CAbilitySelfDestruct) return S_SelfDestructReach(caster, target, range); /* NULL: a point */
     if (target && spell_walks_to_corpse(spell) && range > 0)
@@ -2239,7 +2264,7 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
     edict_t *caster = S_SpellChannelOwner(thinker);
     uint32_t const code = thinker->class_id, level = S_SpellLevel(caster, code);
     ability_t const *spell = S_SpellAbilityForCode(code);
-    float const range = spell_unit_reach(spell, caster, target, spell_cast_range(caster, code));
+    float const range = spell_cast_range(caster, code);
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = target };
 
@@ -2988,7 +3013,8 @@ static bool spell_ready_at_nothing(edict_t *caster, uint32_t code) {
 
 /* A further spell of an order that has begun one: a thinker of its own pays, takes effect and ends it, while the caster
  * stays in the pose of the first. After an instant spell nothing is held and it is a cast like any other.
- * TODO: a channel or a morph takes the whole caster, so it does not join; two of those on one order are not measured. */
+ * TODO: a channel or a morph takes the whole caster, so it does not join. 1.29.2 casts two Starfalls on one order
+ * (same-order-pairs.j), which takes a caster with two channels. */
 static void spell_cast_join(edict_t *caster, uint32_t code) {
     spellCast_t const cast = { .caster = caster, .code = code, .joins = true };
     edict_t *thinker;
@@ -3005,10 +3031,20 @@ static void spell_cast_join(edict_t *caster, uint32_t code) {
     if (spell_cast_think(thinker, caster, false)) S_SpellTargetApproachThink(thinker);
 }
 
+/* Is a cast of `code` over, FINISH and all, within its order? Avatar fires no FINISH and does not count. */
+static bool spell_ends_in_order(edict_t *caster, uint32_t code) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    return !(spell->flags & AB_CHANNEL) && !spell_cools_after_end(spell) &&
+        !spell_cast_ms(caster, code, NULL, false) && !spell_cast_ms(caster, code, NULL, true);
+}
+
 /* An order without a target. Fix (#3128): it went to one spell. 1.29.2 casts every spell on the order that it can, the
  * one the unit got first before the others, each at the order, with its own cast point, mana, cooldown and events; the
  * order is issued once. One that cannot be cast then fires CHANNEL, FINISH and ENDCAST as long as another can be
- * (tools/parity/probes/shared-orders-list.j; measured for a cooldown). */
+ * (tools/parity/probes/shared-orders-list.j; measured for a cooldown).
+ * Fix (#3344): both of two Wind Walks or Divine Shields were cast. A cast that is over within the order ends the order:
+ * 1.29.2 casts the newest that is ready alone, and the next older on the next order (same-order-pairs.j). Two Avatars
+ * are both cast. Not measured: such a spell that is older than a ready one with a cast point; ours casts both. */
 bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool ready[ORDER_SPELLS_MAX] = { false }, any = false, begun = false;
@@ -3019,7 +3055,12 @@ bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order) {
     FOR_LOOP(i, all.count) if (spell_casts_at_nothing(all.codes[i])) all.codes[count++] = all.codes[i];
     if (count < 2) return S_CastOrderedNoTargetSpell(caster, code, order);
     if (S_SpellOrdersLocked(caster)) return false;
-    FOR_LOOP(i, count) any |= ready[i] = spell_ready_at_nothing(caster, all.codes[i]);
+    FOR_LOOP(i, count) {
+        ready[i] = spell_ready_at_nothing(caster, all.codes[i]);
+        if (ready[i] && !any && spell_ends_in_order(caster, all.codes[i]))
+            return S_CastOrderedNoTargetSpell(caster, all.codes[i], order);
+        any |= ready[i];
+    }
     if (!any || !G_CutChannelForOrder(caster)) return false; /* #3278 */
     G_PublishIssuedImmediateOrder(caster, G_OrderId(order), caster->s.player, order);
     for (uint32_t i = count; i-- > 0 && caster->inuse && !M_IsDead(caster);) {
@@ -3688,7 +3729,7 @@ static bool spell_issue_unit_target(spellOrder_t const *o) {
     if (!o->aimed && type != SPELL_TARGET_UNIT && type != SPELL_TARGET_UNIT_OR_POINT) return false;
     /* Mass Teleport on its caster is a point order there (mass-teleport-aims.j), Shockwave a target order. */
     if (unit == caster && spell->proc == CAbilityMassTeleport) return false;
-    range = spell_unit_reach(spell, caster, unit, S_SpellRange(code, level));
+    range = S_SpellRange(code, level);
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
     /* Fix (#1446): an order at a unit its player cannot see was taken and walked to it. 1.29.2 refuses it, as it

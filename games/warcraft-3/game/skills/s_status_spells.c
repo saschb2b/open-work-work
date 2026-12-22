@@ -213,7 +213,7 @@ static void poison_tick(edict_t *target, heroabilitystatus_t *slot) {
         /* Damage updates victim statuses too; advance before applying it so the
          * recursive update cannot repeat this pulse. */
         /* Deadline already advanced by the shared scheduler helper. */
-        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
