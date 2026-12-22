@@ -911,24 +911,6 @@ bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
     return nearest == town_id;
 }
 
-/* Fix: the line started at the worker itself. A Wisp gathering lumber stands at its tree's centre (ai_wisp_walktree),
- * inside the tree's pathing, so every line from it failed on its first cell: once all its Wisps were at work, at
- * minute 3 of a Lost Temple game, a Night Elf computer found no site for any building again (#583). A worker inside
- * a footprint walks out to its nearest pathable point first (move_egress_begin), so its line starts there. */
-bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
-    float const radius = MAX(0.0f, worker->collision);
-    *from = worker->s.origin2;
-    return CM_PointIsPathableForRadius(from, radius) || CM_ClosestPathablePointForRadius(&worker->s.origin2, radius, from);
-}
-
-/* Fix (#1414): a site is one the worker can walk to, round buildings too. A straight line was asked for, and the
- * sites 1.29.2 takes beyond the hall from where the Peasants stand by the mine were all refused. */
-bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
-    float const radius = worker ? MAX(0.0f, worker->collision) : 0.0f;
-    uint32_t const region = worker && from && point ? CM_StaticRegionForRadius(from, radius) : 0;
-    return region && CM_StaticRegionForRadius(point, radius) == region;
-}
-
 /* Fix: a worker inside a gold mine (a Peasant's trip, a Wisp boarded in its Entangled Mine, hidden cargo) was taken.
  * Its build order was accepted but never carried out, and its build_project kept G_BotBuildPending true, so a Night
  * Elf computer built nothing more after its first Moon Wells (#583). 1.29.2 takes none on a move order (#2905). */

@@ -167,6 +167,7 @@ static void heatmap_job_cancel(void) {
 static struct {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
     uint32_t region_labels; /* floods of label_static_components */
+    uint32_t unit_stamps; /* copies of the whole path map with every unit stamped into them */
 } g_perf;
 
 void CM_ResetTestPathPerfStats(void) { memset(&g_perf, 0, sizeof(g_perf)); }
@@ -175,7 +176,7 @@ routePerfStats_t CM_GetTestPathPerfStats(void) {
     return (routePerfStats_t){
         g_perf.cache_hits, g_perf.cache_misses,
         g_perf.heatmap_iterations, g_perf.pathability_checks,
-        g_perf.flow_cells_computed, g_perf.closest_reachable_calls, g_perf.region_labels,
+        g_perf.flow_cells_computed, g_perf.closest_reachable_calls, g_perf.region_labels, g_perf.unit_stamps,
     };
 }
 #define PERF_INC(field) g_perf.field++
@@ -874,6 +875,7 @@ bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius,
     if (!dynamic_batch_depth || !dynamic_stamped || dynamic_stamp_flags != blocked_flags) {
         reset_pathmap_data();
         apply_dynamic_obstacles(NULL, blocked_flags);
+        PERF_INC(unit_stamps);
         dynamic_stamped = dynamic_batch_depth > 0;
         dynamic_stamp_flags = blocked_flags;
     }

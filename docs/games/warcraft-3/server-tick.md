@@ -203,6 +203,16 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   `entities` max from 128.98 to 15.08 ms (−88.3%), total tick p99 from 67.03 to 21.46 ms (−68.0%), total tick max
   from 136.92 to 34.14 ms (−75.1%), and `snapshots` mean from 3.90 to 2.11 ms (−45.9%) at load 1.9 on 16 CPUs, with
   all 5,100 per-frame `wc3_state_hash` values identical.
+- [#2139](https://github.com/saschb2b/open-work-work/issues/2139), fixed: a computer player that finds no building
+  site stopped the game for seconds. Twelve Insane computers played `(12)EmeraldGardens.w3x` (release build, hidden
+  and fast-forwarded, `wc3_seed 3000`, 7,980 ticks). From minute 9 on a Night Elf in a clearing with 13 buildings
+  asked for an Ancient of Wind every two seconds, and 1,172 of the 1,592 free sites in its search lie in the woods
+  around it. A Wisp at work stands inside its tree's footprint, and finding where its way out begins
+  (`CM_ClosestPathablePointForRadius`) copies the whole path map with every unit stamped into it. The search did so
+  for each Wisp at each site, 10,000 times: 16% of the game's CPU samples. The crew's start regions are now looked up
+  once a search, from one copy (`bsite_crew` in `ai/g_bot_site.c`): 0.4%. Side by side on one loaded machine (load 63
+  on 16 CPUs) `ai` max went from 3,996 to 467 ms and p99 from 217 to 139 ms, tick max from 4,114 to 858 ms and p99
+  from 376 to 285 ms, with all 7,980 `wc3_state_hash` values identical.
 - Which function a part's time is in: `tools/oww.py tick MAP --profile` adds CPU samples by function, without
   `perf` (which needs `kernel.perf_event_paranoid` at 2 or lower; it is 4 on the reference machine) or Valgrind
   ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)). Its sampler found
