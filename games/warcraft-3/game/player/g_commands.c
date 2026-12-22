@@ -412,7 +412,7 @@ bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !M_IsDead(ent) &&
         !(ent->s.flags & EF_NOT_SELECTABLE) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
-         G_SelectionLastsInside(ent) ||
+         G_SelectionLastsInside(client, ent) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
           !S_UnitIsInvisibleToPlayer(ent, client->ps.number)));
 }
@@ -2334,6 +2334,8 @@ CLIENTCOMMAND(ItemDrag) {
     if (!clent || !(client = clent->client) || argc < 2) return;
     unit = G_GetInventoryInteractionUnit(client);
     slot = atoi(argv[1]);
+    if (G_UnitCanControl(client, unit) && S_MirrorImageHides(unit)) /* the text 1.29.2 showed (#3342) */
+        G_ShowCommandErrorKey(clent, "Cantdropitem", NULL);
     if (!G_UnitCanControl(client, unit) || !G_InventoryCanDropItems(unit) ||
         slot < 0 || (uint32_t)slot >= G_InventoryCapacity(unit)) return;
     item = G_InventoryItem(unit, slot);

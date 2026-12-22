@@ -1239,7 +1239,7 @@ uint8_t G_CollectCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint
     if (ent->currentmove && ent->currentmove->think == ai_birth && !G_UnitIsStructure(ent)) {
         return 0;
     }
-    if (S_AncientIsMorphing(ent)) return 0;
+    if (S_AncientIsMorphing(ent) || S_MirrorImageHides(ent)) return 0;
 
     G_AddPlainCommands(&card);
     G_AddResearchButtons(&card);

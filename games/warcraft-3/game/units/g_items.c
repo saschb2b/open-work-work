@@ -361,8 +361,9 @@ bool G_InventoryCanGetItems(edict_t const *unit) {
 
 bool G_InventoryCanDropItems(edict_t const *unit) {
     /* inv5 / DataE gates player-issued drop/handoff orders. ItemData.droppable
-     * (plus SetItemDroppable overrides) is a separate per-item gate. */
-    return G_InventoryAbilityFlag(unit, 4, true);
+     * (plus SetItemDroppable overrides) is a separate per-item gate.
+     * Fix (#3342): a Blademaster hidden by Mirror Image keeps its items; it walked off to put one down once landed. */
+    return G_InventoryAbilityFlag(unit, 4, true) && !S_MirrorImageHides(unit);
 }
 
 bool G_ItemDroppable(edict_t const *item) {
@@ -1343,7 +1344,7 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
     edict_t *clent;
     cstring_t abilities;
 
-    if (!unit || !G_InventoryCanUseItems(unit) ||
+    if (!unit || !G_InventoryCanUseItems(unit) || S_SpellOrdersLocked(unit) || /* UnitUseItem is refused (#3342) */
         slot >= G_InventoryCapacity(unit) || unit->s.player >= MAX_PLAYERS) {
         return false;
     }

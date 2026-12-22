@@ -3,6 +3,7 @@
 
 #include "g_local.h"
 #include "jass/jass.h"
+#include "skills/s_skills.h"
 
 static int32_t jass_ability_pos_axis(uint32_t code, cstring_t key, uint32_t axis) {
     cstring_t raw = code ? FindConfigValue(GetClassName(code), key) : NULL;
@@ -92,7 +93,8 @@ uint32_t BlzPauseUnitEx(jass_t *j) {
     bool const was_paused = G_UnitHasFlag(unit, UNIT_FLAG_PAUSED);
     if (flag) unit->unit_state->pause_count++;
     else if (unit->unit_state->pause_count) unit->unit_state->pause_count--;
-    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, unit->unit_state->pause_count || G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED));
+    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, unit->unit_state->pause_count ||
+                  G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) || S_MirrorImageHides(unit));
     if (G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) != was_paused) G_InvalidateUnitInfoPanel(unit);
     return 0;
 }

@@ -785,7 +785,8 @@ void G_PauseUnit(edict_t *unit, bool flag) {
     if (!flag) G_SetUnitFlag(unit, UNIT_FLAG_PAUSED_STRENGTH_REGEN | UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN, false);
     G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_PAUSED, flag);
     if (flag || !(unit->aiflags & AI_SOUL_TRAPPED))
-        G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, flag || (unit->unit_state && unit->unit_state->pause_count));
+        G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, flag || (unit->unit_state && unit->unit_state->pause_count) ||
+                      S_MirrorImageHides(unit));
     if (G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) != was_paused) G_InvalidateUnitInfoPanel(unit);
 }
 
@@ -1727,7 +1728,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     if (!S_AncientCanReceiveOrder(self)) return false;
     if (!S_ManaFlareAllowsOrder(self, order)) return false;
     /* A Channel with Disable Other Abilities takes a stop that changes nothing and refuses the rest (1.29.2). */
-    if (S_SpellOrdersLocked(self)) return !strcmp(order, "stop");
+    if (S_SpellOrdersLocked(self)) return !strcmp(order, "stop") && S_MirrorImageTakesStop(self);
     if (G_BuildingUpgradeActive(self)) return false;
     if (M_IsDead(self)) return false;
     if (S_GoldMineWorkerIsInside(self)) {

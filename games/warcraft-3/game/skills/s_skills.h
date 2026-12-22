@@ -680,6 +680,8 @@ void brewmaster_burn_think(edict_t *burn);
 void brewmaster_split_think(edict_t *controller);
 uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap); /* his living ones, in list order */
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
+bool S_MirrorImageHides(edict_t const *unit); /* a Blademaster from the effect until its own missile lands */
+bool S_MirrorImageTakesStop(edict_t *unit); /* the event of a stop it is given; true */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 float S_CriticalStrikeDamage(edict_t *attacker, float damage);
