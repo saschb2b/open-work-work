@@ -39,12 +39,14 @@ static struct {
     peer_t pointers[MAX_PEERS];
     peerGhost_t ghosts[MAX_PEER_GHOSTS];
     peerMark_t marks[MAX_PEER_MARKS];
-    uint32_t at; /* CL_RealTime() ms it came */
+    uint32_t at;     /* CL_RealTime() ms it came */
+    uint32_t frames; /* sections since the client started, for `peers` */
 } peers;
 
 static struct {
     inputCmd_t cmd; /* the last report */
     uint32_t at;    /* CL_RealTime() ms it went out */
+    uint32_t count; /* reports since the client started, for `peers` */
     bool sent;      /* since the game asked */
 } report;
 
@@ -107,6 +109,7 @@ bool CL_ParsePeers(sizeBuf_t *msg) {
     MSG_Read(msg, peers.ghosts, count.ghosts * sizeof(*peers.ghosts));
     MSG_Read(msg, peers.marks, count.marks * sizeof(*peers.marks));
     peers.at = CL_RealTime();
+    peers.frames++;
     return true;
 }
 
@@ -158,12 +161,17 @@ void CL_MarkPeers(viewDef_t *view) {
     }
 }
 
+static cstring_t CL_PeerName(peer_t const *peer) {
+    uint32_t const i = peer->now.name - 1u;
+    return i < CS_MAX_NAMES ? cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS] + i % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE : "";
+}
+
 /* The player's name, in the player's colour on a dark edge: two colours can look alike, a name does not. */
 static void CL_DrawPeerName(peer_t const *peer, vec2_t at, color32_t color) {
-    uint32_t const name = peer->now.name, font = peers.count.font;
+    uint32_t const font = peers.count.font;
     size2_t const window = re.GetWindowSize();
-    if (!name || name > CS_MAX_NAMES || !font || font >= MAX_FONTSTYLES || !cl.fonts[font] || !window.width || !window.height) return;
-    cstring_t const text = cl.configstrings[CS_GENERAL + (name - 1) / ENT_NAMES_PER_CS] + (name - 1) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+    cstring_t const text = CL_PeerName(peer);
+    if (!*text || !font || font >= MAX_FONTSTYLES || !cl.fonts[font] || !window.width || !window.height) return;
     drawText_t const draw = {
         .font = cl.fonts[font], .text = text, .color = color, .textWidth = SCR_UICanvasWidth(),
         .rect = { at.x + PEER_NAME_X, at.y + PEER_NAME_Y, SCR_UICanvasWidth(), UI_BASE_HEIGHT },
@@ -252,5 +260,38 @@ void CL_ReportPointer(void) {
         cmd.pointer.x == report.cmd.pointer.x && cmd.pointer.y == report.cmd.pointer.y) return;
     MSG_WriteByte(&cls.netchan.message, clc_input);
     MSG_WriteInput(&cls.netchan.message, &cmd);
-    report.cmd = cmd, report.at = now, report.sent = true;
+    report.cmd = cmd, report.at = now, report.sent = true, report.count++;
+}
+
+static cstring_t CL_PeerAsset(uint32_t first, uint32_t count, uint32_t index) {
+    return index && index < count ? cl.configstrings[first + index] : "-";
+}
+
+/* `peers`, for a scripted run (OWW_UI_TEST): how many frames had the section and how many reports went out since the
+ * client started, its own last report, then the newest snapshot, one line a record, a pointer with the place and the
+ * strength it is drawn at now and that place's window pixel. Nothing else tells which section a client got;
+ * tools/lan_ally_plans.py checks a game of Ally Plans by it. */
+void CL_Peers_f(void) {
+    size2_t const window = re.GetWindowSize();
+    fprintf(stderr, "PEERS frames=%u reports=%u own=%u,%d,%d pointers=%u ghosts=%u marks=%u\n", (unsigned)peers.frames,
+            (unsigned)report.count, (unsigned)report.cmd.pointer.on, report.cmd.pointer.x, report.cmd.pointer.y,
+            (unsigned)peers.count.pointers, (unsigned)peers.count.ghosts, (unsigned)peers.count.marks);
+    FOR_LOOP(i, peers.count.pointers) {
+        peer_t const *peer = peers.pointers + i;
+        vec2_t const at = CL_PeerPoint(peer);
+        vec2_t screen;
+        bool const seen = SCR_ProjectWorldPoint(&(vec3_t){ at.x, at.y, re.GetHeightAtPoint(at.x, at.y) }, &screen);
+        fprintf(stderr, "PEER id=%u color=%u alpha=%u use=%u at=%d,%d drawn=%.0f,%.0f,%.0f px=%.0f,%.0f model=%s icon=%s area=%s radius=%u name=%s\n",
+                (unsigned)peer->now.id, (unsigned)peer->now.color, (unsigned)peer->now.alpha, (unsigned)peer->now.interaction,
+                peer->now.x, peer->now.y, at.x, at.y, CL_PeerAlpha(peer),
+                seen ? screen.x / SCR_UICanvasWidth() * window.width : -1.0f, seen ? screen.y / UI_BASE_HEIGHT * window.height : -1.0f,
+                CL_PeerAsset(CS_MODELS, MAX_MODELS, peer->now.model), CL_PeerAsset(CS_IMAGES, MAX_IMAGES, peer->now.icon),
+                CL_PeerAsset(CS_IMAGES, MAX_IMAGES, peer->now.area), (unsigned)peer->now.area_radius, CL_PeerName(peer));
+    }
+    FOR_LOOP(i, peers.count.ghosts)
+        fprintf(stderr, "PEER_GHOST color=%u alpha=%u at=%d,%d model=%s\n", (unsigned)peers.ghosts[i].color,
+                (unsigned)peers.ghosts[i].alpha, peers.ghosts[i].x, peers.ghosts[i].y,
+                CL_PeerAsset(CS_MODELS, MAX_MODELS, peers.ghosts[i].model));
+    FOR_LOOP(i, peers.count.marks)
+        fprintf(stderr, "PEER_MARK color=%u entity=%u\n", (unsigned)peers.marks[i].color, (unsigned)peers.marks[i].entity);
 }

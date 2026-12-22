@@ -11,5 +11,6 @@ void CL_MarkPeers(viewDef_t *view); /* the selections, onto the entities already
 void CL_DrawPeers(void);
 void CL_DrawPeersMinimap(void);
 void CL_ReportPointer(void);
+void CL_Peers_f(void); /* the console command `peers` of a scripted run */
 
 #endif

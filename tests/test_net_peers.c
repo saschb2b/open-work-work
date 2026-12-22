@@ -2,6 +2,7 @@
  * BZ_GAME_DATAGRAM_PEERS section of a server frame, each pointer's way between two samples, what is drawn for it, and
  * the reports of this client's own pointer. The game's half, who shows what to whom, is tested in
  * games/warcraft-3/game/tests/t_ally_plans.c. */
+#include <unistd.h>
 #include "test.h"
 #include "../client/cl_peers.h"
 #include "../common/game_datagram.h"
@@ -422,4 +423,65 @@ TEST(net_peers, a_held_structure_is_reported_where_it_would_stand) {
     inputCmd_t const far = npt_report(200);
     T_ASSERT(far.pointer.x == INT16_MAX && far.pointer.y == INT16_MIN);
     cl.cursorEntity = NULL;
+}
+
+/* What `peers` prints, and how many sections and reports it counts. */
+static char const *npt_printed(unsigned *frames, unsigned *reports) {
+    static char text[2048];
+    FILE *file = tmpfile();
+    int const saved = dup(fileno(stderr));
+    fflush(stderr);
+    dup2(fileno(file), fileno(stderr));
+    CL_Peers_f();
+    fflush(stderr);
+    dup2(saved, fileno(stderr)), close(saved);
+    rewind(file);
+    text[fread(text, 1, sizeof(text) - 1, file)] = '\0';
+    fclose(file);
+    T_EQ(sscanf(text, "PEERS frames=%u reports=%u", frames, reports), 2);
+    return text;
+}
+
+/* A scripted run asks a client with `peers` what it was sent (tools/lan_ally_plans.py): every section and report counts,
+ * also the ones between two questions, and each record of the newest is a line with the names behind its numbers. */
+TEST(net_peers, peers_prints_what_the_client_was_sent) {
+    peerPointer_t const pointers[] = {
+        { .id = 5, .color = 3, .alpha = 200, .interaction = 1, .model = 1, .icon = 3, .name = ENT_NAMES_PER_CS + 2, .area = 4,
+          .area_radius = 250, .x = 1000, .y = -500 },
+        { .id = 6, .color = 4, .alpha = 255 } };
+    peerGhost_t const ghost = { .x = 128, .y = -64, .model = 2, .color = 3, .alpha = 128, .scale = 1 };
+    peerMark_t const mark = { .entity = 12, .color = 4 };
+    unsigned frames, reports, more_frames, more_reports;
+    char line[256];
+    char const *text;
+
+    npt_init();
+    snprintf(cl.configstrings[CS_MODELS + 1], sizeof(PATHSTR), "Hand.mdx"), snprintf(cl.configstrings[CS_MODELS + 2], sizeof(PATHSTR), "Farm.mdx");
+    snprintf(cl.configstrings[CS_IMAGES + 3], sizeof(PATHSTR), "Attack.blp"), snprintf(cl.configstrings[CS_IMAGES + 4], sizeof(PATHSTR), "Area.blp");
+    snprintf(cl.configstrings[CS_GENERAL + 1] + ENT_NAME_SLOT_SIZE, ENT_NAME_SLOT_SIZE, "Jaina");
+    text = npt_printed(&frames, &reports);
+    T_NOT_NULL(strstr(text, " pointers=0 ghosts=0 marks=0\n"));
+    npt_pointers(100, 1, pointers);
+    npt_frame(BZ_GAME_DATAGRAM_PEERS);
+    npt_section((peersHeader_t){ .pointers = 2, .ghosts = 1, .marks = 1 }, pointers, &ghost, &mark);
+    CL_ParseServerMessage(&npt.msg);
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_REPORT, mouse.origin = (vec2_t){ 320, 240 };
+    npt_report(1000);
+
+    text = npt_printed(&more_frames, &more_reports);
+    T_EQ(more_frames, frames + 2); T_EQ(more_reports, reports + 1);
+    T_NOT_NULL(strstr(text, " own=1,320,240 pointers=2 ghosts=1 marks=1\n"));
+    snprintf(line, sizeof(line), "\nPEER id=5 color=3 alpha=200 use=1 at=1000,-500 drawn=1000,-500,200 px=%.0f,%.0f model=Hand.mdx "
+             "icon=Attack.blp area=Area.blp radius=250 name=Jaina\n", 0.625 * re.GetWindowSize().width, 0.5625 * re.GetWindowSize().height);
+    T_NOT_NULL(strstr(text, line));
+    T_NOT_NULL(strstr(text, "\nPEER id=6 color=4 alpha=255 use=0 at=0,0 "));
+    T_NOT_NULL(strstr(text, " model=- icon=- area=- radius=0 name=\n"));
+    T_NOT_NULL(strstr(text, "\nPEER_GHOST color=3 alpha=128 at=128,-64 model=Farm.mdx\n"));
+    T_NOT_NULL(strstr(text, "\nPEER_MARK color=4 entity=12\n"));
+
+    npt_frame(0); /* the ally shows nothing any more: no section, so none is counted */
+    CL_ParseServerMessage(&npt.msg);
+    text = npt_printed(&frames, &reports);
+    T_EQ(frames, more_frames);
+    T_NOT_NULL(strstr(text, " pointers=0 ghosts=0 marks=0\n"));
 }

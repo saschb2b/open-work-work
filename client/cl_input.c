@@ -493,6 +493,7 @@ static void CL_AddUITestCommands(void) {
     Cmd_AddCommand("click_at", CL_ClickAt_f);
     Cmd_AddCommand("mouse_at", CL_MouseAt_f);
     Cmd_AddCommand("key_press", CL_KeyPress_f);
+    Cmd_AddCommand("peers", CL_Peers_f);
     CL_EditorInputInit(); /* ed_move, ed_click, ed_key, ed_type, ...: tools/oww_input.py's verbs (cl_editor_input.c) */
 }
 
