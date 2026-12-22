@@ -245,7 +245,7 @@ TEST(wc3_item_life, a_weapon_that_lists_item_attacks_it) {
     T_ASSERT(G_ItemIsDead(item) && item->inuse && G_GetItem(item)->in_world);
     uint32_t deaths = 0;
     for (uint32_t i = first; i < level.events.write; i++)
-        deaths += G_QueuedEvent(i)->type == EVENT_UNIT_DEATH && G_QueuedEvent(i)->edict == item;
+        deaths += G_QueuedEvent(i)->type == EVENT_WIDGET_DEATH && G_QueuedEvent(i)->edict == item;
     T_EQ(deaths, 1u);
     S_ResolveAttackHit(foot, item, 10.0f);
     T_FEQ(item->health.value, 0.0f, 0.001f);

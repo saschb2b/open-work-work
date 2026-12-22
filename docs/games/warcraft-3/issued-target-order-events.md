@@ -163,10 +163,10 @@ Measured with `tools/parity/probes/undefend-events.j` and `owner-pause-events.j`
 
 | Script | 1.29.2 | Level read |
 | --- | --- | --- |
-| `KillUnit`, a killing blow, timed life | once, right before the death event; life 0 and dead | 1 |
+| `KillUnit`, a killing blow, timed life | once, between its [widget's death](widget-death-events.md) and its two death events; life 0 and dead | 1 |
 | The corpse decays, 85 s later, or an exploded one goes | once | 0 |
-| `RemoveUnit` on a corpse | once, after the script | 0 |
-| `RemoveUnit` on a living unit | twice after the script, no death event; life 0, dead and hidden | 1, then 0 |
+| `RemoveUnit` on a corpse | once, after the script and its widget's death | 0 |
+| `RemoveUnit` on a living unit | twice after the script, after its widget's death alone; life 0, dead and hidden | 1, then 0 |
 | `SetUnitOwner` to another player | `stop` for the old owner, then the off order for the new one, in the call | 1 |
 | `PauseUnit(u, true)` | a point order 851973 at (0, 0), then the off order, in the call | 1 |
 | `PauseUnit(u, false)` | once, after the script; none when a `stop` waits ([held orders](held-orders.md)) | 1 |
@@ -178,9 +178,10 @@ Measured with `tools/parity/probes/undefend-events.j` and `owner-pause-events.j`
 stands. `PauseUnit(u, true)` raises 851973 for every unit. `SetUnitOwner` to the owner the unit has raises nothing. A
 script's `IssueImmediateOrder(u, "undefend")` answers false without an event while Defend is off.
 
-Open Work Work issues them from `units/leave_orders.c`. `unit_die` issues them before the death events, and
-`G_RunDeferredFrees` before it frees a `RemoveUnit` unit. That one is killed first when alive, and then its toggles are
-taken away. The decay's end (`unit_decay_gone`, `corpse_decay.c`) does the same. The natives `SetUnitOwner`,
+Open Work Work issues them from `units/leave_orders.c`. `G_PublishUnitDeath` queues them between the death events, and
+`G_RunDeferredFrees` issues them before it frees a `RemoveUnit` unit. That one's life ends first when it is alive
+(`G_PublishRemovedUnitDeath`), and then its toggles are taken away, before its items leave (`remove-order.j`). The
+decay's end (`unit_decay_gone`, `corpse_decay.c`) takes them away too. The natives `SetUnitOwner`,
 `PauseUnit`, `UnitRemoveAbility` and `ReviveHero` issue theirs. They are events alone: the unit's current order stays.
 A `RemoveUnit` unit's other queued events are dropped, but these run (`G_LeaveOrderEvent`). `undefend` is refused
 while Defend is off, as [every toggle's off order](ability-procedures.md#toggle-orders) is. Taking Defend while it is on

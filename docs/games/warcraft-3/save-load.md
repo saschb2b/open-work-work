@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 326 (browser 186) has the registrations of `TriggerRegisterDeathEvent` as `EVENT_WIDGET_DEATH`, the event trees,
+items and units [now raise for it](widget-death-events.md). The layout is as before, but a registration of an older save
+is of the unit's death event, which no tree and no item raises any more.
+Regression: `wc3_widget_death_events.a_saved_registration_hears_the_tree`.
+
 Version 325 (browser 185) has what [hashtables](hashtables.md) hold in the script machine's snapshot (`jtable.c`), table
 by table and chain by chain, so a flush after the load frees the numbers in the same order. They had a payload of their
 own, which knew an object by its id in the host. A point, a rect, a force, an image or an ability has none, so its entry

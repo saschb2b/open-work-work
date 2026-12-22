@@ -35,6 +35,23 @@ war3map.w3a=FILE` where FILE holds the five forms its header lists:
 
 The slot is found by its ability's class, `phoenix_fire_burning`. Tests: `games/warcraft-3/game/tests/t_phoenix_fire.c`.
 
+### A Phoenix does not die in 1.29.2
+
+Measured with `tools/parity/probes/phoenix-egg.j` and not done here yet. Ours kills the Phoenix, with
+[a unit's death events](widget-death-events.md#a-units-death) and 25 experience for the killer, and makes the egg a
+second unit. In 1.29.2 one unit turns into its egg and back:
+
+- A blow, `KillUnit`, the end of a timed life and `KillUnit` of an exploding one all turn it. A script hears its life
+  limit and an immediate order 852482, none of the death events, and nobody gets experience.
+- Handle, user data and groups stay. For 1 to 2 s it is still `hphx` with a life of 0, neither hidden nor dead, and
+  nothing hurts it. Then it is `hpxe` with 200 life.
+- 10 to 12 s later the order 852482 comes again, and it is `hphx` with all its life.
+- `RemoveUnit` ends the Phoenix and the egg like any other unit.
+- A Footman given `Aphx` does the same and becomes a Footman again. A Rifleman's order to attack it lasts through the
+  change.
+
+Not measured: the death of the egg.
+
 ## Current ownership
 
 - `skills/s_requested_abilities.c`: `AHpx` routes to `S_SummonPhoenix`.

@@ -1,6 +1,5 @@
 #include "units/acquisition.h"
 #include "units/corpse_decay.h"
-#include "units/death_timing.h"
 #include "units/hero_level.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
@@ -300,18 +299,9 @@ uint32_t SetUnitState(jass_t *j) {
     float newVal = jass_checknumber(j, 3);
     if (!whichUnit || !whichUnitState) return 0;
 
-    if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
-        bool const was_dead = M_IsDead(whichUnit);
-        newVal = MIN(newVal, whichUnit->health.max_value);
-        if (!was_dead && newVal <= UNIT_MIN_LIFE && whichUnit->die) {
-            G_JassUnitStateDeath(whichUnit);
-            return 0;
-        }
-        G_SetHealth(whichUnit, newVal);
-        if ((whichUnit->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichUnit)) G_FowMarkBlockersDirty();
-    } else if (*whichUnitState == WC3_UNIT_STATE_MANA) {
+    if (*whichUnitState == WC3_UNIT_STATE_LIFE) G_JassSetUnitLife(whichUnit, newVal);
+    else if (*whichUnitState == WC3_UNIT_STATE_MANA)
         whichUnit->mana.value = MAX(0.0f, MIN(whichUnit->mana.max_value, newVal));
-    }
     /* MAX_LIFE and MAX_MANA are read-only through this legacy native. */
     return 0;
 }

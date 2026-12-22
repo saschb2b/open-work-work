@@ -2,7 +2,8 @@
 /* An event the simulation raises reaches its triggers in the frame it happens (#1848, #1732). 1.29.2 runs a trigger
  * at its event; G_RunFrame ran the queue only at the start of the next frame, so a swing on the 2.2 s tick reached
  * EVENT_PLAYER_UNIT_ATTACKED at 2.3 s (tools/parity/probes/attack-first-swing.j). One queue drained at one more
- * point keeps the order: the attack, the damage, then the death. */
+ * point keeps the order: the attack, the damage, then the death. The attacked unit's own trigger follows its player's
+ * ("A"), whichever a map registered first (native-events.j); it ran before it. */
 #include "test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
@@ -23,6 +24,9 @@ static cstring_t const esf_script =
     "    set g_esf = g_esf + \"a\"\n"
     "  endif\n"
     "endfunction\n"
+    "function esf_on_own_attacked takes nothing returns nothing\n"
+    "  set g_esf = g_esf + \"A\"\n"
+    "endfunction\n"
     "function esf_on_damaged takes nothing returns nothing\n"
     "  set g_esf = g_esf + \"d\"\n"
     "endfunction\n"
@@ -30,10 +34,10 @@ static cstring_t const esf_script =
     "  set g_esf = g_esf + \"x\"\n"
     "endfunction\n"
     "function esf_swung takes nothing returns nothing\n"
-    "  call BJassAssert(g_esf == \"a\", \"the swing's trigger ran in its frame: \" + g_esf)\n"
+    "  call BJassAssert(g_esf == \"aA\", \"the swing's triggers ran in its frame: \" + g_esf)\n"
     "endfunction\n"
     "function esf_killed takes nothing returns nothing\n"
-    "  call BJassAssert(g_esf == \"adx\", \"the hit's damage and death triggers ran in its frame, in order: \" + g_esf)\n"
+    "  call BJassAssert(g_esf == \"aAdx\", \"the hit's damage and death triggers ran in its frame, in order: \" + g_esf)\n"
     "endfunction\n"
     "function esf_order takes nothing returns nothing\n"
     "  call IssueTargetOrder(g_esf_att, \"attack\", g_esf_tgt)\n"
@@ -42,9 +46,12 @@ static cstring_t const esf_script =
     "  local trigger a = CreateTrigger()\n"
     "  local trigger d = CreateTrigger()\n"
     "  local trigger x = CreateTrigger()\n"
+    "  local trigger own = CreateTrigger()\n"
     "  set g_esf_tgt = CreateUnit(Player(1), 'hfoo', 0.0, -300.0, 90.0)\n"
     "  call PauseUnit(g_esf_tgt, true)\n"
     "  set g_esf_att = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 270.0)\n"
+    "  call TriggerRegisterUnitEvent(own, g_esf_tgt, EVENT_UNIT_ATTACKED)\n"
+    "  call TriggerAddAction(own, function esf_on_own_attacked)\n"
     "  call TriggerRegisterPlayerUnitEvent(a, Player(1), EVENT_PLAYER_UNIT_ATTACKED, null)\n"
     "  call TriggerAddAction(a, function esf_on_attacked)\n"
     "  call TriggerRegisterUnitEvent(d, g_esf_tgt, EVENT_UNIT_DAMAGED)\n"

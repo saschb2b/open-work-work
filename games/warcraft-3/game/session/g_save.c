@@ -326,7 +326,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 183 has queued buildings that are not paid (native 323). */
 /* Browser version 184 saves what holds each handle number and which numbers are free (native 324). */
 /* Browser version 185 has what a hashtable holds in the script machine's snapshot (native 325). */
-static uint32_t const save_version = 185;
+/* Browser version 186 has registrations of the type EVENT_WIDGET_DEATH (native 326). */
+static uint32_t const save_version = 186;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -588,7 +589,8 @@ static uint32_t const save_version = 185;
 /* Version 323 has queued buildings without an indicator, which are not paid, and a queued Hold's id (#3328). */
 /* Version 324 appends G_JassNumberSnapshot and keeps the handle number of every hashtable entry (#2897). */
 /* Version 325 has what a hashtable holds in the script machine's snapshot, and from when it gives null for an object. */
-static uint32_t const save_version = 325;
+/* Version 326 has TriggerRegisterDeathEvent's registrations as EVENT_WIDGET_DEATH; an older one hears no tree any more. */
+static uint32_t const save_version = 326;
 
 #endif
 

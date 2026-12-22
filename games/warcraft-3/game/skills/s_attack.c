@@ -733,7 +733,7 @@ static bool attack_complete_computer_order(edict_t *attacker, edict_t const *tar
 }
 
 /* KillUnit outside backswing (#1737). Queue every chaser before dispatch, since even the first listener can
- * issue an order and drain the remaining events. Keep the death pair behind all the completions. */
+ * issue an order and drain the remaining events. Keep the death events behind all the completions. */
 void S_AttackScriptDeath(edict_t *target, uint32_t death) {
     uint32_t const from = level.events.write;
     FILTER_EDICTS(unit, unit->inuse && unit->goalentity == target && unit->currentmove &&
@@ -1125,7 +1125,7 @@ static bool damage_target_closed(edict_t *target) {
 /* Legion TD's Crabs used to survive at 0.40 life. Check the same unit threshold before the flee response
  * and again after the damage event, where a script can change the outcome. */
 static bool damage_is_lethal(edict_t const *target, float damage) {
-    return damage > 0.0f && target->health.value - damage <= (target->unit_state ? UNIT_MIN_LIFE : 0.0f);
+    return damage > 0.0f && target->health.value - damage < UNIT_MIN_LIFE;
 }
 
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
@@ -2949,8 +2949,8 @@ static void attack_publish_attacked(edict_t *self) {
     edict_t *target = self->goalentity;
     if (!target || !target->inuse || !(target->svflags & SVF_MONSTER)) return;
     G_PublishEventWithSource(self, EVENT_UNIT_TARGET_IN_RANGE, target);
+    G_PublishEventWithSource(target, EVENT_PLAYER_UNIT_ATTACKED, self); /* before the unit's own (native-events.j) */
     G_PublishEventWithSource(target, EVENT_UNIT_ATTACKED, self);
-    G_PublishEventWithSource(target, EVENT_PLAYER_UNIT_ATTACKED, self);
 }
 
 /* The weapon's cooldown runs from the start of the swing. Returns the damage point in ms after it. */

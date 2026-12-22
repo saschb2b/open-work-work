@@ -493,9 +493,9 @@ TEST(wc3_destructable, death_transition_event_and_callback_fire_once) {
 
     T_EQ(death_callback_count, 1);
     T_EQ(level.events.write, 1);
-    T_EQ(level.events.queue[0].type, EVENT_UNIT_DEATH);
+    T_EQ(level.events.queue[0].type, EVENT_WIDGET_DEATH);
     T_ASSERT(level.events.queue[0].edict == dest);
-    T_ASSERT(level.events.queue[0].source == attacker);
+    T_NULL(level.events.queue[0].source); /* no killer, whoever felled it (widget-death-event.j) */
 }
 
 TEST(wc3_destructable, smart_order_attacks_neutral_destructable) {
@@ -1163,7 +1163,7 @@ TEST(wc3_destructable, restore_reenables_targeting_pathing_and_second_death) {
 
     T_ASSERT(G_KillDestructable(dest, attacker));
     T_EQ(level.events.write, 2);
-    T_ASSERT(level.events.queue[1].source == attacker);
+    T_ASSERT(level.events.queue[1].type == EVENT_WIDGET_DEATH && level.events.queue[1].edict == dest);
 }
 
 TEST(wc3_destructable, set_life_uses_death_and_restore_transitions) {

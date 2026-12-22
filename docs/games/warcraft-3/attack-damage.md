@@ -62,9 +62,9 @@ The ability dispatcher counts each alias once, including abilities present at sp
 Only inventory pickup and drop change the temporary armor ledger. In Element TD, removing
 the creep's innate ability previously subtracted rank one from a ledger that had never received it.
 
-Positive damage that leaves a unit at or below `UNIT_MIN_LIFE` (0.405) is lethal, as for
+Positive damage that leaves a unit with less than `UNIT_MIN_LIFE` (0.405014) is lethal, as for
 `SetUnitState`. Check before the flee response and again after damage callbacks, which can
-change the unit's life. Items and destructables retain the zero threshold.
+change the unit's life. An item or a destructable [dies under 0.401](widget-death-events.md#its-life).
 
 `T_Damage()` ignores targets whose life is already zero, and `unit_die()` is a one-shot transition once `SVF_DEADMONSTER` is set. This matters for simultaneous or near-simultaneous missile impacts: only the first lethal hit may publish WC3 death events, so map-authored death/loot triggers cannot run twice for the same corpse.
 

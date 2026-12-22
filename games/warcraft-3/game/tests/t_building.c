@@ -6537,11 +6537,12 @@ TEST(wc3_building, cancel_human_construction_refunds_releases_and_publishes) {
     T_ASSERT(!G_GetBuildwork(builder) || G_GetBuildwork(builder)->ability == 0);
     T_ASSERT(!G_GetFood(building) || G_GetFood(building)->used == 0);
     T_EQ(G_GetPlayerTechCountValue(client, barracks), 0);
-    T_EQ(level.events.write, 4);
+    T_EQ(level.events.write, 5);
     T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);
     T_EQ(level.events.queue[1].type, EVENT_UNIT_CONSTRUCT_CANCEL);
-    T_EQ(level.events.queue[2].type, EVENT_UNIT_DEATH);
+    T_EQ(level.events.queue[2].type, EVENT_WIDGET_DEATH);
     T_EQ(level.events.queue[3].type, EVENT_PLAYER_UNIT_DEATH);
+    T_EQ(level.events.queue[4].type, EVENT_UNIT_DEATH);
     T_ASSERT(level.events.queue[0].edict == building);
     T_ASSERT(!G_CancelStructureConstruction(building));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 75);

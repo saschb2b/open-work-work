@@ -4,7 +4,8 @@
 
 /* A unit that reincarnates does not die for triggers in 1.29.2: EVENT_UNIT_DEATH and EVENT_PLAYER_UNIT_DEATH stay
  * silent while Reincarnation (or a carried Ankh) brings it back, and fire as usual for a death it does not come back
- * from. Maps rely on it: BattleShips counts a death and makes the ship invulnerable from its death trigger. */
+ * from. Maps rely on it: BattleShips counts a death and makes the ship invulnerable from its death trigger. Its widget's
+ * event (TriggerRegisterDeathEvent) comes for every death (tools/parity/probes/widget-death-rebirth.j). */
 
 #define BZ_AORE MAKEFOURCC('A', 'O', 'r', 'e') // rawcode; Tauren Chieftain Reincarnation
 
@@ -54,6 +55,7 @@ TEST(wc3_reincarnation, a_unit_that_comes_back_does_not_die_for_triggers) {
     T_ASSERT(M_IsDead(unit));
     T_EQ(rd_deaths(unit, EVENT_UNIT_DEATH), 0u);
     T_EQ(rd_deaths(unit, EVENT_PLAYER_UNIT_DEATH), 0u);
+    T_EQ(rd_deaths(unit, EVENT_WIDGET_DEATH), 1u);
     rd_run(level.time + 4900);
     T_ASSERT(M_IsDead(unit));
     rd_run(level.time + 100);
@@ -65,6 +67,7 @@ TEST(wc3_reincarnation, a_unit_that_comes_back_does_not_die_for_triggers) {
     T_ASSERT(M_IsDead(unit));
     T_EQ(rd_deaths(unit, EVENT_UNIT_DEATH), 1u);
     T_EQ(rd_deaths(unit, EVENT_PLAYER_UNIT_DEATH), 1u);
+    T_EQ(rd_deaths(unit, EVENT_WIDGET_DEATH), 1u);
     rd_run(level.time + 60000);
     T_ASSERT(M_IsDead(unit));
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);

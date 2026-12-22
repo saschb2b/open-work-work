@@ -14,7 +14,7 @@ An item has hit points like a unit, dies with an event a map can hear, and can b
 |---|---|
 | Life of a new item | `ItemData` `HP`, 75 in every stock row. Lifted, carried and dropped it keeps what it has and regains nothing |
 | `SetWidgetLife` | at most the maximum (an item 75, a Footman 420, a tree 50) |
-| Death | at the life a unit dies at: 0.4 is dead and reads 0, 0.41 lives |
+| Death | with less than 0.401 left, which reads 0 then, as [for a tree](widget-death-events.md#its-life) |
 | `UnitDamageTarget` | takes the whole amount for every attack and damage type, from invulnerable, hidden and carried items too, and answers true even for a dead one |
 | `UnitDamagePoint`, splash, area spells | never touch an item |
 
@@ -22,8 +22,8 @@ A row with `HP` 0 and an item in a save from before this rule have no life to lo
 
 ## Death
 
-The death is a widget's: `TriggerRegisterDeathEvent` hears it, `GetTriggerWidget` is the item and `GetKillingUnit` is
-null. The natives run its triggers before they return.
+The death is a [widget's](widget-death-events.md): `TriggerRegisterDeathEvent` hears it and `GetTriggerWidget` is the
+item. No native names a unit, a destructable or a killer. The natives run its triggers before they return.
 
 | How it dies | Events, in order | The item then |
 |---|---|---|
@@ -34,7 +34,7 @@ null. The natives run its triggers before they return.
 | `RemoveItem` on a dead one | none | gone |
 | Last charge used | pick (earlier), use, death, drop | gone |
 | Tome, rune or gold taken | pick, death, drop, **no use** | dead on the ground |
-| `RemoveUnit` of its carrier | drop, when the unit is taken at the frame's end | gone, no death event |
+| `RemoveUnit` of its carrier | drop, when the unit is taken at the frame's end, after the unit's own events | gone, no death event |
 
 A script's `UnitAddItem`, `UnitRemoveItem` and `UnitUseItem` run those triggers inside the call as well.
 `UnitRemoveItem` and `UnitRemoveItemFromSlot` report the drop; ours reported none.

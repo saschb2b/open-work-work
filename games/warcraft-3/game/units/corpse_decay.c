@@ -131,8 +131,8 @@ static void unit_decay_body(edict_t *self, UnitData_t const *data, bool tell) {
     unit_set_decay_move(self, &unit_move_decay_flesh);
     self->wait = unit_decay_flesh_duration(self);
     if (!tell) return;
+    G_PublishEvent(self, EVENT_PLAYER_UNIT_DECAY); /* before the unit's own (native-events.j) */
     G_PublishEvent(self, EVENT_UNIT_DECAY);
-    G_PublishEvent(self, EVENT_PLAYER_UNIT_DECAY);
 }
 
 static UnitData_t const *unit_decay_data(edict_t const *self) {

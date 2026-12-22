@@ -2,11 +2,11 @@
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
 #include "script/construction_events.h"
+#include "script/unit_state_death.h"
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
 #include "units/buff_states.h"
 #include "units/construction_finish.h"
-#include "units/leave_orders.h"
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
 #include "units/ghost_draw.h"
@@ -492,12 +492,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* Inventory abilities own their death policy. Non-Hero Backpack carriers
      * use inv2/Drop Items On Death; Hero inventory normally leaves this off. */
     G_DropInventoryOnDeath(self);
-    /* EVENT_UNIT_DEATH matches widget-specific death triggers
-     * (TriggerRegisterDeathEvent/UnitEvent); EVENT_PLAYER_UNIT_DEATH fires the
-     * owner's player-unit-death triggers (TriggerRegisterPlayerUnitEvent), e.g.
-     * the mission win check that counts the player's dying naga. A unit that will reincarnate (Reincarnation or a
-     * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
-     * death and made a ship invulnerable when its Ankh was bringing it back. */
+    /* A unit that will reincarnate (Reincarnation or a carried Ankh) does not die for triggers in 1.29.2, only for its
+     * widget's (widget-death-rebirth.j): both unit events used to fire here, so BattleShips counted a death and made a
+     * ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
     /* Started here, before the death is published: only a reincarnation that got its timer edict skips the death
      * events (issue #493). It used to be asked read-only here and started after A_DEATH, crashing at the edict cap. */
@@ -510,12 +507,12 @@ void unit_die(edict_t *self, edict_t *attacker) {
         if (attacker && (!attacker->inuse || attacker->serial != killer || G_IsDeferredFree(attacker))) attacker = NULL;
         G_EndCurrentOrder(self);
     }
-    if (!will_reincarnate) {
+    if (will_reincarnate) {
+        G_PublishEvent(self, EVENT_WIDGET_DEATH);
+    } else {
         if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
         G_BotCaptainKilled(self);
-        G_PublishLeaveOrders(self); /* "undefend" right before the death events, reading level 1 (#3199) */
-        G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
-        G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+        G_PublishUnitDeath(self, attacker);
     }
     S_UnitAbilityEvent(self, A_DEATH);
     /* When an Avatar of Vengeance dies, its raised Spirits of Vengeance die with it. */

@@ -466,21 +466,18 @@ uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
     }
     return push_event(j, evt);
 }
+/* Fires whichTrigger when whichWidget, a unit, a destructable or an item, dies. 1.29.2 has an event of its own for it
+ * that names the widget alone (widget-death-events.md). It was EVENT_UNIT_DEATH here, so a tree's or an item's trigger
+ * read a dying unit and a killer, and a unit's ran after the unit's other death triggers. */
 uint32_t TriggerRegisterDeathEvent(jass_t *j) {
-    /* Fire whichTrigger when whichWidget dies.  "widget" is the base type of
-     * unit/destructable/item, and a unit handle resolves to its edict; the
-     * engine publishes EVENT_UNIT_DEATH for both units (m_unit.c) and trees
-     * (m_tree.c), so registering on that type matches the same way
-     * TriggerRegisterUnitEvent does.  G_ExecuteEvent's default case matches on
-     * (subject, type), so this fires exactly when the registered widget dies. */
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     edict_t *whichWidget = jass_checkhandle(j, 2, "widget");
     if (!whichTrigger || !whichWidget) return jass_pushnullhandle(j, "event");
-    event_t *evt = G_MakeEvent(EVENT_UNIT_DEATH);
+    event_t *evt = G_MakeEvent(EVENT_WIDGET_DEATH);
     if (!evt) return jass_pushnullhandle(j, "event");
     G_SetEventSubject(evt, whichWidget);
     evt->trigger = whichTrigger;
-    QuestPeonStageLogRegistration(whichTrigger, EVENT_UNIT_DEATH, evt->subject, "death");
+    QuestPeonStageLogRegistration(whichTrigger, EVENT_WIDGET_DEATH, evt->subject, "death");
     return push_event(j, evt);
 }
 uint32_t TriggerRegisterUnitStateEvent(jass_t *j) {
@@ -788,7 +785,11 @@ uint32_t TriggerExecuteWait(jass_t *j) {
     jass_executetriggerwait(j, whichTrigger, context ? context->unit : NULL);
     return 0;
 }
-uint32_t GetTriggerUnit(jass_t *j) { return jass_pushlighthandle(j, jass_triggerunit(jass_getcontext(j)), "unit"); }
+/* Null in the death of a tree or an item, which it used to answer as a unit. */
+uint32_t GetTriggerUnit(jass_t *j) {
+    edict_t *unit = jass_triggerunit(jass_getcontext(j));
+    return jass_pushlighthandle(j, G_IsItem(unit) || G_IsDestructable(unit) ? NULL : unit, "unit");
+}
 uint32_t GetTriggerWidget(jass_t *j) {
     /* The widget whose event fired this trigger.  Units/destructables/items are
      * all edicts, and the dispatcher passes the subject edict in as the context
@@ -798,10 +799,8 @@ uint32_t GetTriggerWidget(jass_t *j) {
 }
 
 uint32_t GetTriggerDestructable(jass_t *j) {
-    return jass_pushlighthandle(
-        j,
-        jass_getcontext(j)->unit,
-        "destructable");
+    edict_t *widget = jass_getcontext(j)->unit;
+    return jass_pushlighthandle(j, G_IsDestructable(widget) ? widget : NULL, "destructable");
 }
 /* TODO: OS key events need the client to forward raw keys; registrations stay inert until then. */
 static void JassTriggerUnsupported(cstring_t native, bool *warned) {

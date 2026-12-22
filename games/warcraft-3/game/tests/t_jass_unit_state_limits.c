@@ -180,7 +180,7 @@ TEST(wc3_jass_unit_state_limits, lethal_life_boundary_and_corpse_writes) {
         "  endif\n"
         "endfunction\n"
         "function verify_after_yield takes nothing returns nothing\n"
-        "  call BJassAssert(transitions == 6, \"exactly six deaths with no additional events after yield\")\n"
+        "  call BJassAssert(transitions == 7, \"exactly seven deaths with no additional events after yield\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
@@ -190,6 +190,7 @@ TEST(wc3_jass_unit_state_limits, lethal_life_boundary_and_corpse_writes) {
         "  call check_life(0.4, true, false)\n"
         "  call check_life(0.4049, true, false)\n"
         "  call check_life(0.405, true, true)\n"
+        "  call check_life(0.40501, true, false)\n" /* the last life that killed was 0.405014 (widget-death-limit.j) */
         "  call check_life(0.4051, false, false)\n"
         "  call check_life(0.5, false, false)\n"
         "  call check_life(0.0, true, false)\n"

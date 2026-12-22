@@ -2,7 +2,8 @@
 #include "t_utils.h"
 
 /* #1737. A script kills the target while two computer units stand in reach of it between their swings. Units still on
- * their way walk on instead (t_attack_target_lost.c). */
+ * their way walk on instead (t_attack_target_lost.c). Both end their order before the first event of the death, which is
+ * the widget's (script-kill-order.j). */
 static char const loss_script[] =
     "globals\n"
     "  unit first = null\n"
@@ -30,9 +31,10 @@ static char const loss_script[] =
     "  call TriggerRegisterPlayerUnitEvent(orders, Player(1), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)\n"
     "  call TriggerAddAction(orders, function completion)\n"
     "  call TriggerRegisterUnitEvent(dying, victim, EVENT_UNIT_DEATH)\n"
+    "  call TriggerRegisterDeathEvent(dying, victim)\n"
     "  call TriggerAddAction(dying, function death)\n"
     "  call KillUnit(victim)\n"
-    "  call BJassAssert(deaths == 1 and hits == 2, \"synchronous callbacks\")\n"
+    "  call BJassAssert(deaths == 2 and hits == 2, \"synchronous callbacks\")\n"
     "endfunction\n"
     "function main takes nothing returns nothing\n"
     "endfunction\n";

@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_destructable.h"
+#include "units/death_timing.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -367,7 +368,7 @@ static bool G_EnterDestructableDeathState(edict_t *ent,
     }
     if (publish_event) {
         G_SpawnDestructableLoot(ent);
-        G_PublishEventWithSource(ent, EVENT_UNIT_DEATH, killer);
+        G_PublishEvent(ent, EVENT_WIDGET_DEATH); /* without a killer, also after a harvest or a shell (tree-death-more.j) */
     } else {
         /* Initially dead and CreateDeadDestructable instances did not die in
          * gameplay, so they must not expose deferred loot. Restoration starts
@@ -439,22 +440,14 @@ bool G_RemoveDestructable(edict_t *ent) {
     return true;
 }
 
+/* Raises a dead destructable. 1.29.2 leaves the life of a standing one alone (tree-life-share.j); it was set here. */
 bool G_RestoreDestructable(edict_t *ent, float life, bool birth) {
     destructable_t *dstr = G_GetDestructable(ent);
-    float restored_life;
+    if (!G_IsDestructable(ent) || !dstr->dead) return false;
+    life = MIN(life, ent->health.max_value);
+    if (life <= 0.0f) return false;
 
-    if (!G_IsDestructable(ent)) {
-        return false;
-    }
-    restored_life = MAX(0.0f, MIN(life, ent->health.max_value));
-    if (restored_life <= 0.0f) {
-        return false;
-    }
-    ent->health.value = restored_life;
-    if (!dstr->dead) {
-        return true;
-    }
-
+    ent->health.value = life;
     dstr->dead = false;
     dstr->loot_processed = false;
     ent->svflags &= ~SVF_DEADMONSTER;
@@ -473,29 +466,34 @@ bool G_RestoreDestructable(edict_t *ent, float life, bool birth) {
     return true;
 }
 
+/* A standing one falls under WIDGET_MIN_LIFE; it took 0 here. Any life raises a dead one. */
 bool G_SetDestructableLife(edict_t *ent, float life) {
-    destructable_t *dstr = G_GetDestructable(ent);
-    if (!G_IsDestructable(ent)) {
-        return false;
-    }
-    if (life <= 0.0f) {
-        if (dstr->dead) {
-            ent->health.value = 0.0f;
-            return true;
-        }
-        return G_KillDestructable(ent, NULL);
-    }
-    if (dstr->dead) {
-        return G_RestoreDestructable(ent, life, false);
-    }
-    ent->health.value = MAX(0.0f, MIN(life, ent->health.max_value));
+    if (!G_IsDestructable(ent)) return false;
+    if (G_GetDestructable(ent)->dead) return G_RestoreDestructable(ent, life, false);
+    if (life < WIDGET_MIN_LIFE) return G_KillDestructable(ent, NULL);
+    ent->health.value = MIN(life, ent->health.max_value);
     return true;
+}
+
+/* SetDestructableMaxLife in 1.29.2 (tree-max-life.j, tree-life-share.j) takes whole points and keeps the share of its
+ * life a standing one has, in whole points too and at least 1. It raises no death: a maximum of 0 leaves no life, and no
+ * later one gives it back. The life was only cut to the new maximum here, and 0 killed with an event. */
+void G_SetDestructableMaxLife(edict_t *ent, float max) {
+    float const old = ent->health.max_value;
+    /* TODO: 1.29.2 reads a negative maximum back, and the next positive one fills the life; no map is known to do it. */
+    if (max < 0.0f) fprintf(stderr, "SetDestructableMaxLife: %.1f counts as 0\n", max);
+    max = MAX(0.0f, roundf(max));
+    if (max == old) return;
+    ent->health.max_value = max;
+    if (G_GetDestructable(ent)->dead) return;
+    if (max <= 0.0f) G_SetDestructableDeadState(ent, false);
+    else ent->health.value = MAX(1.0f, roundf(old > 0.0f ? ent->health.value * max / old : 0.0f));
 }
 
 bool G_DestructableApplyDamage(edict_t *ent, edict_t *attacker, float damage) {
     if (!G_IsDestructable(ent) || G_GetDestructable(ent)->dead || G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE) || damage <= 0.0f) return false;
 
-    if (damage >= ent->health.value) {
+    if (ent->health.value - damage < WIDGET_MIN_LIFE) {
         return G_KillDestructable(ent, attacker);
     }
 

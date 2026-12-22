@@ -3,6 +3,7 @@
 #include "skills/attack_lost.h"
 #include "script/handle_ids.h"
 #include "script/player_state_events.h"
+#include "script/unit_state_death.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "core/g_state_hash.h"
@@ -14,7 +15,8 @@
 typedef struct {
     edict_t *ent;
     uint32_t spawn_time;
-    bool script_removal;
+    bool script_removal, lived; /* RemoveUnit took it; it was alive then */
+    bool ended, silent; /* its end was told of; KillUnit came after RemoveUnit, so nothing more is */
 } deferred_free_t;
 
 static deferred_free_t deferred_frees[MAX_ENTITIES];
@@ -217,7 +219,7 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
     G_InvalidateCommands(G_GetPlayerClientByNumber(ent->s.player));
     if (!script_removal) G_RemoveEntityFromJassGroups(ent, false);
     deferred_frees[deferred_free_count++] = (deferred_free_t){
-        .ent = ent, .spawn_time = ent->spawn_time, .script_removal = script_removal,
+        .ent = ent, .spawn_time = ent->spawn_time, .script_removal = script_removal, .lived = !M_IsDead(ent),
     };
 }
 
@@ -234,27 +236,30 @@ void G_DeferScriptUnitRemoval(edict_t *ent) {
 /* Complete queued JASS removals after entity iteration and before the next snapshot, the first removed first. */
 void G_RunDeferredFrees(void) {
     while (deferred_free_count) {
-        deferred_free_t pending = deferred_frees[0];
-        /* Actions run after the normal event pass and can kill/remove more units.
-         * Drain their death callbacks before freeing, then re-read the removal queue. */
-        if (level.vm && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
-            G_HasPendingDeathEvent(pending.ent)) {
-            G_RunEvents();
-            jass_runevents(level.vm);
-            continue;
-        }
-        if (level.vm && pending.script_removal && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
-            G_RemoveInventoryNow(pending.ent)) continue;
-        /* Defend's and Immolation's off orders run while the unit still answers its type and user data (#3199). */
-        if (level.vm && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
-            G_RemoveLeaveToggles(pending.ent)) {
-            G_RunEvents();
-            jass_runevents(level.vm);
-            continue;
-        }
+        deferred_free_t const pending = deferred_frees[0];
+        edict_t *ent = pending.ent;
         /* G_FreeEdict retires the matching queue entry. A replaced edict must remain untouched. */
-        if (pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time) G_FreeEdict(pending.ent);
-        else memmove(deferred_frees, deferred_frees + 1, --deferred_free_count * sizeof(*deferred_frees));
+        if (!ent->inuse || ent->spawn_time != pending.spawn_time) {
+            memmove(deferred_frees, deferred_frees + 1, --deferred_free_count * sizeof(*deferred_frees));
+            continue;
+        }
+        /* RemoveUnit ends the unit's life and tells of that, of its off orders and of its items. One KillUnit killed
+         * after it has told of its death, and nothing more comes (remove-own-events.j). */
+        if (pending.script_removal && !pending.ended) {
+            deferred_frees[0].ended = true;
+            deferred_frees[0].silent = !level.vm || (pending.lived && M_IsDead(ent));
+            if (!deferred_frees[0].silent) G_PublishRemovedUnitDeath(ent);
+        }
+        /* Actions run after the normal event pass and can kill/remove more units: drain their death callbacks before
+         * freeing, then re-read the queue. Defend's and Immolation's off orders run after the death, while the unit
+         * still answers its type and user data (#3199), and before the items leave. */
+        bool const tells = level.vm && !deferred_frees[0].silent;
+        if (level.vm && (G_HasPendingDeathEvent(ent) || (tells && G_RemoveLeaveToggles(ent)))) {
+            G_RunEvents();
+            jass_runevents(level.vm);
+        } else if (!tells || !pending.script_removal || !G_RemoveInventoryNow(ent)) {
+            G_FreeEdict(ent);
+        }
     }
 }
 
@@ -382,7 +387,7 @@ void G_SetPlayerEventSubject(event_t *evt, edict_t *subject) {
 bool G_EventSubjectIsCurrent(event_t *evt) {
     return !evt->subject || !evt->subject_spawn_tracked ||
         (evt->subject->inuse && evt->subject->spawn_time == evt->subject_spawn_time &&
-         (G_IsDeathEvent(evt->type) || !G_IsDeferredFree(evt->subject)));
+         (G_RemovedUnitRaises(evt->type) || !G_IsDeferredFree(evt->subject)));
 }
 
 #define JASS_GROUP_DEBUG_CHAIN_SIZE 256 // characters; bounds one captured JASS call chain for group diagnostics

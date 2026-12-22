@@ -74,7 +74,8 @@ TEST(wc3_jass_script_death_order, set_widget_life_orders_callbacks_inside_the_ca
     jass_script_death_order("kill_by_widget");
 }
 
-TEST(wc3_jass_script_death_order, set_widget_life_keeps_destructable_death_dispatch) {
+/* It waited for the frame's pass here; 1.29.2 ran it before the native returned (widget-death-event.j). */
+TEST(wc3_jass_script_death_order, set_widget_life_runs_a_destructables_trigger_inside_the_call) {
     static cstring_t const slk =
         "ID;PWXL;N;E\n"
         "C;Y1;X1;K\"ID\"\nC;Y1;X2;K\"file\"\nC;Y1;X3;K\"targType\"\nC;Y1;X4;K\"HP\"\n"
@@ -91,7 +92,7 @@ TEST(wc3_jass_script_death_order, set_widget_life_keeps_destructable_death_dispa
         "  set deaths = deaths + 1\n"
         "endfunction\n"
         "function verify_death takes nothing returns nothing\n"
-        "  call BJassAssert(deaths == 1, \"one destructable death after the event pass\")\n"
+        "  call BJassAssert(deaths == 1, \"and not again on the event pass\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local destructable d = CreateDestructable('B004', 0.0, 0.0, 0.0, 1.0, 0)\n"
@@ -100,7 +101,7 @@ TEST(wc3_jass_script_death_order, set_widget_life_keeps_destructable_death_dispa
         "  call TriggerRegisterDeathEvent(t, d)\n"
         "  call TriggerAddAction(t, function on_death)\n"
         "  call SetWidgetLife(d, 0.0)\n"
-        "  call BJassAssert(GetWidgetLife(d) == 0.0 and deaths == 0, \"destructable still dies through its queued event\")\n"
+        "  call BJassAssert(GetWidgetLife(d) == 0.0 and deaths == 1, \"its trigger has run inside the call\")\n"
         "endfunction\n"));
     if (!jass_rterror_pending(level.vm)) {
         G_RunEvents();

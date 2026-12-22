@@ -8,7 +8,6 @@
 #include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"
 #include "player/shortcuts.h"
-#include "units/death_timing.h"
 #include "units/stock.h"
 #include "units/unit_model.h"
 
@@ -825,7 +824,7 @@ uint32_t GetRescuer(jass_t *j) {
     bool const own = G_EventIn(j, UNIT_EVENTS(RESCUED, RESCUED));
     return jass_pushlighthandle(j, own ? jass_getcontext(j)->source : NULL, "unit");
 }
-uint32_t GetDyingUnit(jass_t *j) { return JassPushEventUnit(j, G_IsDeathEvent(jass_getcontext(j)->eventType)); }
+uint32_t GetDyingUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(DEATH, DEATH))); }
 uint32_t GetKillingUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
@@ -1108,18 +1107,12 @@ uint32_t SetWidgetLife(jass_t *j) {
     float newLife = jass_checknumber(j, 2);
     if (G_IsItem(whichWidget)) {
         G_SetItemLife(whichWidget, newLife);
+    } else if (G_IsDestructable(whichWidget)) {
+        /* As SetDestructableLife. It wrote the life alone, so a dead tree with 30 life stayed fallen (tree-restore.j). */
+        G_SetDestructableLife(whichWidget, newLife);
+        G_RunEventsNow();
     } else if (whichWidget) {
-        bool const is_unit = (whichWidget->s.flags & EF_UNIT) != 0;
-        float const death_life = is_unit ? UNIT_MIN_LIFE : 0.0f;
-        bool const was_dead = M_IsDead(whichWidget);
-        bool const kills = !was_dead && newLife <= death_life && whichWidget->die;
-        uint32_t const start = level.events.write;
-        /* 1.29.2 takes no more than the widget's most: 9999 read back 420 on a Footman and 50 on a tree (item-life.j). */
-        if (whichWidget->health.max_value > 0.0f) newLife = MIN(newLife, whichWidget->health.max_value);
-        G_SetHealth(whichWidget, kills && is_unit ? 0.0f : newLife);
-        if (kills) whichWidget->die(whichWidget, NULL);
-        if ((whichWidget->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichWidget)) G_FowMarkBlockersDirty();
-        if (kills && is_unit) G_RunJassUnitDeathEventsNow(whichWidget, start);
+        G_JassSetUnitLife(whichWidget, newLife);
     }
     return 0;
 }

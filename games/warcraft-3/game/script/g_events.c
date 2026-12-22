@@ -4,6 +4,7 @@
 #include "pawn_item_events.h"
 #include "event_filters.h"
 #include "region_walk.h"
+#include "unit_state_death.h"
 #include "wait_clock.h"
 #include "player/player_state.h"
 #include "core/g_event_order.h"
@@ -233,7 +234,9 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
 
     for (uint32_t event_index = 0; event_index < G_EventRegistryHighWater(); ++event_index) {
         event_t *e = &level.events.handlers[event_index];
-        if (!e->inuse || (int32_t)(ordinal - e->since) < 0) continue;
+        /* An answered registration (responseTo) is of the event's own type as well. Asked first, since the subject's
+         * check looks through the units RemoveUnit took, and each of those now raises an event. */
+        if (!e->inuse || e->type != evt->type || (int32_t)(ordinal - e->since) < 0) continue;
         if (!G_EventSubjectIsCurrent(e)) continue;
         switch (e->type) {
             case EVENT_DIALOG_CLICK:
@@ -245,8 +248,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
             case EVENT_GAME_SAVE:
             case EVENT_GAME_LOADED:
                 /* Game events are global, with no unit/player subject. */
-                if (evt->type == e->type && !evt->responseTo)
-                    event_call(e->trigger, evt);
+                if (!evt->responseTo) event_call(e->trigger, evt);
                 break;
             case EVENT_GAME_VICTORY:
                 break;
@@ -297,7 +299,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
                  *    triggering unit is passed as the context unit so
                  *    GetTriggerUnit()/GetDyingUnit() resolve to it (e.g.
                  *    Naga_Victory_Check counts the dying naga). */
-                if (e->type == evt->type) {
+                {
                     bool direct = subject && e->subject == subject;
                     bool owner_match = subject &&
                         e->subject == G_GetPlayerEntityByNumber(evt->player ? evt->player - 1 : subject->s.player);

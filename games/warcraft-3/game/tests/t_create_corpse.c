@@ -23,6 +23,7 @@ static char const ccp_script[] =
     "  string ccp_log = \"\"\n"
     "  unit ccp_u = null\n"
     "  integer ccp_decays = 0\n"
+    "  integer ccp_own = 0\n"
     "endglobals\n"
     "function ccp_alive takes unit u returns string\n"
     "  if GetUnitState(u, UNIT_STATE_LIFE) > 0.0 then\n"
@@ -90,13 +91,20 @@ static char const ccp_script[] =
     "function ccp_resume takes nothing returns nothing\n"
     "  call UnitSuspendDecay(ccp_u, false)\n"
     "endfunction\n"
+    "function ccp_own_decay takes nothing returns nothing\n"
+    "  set ccp_own = ccp_own + 1\n"
+    "  call BJassAssert(ccp_decays == 1, \"its player's trigger runs first\")\n"
+    "endfunction\n"
     "function ccp_kill takes nothing returns nothing\n"
+    "  local trigger own = CreateTrigger()\n"
     "  set ccp_u = CreateUnit(Player(0), 'hfoo', 320.0, 64.0, 0.0)\n"
+    "  call TriggerRegisterUnitEvent(own, ccp_u, ConvertUnitEvent(54))\n"
+    "  call TriggerAddAction(own, function ccp_own_decay)\n"
     "  call KillUnit(ccp_u)\n"
     "  call BJassAssert(ccp_decays == 0, \"a dying unit does not decay yet\")\n"
     "endfunction\n"
     "function ccp_decayed_once takes nothing returns nothing\n"
-    "  call BJassAssert(ccp_decays == 1, \"decays \" + I2S(ccp_decays))\n"
+    "  call BJassAssert(ccp_decays == 1 and ccp_own == 1, \"decays \" + I2S(ccp_decays) + \", its own \" + I2S(ccp_own))\n"
     "endfunction\n"
     "function main takes nothing returns nothing\n"
     "  local region r = CreateRegion()\n"
@@ -355,7 +363,8 @@ TEST(wc3_suspend_decay, survives_a_save) {
     ccp_end();
 }
 
-/* 1.29.2 raised EVENT_PLAYER_UNIT_DECAY 3 s after a Footman's death, when its death time was over. */
+/* 1.29.2 raised EVENT_PLAYER_UNIT_DECAY 3 s after a Footman's death, when its death time was over, and the corpse's own
+ * EVENT_UNIT_DECAY after it (native-events.j); ours raised the two the other way round. */
 TEST(wc3_decay_event, comes_when_the_death_is_over) {
     ccp_begin();
     ccp_make("ccp_kill");

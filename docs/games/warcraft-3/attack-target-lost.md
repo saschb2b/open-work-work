@@ -16,7 +16,7 @@ happens after the attacker's own killing hit is in [attack swings](attack-swing-
 | A user's Footman that attacked by itself, no order | dies on the way | turns back to where it stood |
 | A user's Footman on an attack-move | dies on the way | goes on along its order |
 | A computer's Footman | dies on the way, by a script or another unit | walks on to the body, 851974, `attack` back to where it was made, two 851974 there |
-| The same, in reach between two swings | killed by a script | 851974 just before the death event, stays |
+| The same, in reach between two swings | killed by a script | 851974 just before the target's [first death event](widget-death-events.md#a-units-death), stays |
 | The same, guard position removed | dies on the way | walks on to the body, no order event |
 
 - **The walk ends in reach of the body.** Seven Footmen stopped 161 to 168 from it. Their reach, range and both
