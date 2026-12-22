@@ -3237,10 +3237,10 @@ static vec2_t move_formation_slot(moveFormation_t const *form, edict_t *const *u
                         form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
 
-/* A unit that walks with its group: it can move, is not inside a gold mine and is not locked in a spell. */
+/* A unit that walks with its group: it can move and is not locked in a spell. Fix (#3314): one inside a gold mine goes
+ * too, once it is out; it was left out here, so a player's right-click never reached it. */
 static bool move_group_member(edict_t *ent) {
-    return S_UnitCanTranslate(ent) && !S_GoldMineWorkerIsInside(ent) && ent->data.UnitBalance->speed > 0 &&
-        !S_SpellOrdersLocked(ent);
+    return S_UnitCanTranslate(ent) && ent->data.UnitBalance->speed > 0 && !S_SpellOrdersLocked(ent);
 }
 
 static uint32_t move_collect_selected(gameClient_t *client,
@@ -4557,7 +4557,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     cstring_t const name = order == G_StringOrderId("move") ? "move" : order == G_StringOrderId("attack") ? "attack" : NULL;
 
     FOR_LOOP(i, name ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
-        member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]);
+        member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]) && !S_GoldMineWorkerIsInside(group[i]);
     FOR_LOOP(i, MIN(count, MAX_SELECTED_ENTITIES)) {
         if (!member[i]) continue;
         units[n++] = group[i];

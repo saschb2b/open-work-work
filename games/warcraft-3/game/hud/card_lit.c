@@ -32,6 +32,9 @@ void G_LightCommandButton(edict_t *ent, uint32_t code, ability_t const *ability,
     else if (ability->proc == CAbilityStop)
         button->engaged = G_CardUnitMoves(ent) && !holds && !hides && !spell && ent->currentmove &&
                           ent->currentmove->think == ai_stand;
+    /* Fix (#3314): a gold trip runs by the moves of the mine's ability, which no button names, so Gather stayed plain. */
+    else if (ability->proc == CAbilityHarvest)
+        button->engaged = G_GetCurrentOrderId(ent) == G_OrderId("harvest");
     else button->engaged = spell && spell == code;
     /* The way to a spell's target is the spell's, though it runs by the move of Move. */
     if (spell && ability->proc == CAbilityMove) button->active = UINT8_MAX;
