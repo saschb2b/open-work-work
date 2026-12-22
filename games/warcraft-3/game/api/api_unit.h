@@ -260,6 +260,7 @@ uint32_t RemoveUnit(jass_t *j) {
          * or unload (#3201) and a begun cast (#3278) likewise; after the call the unit reads no order. */
         G_CutChannelForOrder(whichUnit);
         if (G_CancelSiteOfBuilder(whichUnit)) G_RunEventsNow(); /* within the call too (#3326) */
+        if (S_MirrorImagesGo(whichUnit)) G_RunEventsNow(); /* a Blademaster's images die with him (#3350) */
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
         G_DeferScriptUnitRemoval(whichUnit);
         G_EndCurrentOrder(whichUnit);

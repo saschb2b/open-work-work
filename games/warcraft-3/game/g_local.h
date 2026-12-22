@@ -1865,7 +1865,8 @@ typedef struct shopStockItem_s {
     X(39, DETECTION, detection, Detection, detection_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1878,6 +1879,7 @@ typedef enum {
 #include "script/unit_rescue.h"
 #include "units/held_orders.h"
 #include "skills/s_work_cast.h"
+#include "skills/s_couple.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -4024,7 +4026,6 @@ void G_ClearUnitFood(edict_t *unit);
 void G_ClearTrainingQueueFood(edict_t *producer);
 bool G_CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund);
 void G_CancelTrainingQueue(edict_t *producer, bool refund);
-bool G_QueueSacrifice(edict_t *producer, edict_t *worker, uint32_t result_id);
 void G_SetUnitPlayer(edict_t *unit, uint32_t player);
 uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);

@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "skills/train_group.h"
+#include "s_sacrifice.h"
 #include "s_train_refund.h"
 #include "units/building_upgrade.h"
 #include "units/production_tick.h"
@@ -161,10 +162,10 @@ static void ShowResearchComplete(edict_t *producer, uint32_t upgrade_id, int32_t
 /* TRAIN_START or RESEARCH_START for the producer's head item, the one that starts now. 1.29.2 fires them when an
  * item starts, not when it is queued: three Footmen queued at 1 s give train-start at 1, 21 and 41 s
  * (tools/parity/probes/econ-production.j, #1678). The trainee is the event source (GetTrainedUnitType) and the
- * upgrade the value (GetResearched). Sacrifice results and revivals keep their own events. */
-static void ProductionStarted(edict_t *producer) {
+ * upgrade the value (GetResearched). Revivals keep their own events; a Sacrifice raised none until #3075. */
+void ProductionStarted(edict_t *producer) {
     edict_t *item = producer->build;
-    if (!item || !G_UnitHasFlag(item, UNIT_FLAG_TRAINING) || G_HeroIsReviving(item) || G_GetSacrifice(item)) return;
+    if (!item || !G_UnitHasFlag(item, UNIT_FLAG_TRAINING) || G_HeroIsReviving(item)) return;
     if (G_UnitIsResearching(item)) {
         G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_RESEARCH_START, NULL, (int32_t)G_GetResearch(item)->upgrade);
         G_PublishEventWithValue(producer, EVENT_UNIT_RESEARCH_START, NULL, (int32_t)G_GetResearch(item)->upgrade);
@@ -172,6 +173,14 @@ static void ProductionStarted(edict_t *producer) {
     }
     G_PublishEventWithSource(producer, EVENT_PLAYER_UNIT_TRAIN_START, item);
     G_PublishEventWithSource(producer, EVENT_UNIT_TRAIN_START, item);
+}
+
+/* The producer is the triggering unit and the cancelled rawcode the event value (retail's GetTrainedUnitType;
+ * GetTrainedUnit is a finish-only native). Publishing on the queue entity, freed right after, made the event queue drop
+ * both events, so no train-cancel trigger ever ran. */
+static void TrainingCancelled(edict_t *producer, edict_t const *item) {
+    G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
+    G_PublishEventWithValue(producer, EVENT_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
 }
 
 static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund, bool activate_next) {
@@ -204,6 +213,7 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
         /* The input Acolyte was not charged and the owner restores it; Train
          * refunds only the resulting unit's authored cost, matching Warsmash. */
         SacrificeQueueMessage(producer, item, A_QUEUE_CANCEL);
+        if (!M_IsDead(producer)) TrainingCancelled(producer, item); /* a killed Pit raised none in 1.29.2 (#3075) */
         if (refund) S_RefundTrainingCost(S_TrainingRefund(item));
         G_ClearUnitFood(item);
     } else if (G_UnitIsResearching(item)) {
@@ -216,12 +226,7 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
         G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_RESEARCH_CANCEL, NULL, (int32_t)upgrade_id);
         G_PublishEventWithValue(producer, EVENT_UNIT_RESEARCH_CANCEL, NULL, (int32_t)upgrade_id);
     } else {
-        /* The producer is the triggering unit and the cancelled rawcode the event
-         * value (retail's GetTrainedUnitType; GetTrainedUnit is a finish-only
-         * native). Publishing on the queue entity, freed just below, made the
-         * event queue drop both events, so no train-cancel trigger ever ran. */
-        G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
-        G_PublishEventWithValue(producer, EVENT_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
+        TrainingCancelled(producer, item);
         if (refund) {
             trainingRefund_t const cost = S_TrainingRefund(item);
             if (activate_next && (cost.gold || cost.lumber)) deferred_refund = cost;
@@ -686,8 +691,6 @@ void ai_train_build(edict_t *ent) {
             if (!ShowTrainedUnit(ent, completed)) {
                 return;
             }
-            if (G_GetSacrifice(completed))
-                SacrificeQueueMessage(ent, completed, A_QUEUE_COMPLETE);
             /* Queued units use build as the next-item link, while unit_stand()
              * clears build for the completed unit. Preserve the producer's queue
              * link before revealing/standing the completed unit. */
@@ -719,6 +722,8 @@ void ai_train_build(edict_t *ent) {
             }
             if (clent) Get_Portrait_f(clent);
             train_rally(ent, completed);
+            /* Last, as its triggers can take either away: the Acolyte outlives the Shade's TRAIN_FINISH (#3075). */
+            if (G_GetSacrifice(completed)) SacrificeQueueMessage(ent, completed, A_QUEUE_COMPLETE);
         }
     }
 }

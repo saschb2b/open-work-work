@@ -3,6 +3,7 @@
 #include "s_channel_end.h"
 #include "s_form_autocast.h"
 #include "s_hit_clock.h"
+#include "s_sacrifice.h"
 #include "player/ally_plans.h"
 #include "units/script_order.h"
 #include "hud/command_card_refresh.h"
@@ -1593,18 +1594,17 @@ static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, u
 
 static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code);
 
-/* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler pays and commits
- * only once the rider has been created (S_SpellCommitCast). */
+/* Commit and run a validated no-target spell. */
 static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_NONE };
-    bool const couple = spell->proc == CAbilityCoupleInstant, held = spell_effect_due(caster, code, &st);
+    bool const held = spell_effect_due(caster, code, &st);
     bool executed;
 
-    if (!couple) spell_pay(caster, code, level);
+    spell_pay(caster, code, level);
     if (!held) return SPELL_CUT;
-    if (!couple) spell_commit(caster, code, level, source_item);
+    spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code, &st);
     if (spell_effect_cast) spell_hold_start(spell_effect_cast, caster, code);
     executed = spell_message(caster, A_EXECUTE, &item, &st);
@@ -1720,8 +1720,10 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     if (spell && spell->proc == CAbilityBlink && !backswing)
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
     /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
-     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited. */
-    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph) && !backswing) return 0;
+     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited.
+     * Fix (#3079): so does Decouple. A Rider parted inside the order (couple-orders.j), ours its castpt 0.3 s later. */
+    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph || spell->proc == CAbilityDecouple) &&
+        !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
@@ -1780,14 +1782,17 @@ static void spell_rise_think(edict_t const *thinker, edict_t *caster) {
     G_RunEventsNow(); /* its triggers read the form's order */
 }
 
-/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, or held by a morph. */
-bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, held by a morph, or on
+ * its way into a pair. */
+bool S_SpellIsCasting(edict_t const *unit) {
+    return spell_cast_holds(unit) || S_SpellIsHeld(unit) || S_CoupleActive(unit);
+}
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an instant spell's, a structure's and a unit's without turn speed face anything (attack_faces_target).
  * Fix (#1563): an item's use turns too. 1.29.2's Paladin fired a Flare Gun at a point 90 degrees off 0.11 s after
  * UnitUseItemPoint (item-use-order.j); every item's cast faced anything here and fired inside the call. */
-static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const *at) {
+bool S_SpellCastFaces(edict_t const *caster, uint32_t code, vec2_t const *at) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     vec2_t dir;
 
@@ -1799,7 +1804,7 @@ static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const 
 
 static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
     edict_t const *goal = spell_cast_goal(thinker);
-    return spell_cast_faces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
+    return S_SpellCastFaces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
 }
 
 /* The order an interrupting cast gives back is issued again, as the cast issued its own (#1610). 1.29.2's
@@ -2156,8 +2161,10 @@ static bool spell_cast_begin(spellCast_t const *c) {
     } else if (spell_issuer == c->caster) {
         S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
     }
+    if (spell->proc == CAbilityCoupleInstant) return S_CoupleCast(c->caster, c->code); /* an order of two units */
+    if (S_SacrificeCalls(c->code)) return S_SacrificeCall(c->caster, c->target); /* the Pit casts nothing itself (#3075) */
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
-        spell_cast_faces(c->caster, c->code, at))
+        S_SpellCastFaces(c->caster, c->code, at))
         return spell_cast_now(c);
     if (!(thinker = spell_cast_thinker(c))) return false;
     /* A tree is held in build, the thinker standing at its centre, as an approach's tree is (spell_cast_resolve). */
@@ -2228,6 +2235,18 @@ static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *
     return range;
 }
 
+/* Is the caster near enough to cast at the unit? Unsummon and the Acolyte's Sacrifice count to the building's cells, and
+ * the Pit's own calls the Acolyte from anywhere. `walking`: asked on the way, not as the order comes. An Acolyte that
+ * stands over the Pit already begins on its first step, 0.05 s after the order in 1.29.2 (sacrifice-order.j). */
+static bool spell_in_reach(spellCast_t const *c, float range, bool walking) {
+    abilityProc_t const proc = S_SpellAbilityForCode(c->code)->proc;
+    if (proc == CAbilityUnsummon && range > 0.0f)
+        return S_UnsummonInRange(c->caster, c->target, c->code, S_SpellLevel(c->caster, c->code));
+    if (proc == CAbilitySacrifice)
+        return S_SacrificeCalls(c->code) || (walking && S_SacrificeInReach(c->caster, c->target));
+    return S_SpellTargetInRange(c->caster, c->target, range);
+}
+
 /* The range a cast must reach: the approach's, Eat Tree's to the tree's edge. Force of Nature has no custom
  * approach-range override. */
 static float spell_cast_range(edict_t *caster, uint32_t code) {
@@ -2285,9 +2304,7 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
         spell_cast_drop(thinker);
         return;
     }
-    if (approach && !(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range)))
-        return;
+    if (approach && !spell_in_reach(&MAKE(spellCast_t, .caster = caster, .target = target, .code = code), range, true)) return;
     if (!spell_validate(NULL, caster, code, level, target,
             approach && spell->proc != CAbilityUnsummon ? range : 0.0f, cast->source_item)) {
         unit_stand(caster);
@@ -2679,8 +2696,7 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     }
     if (spell_clicked_again(caster, code, source_item)) return true;
 
-    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range))) {
+    if (!spell_in_reach(&MAKE(spellCast_t, .caster = caster, .target = target, .code = code), range, false)) {
         if (!spell_begin_target_approach(caster, code, target, NULL, source_item, source_item_spawn_time)) {
             return false;
         }
@@ -3748,10 +3764,7 @@ static bool spell_issue_unit_target(spellOrder_t const *o) {
      * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
     if (!S_SpellCasterSees(caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
-    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, unit, code, level) : S_SpellTargetInRange(caster, unit, range)))
-        return spell_issue_approach(&cast);
-    return spell_cast_begin(&cast);
+    return spell_in_reach(&cast, range, false) ? spell_cast_begin(&cast) : spell_issue_approach(&cast);
 }
 
 /* Does the caster's player see the unit, as a spell aimed at it or one picking its targets asks (#1446, #2213)?

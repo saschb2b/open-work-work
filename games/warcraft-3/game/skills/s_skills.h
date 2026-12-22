@@ -131,6 +131,7 @@ BZ_ABILITY_PROC(CAbilityTrain);
 bool G_StructureHasTrainingQueue(edict_t const *producer);
 void TrainSetBuildMove(edict_t *producer);
 void G_RefreshTrainingQueue(edict_t *producer);
+void ProductionStarted(edict_t *producer);
 void unit_add_build_queue(edict_t *self, edict_t *item);
 BZ_ABILITY_PROC(CAbilityGoldMine);
 BZ_ABILITY_PROC(CAbilityEntangledGoldMine);
@@ -554,8 +555,6 @@ BZ_ABILITY_PROC(CAbilityVolcano);
 BZ_ABILITY_PROC(CAbilityUnsummon);
 bool S_UnsummonInRange(edict_t *worker, edict_t *building, uint32_t code, uint32_t level);
 BZ_ABILITY_PROC(CAbilitySacrifice);
-uint32_t S_SacrificeAbilityCode(void);
-bool S_SacrificeSkipsFoodReservation(edict_t const *item);
 BZ_ABILITY_PROC(CAbilityHealingSpray);
 BZ_ABILITY_PROC(CAbilityTransmute);
 
@@ -686,6 +685,7 @@ uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap); /* 
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
 bool S_MirrorImageHides(edict_t const *unit); /* a Blademaster from the effect until its own missile lands */
 bool S_MirrorImageTakesStop(edict_t *unit); /* the event of a stop it is given; true */
+bool S_MirrorImagesGo(edict_t *hero); /* a script removes him: his images die; true when he had any */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 float S_CriticalStrikeDamage(edict_t *attacker, float damage);
@@ -953,10 +953,7 @@ bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order)
 bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order);
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
-bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
-void S_CoupleInstantApproachThink(edict_t *thinker);
-bool S_CastCoupleWith(edict_t *caster, uint32_t code, edict_t *partner);
-edict_t *S_CoupleApproach(edict_t const *unit);
+bool S_SpellCastFaces(edict_t const *caster, uint32_t code, vec2_t const *at); /* closely enough to cast at `at` */
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);

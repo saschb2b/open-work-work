@@ -576,7 +576,7 @@ static ability_t abilitylist[] = {
     { "Atru", CAbilityTrueSight, AB_PASSIVE },  /* True Sight */
     { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT, unsummon_orders },  /* Unsummon Building */
     { "Agyd", CAbilityGraveyard, AB_PASSIVE | AB_UPDATE },  /* Create Corpse */
-    { "Alam", CAbilitySacrifice, AB_SPELL | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
+    { "Alam", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
     { "Asac", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Sacrificial Pit) */
     { "Acan", CAbilityCannibalize, AB_SPELL | AB_CHANNEL | AB_NO_SCRIPT_ORDER },  /* Cannibalize */
     { "Aspa", CAbilitySpiderAttack, AB_PASSIVE },  /* Spider Attack */

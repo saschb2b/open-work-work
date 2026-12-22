@@ -1,19 +1,12 @@
 #ifdef BZ_TESTS
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
+#include "t_event_log.h"
 
 #define ID_ASAC MAKEFOURCC('A','s','a','c')
 #define ID_ALAM MAKEFOURCC('A','l','a','m')
 #define ID_SHADE MAKEFOURCC('u','s','h','d')
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntity(edict_t *);
-void CM_SetupTestPathmap(uint32_t width, uint32_t height, uint8_t const *cells);
-void CM_SetupTestWorldBounds(box2_t const *bounds);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 #define SAC_SLK \
     "ID;PWXL;N;EBB;Y3;X7\n" \
@@ -94,6 +87,9 @@ static void sac_done(sacFix_t *fix) {
     free_slk_rows(fix->balance_rows);
 }
 
+/* The Acolyte is at the Pit and casts: without a cast point the work begins inside the call. */
+static bool sac_begin(sacFix_t *fix) { return S_CastUnitTargetSpell(fix->acolyte, ID_ALAM, fix->pit); }
+
 TEST(wc3_spell, sacrifice_registers_both_retail_endpoints) {
     abilityitem_t pit = S_AbilityItem(ID_ASAC), acolyte = S_AbilityItem(ID_ALAM);
     T_NOT_NULL(pit.ability); T_NOT_NULL(acolyte.ability);
@@ -107,7 +103,7 @@ TEST(wc3_spell, sacrifice_pit_target_hides_acolyte_and_queues_shade) {
     sacFix_t fix;
     edict_t *result;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     if (!result) { sac_done(&fix); return; }
@@ -144,7 +140,7 @@ TEST(wc3_spell, sacrifice_uses_result_build_time_then_replaces_worker_without_ex
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;
     }
-    T_ASSERT(!fix.acolyte->inuse);
+    T_ASSERT(M_IsDead(fix.acolyte) && (fix.acolyte->s.renderfx & RF_HIDDEN)); /* freed without a word before #3075 */
     T_ASSERT(result->inuse);
     T_ASSERT(!G_UnitHasFlag(result, UNIT_FLAG_TRAINING));
     T_NULL(G_GetSacrifice(result));
@@ -157,7 +153,7 @@ TEST(wc3_spell, sacrifice_cancel_restores_acolyte_and_removes_queued_shade) {
     sacFix_t fix;
     edict_t *result;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     T_ASSERT(G_CancelTrainingQueueItem(fix.pit, 0, true));
@@ -179,6 +175,7 @@ TEST(wc3_spell, sacrifice_requires_counterpart_ability_and_idle_pit) {
     G_SetUnitFlag(blocker, UNIT_FLAG_TRAINING, true);
     fix.pit->build = blocker;
     T_ASSERT(!S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(!sac_begin(&fix));
     fix.pit->build = NULL;
     G_FreeEdict(blocker);
     sac_done(&fix);
@@ -190,7 +187,7 @@ TEST(wc3_spell, sacrifice_worker_death_cancels_queue) {
     sacFix_t fix;
     edict_t *result;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     G_SetHealth(fix.acolyte, 0);
@@ -207,7 +204,7 @@ TEST(wc3_spell, sacrifice_worker_ownership_change_cancels_queue) {
     sacFix_t fix;
     edict_t *result;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     fix.acolyte->s.player = 1;
@@ -226,7 +223,7 @@ TEST(wc3_spell, sacrifice_reused_slot_not_consumed) {
     edict_t *result, *occupant;
     uint32_t slot;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     slot = (uint32_t)(fix.acolyte - g_edicts);
@@ -248,7 +245,7 @@ TEST(wc3_spell, sacrifice_blocked_placement_preserves_worker) {
     edict_t *result;
     UnitBalance_t result_balance;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     if (!result) { sac_done(&fix); return; }
@@ -281,7 +278,7 @@ TEST(wc3_spell, sacrifice_blocked_placement_preserves_worker) {
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;
     }
-    T_ASSERT(!fix.acolyte->inuse);
+    T_ASSERT(M_IsDead(fix.acolyte) && (fix.acolyte->s.renderfx & RF_HIDDEN)); /* freed without a word before #3075 */
     T_ASSERT(result->inuse && !G_UnitHasFlag(result, UNIT_FLAG_TRAINING));
     T_FEQ(result->s.origin2.x, 16, 0.01f);
     T_FEQ(result->s.origin2.y, -272, 0.01f);
@@ -296,7 +293,7 @@ TEST(wc3_save, sacrifice_queue_round_trips_then_completes) {
     edict_t *result;
     UnitBalance_t result_balance;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     if (!result) { sac_done(&fix); return; }
@@ -315,7 +312,7 @@ TEST(wc3_save, sacrifice_queue_round_trips_then_completes) {
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;
     }
-    T_ASSERT(!fix.acolyte->inuse);
+    T_ASSERT(M_IsDead(fix.acolyte) && (fix.acolyte->s.renderfx & RF_HIDDEN)); /* freed without a word before #3075 */
     T_ASSERT(result->inuse && !G_UnitHasFlag(result, UNIT_FLAG_TRAINING));
     remove(filename);
     sac_done(&fix);
@@ -327,7 +324,7 @@ TEST(wc3_save, sacrifice_queue_round_trips_then_cancels) {
     sacFix_t fix;
     edict_t *result;
     sac_setup(&fix);
-    T_ASSERT(S_CastUnitTargetSpell(fix.pit, ID_ASAC, fix.acolyte));
+    T_ASSERT(sac_begin(&fix));
     result = fix.pit->build;
     T_NOT_NULL(result);
     T_ASSERT(WriteGame(filename));
@@ -339,6 +336,244 @@ TEST(wc3_save, sacrifice_queue_round_trips_then_cancels) {
     T_ASSERT(!G_UnitHasFlag(fix.acolyte, UNIT_FLAG_PAUSED));
     remove(filename);
     sac_done(&fix);
+}
+
+/* #3075: the orders of the two and what scripts hear of the work, as 1.29.2 has them (tools/parity/probes/
+ * sacrifice-order.j). The Pit (p) only calls the Acolyte (q), which walks to it, casts there and vanishes at its cast
+ * point; the Shade enters 2 s later here, and then the Acolyte dies by the Pit. Ours let the Pit cast at an Acolyte
+ * beside it, refused one further off and raised no event of the training. */
+static cstring_t const sac_script =
+    EVENT_LOG_JASS("  return \"shade\"\n")
+    "function main takes nothing returns nothing\n"
+    "  set p = log_pick('usap')\n"
+    "  set q = log_pick('uaco')\n"
+    "  set r = log_pick('uaco')\n"
+    "  call log_start()\n"
+    "endfunction\n"
+    "function sac_call takes nothing returns nothing\n"
+    "  call log_at(p, \"sacrifice\", q)\n"
+    "  call log_saw(\"p:sacrifice>q q:requestsacrifice>p \", \"\", \"requestsacrifice\")\n"
+    "endfunction\n"
+    "function sac_request takes nothing returns nothing\n"
+    "  call BJassAssert(not IssueTargetOrder(q, \"sacrifice\", p), \"the Pit's order refused\")\n"
+    "  call BJassAssert(not IssueTargetOrder(p, \"requestsacrifice\", q), \"the Acolyte's order refused\")\n"
+    "  call log_at(q, \"requestsacrifice\", p)\n"
+    "  call log_saw(\"q:requestsacrifice>p \", \"\", \"requestsacrifice\")\n"
+    "endfunction\n"
+    "function sac_smart takes nothing returns nothing\n"
+    "  call log_at(q, \"smart\", p)\n"
+    "  call log_saw(\"q:smart>p \", \"\", \"smart\")\n"
+    "endfunction\n"
+    "function sac_cast takes nothing returns nothing\n"
+    "  call log_saw(\"q:Hp q:Cp \", \"\", \"requestsacrifice\")\n"
+    "endfunction\n"
+    "function sac_cast_smart takes nothing returns nothing\n"
+    "  call log_saw(\"q:Hp q:Cp \", \"\", \"smart\")\n"
+    "endfunction\n"
+    "function sac_inside takes nothing returns nothing\n"
+    "  call log_saw(\"q:Ep q:N p:T+ \", \"\", \"\")\n"
+    "  call BJassAssert(IsUnitHidden(q), \"inside\")\n"
+    "endfunction\n"
+    "function sac_made takes nothing returns nothing\n"
+    "  call log_saw(\"shade:in p:T- q:deadp \", \"\", \"\")\n"
+    "  call BJassAssert(IsUnitHidden(q), \"gone\")\n"
+    "endfunction\n"
+    "function sac_out takes string want returns nothing\n"
+    "  call log_saw(want, \"\", \"\")\n"
+    "  call BJassAssert(not IsUnitHidden(q), \"out again\")\n"
+    "endfunction\n"
+    "function sac_stop takes nothing returns nothing\n"
+    "  call log_now(q, \"stop\")\n"
+    "  call sac_out(\"q:stop \")\n"
+    "endfunction\n"
+    "function sac_nothing takes nothing returns nothing\n"
+    "  call sac_out(\"\")\n"
+    "endfunction\n"
+    "function sac_busy takes nothing returns nothing\n"
+    "  call BJassAssert(not IssueTargetOrder(p, \"sacrifice\", r), \"a busy Pit refuses\")\n"
+    "  call log_saw(\"\", \"\", \"\")\n"
+    "endfunction\n"
+    "function sac_cancel takes nothing returns nothing\n"
+    "  call BJassAssert(IssueImmediateOrderById(p, 851976), \"cancel taken\")\n"
+    "  call sac_out(\"p: p:Tx \")\n"
+    "endfunction\n"
+    "function sac_kill takes nothing returns nothing\n"
+    "  call KillUnit(q)\n"
+    "  call sac_out(\"p:Tx q:dead0 \")\n"
+    "endfunction\n"
+    "function sac_kill_pit takes nothing returns nothing\n"
+    "  call KillUnit(p)\n"
+    "  call sac_out(\"p:dead0 \")\n"
+    "endfunction\n"
+    "function sac_remove takes nothing returns nothing\n"
+    "  call RemoveUnit(q)\n"
+    "  set q = null\n"
+    "endfunction\n"
+    "function sac_removed takes nothing returns nothing\n"
+    "  call log_saw(\"p:Tx \", \"\", \"\")\n"
+    "endfunction\n";
+
+#define SAC_WALK 10 // frames; from 400 to the Pit's border at 192, at speed 220
+#define SAC_CAST 3 // frames; the Acolyte's cast point of 0.3 s
+#define SAC_WORK 20 // frames; the Shade's build time in SAC_BALANCE_SLK
+
+typedef struct {
+    sacFix_t base;
+    UnitWeapons_t weapons;
+    pathTex_t *border; /* 12 by 12 cells, the inner 8 by 8 blocked, as the stock Pit's 12x12Simple.tga */
+} sacWalk_t;
+
+/* The stock pair: an Acolyte `x` east of the Pit, facing it, and the script that listens. */
+static void sac_walk(sacWalk_t *fix, float x) {
+    enum { SIDE = 12, EDGE = 2 };
+    size_t const size = sizeof(pathTex_t) + SIDE * SIDE * sizeof(color32_t);
+    sac_setup(&fix->base);
+    edict_t *pit = fix->base.pit, *worker = fix->base.acolyte;
+    FOR_LOOP(i, 2) g_edicts[i].client = &game.clients[i], game.clients[i].ps.number = (uint32_t)i;
+    currentplayer = NULL;
+    fix->border = gi.MemAlloc(size);
+    memset(fix->border, 0, size);
+    fix->border->width = fix->border->height = SIDE;
+    FOR_LOOP(i, SIDE * SIDE) {
+        int const col = (int)i % SIDE, row = (int)i / SIDE;
+        fix->border->map[i].r = 0xff; /* no building here; a blocked cell has blue too */
+        if (col >= EDGE && col < SIDE - EDGE && row >= EDGE && row < SIDE - EDGE) fix->border->map[i].b = 0xff;
+    }
+    pit->pathtex = fix->border, pit->collision = 144.0f, pit->die = unit_die, pit->s.flags |= EF_BUILDING;
+    fix->weapons = *worker->data.UnitWeapons, fix->weapons.castPoint = SAC_CAST * 0.1f, fix->weapons.castBackSwing = 0.51f;
+    worker->data.UnitWeapons = &fix->weapons;
+    worker->movetype = MOVETYPE_STEP, worker->collision = 16.0f, worker->unitinfo.MoveSpeed = 220.0f;
+    worker->think = monster_think, worker->die = unit_die, worker->facing = worker->s.angle = (float)M_PI;
+    worker->s.origin2 = worker->old_origin = MAKE(vec2_t, x, 0);
+    G_FreeEdict(fix->base.other);
+    fix->base.other = alloc_test_unit(MAKEFOURCC('u','a','c','o'), 600, 300);
+    fix->base.other->data.UnitBalance = &fix->base.other_balance;
+    fix->base.other->svflags = SVF_MONSTER, fix->base.other->targtype = TARG_GROUND, fix->base.other->s.player = 0;
+    fix->base.other->health.value = fix->base.other->health.max_value = 220, fix->base.other->stand = unit_stand;
+    fix->base.other->unit_state->ranks[0] = MAKE(heroability_t, .code = ID_ALAM, .level = 1);
+    gi.LinkEntity(worker), gi.LinkEntity(fix->base.other);
+    unit_stand(pit), unit_stand(worker), unit_stand(fix->base.other);
+    T_ASSERT(G_TestPushAbilityConfig("[Alam]\nOrder=sacrifice\n[Asac]\nOrder=sacrifice\n"));
+    level.started = level.scriptsStarted = true;
+    T_ASSERT(run_test_jass(sac_script));
+}
+
+static void sac_walk_done(sacWalk_t *fix) {
+    G_TestPopAbilityConfig();
+    reset_entities();
+    gi.MemFree(fix->border);
+    sac_done(&fix->base);
+}
+
+/* The Acolyte casts and goes into the Pit. The Shade gets what its row in the fixture leaves out. */
+static void sac_inside(sacWalk_t *fix) {
+    edict_t *pit = fix->base.pit;
+    uint32_t frames = 0;
+    for (; !pit->build && frames <= SAC_CAST; frames++) event_log_frames(1);
+    T_EQ(frames, SAC_CAST);
+    event_log_call("sac_inside");
+    if (!pit->build) return;
+    pit->build->stand = unit_stand, pit->build->collision = 16.0f, pit->build->health.max_value = 250;
+    pit->build->svflags |= SVF_MONSTER;
+}
+
+static void sac_go_in(sacWalk_t *fix) {
+    sac_walk(fix, 400);
+    event_log_call("sac_call");
+    event_log_frames(SAC_WALK);
+    event_log_call("sac_cast");
+    sac_inside(fix);
+}
+
+static void sac_whole(cstring_t order, cstring_t cast) {
+    sacWalk_t fix;
+    sac_walk(&fix, 400);
+    event_log_call(order);
+    event_log_frames(SAC_WALK - 1);
+    T_ASSERT(fix.base.acolyte->s.origin2.x > 192.0f);
+    event_log_frames(1);
+    event_log_call(cast);
+    T_FEQ(fix.base.acolyte->s.origin2.x, 181.0f, 11.0f); /* on the walkable border, 16 of its own beside the core at 128 */
+    sac_inside(&fix);
+    event_log_frames(SAC_WORK + 1);
+    event_log_call("sac_made");
+    T_ASSERT(M_IsDead(fix.base.acolyte) && (fix.base.acolyte->aiflags & AI_CORPSE_UNRAISABLE));
+    T_EQ(fix.base.client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 1);
+    sac_walk_done(&fix);
+}
+
+TEST(wc3_sacrifice_orders, the_pit_calls_the_acolyte) { sac_whole("sac_call", "sac_cast"); }
+
+TEST(wc3_sacrifice_orders, the_acolyte_goes_by_its_own_order) { sac_whole("sac_request", "sac_cast"); }
+
+TEST(wc3_sacrifice_orders, the_acolyte_goes_by_a_smart_order) { sac_whole("sac_smart", "sac_cast_smart"); }
+
+TEST(wc3_sacrifice_orders, an_acolyte_over_the_pit_casts_on_its_first_step) {
+    sacWalk_t fix;
+    sac_walk(&fix, 170);
+    event_log_call("sac_call");
+    event_log_frames(1);
+    event_log_call("sac_cast");
+    sac_inside(&fix);
+    event_log_call("sac_busy");
+    sac_walk_done(&fix);
+}
+
+/* The Pit's button on the Acolyte is its order. */
+TEST(wc3_sacrifice_orders, the_pits_button_calls_the_acolyte) {
+    sacWalk_t fix;
+    char number[16];
+    sac_walk(&fix, 400);
+    G_SetClientConnected(&g_edicts[0], true);
+    G_SelectEntity(fix.base.client, fix.base.pit);
+    G_ClientCommand(&g_edicts[0], 2, (cstring_t[]){ "button", "Asac" });
+    T_NOT_NULL(fix.base.client->menu.on_entity_selected);
+    snprintf(number, sizeof(number), "%d", (int)(fix.base.acolyte - g_edicts));
+    G_ClientCommand(&g_edicts[0], 2, (cstring_t[]){ "select", number });
+    T_NULL(fix.base.client->menu.on_entity_selected);
+    T_EQ(G_GetCurrentOrderId(fix.base.acolyte), G_OrderId("requestsacrifice"));
+    T_EQ(G_GetCurrentOrderId(fix.base.pit), 0);
+    event_log_frames(SAC_WALK + SAC_CAST);
+    T_ASSERT(fix.base.pit->build && (fix.base.acolyte->s.renderfx & RF_HIDDEN));
+    G_SetClientConnected(&g_edicts[0], false);
+    sac_walk_done(&fix);
+}
+
+TEST(wc3_sacrifice_orders, a_stop_keeps_the_acolyte_out) {
+    sacWalk_t fix;
+    sac_walk(&fix, 400);
+    event_log_call("sac_call");
+    event_log_frames(4);
+    event_log_call("sac_stop");
+    event_log_frames(SAC_WALK + SAC_CAST);
+    event_log_call("sac_nothing");
+    T_NULL(fix.base.pit->build);
+    sac_walk_done(&fix);
+}
+
+/* What ends the work gives the Acolyte back; its own death tells of the cancelled Shade first, and a killed Pit tells
+ * of none. */
+TEST(wc3_sacrifice_orders, the_acolyte_comes_out_again) {
+    static cstring_t const ends[] = { "sac_cancel", "sac_kill", "sac_kill_pit" };
+    FOR_LOOP(i, sizeof(ends) / sizeof(*ends)) {
+        sacWalk_t fix;
+        sac_go_in(&fix);
+        event_log_frames(5);
+        event_log_call(ends[i]);
+        T_NULL(fix.base.pit->build);
+        T_ASSERT(!G_UnitHasFlag(fix.base.acolyte, UNIT_FLAG_PAUSED));
+        sac_walk_done(&fix);
+    }
+}
+
+TEST(wc3_sacrifice_orders, a_removed_acolyte_cancels_the_shade) {
+    sacWalk_t fix;
+    sac_go_in(&fix);
+    event_log_call("sac_remove");
+    event_log_frames(2);
+    event_log_call("sac_removed");
+    T_NULL(fix.base.pit->build);
+    sac_walk_done(&fix);
 }
 
 #endif
