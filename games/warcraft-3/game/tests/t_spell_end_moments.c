@@ -394,6 +394,13 @@ TEST(wc3_spell_end_moments, a_forms_button_gives_its_order) {
         { MAKEFOURCC('u','c','r','m'), MAKEFOURCC('A','b','u','r'), "o:unburrow c:unburrow s:unburrow e:unburrow" },
         { MAKEFOURCC('u','g','r','m'), MAKEFOURCC('A','s','t','n'), "o:unstoneform c:unstoneform s:unstoneform e:unstoneform" },
         { MAKEFOURCC('n','m','y','s'), MAKEFOURCC('A','s','b','1'), "o:unsubmerge c:unsubmerge s:unsubmerge e:unsubmerge" },
+        /* Both forms of a Spirit Walker hold Acpf; the card shows Aetf for the one in the flesh (#3313). */
+        { MAKEFOURCC('o','s','p','w'), MAKEFOURCC('A','e','t','f'),
+          "o:uncorporealform c:uncorporealform s:uncorporealform e:uncorporealform" },
+        { MAKEFOURCC('o','s','p','m'), MAKEFOURCC('A','c','p','f'),
+          "o:corporealform c:corporealform s:corporealform e:corporealform" },
+        { MAKEFOURCC('e','d','t','m'), MAKEFOURCC('A','r','a','v'),
+          "o:unravenform c:unravenform s:unravenform e:unravenform" },
     };
     FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
         edict_t *const clent = &g_edicts[0];

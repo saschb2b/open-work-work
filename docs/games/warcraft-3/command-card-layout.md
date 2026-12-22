@@ -221,11 +221,38 @@ apart from it. Move, Attack, Patrol and Repair run by moves of their own, which 
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 
-Known gaps seen with the same probe: a bear's missing way back
-([#3313](https://github.com/saschb2b/open-work-work/issues/3313)), Wind Walk's dark button
+Known gaps seen with the same probe: Wind Walk's dark button
 ([#3315](https://github.com/saschb2b/open-work-work/issues/3315)) and the look of the frame itself
 ([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). Not measured: two abilities of one unit that share an
 order, and an item that is walked to its target. Ours frames the ability asked first, and Move.
+
+## The button of a form
+
+A unit in its other form keeps the ability's button in 1.29.2. Measured with
+`tools/parity/probes/input-form-buttons.j`, both for a unit that was ordered into the form and for one made in it:
+
+| The form | Its button | A click orders |
+|---|---|---|
+| Bear | Night Elf Form (`Unart`, `Untip`) | `unbearform` |
+| Stone Form Gargoyle | Gargoyle Form | `unstoneform` |
+| Storm Crow, Medivh's too | Night Elf Form, Human Form | `unravenform` |
+| Spirit Walker in the flesh | Ethereal Form | `uncorporealform`, as both forms hold `Acpf` |
+| Ethereal Spirit Walker | Corporeal Form | `corporealform` |
+| Demon Hunter's demon form | the same button, cooling down | nothing: "Spell is not ready yet." |
+| Alchemist in Chemical Rage | the same button, cooling down | nothing |
+| Destroyer | none, though its row names `Aave` | |
+
+The click orders every selected unit of the lead's type, each with its own event and its own mana. When none can, the
+player reads why: "Not enough mana." for a bear and a crow, "Spell is not ready yet." for a Gargoyle that has just left
+its stone form. The way back costs its mana (25 and 50) and its icon turns blue without it, while a switch that is on
+(Immolation) goes off for nothing. The Tinker's Robo-Goblin is not measured.
+
+Ours hid the button of every form of Metamorphosis' procedure, so a player's bear could not turn back
+([#3313](https://github.com/saschb2b/open-work-work/issues/3313)). `G_OneWayFormTaken`
+(`games/warcraft-3/game/hud/hud_unit.c`) now hides Destroyer Form alone. `S_FormCommand`
+(`games/warcraft-3/game/skills/s_order_spells.c`) is the click of all these forms but Metamorphosis and Chemical Rage. The
+tests are `wc3_form_buttons.*` and `wc3_spell_end_moments.a_forms_button_gives_its_order`. A known gap: demon form also
+shows three skills the Demon Hunter has not learned ([#3321](https://github.com/saschb2b/open-work-work/issues/3321)).
 
 ## Naval transports
 

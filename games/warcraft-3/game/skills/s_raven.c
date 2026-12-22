@@ -194,11 +194,6 @@ bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type) {
            previous_type == form.base_type && unit->class_id == form.raven_type;
 }
 
-static void raven_command(edict_t *ent, uint32_t code) {
-    FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, unit)
-        unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit, code) ? 1 : 0]);
-}
-
 /* Fix (#1689, #1718, #1670): Storm Crow Form is a cast. Its orders took the immediate path, so 1.29.2's Cost1 (50
  * each way) was never taken, a Druid without Redt turned anyway, and the landing (DataD + Dur, 1.6 s) turned at once.
  * The shared cast now pays, validates and holds; the takeoff turns at its effect, the landing at A_MORPH_END. */
@@ -206,7 +201,8 @@ BZ_ABILITY_PROC(CAbilityRavenForm) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     ravenForm_t form;
     switch (msg) {
-    case A_COMMAND: raven_command(call && call->entity ? call->entity : ent, code); return true;
+    /* Fix (#3313): the shared click of a form, which names a refusal ("Not enough mana."); this one said nothing. */
+    case A_COMMAND: return ent && call && call->entity && call->entity->client && S_FormCommand(call->entity, ent, code);
     case A_TOGGLE_ON: return raven_is_on(ent, code);
     case A_ORDER: return false; /* the shared cast's, which refuses the form the unit has (spell_form_kept) */
     case A_VALIDATE: return code && raven_form_data(ent, code, &form) && G_UnitAbilityResearchAvailable(ent, code);
