@@ -15,8 +15,13 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
 ## Beyond retail
 
 - **2026-12-22** — Quality-of-life features that 1.29.2 does not have are opt-out, because they enrich the game so
-  much: on from the start, and each player can turn them off in Options. The first is
-  [Ally Plans](games/warcraft-3/ally-plans.md).
+  much: on from the start, and each player can turn them off in Options. They are
+  [Ally Plans](games/warcraft-3/ally-plans.md), the count of
+  [workers over a gold mine](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers), the
+  [game timer](games/warcraft-3/time-of-day.md#game-timer) and the
+  [Deny Indicator](games/warcraft-3/deny-indicator.md). Who played before gets them too
+  ([changed defaults](architecture/runtime.md#changed-defaults)). What changes the meaning of a key or the look of the
+  whole game stays off until a player wants it: Quick Cast, the Modern HUD, Reforged's player colours.
 
 ## Launcher and editor
 

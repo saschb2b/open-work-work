@@ -3,8 +3,8 @@
 An Interface option beyond 1.29.2, after Reforged 2.0's
 ([patch 2.0.0](https://news.blizzard.com/en-us/article/24167122/warcraft-iii-reforged-patch-notes-patch-2-0-0)):
 when a unit dies to its owner's or an ally's attack, a floating **Denied** shows over it for every player who sees
-the death. Off by default; each player turns it on for themselves (issue
-[#566](https://github.com/saschb2b/open-work-work/issues/566)).
+the death (issue [#566](https://github.com/saschb2b/open-work-work/issues/566)). It is on until a player turns it off
+for themselves, as the [owner decided](../../project-decisions.md#beyond-retail) for such additions.
 
 **Not measured against Reforged.** There is no Reforged install here, so its marker (icon or text, colour, timing)
 is unknown. The look below is this project's own, chosen with the `game-design` skill (its interface page's
@@ -14,25 +14,34 @@ readability floor and accessibility page's rule never to carry information on co
 
 | Row | Cvar | Values |
 |---|---|---|
-| Deny Indicator (Options, Interface, both screens) | `cl_deny_indicator` | Off (0, the default) or On (1); each player's own |
+| Deny Indicator (Options, Interface, both screens) | `cl_deny_indicator` | OFF (0) or ON (1, the default); each player's own |
 
 It is a popup row in `gameplay_rows` (`games/warcraft-3/common/video_options.h`), below Game Timer, so the main
 menu and the Esc dialog both show it ([Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 
 ## What decides a deny
 
-`G_DenyEvent` (`games/warcraft-3/game/hud/hud_deny_text.c`), called from `unit_die` beside the kill bounty, when the
-unit does not reincarnate:
+`G_DenyEvent` (`games/warcraft-3/game/hud/hud_deny_text.c`), called where damage takes a unit's last hit point
+(`attack_hit_reacts`, `skills/s_attack.c`), whether an attack's, a spell's or a script's:
 
 - the killer exists and is not the victim itself;
-- the killer's player treats the victim's as an ally (`G_PlayerTreatsPlayerAsAlly`, the same test that withholds the
-  bounty), so a unit killed by its owner or by an allied player is a deny, an enemy's kill is not.
+- the victim is on the killer's side, as the word `friend` in a target list means it (`S_SharesSpells`): the player's own
+  unit, or one of an ally the player shares spells with, as every ally of a team is. An enemy's kill is no deny;
+- the victim does not come back by Reincarnation or an Ankh.
+
+Two groups of units were marked at first, which nobody noticed while the option was off:
+
+- **Critters and units waiting for their rescue.** Every player is passive to them, and `ALLIANCE_PASSIVE` alone counted
+  as an ally, so the word stood over each sheep a player killed.
+- **Units that a spell gives up without damage:** Dark Ritual, Death Pact, Unsummon Building, the wolves a new Feral
+  Spirit replaces and the oldest skeletons once Raise Dead is at its limit. `unit_die` asked for every death with a
+  killer.
 
 ## Who is told, who sees it
 
 - **Fog.** The text goes to every connected player who sees the dying unit (`G_UnitTextViewers`, as a miss text
   does), the enemy included: a deny is news for the side that lost the experience. A player who does not see the
-  unit gets nothing, not even its position.
+  unit gets nothing, not even its position. Nor does one in a cutscene, whose script may let its units kill each other.
 - **The option.** The text is `UI_TEXT_OPTION` + `cl_deny_indicator` + `UI_TEXT_OPTION` + `Denied`
   (`common/shared.h`). The client's `CL_OptionText` (`client/cl_scrn.c`) shows the word only while that player's
   cvar is on; with it off the message takes no floating-text slot (`client/cl_tent.c`). The server needs no client
@@ -56,6 +65,7 @@ A map may restyle it with `DenyTextColor`, `DenyTextLifetime`, `DenyTextFadeStar
 ## Tests
 
 - `games/warcraft-3/game/tests/t_deny_indicator.c`: an owner's and an ally's kill tell every player who sees it, an
-  enemy's kill tells nobody, fog hides it (`tools/oww.py test wc3-engine 'wc3_deny_indicator.*'`).
+  enemy's kill tells nobody, nor does a critter's death, a sacrifice or a unit that comes back, and fog and a cutscene
+  hide it (`tools/oww.py test wc3-engine 'wc3_deny_indicator.*'`).
 - `games/warcraft-3/tests/test_client_text_option.c`: the option off shows nothing (`tools/oww.py test core
   'client_screen.option_text*'`).

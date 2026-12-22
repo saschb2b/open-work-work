@@ -2,9 +2,9 @@
  * hud_game_timer.c — the optional elapsed-game timer under the day/night clock (issue #564). 1.29.2 has none;
  * Reforged 2.0 added one, toggled in Options or with "/time" (docs/games/warcraft-3/time-of-day.md#game-timer).
  *
- * Each player's own choice, off by default so the HUD stays retail's: the Options row's cl_game_timer, which the
- * client tells the game as "userinfo cl_game_timer <0|1>" before begin and at each change (CVAR_USERINFO), or "/time"
- * typed into chat, which flips it for this game. The console carries one text frame for a player who has it on, and
+ * Each player's own choice, on until they turn it off: the Options row's cl_game_timer, which the client tells the
+ * game as "userinfo cl_game_timer <0|1>" before begin and at each change (CVAR_USERINFO), or "/time" typed into chat,
+ * which flips it for this game. The console carries one text frame for a player who has it on, and
  * the player's UI_PLAYERSTAT_GAME_CLOCK holds the elapsed seconds, so the layout is written once and the snapshots
  * move the value. The seconds are the simulation frames run (level.framenum, which the save keeps): they follow the
  * game speed, stand still while the game is paused and come back with a loaded game.

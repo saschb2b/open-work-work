@@ -613,6 +613,11 @@ void COM_ClearArgv(int arg);
 // cvar.c
 void Cvar_Init(void);
 void Cvar_EndConfig(void);
+/* Com_ExecConfigs's steps around the player's own file, beside keys.h's: a default this version changed reaches the
+ * player whose file still holds the one it replaced (docs/architecture/runtime.md#changed-defaults). */
+void Cvar_BeginConfigs(void);
+void Cvar_KeepDefaults(void);
+void Cvar_DropOldDefaults(void);
 void Cvar_SetConcurrent(bool concurrent); /* true while a server thread may read cvars */
 void Cvar_ReleaseRetired(void); /* free values Cvar_Set replaced; only while no server frame runs */
 cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags);

@@ -3,7 +3,7 @@
  * version's retired defaults, so Q reaches the command card again and F12 opens the log (#3244), and the file this
  * version writes holds only what the player changed, so a later default reaches them. Each test runs the real start
  * order over the shipped games/warcraft-3/share/config.cfg and leaves the shipped bindings behind.
- * `python3 tools/oww.py test wc3-engine 'player_bindings.*'` */
+ * `python3 tools/oww.py test wc3-engine 'player_bindings.*'`. The cvars' changed defaults come after them. */
 #define PBD_FILE "player-bindings.cfg" // the tests' player file, in Test_TempPath
 
 static void pbd_path(char *out, size_t size) { snprintf(out, size, "%s", Test_TempPath(PBD_FILE)); }
@@ -84,4 +84,72 @@ TEST(player_bindings, a_retired_default_the_player_binds_again_stays) {
     T_STREQ(Key_GetBinding(K_F12, 0), "screenshot");
     T_STREQ(Key_GetBinding('q', 0), "");
     pbd_end();
+}
+
+/* The defaults of cvars that this version changed ("cvarretired", common/cvar.c): an earlier version wrote its own into
+ * the player's file, as it does every cvar, so the mine workers' count, on from the start since then, stayed off for
+ * everyone who had played before. `python3 tools/oww.py test wc3-engine 'changed_defaults.*'` */
+#define CDF_COUNT "cl_mine_workers" // off up to 0.21.1, on today
+#define CDF_CAST "cl_quick_cast"    // off then and now
+
+/* A start whose code defaults are today's, whatever an earlier test left. */
+static void cdf_start(cstring_t text) {
+    Cvar_Set(CDF_COUNT, "1"), Cvar_Set(CDF_CAST, "0");
+    pbd_start(text);
+}
+
+static void cdf_end(void) { pbd_end(), Cvar_Set(CDF_COUNT, "1"), Cvar_Set(CDF_CAST, "0"); }
+
+TEST(changed_defaults, an_older_versions_file_gets_todays) {
+    cdf_start("seta " CDF_COUNT " \"0\"\nseta " CDF_CAST " \"0\"\n");
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "1");
+    T_STREQ(Cvar_String(CDF_CAST, ""), "0"); /* still the default */
+    cdf_end();
+}
+
+/* It gives way once: a player who then turns the count off keeps it off. */
+TEST(changed_defaults, what_the_player_chooses_afterwards_stays) {
+    cdf_start("seta " CDF_COUNT " \"0\"\n");
+    Cvar_Set(CDF_COUNT, "0"); /* Options */
+    T_NOT_NULL(strstr(pbd_write(), "cvarretired " CDF_COUNT " \"0\"\n"));
+    cdf_start(NULL);
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "0");
+    T_NOT_NULL(strstr(pbd_write(), "cvarretired " CDF_COUNT " \"0\"\n"));
+    cdf_start(NULL);
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "0");
+    cdf_end();
+}
+
+/* A first start has no file yet; the one it writes says that its values are no older version's. */
+TEST(changed_defaults, a_first_start_writes_that_it_knows_them) {
+    cdf_start("");
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "1");
+    T_NOT_NULL(strstr(pbd_write(), "cvarretired " CDF_COUNT " \"0\"\n"));
+    cdf_end();
+}
+
+/* A value that is not the old default was the player's choice in the older version too. */
+TEST(changed_defaults, another_value_in_an_older_file_stays) {
+    cdf_start("seta " CDF_COUNT " \"2\"\n");
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "2");
+    cdf_end();
+}
+
+/* A scripted run's +set holds for that run alone. Com_Init applies it before and after the config files. */
+TEST(changed_defaults, the_command_lines_value_is_not_taken_for_todays) {
+    Cvar_Set(CDF_COUNT, "1");
+    Cvar_SetCommandLine(CDF_COUNT, "0");
+    pbd_start("seta " CDF_COUNT " \"0\"\n");
+    Cvar_SetCommandLine(CDF_COUNT, "0");
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "0");
+    T_NOT_NULL(strstr(pbd_write(), "seta " CDF_COUNT " \"1\"\n"));
+    cdf_end();
+}
+
+/* The file of a later version, which changed a default that is still today's here. */
+TEST(changed_defaults, a_default_only_a_later_version_changed_is_left_alone) {
+    cdf_start("cvarretired " CDF_CAST " \"0\"\nseta " CDF_CAST " \"0\"\n");
+    T_STREQ(Cvar_String(CDF_CAST, ""), "0");
+    T_NULL(strstr(pbd_write(), "cvarretired " CDF_CAST));
+    cdf_end();
 }
