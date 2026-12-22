@@ -182,16 +182,50 @@ unit types, retail 1.29.2 iterates previously registered unit types in first-reg
 eliminates the Tower Wars Summoning Shrine bug (`#2815`) where `nhar` (`1,0`) jumped ahead of earlier creeps that omit
 `Buttonpos`.
 
-## The lit Stop
+## The lit button
 
-In 1.29.2 the green frame lies round Stop on an idle unit that can move: a Footman, a Zeppelin, a Meat Wagon. A unit
-without Move on its card has Stop plain, though it cancels an attack there: the Guard, Cannon and Arcane Tower, the
+In 1.29.2 the green frame lies round the button of what the unit does now, and round no other. Measured 5 s after each
+order with `tools/parity/probes/input-lit-buttons.j`:
+
+| The unit | Framed |
+|---|---|
+| Stands and can move | Stop |
+| Walks by `move` or `smart`, patrols, attack-moves | Move, Patrol, Attack |
+| Fights a creep without an order (current order 0) | Attack |
+| Holds its position (current order 0) | Hold Position |
+| Hides (current order 0) | Hide |
+| Archmage on the way to a Blizzard, or channelling it | Blizzard |
+| Peasant that builds a Farm (current order `repair`) | Repair |
+| Faerie Dragon with Mana Flare, its order still `manaflareon` | Mana Flare, while Stop is dark and plain |
+| The same after a `stop`, the flare still on | Stop, dark as it is |
+
+What is only switched on has no frame. It shows its `Un` art, plain:
+
+- a form's way back: Unburrow, Night Elf Form from Storm Crow, the Tinker's Robo-Goblin button, a rooted Ancient's
+  Uproot, the Militia's Back to Work
+- a switch: Defend, Mana Shield, Immolation
+- an autocast: Heal, Repair and Phase Shift have the moving yellow border alone
+
+A unit without Move on its card has Stop plain, though it cancels an attack there: the Guard, Cannon and Arcane Tower, the
 Watch Tower, Spirit and Nerubian Tower, a rooted Ancient Protector and an Orc Burrow (`tools/parity/probes/input-cards.j`,
-types `hgtw`, `hctw`, `hatw`, `owtw`, `uzg1`, `uzg2`, `etrp`, and `input-hold-panel.j`). Ours lit it on all of them but
-the Arcane Tower ([#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
+types `hgtw`, `hctw`, `hatw`, `owtw`, `uzg1`, `uzg2`, `etrp`, and `input-hold-panel.j`,
+[#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
 
-1.29.2 shows a rooted Ancient's Uproot plain too. Ours still lights it
-([#3310](https://github.com/saschb2b/open-work-work/issues/3310)).
+While Mana Flare is on, the rest of the card is dark, a passive's picture (Spell Immunity) included.
+
+Ours framed whatever was switched on, and Move or Stop for the Archmage
+([#3310](https://github.com/saschb2b/open-work-work/issues/3310)). `G_LightCommandButton`
+(`games/warcraft-3/game/hud/card_lit.c`) now sets `engaged` by the unit's current order, and `toggled` keeps the `Un` art
+apart from it. Move, Attack, Patrol and Repair run by moves of their own, which name their ability in
+`entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A new
+order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
+`wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
+
+Known gaps seen with the same probe: a bear's missing way back
+([#3313](https://github.com/saschb2b/open-work-work/issues/3313)), Wind Walk's dark button
+([#3315](https://github.com/saschb2b/open-work-work/issues/3315)) and the look of the frame itself
+([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). Not measured: two abilities of one unit that share an
+order, and an item that is walked to its target. Ours frames the ability asked first, and Move.
 
 ## Naval transports
 

@@ -100,6 +100,12 @@ uint32_t S_UnitAbilityForOrderId(edict_t *ent, uint32_t id) {
     return all.count ? all.codes[0] : 0;
 }
 
+/* The spell the unit's current order names, from the order to the end of its cast or channel; 0 for any other order. */
+uint32_t S_UnitOrderedSpell(edict_t *ent) {
+    uint32_t const id = G_GetCurrentOrderId(ent);
+    return id ? S_UnitAbilityForOrderId(ent, id) : 0;
+}
+
 /* Every spell of the unit on `order`, with `code`, the one the order table names for it (G_UnitSpellForOrder), last
  * when it does not answer by itself. */
 void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out) {

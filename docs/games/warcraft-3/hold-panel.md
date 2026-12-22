@@ -76,7 +76,7 @@ The card leaves out what the holder cannot do now ([#3307](https://github.com/sa
 follows too. Ours went by the ship's rawcodes `Slo3` and `Sdro` before.
 
 A Burrow with Peons shows Stop and Attack, and its Stop is never framed in green. No tower's is
-([the lit Stop](command-card-layout.md#the-lit-stop)).
+([the lit button](command-card-layout.md#the-lit-button)).
 
 In 1.29.2 a Burrow whose Peons have size 2 (map d) shows neither Stop nor Attack. Why is not measured, and ours shows both.
 

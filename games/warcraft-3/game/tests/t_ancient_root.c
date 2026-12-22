@@ -193,7 +193,7 @@ TEST(wc3_ancient_root, command_button_uses_uproot_art_while_rooted) {
     T_ASSERT(G_BuildCommandButton(unit, "Aroo", false, 0, &button));
     T_STREQ(button.art, "TestUI\\Textures\\root.blp");
     T_EQ(button.alternate_active, 0);
-    T_EQ(button.engaged, 0);
+    T_EQ(button.toggled, 0);
 
     G_AddAncientRoot(unit);
     G_GetAncientRoot(unit)->mode = ANCIENT_ROOTED;
@@ -201,7 +201,8 @@ TEST(wc3_ancient_root, command_button_uses_uproot_art_while_rooted) {
     T_STREQ(button.art, "TestUI\\Textures\\uproot.blp");
     T_STREQ(button.tooltip, "Uproot");
     T_EQ(button.alternate_active, 0);
-    T_EQ(button.engaged, 1);
+    T_EQ(button.toggled, 1);
+    T_EQ(button.engaged, 0); /* 1.29.2 shows Uproot plain (input-cards.j, etrp; #3310) */
 }
 
 TEST(wc3_ancient_root, shop_command_card_keeps_uproot_position_and_click_dispatches) {

@@ -215,7 +215,7 @@ custom unit without changing the stock row.
 
 ## Command-card toggle
 
-A command button can expose an optional secondary command through `gameCommandButton_t.alternate`. The WC3 HUD serializes it in the command frame's `text` field; `alternate_active` maps to `UIFLAG_ALTERNATE_ACTIVE` for the active glow.
+A command button can expose an optional secondary command through `gameCommandButton_t.alternate`. The WC3 HUD serializes it in the command frame's `text` field; `alternate_active` maps to `UIFLAG_ALTERNATE_ACTIVE`, and the card adds the moving yellow border ([sprite](ui-button-particles.md)). The green frame is for [what the unit does now](command-card-layout.md#the-lit-button).
 
 For Repair the secondary command is:
 

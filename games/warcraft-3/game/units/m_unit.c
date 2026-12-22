@@ -839,6 +839,7 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
+    G_InvalidateUnitCommands(self); /* the card frames the button of a spell's order (#3310) */
     if (!M_IsDead(self) && !G_IsDeferredFree(self)) /* a walk cut short by death or RemoveUnit sends nobody home */
         G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number], issued_order_target_valid[number]);
 }
@@ -891,6 +892,7 @@ static void unit_record_order(edict_t *self, uint32_t order_id) {
     issued_order_ended[self->s.number] = issued_order_point_valid[self->s.number] = issued_order_target_valid[self->s.number] = false;
     if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     if (self->unit_state) self->unit_state->autocast_scan = level.time + FRAMETIME;
+    G_InvalidateUnitCommands(self);
 }
 
 /* The issued point order's two events, apart from the unit's order record. A later order can overwrite the record

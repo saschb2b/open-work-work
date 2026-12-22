@@ -125,6 +125,11 @@ static void shadowmeld_set_hide_order(edict_t *unit, bool active) {
     if (client) G_InvalidateCommands(client);
 }
 
+bool S_ShadowMeldHideOrdered(edict_t const *unit) {
+    shadowMeld_t const *meld = G_GetShadowMeld(unit);
+    return meld && meld->hide_order_active;
+}
+
 void S_ShadowMeldBreak(edict_t *unit) {
     shadowMeld_t *meld = G_GetShadowMeld(unit);
     if (!meld) return;
