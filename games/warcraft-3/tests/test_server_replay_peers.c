@@ -18,6 +18,7 @@
 
 void test_client_stubs_init(void);
 void test_client_stubs_clear_cvars(void);
+void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
 extern uint32_t test_client_realtime, test_scene_entities;
 extern renderEntity_t test_scene_entity;
 extern char test_console_message[MAX_CONSOLE_MESSAGE_LEN];
@@ -173,6 +174,12 @@ TEST(server_replay_peers, a_replay_shows_the_plans_its_player_saw) {
     T_EQ(srpl_shown.pointers + srpl_shown.ghosts + srpl_shown.marks, 0); /* player 1 was shown nothing */
 
     CL_ReplaySetView(0, REPLAY_VIEW_FOG);
+    FOR_LOOP(on, 2) { /* the same place again, for somebody whose own boxes are off, then on */
+        FOR_LOOP(i, 3) test_client_stubs_set_cvar(((cstring_t[]){ "cl_ally_cursors", "cl_ally_orders", "cl_ally_selections" })[i], on ? "1" : "0");
+        CL_ReplaySeek(5000), srpl_show();
+        T_EQ(cl.frame.serverframe, 50);
+        T_EQ(srpl_shown.pointers + srpl_shown.ghosts + srpl_shown.marks, 3 * on);
+    }
     CL_ReplayStop();
     CL_ReportPointer(); /* the same state in a game is answered */
     T_ASSERT(cls.netchan.message.cursize > 0);

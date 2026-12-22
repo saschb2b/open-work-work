@@ -1,5 +1,7 @@
 /* Included by test_net_peers.c: what each number of a record is for, where each stops to name something, every reason
- * for which this client's pointer is not told, and the calls that bring the others' pointers onto a screen. */
+ * for which this client's pointer is not told, the calls that bring the others' pointers onto a screen, and what of them
+ * a replay shows. */
+#include "../client/cl_replay.h"
 #include "../client/ui_layout.h"
 
 void test_client_stubs_clear_cvars(void);
@@ -287,4 +289,37 @@ TEST(net_peers, a_screen_draws_the_pointers_and_the_minimaps_crosses) {
     SCR_ClearLayoutLayer(LAYER_CONSOLE);
     SAFE_DELETE(cl.layout[LAYER_CONSOLE], MemFree);
     scr_initialized = false, test_client_stubs_clear_cvars();
+}
+
+/* A replay has all that its own player was shown. Who watches it sees what the own boxes are on for, as in a game, where
+ * the server has left out the rest and the client shows what it is sent. The three pointers: one that only points, one
+ * that aims a spell and one with a structure in hand, which stands for it. */
+TEST(net_peers, a_replay_keeps_to_the_boxes_of_who_watches_it) {
+    static cstring_t const boxes[] = { "cl_ally_cursors", "cl_ally_orders", "cl_ally_selections" };
+    peerPointer_t const pointers[] = { { .id = 1, .alpha = 255, .model = 1 }, { .id = 3, .alpha = 255 },
+                                       { .id = 2, .alpha = 255, .model = 1, .icon = 3, .area = 3, .area_radius = 200 } };
+    peerGhost_t const ghost = { .model = 1, .alpha = 140, .scale = 1 };
+    peerMark_t const mark = { .entity = 9 };
+    renderEntity_t entity = { .number = 9 };
+
+    npt_init(), test_client_stubs_clear_cvars();
+    cl.models[1] = NPT_MODEL, cl.pics[3] = NPT_TEXTURE;
+    FOR_LOOP(replay, 2) FOR_LOOP(on, 1 << 3) {
+        viewDef_t view = { .entities = &entity, .num_entities = 1 };
+        uint32_t const cursors = !replay || on & 1, orders = !replay || on & 2, selections = !replay || on & 4;
+        FOR_LOOP(i, 3) test_client_stubs_set_cvar(boxes[i], on & 1 << i ? "1" : "0");
+        cl_replay.active = replay;
+        npt_frame(BZ_GAME_DATAGRAM_PEERS);
+        npt_section((peersHeader_t){ .pointers = 3, .ghosts = 1, .marks = 1 }, pointers, &ghost, &mark);
+        CL_ParseServerMessage(&npt.msg);
+        test_client_realtime += 1000;
+        test_cursor_draw_calls = test_scene_decals = test_scene_entities = npt_drawn.images = npt_drawn.fills = 0;
+        CL_DrawPeers(), CL_DrawPeersMinimap(), CL_AddPeers(), CL_MarkPeers(&view);
+        T_EQ(test_cursor_draw_calls, cursors ? 2 : orders);
+        T_EQ(npt_drawn.fills, 4 * (cursors ? 3 : 2 * orders)); /* the strokes of a cross for each pointer on the minimap */
+        T_EQ(npt_drawn.images, orders); T_EQ(test_scene_decals, orders); T_EQ(test_scene_entities, orders);
+        T_EQ(view.num_marks, selections);
+    }
+    cl_replay.active = false, cl.pics[3] = NULL;
+    test_client_stubs_clear_cvars();
 }

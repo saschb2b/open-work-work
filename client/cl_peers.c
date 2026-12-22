@@ -84,6 +84,24 @@ static peer_t CL_PeerSample(peerPointer_t const *now, peer_t const *old, uint32_
     return peer;
 }
 
+/* In a game the server keeps to this player's boxes and leaves the rest out. A replay has all that its own player was
+ * shown, so there the boxes of whoever watches it are kept to here. A pointer that is about to give an order has the
+ * order's icon or area, or a structure in place of its hand. */
+static void CL_TrimReplayPeers(void) {
+    bool const cursors = Cvar_Integer("cl_ally_cursors", 1), orders = Cvar_Integer("cl_ally_orders", 1);
+    uint32_t kept = 0;
+    FOR_LOOP(i, peers.count.pointers) {
+        peer_t peer = peers.pointers[i];
+        bool const order = orders && (peer.now.icon || peer.now.area || !peer.now.model);
+        if (!order && !cursors) continue;
+        if (!order) peer.now.icon = peer.now.area = 0;
+        peers.pointers[kept++] = peer;
+    }
+    peers.count.pointers = (uint8_t)kept;
+    if (!orders) peers.count.ghosts = 0;
+    if (!Cvar_Integer("cl_ally_selections", 1)) peers.count.marks = 0;
+}
+
 /* The BZ_GAME_DATAGRAM_PEERS section of a server frame. */
 bool CL_ParsePeers(sizeBuf_t *msg) {
     uint32_t const left = msg->cursize - msg->readcount, num_old = peers.count.pointers;
@@ -109,6 +127,7 @@ bool CL_ParsePeers(sizeBuf_t *msg) {
     }
     MSG_Read(msg, peers.ghosts, count.ghosts * sizeof(*peers.ghosts));
     MSG_Read(msg, peers.marks, count.marks * sizeof(*peers.marks));
+    if (CL_ReplayActive()) CL_TrimReplayPeers();
     peers.at = CL_RealTime();
     peers.frames++;
     return true;
