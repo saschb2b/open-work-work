@@ -120,6 +120,21 @@ TEST(changed_defaults, what_the_player_chooses_afterwards_stays) {
     cdf_end();
 }
 
+/* The launcher stays open beside the game. It writes at Play, the game reads that and writes what its player chose, and
+ * the launcher's own write as it closes, with today's default in hand, keeps that choice (common/config_merge.c). */
+TEST(changed_defaults, the_launcher_keeps_what_its_game_chose) {
+    char path[MAX_PATHLEN];
+    FILE *f;
+    cdf_start("seta " CDF_COUNT " \"0\"\n");
+    T_NOT_NULL(strstr(pbd_write(), "seta " CDF_COUNT " \"1\"\n"));
+    pbd_path(path, sizeof(path));
+    if ((f = fopen(path, "wb"))) fputs("cvarretired " CDF_COUNT " \"0\"\nseta " CDF_COUNT " \"0\"\n", f), fclose(f);
+    T_NOT_NULL(strstr(pbd_write(), "seta " CDF_COUNT " \"0\"\n"));
+    cdf_start(NULL);
+    T_STREQ(Cvar_String(CDF_COUNT, ""), "0");
+    cdf_end();
+}
+
 /* A first start has no file yet; the one it writes says that its values are no older version's. */
 TEST(changed_defaults, a_first_start_writes_that_it_knows_them) {
     cdf_start("");
