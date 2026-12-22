@@ -1,0 +1,22 @@
+# The script of input-mirror-select.j at 1024x768: the panel and the card while Mirror Image hides the Blademaster (0.9
+# to about 5.1 s after the stage's chat line), and the keys and clicks he gets there.
+wait 2
+move 500 150; console s1; wait 2; shot 01-hidden; wait 4; shot 01-landed; wait 2
+console s2; wait 1; key ctrl+1; wait 0.5; console go; wait 1.5; key 1; wait 0.5; shot 02-group; wait 4; key 1; wait 0.5; shot 02-again; wait 1.5
+console s3; wait 1.5; key F1; wait 0.5; shot 03-f1; wait 4; key F1; wait 0.5; shot 03-again; wait 1.5
+console s4; wait 1.5; rclick 620 480; wait 0.5; shot 04-clicked; wait 6
+move 500 150; console s5; wait 1.5; key s; wait 0.5; shot 05-stop; wait 6
+console s6; wait 1.5; key h; wait 0.5; shot 06-hold; wait 6
+console s7; wait 1.5; hold shift; rclick 620 480; release shift; wait 0.5; shot 07-queued; wait 6
+move 500 150; console s8; wait 2; shot 08-two; wait 4; shot 08-landed; wait 2
+console s9; wait 1.5; drag 380 160 640 400; wait 0.5; shot 09-box; wait 6
+move 500 150; console s10; wait 2; shot 10-theirs; wait 4; shot 10-landed; wait 2
+console s11; wait 2; shot 11-script; wait 6
+console s12; wait 1.5; shot 12-shown-off; wait 3; shot 12-back; wait 1
+console s13; wait 2; shot 13-script; wait 3
+console s14; wait 2; shot 14-windwalk; wait 6
+console s15; wait 1.5; key w; wait 0.5; shot 15-key; wait 6
+console s16; wait 1.5; key s; wait 0.5; shot 16-stop; wait 6
+console s17; wait 1.5; rclick 620 480; wait 0.5; shot 17-clicked; wait 6
+console s18; wait 1.5; click 680 644; wait 0.5; shot 18-potion; wait 6
+console s19; wait 1.5; rclick 680 644; wait 0.4; click 620 480; wait 0.5; shot 19-dropped; wait 6

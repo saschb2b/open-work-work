@@ -593,7 +593,7 @@ bool S_SpellTargetHasToken(cstring_t targets, cstring_t full, cstring_t short_na
 
 bool S_UnitInvulnerable(edict_t const *unit) {
     return G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE) ||
-           unit_hasstatusstate(unit, WC3_STATUS_STATE_INVULNERABLE);
+           unit_hasstatusstate(unit, WC3_STATUS_STATE_INVULNERABLE) || S_MirrorImageHides(unit); /* #3342 */
 }
 
 static bool spell_list_allows(uint32_t code, uint32_t level, edict_t *caster, edict_t *target);
@@ -2138,12 +2138,14 @@ bool S_SpellOnItsWay(edict_t *unit) {
 
 /* A Channel with Disable Other Abilities (DataE) locks its caster from its cast point to its end: 1.29.2 refused every
  * order meanwhile, other spells, items, move, attack and a recast, and took a stop that changed nothing
- * (spell-cast-phases.md#channel-options). The cast point is found on the thinker of the caster in its cast pose. */
+ * (spell-cast-phases.md#channel-options). The cast point is found on the thinker of the caster in its cast pose.
+ * Fix (#3342): so is a Blademaster that Mirror Image hides; it took every order and carried it out once it landed. */
 bool S_SpellOrdersLocked(edict_t *unit) {
     channel_t const *cast = G_GetChannel(unit);
     uint32_t code = cast ? cast->code : 0;
     ability_t const *spell;
 
+    if (S_MirrorImageHides(unit)) return true;
     if (!code && unit->currentmove == &spell_cast_move) code = S_SpellPendingCode(unit);
     spell = code ? S_SpellAbilityForCode(code) : NULL;
     if (!spell) return false;

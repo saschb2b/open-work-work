@@ -341,6 +341,9 @@ Measured in 1.29.2 with `tools/parity/probes/input-mine-select.j`
 - A miner takes orders. It comes out with its gold and walks where a right-click sent it; after Stop or Hold Position
   it stands there instead of going back to the hall.
 
+A Blademaster stays in its player's selection while Mirror Image hides it, and another player's leaves it: see
+[While it is hidden](illusions.md#while-it-is-hidden).
+
 `G_UnitStaysSelected` and `G_IsEntitySelected` count a miner and a builder inside (`G_SelectionLastsInside`), and
 `G_UnitCanBeSelected`, which clicks, boxes and groups ask, leaves out the miner. `G_SelectHolderOf` selects the holder
 that took the last unit. Before, a miner left the selection for a second of every trip, so no order of its player

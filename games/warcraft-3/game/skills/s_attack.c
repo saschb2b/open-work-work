@@ -1114,8 +1114,7 @@ static bool attack_flee_on_hit(edict_t *unit, edict_t *source) {
 
 /* A hit cannot touch the unit: out of the world, invulnerable, cycloned or dead. */
 static bool damage_target_closed(edict_t *target) {
-    return !G_UnitIsWorldActive(target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
-        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) || S_UnitIsCycloned(target) || M_IsDead(target);
+    return !G_UnitIsWorldActive(target) || S_UnitInvulnerable(target) || S_UnitIsCycloned(target) || M_IsDead(target);
 }
 
 /* Legion TD's Crabs used to survive at 0.40 life. Check the same unit threshold before the flee response
