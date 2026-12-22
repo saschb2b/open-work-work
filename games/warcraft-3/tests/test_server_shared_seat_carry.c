@@ -76,6 +76,7 @@ TEST(server_shared_seat_carry, the_guest_follows_the_host_into_the_next_mission)
 
     sgc_game();
     SV_Map("Maps\\Campaign\\Human02.w3m");
+    SV_ReplayStop(); /* SV_Map arms the host's recorder: left so, it recorded a later test's game */
     T_EQ(sv.state, ss_game);
     T_EQ(sgc.loads, 1);
     host = sgc_find(NULL);
@@ -95,6 +96,7 @@ TEST(server_shared_seat_carry, the_guest_follows_the_host_into_the_next_mission)
 TEST(server_shared_seat_carry, a_player_of_another_seat_is_let_go) {
     sgc_game();
     SV_Map("Maps\\Campaign\\Human02.w3m");
+    SV_ReplayStop();
     T_ASSERT(sgc_find("Other") == NULL);
     T_ASSERT(sgc_find(NULL) != NULL);
 }

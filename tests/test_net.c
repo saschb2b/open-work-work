@@ -4035,6 +4035,28 @@ TEST(net, fow_malformed_payload_does_not_overread) {
     reset_fow_client_state();
 }
 
+/* A fog message's sizes are unsigned shorts. The client took them for signed ones: two negative sizes multiplied to a
+ * grid of eight cells, and the message's sixteen went over the memory behind it. The largest maps' grids are still
+ * taken. */
+TEST(net, fow_grid_is_as_large_as_its_sizes_say) {
+    static struct { int width, height, rows; uint8_t payload[10]; uint32_t size, taken; } const cases[] = {
+        { 960, 960, 1, { 0, 255, 255, 255, 195 }, 5, 960 },
+        { 2049, 2048, 1, { 0, 255, 255, 255, 255, 255, 255, 255, 255, 9 }, 10, 0 },
+        { -1, -8, -16, { 1, 16 }, 2, 0 },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        uint8_t buf[64];
+        sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+        reset_fow_client_state();
+        write_fow_message(&sb, FOW_MSG_VISIBLE_PLANE | FOW_MSG_RLE, cases[i].width, cases[i].height, 0, cases[i].rows,
+                          cases[i].payload, cases[i].size);
+        CL_ParseServerMessage(&sb);
+        T_EQ(cl.fow.width, cases[i].taken);
+        T_EQ(sb.readcount, sb.cursize);
+    }
+    reset_fow_client_state();
+}
+
 typedef struct { uint8_t const *bits; uint32_t count; } rleTestSrc_t;
 static uint8_t rle_test_read(uint32_t index, void *ctx) { rleTestSrc_t *c = ctx; return index < c->count ? c->bits[index] : 0; }
 typedef struct { uint8_t *out; uint32_t count; } rleTestDst_t;
