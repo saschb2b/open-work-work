@@ -559,6 +559,7 @@ void R_RenderRing(renderEntity_t const *entity, ringDraw_t const *ring);
 
 // r_marks.c
 void R_DrawMarks(void);
+splat_shader_t *R_DecalShader(renderDecal_t const *decal);
 void R_ShutdownMarks(void);
 
 // r_model.c

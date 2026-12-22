@@ -326,6 +326,7 @@ void R_DrawSplatRects(void) {
 }
 
 void R_DrawDecals(void) {
+    vec2_t const uv0 = { 0, 0 }, uv1 = { 1, 1 };
     /* Consecutive decals preserve array order and share texture/shader state. */
     R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_splat));
     FOR_LOOP(i, tr.viewDef.num_decals) {
@@ -346,7 +347,8 @@ void R_DrawDecals(void) {
         }
         vec2_t const mins = { decal->origin.x - decal->radius, decal->origin.y - decal->radius };
         vec2_t const maxs = { decal->origin.x + decal->radius, decal->origin.y + decal->radius };
-        R_AddRectSplat(&mins, &maxs, decal->texture, decal->color);
+        R_AddRectSplatUV(&(rectSplatParams_t){ .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
+                                               .texture = decal->texture, .shader = R_DecalShader(decal), .color = decal->color });
     }
     R_EndSplatBatch();
 }

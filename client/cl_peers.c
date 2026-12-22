@@ -131,7 +131,7 @@ static void CL_AddPeerGhost(peerGhost_t const *ghost) {
 static void CL_AddPeerArea(peer_t const *peer) {
     renderDecal_t decal = {
         .origin = CL_PeerPoint(peer), .color = re.TeamColor(peer->now.color), .radius = peer->now.area_radius,
-        .texture = peer->now.area < MAX_IMAGES ? cl.pics[peer->now.area] : NULL,
+        .texture = peer->now.area < MAX_IMAGES ? cl.pics[peer->now.area] : NULL, .recolor = true,
     };
     decal.color.a = (uint8_t)(PEER_AREA_ALPHA * CL_PeerAlpha(peer) / 255.0f);
     if (peer->now.area && decal.texture && decal.radius > 0) V_AddDecal(&decal);

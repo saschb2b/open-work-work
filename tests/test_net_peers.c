@@ -345,6 +345,7 @@ TEST(net_peers, areas_follow_their_pointer) {
     T_EQ(test_scene_decals, 1);
     T_FEQ(test_scene_decal.origin.x, 300, 0.01f); T_FEQ(test_scene_decal.radius, 200, 0.01f);
     T_ASSERT(test_scene_decal.texture == NPT_TEXTURE && test_scene_decal.color.r == 20 && test_scene_decal.color.a > 0);
+    T_ASSERT(test_scene_decal.recolor); /* the picture has its race's colour: multiplied, a yellow human's area was green */
 
     pointer.area = 0;
     npt_frame(BZ_GAME_DATAGRAM_PEERS);

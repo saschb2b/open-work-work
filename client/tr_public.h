@@ -109,6 +109,7 @@ typedef struct {
     texture_t const *texture;
     color32_t color;
     float radius;
+    bool recolor; /* the texture in `color`, whatever its own hue, and its white lighter; otherwise the two multiply */
     bool supported; /* set by R_ConformGroundSurfaces when an authored walkable surface overlaps this decal */
 } renderDecal_t;
 

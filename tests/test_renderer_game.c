@@ -512,10 +512,12 @@ TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit
 }
 
 static texture_t const *test_splat_last_texture;
+static splat_shader_t const *test_splat_shader; /* of the last picture drawn, on the ground or on a bridge */
 static uint32_t test_splat_texture_changes;
 void R_RenderRectSplatUV(rectSplatParams_t const *params) {
     if (params->texture != test_splat_last_texture) test_splat_texture_changes++;
     test_splat_last_texture = params->texture;
+    test_splat_shader = params->shader;
     test_splat_count++;
     test_splat_origin = MAKE(vec2_t, (params->mins->x + params->maxs->x) * 0.5f,
                              (params->mins->y + params->maxs->y) * 0.5f);
@@ -552,7 +554,8 @@ void R_RenderSplat(vec2_t const *position, float radius, texture_t const *textur
 }
 
 void R_RenderSplatVertices(vertex_t const *vertices, uint32_t count, texture_t const *texture, splat_shader_t *shader) {
-    (void)texture; (void)shader;
+    (void)texture;
+    test_splat_shader = shader;
     test_splat_verts_draws++;
     test_splat_verts_count = count;
     if (vertices && count > 0) {
@@ -2201,6 +2204,7 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
 }
 
 #include "test_renderer_marks.inc"
+#include "test_renderer_decals.inc"
 #include "test_renderer_minimap_misc_colors.inc"
 #include "test_renderer_minimap_border.inc"
 #include "test_renderer_minimap_cutoff.inc"

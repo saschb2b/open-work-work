@@ -2143,7 +2143,7 @@ void R_RenderSupportedDecal(renderDecal_t const *decal) {
             vertices[vcount++] = bl; vertices[vcount++] = trv; vertices[vcount++] = tl;
         }
     }
-    R_RenderSplatVertices(vertices, vcount, decal->texture, R_SPLAT_SHADER(&tr.shader_splat));
+    R_RenderSplatVertices(vertices, vcount, decal->texture, R_DecalShader(decal));
 }
 
 void R_ConformGroundSurfaces(viewDef_t *viewdef) {

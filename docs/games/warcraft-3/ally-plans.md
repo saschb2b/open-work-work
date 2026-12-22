@@ -20,7 +20,7 @@ have already armed.
 | An ally | Your screen |
 |---|---|
 | moves its pointer over the world or the minimap | with cursors: its race's hand in its colour, a size smaller than yours and with a black edge, its name in white beside it, gliding along; a small cross in its colour on the minimap |
-| arms an order: Attack, Move, Patrol, a spell, an item | with orders: its pointer's crosshair with the button's icon beside it, and under it the area the spell would reach |
+| arms an order: Attack, Move, Patrol, a spell, an item | with orders: its pointer's crosshair with the button's icon beside it, and under it the area the spell would reach, in its colour |
 | holds a structure to be placed | with orders: the structure, see-through, on the building grid where the click would put it, with the name; no hand, as on its own screen |
 | has ordered structures nobody has started | with orders: each of them see-through on its site, until a builder starts it |
 | has units, structures or anything else selected | with selections: a broken ring in its colour around each, outside your own selection ring |
@@ -113,7 +113,12 @@ The game decides and authors everything. The client only reports its pointer, an
 6. **Drawing.** `client/cl_peers.c` moves each pointer on between two samples and draws the pointers and names under the
    HUD, the crosses on the minimap, the structures and spell areas in the scene, and hands the selections to the renderer
    as marks (`renderMark_t`, `client/tr_marks.h`). The game's renderer draws an ally's cursor from a copy of the race's
-   texture in the player's colour (`renderer/r_peer_cursor.c`), and `renderer/r_marks.c` the broken rings.
+   texture in the player's colour (`renderer/r_peer_cursor.c`), and `renderer/r_marks.c` the broken rings. A spell's
+   area has a program of its own there (`renderDecal_t.recolor`): its picture has the colour of the caster's race and
+   white lines ([area preview](area-targeting-preview.md)), and the program draws all of it in the player's colour, the
+   lines in a lighter shade. Multiplied with the player's colour, as it was at first, a human's blue circle was green for
+   a yellow player, and an orc's red one nearly black for a blue player. With the lines left white a blue ally's circle
+   looked like one's own.
 
 An ordered site is its owner's private edict (`SVF_OWNER_ONLY`, `units/build_preview.c`) and stays so: the others get its
 look as a ghost record, which is no entity and cannot be clicked.
@@ -152,6 +157,9 @@ for each race and colour in the game.
 - `tests/test_renderer_peer_cursor.inc` (`tools/oww.py test mdx-ui 'renderer_peer_cursor.*'`) and
   `tests/test_renderer_marks.inc` (`tools/oww.py test renderer-model 'renderer_marks.*'`): the coloured cursors and the
   broken rings.
+- `tests/test_renderer_decals.inc` (`tools/oww.py test renderer-model 'renderer_decals.*'`) and
+  `tests/test_decal_pixels.inc` (`tools/oww.py test renderer-shadow-pixels`, on a real driver): a spell's area in the
+  player's colour, on the ground and on a bridge.
 - `t_options_multiplayer.c` (`tools/oww.py test wc3-engine 'wc3_options_multiplayer.*'`) and
   `tools/oww.py test menu 'menu_options_layout.*'`: the page in both Options screens.
 - `python3 tools/lan_pair.py --ally-plans` (`tools/lan_ally_plans.py`): real clients over UDP on (4)LostTemple, two allies

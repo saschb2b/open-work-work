@@ -27,6 +27,10 @@ other UI art. The stock data supplies separate BLPs for each race, under
 
 Unknown races use `Default`/map overrides, not an invented Naga texture.
 
+All four have white lines and only their glow in the race's colour. The area
+of an ally's spell ([Ally Plans](ally-plans.md)) is the same picture in the
+ally's colour, with the lines in a lighter shade of it.
+
 ## Data flow
 
 1. `spell_cmd` or `AbilityAttackGround` selects an authoritative positive

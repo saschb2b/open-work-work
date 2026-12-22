@@ -1,5 +1,6 @@
 /*
- * r_marks.c — the broken rings of other players' marks around entities (viewDef_t.marks, client/tr_marks.h).
+ * r_marks.c — the broken rings of other players' marks around entities (viewDef_t.marks, client/tr_marks.h), and ground
+ * pictures in another player's colour (renderDecal_t.recolor).
  *
  * A mark lies where the entity's own ring lies (R_RenderRing), outside it. Its line and its dashes have one size in the
  * world around a small entity and a large one, which no picture stretched over the entity can keep, so a program works
@@ -19,6 +20,8 @@
 #define MARK_CLEAR 3.0f // world units between the own ring and the first mark, and between two marks
 #define MARK_EMPTY 3.0f // world units of the square left outside the line: pixels up to twice that see no cut edge
 #define MARK_RISE 256.0f // world units; how far the ground under a ring may lie above or below its entity, for culling
+#define RECOLOR_LINE 0.5f // 0..1; share of a bright colour in a recoloured picture's white lines, the rest stays white.
+                          // A darker one has less, brown 0.15: dark lines do not show on grass, nor brown ones on earth
 
 /* The share of a pixel a mark covers, 0..1: a band and a row of dashes, each averaged over the pixel. `off` is the
  * pixel's distance from the middle of the line and `wide` its reach across it, in world units; `turn` is its place
@@ -107,4 +110,40 @@ void R_DrawMarks(void) {
     }
 }
 
-void R_ShutdownMarks(void) { R_DeleteShader(&mark_shader.prog); }
+/* A picture in the vertex colour, whatever its own hue is: its strongest channel tells how bright a texel is and its
+ * weakest how white, and what is white in it, the lines, is lighter than the rest. The own rings' program multiplies:
+ * it made a blue picture green for yellow and left it blue for pink, and brown did not show on grass. Lines left white
+ * took the colour out of a picture that is mostly lines, and a blue player's looked like the blue picture itself. */
+static spriteProg_t recolor_shader;
+static char const recolor_fragment[] =
+    BZ_ENHANCED_FOG_GLSL
+    "vec4 frag() {\n"
+    "  vec4 tex = texture(u_texture, v_texcoord);\n"
+    "  float low = min(tex.r, min(tex.g, tex.b)), high = max(tex.r, max(tex.g, tex.b));\n"
+    "  float light = 1.0 - " MARK_GLSL(RECOLOR_LINE) " * max(v_color.r, max(v_color.g, v_color.b));\n"
+    "  vec2 inside = step(abs(v_texcoord - vec2(0.5)), vec2(0.5));\n" /* sd_splat's crop: the picture does not repeat */
+    "  vec3 rgb = high * v_color.rgb + light * low * (1.0 - v_color.rgb);\n"
+    "  vec4 col = vec4(rgb, tex.a * v_color.a * inside.x * inside.y);\n"
+    BZ_SCENE_FOG_GLSL
+    "  return col;\n"
+    "}\n";
+
+/* The program for a decal on the ground (R_DrawDecals) or on a raised surface (R_RenderSupportedDecal). The recolouring
+ * one is built with the first decal that asks for it and has the own rings' fog, like the marks'. */
+splat_shader_t *R_DecalShader(renderDecal_t const *decal) {
+    static shader_desc_t desc; /* the program keeps it */
+    if (!decal->recolor) return R_SPLAT_SHADER(&tr.shader_splat);
+    if (!recolor_shader.prog.progid) {
+        desc = sd_splat;
+        desc.Name = "recolor";
+        desc.FragmentBody = recolor_fragment;
+        R_LoadShader(&desc, NULL, &recolor_shader);
+    }
+    recolor_shader.state = tr.shader_splat.state;
+    return R_SPLAT_SHADER(&recolor_shader);
+}
+
+void R_ShutdownMarks(void) {
+    R_DeleteShader(&mark_shader.prog);
+    R_DeleteShader(&recolor_shader.prog);
+}
