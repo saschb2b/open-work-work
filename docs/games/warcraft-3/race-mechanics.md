@@ -160,6 +160,11 @@ retries the same cargo load as soon as construction completes. `CAbilityEntangle
 for corpse decay. The movement regressions cover the real income scheduler, incomplete-mine Wisp wait/retry, and Tree-death
 restoration.
 
+1.29.2's Wisps wait the same way: the order at the unfinished mine is taken, each stops as soon as it is in reach, and all
+of them are in it 0.1 to 0.2 s after it is done (`tools/parity/probes/wisp-mine-wait.j`). Ours can lose its place in a
+crowd: the finished mine's footprint puts a Wisp within 16 of the core at a corner 360 off (`G_TeleportBuildingOccupants`).
+It walks in again from there. Until #2139 it kept the waiting move, which has no movement record, and the game crashed.
+
 `IssuePointOrder` refuses Move while a hidden Wisp is harvesting inside its Entangled Mine (#2488).
 The script still reads Harvest and receives no point-order event. Release restores normal Move handling.
 
