@@ -152,6 +152,12 @@ that makes a unit. `tools/parity/probes/summon-events.j` (#1379) cast each spell
 (`s_requested_abilities.c`) and Phoenix (`s_phoenix.c`) publish it for each unit they bring. Test:
 `games/warcraft-3/game/tests/t_summon_events.c`.
 
+A spell that makes several units tells of each before it makes the next: a region's enter event, then SUMMON, then the
+second unit's two (a figurine in `enter-ways.j`, Feral Spirit in `joins2.j`,
+[#3078](https://github.com/saschb2b/open-work-work/issues/3078)). Ours made them all first, so the triggers of the first
+found the others there. Each maker calls `G_RunEventsNow` after a unit (`s_summon.c`, `s_item.c`,
+`raise_dead_spawn_group`). Test: `wc3_figurine_events.*`.
+
 ### Triggers in the frame they fire
 
 The frame runs its event pass (`G_RunEvents`) before its entity pass (`G_RunEntities`, `g_main.c`). An event a cast

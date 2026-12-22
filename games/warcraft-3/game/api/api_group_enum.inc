@@ -21,9 +21,12 @@ typedef struct {
     uint32_t limit;
 } groupEnum_t;
 
-/* Area enumerators used to admit Locust dummies. Retail skips them alongside hidden units before the filter. */
+/* Area enumerators used to admit Locust dummies. Retail skips them alongside hidden units before the filter.
+ * Fix (#3158): an invisible ward, trap or unit is not hidden, though it wears the same flag: 1.29.2's rect query found
+ * a Sentry Ward (summon-spots.j), ours left it out. */
 static bool group_enum_area_unit(edict_t const *ent) {
-    return !(ent->s.renderfx & RF_HIDDEN) && !G_ActorHasSkill(ent, "Aloc") && !G_IsDeferredFree(ent);
+    return (!(ent->s.renderfx & RF_HIDDEN) || S_UnitUsesInvisibilityRenderFlag(ent)) &&
+        !G_ActorHasSkill(ent, "Aloc") && !G_IsDeferredFree(ent);
 }
 
 /* Owner and type queries still see a script-removed unit until frame retirement (#2436).

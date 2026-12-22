@@ -277,6 +277,11 @@ player's units issued 851974 too, each time the move its AI script gave them end
 measured: a trained or summoned unit, and a unit given to Neutral Hostile later. `t_creep_birth_orders.c`
 (`'wc3_creep_birth_orders.*'`) counts a creep's two orders and none for the others; it failed before #982.
 
+`GetUnitCurrentOrder` reads each of these orders inside its own event, 851972 and then 851974, and 0 once `CreateUnit` is
+back (`destroyer-form-orders.j`, case `poor`, [#3334](https://github.com/saschb2b/open-work-work/issues/3334)). Ours read 0
+in both, as the order had ended before its triggers ran. `events_execute` (`script/g_events.c`) remembers it for its own
+event. An order a trigger gives the unit there takes its place. Test: `wc3_create_unit_orders_now.*`.
+
 ### The creeps' Heal orders
 
 The creeps' Heal (`Anhe`, and `Anh1` and `Anh2`, whose AbilityData `code` is `Anhe`) has orders of its own,

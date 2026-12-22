@@ -11,6 +11,7 @@ void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
 bool G_CutChannelForOrder(edict_t *unit); /* false: an ENDCAST trigger killed or removed the unit */
 bool G_OrderHoldsAcquire(edict_t const *unit); /* the order an instant cast, toggle or bare order ends (#1521) */
 void G_PublishPointOrderEvents(edict_t *unit, uint32_t id, vec2_t const *point);
+uint32_t G_EndedOrderInItsEvent(edict_t const *unit); /* the order of its running event, where it is over; g_events.c */
 bool G_IssuePointBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location); /* skills/s_build.c */
 bool G_UseItemNow(edict_t *unit, uint32_t slot, abilityCall_t *call); /* an item without a target; g_item_order.c */
 void G_CutItemUse(edict_t const *item);

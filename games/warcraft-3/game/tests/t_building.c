@@ -6202,7 +6202,7 @@ TEST(wc3_building, undead_construction_releases_summoner_and_keeps_progressing) 
     T_ASSERT(!(worker->s.renderfx & RF_HIDDEN));
     T_ASSERT(!G_UnitHasFlag(worker, UNIT_FLAG_PAUSED));
     T_ASSERT(!G_UnitHasFlag(worker, UNIT_FLAG_INVULNERABLE));
-    T_ASSERT(release_time > level.time);
+    T_EQ(release_time, level.time + 1000); /* 1.29.2's order reads 0 a second after the site began (joins2.j, #3273) */
 
     level.time = release_time;
     G_RunConstructionFrame(building);
@@ -6538,12 +6538,13 @@ TEST(wc3_building, cancel_human_construction_refunds_releases_and_publishes) {
     T_ASSERT(!G_GetFood(building) || G_GetFood(building)->used == 0);
     T_EQ(G_GetPlayerTechCountValue(client, barracks), 0);
     T_EQ(level.events.write, 5);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_CONSTRUCT_CANCEL);
-    T_EQ(level.events.queue[2].type, EVENT_WIDGET_DEATH);
-    T_EQ(level.events.queue[3].type, EVENT_PLAYER_UNIT_DEATH);
-    T_EQ(level.events.queue[4].type, EVENT_UNIT_DEATH);
-    T_ASSERT(level.events.queue[0].edict == building);
+    /* 1.29.2 tells of the building's death first, then of the cancel (site-cancel.j, #3326); this read the reverse. */
+    T_EQ(level.events.queue[0].type, EVENT_WIDGET_DEATH);
+    T_EQ(level.events.queue[1].type, EVENT_PLAYER_UNIT_DEATH);
+    T_EQ(level.events.queue[2].type, EVENT_UNIT_DEATH);
+    T_EQ(level.events.queue[3].type, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);
+    T_EQ(level.events.queue[4].type, EVENT_UNIT_CONSTRUCT_CANCEL);
+    T_ASSERT(level.events.queue[3].edict == building);
     T_ASSERT(!G_CancelStructureConstruction(building));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 75);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 60);

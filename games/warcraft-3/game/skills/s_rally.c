@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "skills/rally_click.h"
+#include "units/construction_finish.h"
 
 static void G_ClearRallyIndicator(gameClient_t *client) {
     if (!client || !client->rally_indicator) return;
@@ -81,8 +82,22 @@ static bool rally_issue_widget_click(edict_t *unit, cstring_t order, edict_t *wi
     return true;
 }
 
+/* Fix (#3101): 1.29.2 takes a right click on an item by a unit without a bag, tells smart with the item and leaves the
+ * unit standing without an order (input-behind-tree.j, s12 and s21); ours did nothing. A script's order it refuses and
+ * tells nothing (joins2.j). A Shift-click, not measured, still does nothing. */
+static bool click_item_without_bag(edict_t *unit, edict_t *item, uint32_t player) {
+    if (!G_IsItem(item) || G_InventoryCapacity(unit) || M_IsDead(unit) || S_SpellOrdersLocked(unit) ||
+        !S_UnitTakesWalk(unit) || S_GoldMineWorkerIsInside(unit) || G_UnitIsBuildingInside(unit)) return false;
+    order_stop(unit);
+    G_PublishIssuedTargetOrder(unit, G_OrderId("smart"), item, player, "smart");
+    G_EndCurrentOrder(unit);
+    return true;
+}
+
 bool G_IssueSmartWidgetClick(edict_t *unit, edict_t *widget, bool queued, uint32_t player, bool *targeted) {
-    return rally_issue_widget_click(unit, "smart", widget, queued, player, targeted);
+    if (rally_issue_widget_click(unit, "smart", widget, queued, player, targeted)) return true;
+    if (queued || !click_item_without_bag(unit, widget, player)) return false;
+    return *targeted = true;
 }
 
 static bool G_RallyEntityIsValid(edict_t *producer) {

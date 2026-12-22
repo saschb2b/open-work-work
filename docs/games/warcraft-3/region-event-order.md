@@ -19,6 +19,10 @@ before:  fA1 fC1 gA2 gC2 fA3 fC3 back  eA1 eC1 lA2 lC2 eA3 eC3
 ## Filters
 
 - They run at once, unit by unit: the leave filters of the cell the unit left, then the enter filters of the new one.
+- Of several walkers that cross in one tick the one ordered last comes first: ordered 3, 1, 4, 2, they came in as
+  2, 4, 1, 3 ([#3196](https://github.com/saschb2b/open-work-work/issues/3196)). `walk_compare`
+  (`script/region_crossing.c`) goes by the waypoint each walks to, the newest first. Units sent to one point share it;
+  there the newer unit comes first. Not measured: units that follow or attack another, which ours takes last.
 - Regions come in the order of the 32x32 cell, the one added to that cell last first. `RegionAddRect` or `RegionAddCell`
   on a region that has the cell already moves it to the front there, and so does clearing and adding it.
 - Within a region it is the order of the registrations.
@@ -35,8 +39,3 @@ the area that decides at a point. It is in the [save](save-load.md) since versio
 
 `events_drain` moves all region events of the queue behind the rest when it reaches the first (`REGION_EVENT_NEW`). Ours
 grouped new units only, in the order of the registrations, and walkers only within one region.
-
-## Still different
-
-Of several walkers that cross in one tick, 1.29.2 takes the one ordered last first: ordered 3, 1, 4, 2, they came in as
-2, 4, 1, 3. Ours takes them in the order in which they were made.

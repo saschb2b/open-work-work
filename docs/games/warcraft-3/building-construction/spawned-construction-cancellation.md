@@ -8,19 +8,41 @@ The authoritative lifecycle is:
 
 ```text
 validate live controlled construction
-    -> publish EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL
-    -> publish EVENT_UNIT_CONSTRUCT_CANCEL
     -> refund Misc.ConstructionRefundRate (0.75) of the recorded base gold/lumber payment
-    -> unit_die()
+    -> G_StopConstruction()
        -> release Human Repair/power-build workers or the race-owned construction worker
        -> clear construction/self-linked queue state
+    -> unit_die()
        -> clear food and selection through normal death cleanup
        -> publish ordinary death events
        -> mark the structure dead
        -> rebake static pathing without the dead building footprint
+    -> publish EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL
+    -> publish EVENT_UNIT_CONSTRUCT_CANCEL
 ```
 
-The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()`, which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](cancel-refund-rates.md)).
+The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `construction_refund()` (`units/construction_cancel.c`), which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](cancel-refund-rates.md)).
+
+## What dies and what comes out
+
+Measured in 1.29.2 with `tools/parity/probes/site-cancel.j`
+([#3326](https://github.com/saschb2b/open-work-work/issues/3326)) on a Farm, an Orc Burrow, a Ziggurat, a Moon Well, a
+Tidal Guardian and a Tree of Life under construction:
+
+| What happens | Events | Refund | The builder |
+|---|---|---|---|
+| Cancel | the order, the building's death, then `CONSTRUCT_CANCEL` | 75% | comes out, an Ancient's Wisp too |
+| The site is killed | its death alone | none | comes out. The Wisp an Ancient uses up dies, its death ahead of the site's |
+| The builder inside is killed or removed (Peon, Slave, Wisp) | the building's death, `CONSTRUCT_CANCEL`, then the builder's own death | 75% | is gone |
+| A Peasant or an Acolyte is killed | its own death | none | the site stays |
+| The site is removed with `RemoveUnit` | none | none | stays hidden with its order for good. Ours lets it out |
+
+Ours told of a cancel ahead of the death, let the site of a dead builder stand and spared the Wisp of an Ancient that was
+razed. `G_CancelSiteOfBuilder` and `G_DeathAtSite` (`units/construction_cancel.c`) hold the rules. Tests:
+`tools/oww.py test wc3-engine 'wc3_site_cancel.*'`. Still different: 1.29.2's cancelled or killed site is gone within 8 to
+10 s, ours leaves its ruin, and a builder inside reads the building's place there.
+
+## The cancel order
 
 A script cancels the same way: `IssueImmediateOrderById(site, 851976)`, the Cancel button's order, returns true,
 refunds and removes the site, as 1.29.2 does for every Barracks and Altar site of
@@ -43,6 +65,8 @@ than structures refuse the id. The command card shows the same Cancel (`CmdCance
 `ButtonPos` 3,2) while a structure trains or researches, and `CMD_CancelCommand` sends it through `G_IssueCancelOrder`
 (issue #1874). Tests: `wc3_construction_cancel_order.*`,
 `wc3_cancel_order.*`.
+
+## Other endings and the indicator
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
 

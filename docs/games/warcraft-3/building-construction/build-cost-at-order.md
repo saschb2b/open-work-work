@@ -48,18 +48,23 @@ Hold Position: each raises its event as the worker comes out, not at the click
 Ours refused the player's click, pulled the worker out at once for a script's build order, without its gold, and
 raised the events of the other orders at once.
 
-Outside a mine 1.29.2 raises the event of a script's build order first and takes the cost after it (1000/1000 inside the
-trigger, 920/980 as the native returns). Ours takes the cost first
-([#3360](https://github.com/saschb2b/open-work-work/issues/3360)).
-
 Not measured: a site that somebody takes while the Peasant is still inside. The cost comes back there and the harvest
 goes on.
 
+## The event comes before the payment
+
+Outside a mine 1.29.2 raises the event of a script's build order first and takes the cost after it: 1000/1000 inside the
+trigger, 920/980 as the native returns (`build-from-mine.j`, case `out`,
+[#3360](https://github.com/saschb2b/open-work-work/issues/3360)). Ours paid first. `build_order_issued`
+(`skills/s_build.c`) now publishes the event, runs its triggers and then pays, for a click too. An order the trigger
+replaced or stopped pays nothing, another site it ordered has paid for itself. Not measured: a trigger that empties the
+purse. The worker then sets off unpaid here and is refused at the site.
+
 ## How it works
 
-- `G_ExecuteBuildOrder` (`skills/s_build.c`) charges through `G_ChargeBuilding` once the order is accepted and sets
-  `unitOrders_t.build_paid`. The command state it checks first proves the cost affordable, so an unaffordable order
-  is refused at the click.
+- `build_order_pay` (`skills/s_build.c`) charges through `G_ChargeBuilding` once the order is accepted and its event is
+  out, and sets `unitOrders_t.build_paid`. The command state `G_ExecuteBuildOrder` checks first proves the cost
+  affordable, so an unaffordable order is refused at the click.
 - `G_ClearBuildPreview` (`g_building.c`) is the one way out of a pending order: Stop, Move, any order that leaves
   the Build move (`g_ai.c`), death, removal (`g_utils.c`) and a replacing build order all go through it. It calls
   `S_BuildOrderRefund` (`skills/s_build.c`), which gives the whole cost back through `G_RefundBuilding` while
@@ -69,7 +74,7 @@ goes on.
   no extra code, and the purse never shows the round trip.
 - A Shift-queued site is charged at the click by `build_queue_site`, and refused there if it cannot be paid.
   `CAbilityBuild` gives the cost back on `A_QUEUE_ORDER_CANCEL` (Stop, any unqueued order, death, removal) and on
-  `A_QUEUE_ORDER_START`, where `G_ExecuteBuildOrder` takes it again in the same frame.
+  `A_QUEUE_ORDER_START`, where `build_order_pay` takes it again in the same frame, ahead of the entry's event.
 - A worker inside a Gold Mine gets its site as a queued entry too (`build_order_in_mine`), after the entries it had
   unless Shift is held. The entry of a script's order without the money has no indicator, so nothing is paid back.
 - `build_paid` is saved with the raw orders record (save version 248, browser 108).

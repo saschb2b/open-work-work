@@ -52,6 +52,100 @@ TEST(wc3_build_cost, order_takes_the_cost_and_arrival_takes_nothing_more) {
     T_EQ(bco_lumber(), 1000 - b->lumberCost);
 }
 
+/* The issued-order event comes first and the payment after it, both before the native returns: a trigger there still
+ * found 1000/1000 and the script 920/980 (build-from-mine.j, case "out", #3360). Ours paid ahead of the event. */
+static cstring_t const bco_script =
+    "globals\n"
+    "  string seen = \"\"\n"
+    "  integer act = 0\n"
+    "endglobals\n"
+    "function bco_ordered takes nothing returns nothing\n"
+    "  local integer now = act\n"
+    "  set seen = seen + I2S(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD)) + \"/\"\n"
+    "  set seen = seen + I2S(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_LUMBER)) + \" \"\n"
+    "  set act = 0\n"
+    "  if now == 1 then\n"
+    "    call IssueImmediateOrder(GetTriggerUnit(), \"stop\")\n"
+    "  elseif now == 2 then\n"
+    "    call IssueBuildOrderById(GetTriggerUnit(), 'hbar', 512.0, 64.0)\n"
+    "  elseif now == 3 then\n"
+    "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 1)\n"
+    "  endif\n"
+    "endfunction\n"
+    "function bco_stops takes nothing returns nothing\n"
+    "  set act = 1\n"
+    "endfunction\n"
+    "function bco_sends takes nothing returns nothing\n"
+    "  set act = 2\n"
+    "endfunction\n"
+    "function bco_spends takes nothing returns nothing\n"
+    "  set act = 3\n"
+    "endfunction\n"
+    "function bco_check takes string expected returns nothing\n"
+    "  call BJassAssert(seen == expected, \"seen \" + seen)\n"
+    "  set seen = \"\"\n"
+    "endfunction\n"
+    "function bco_once takes nothing returns nothing\n"
+    "  call bco_check(\"1000/1000 \")\n"
+    "endfunction\n"
+    "function bco_twice takes nothing returns nothing\n"
+    "  call bco_check(\"1000/1000 1000/1000 \")\n"
+    "endfunction\n"
+    "function main takes nothing returns nothing\n"
+    "  local trigger t = CreateTrigger()\n"
+    "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, null)\n"
+    "  call TriggerAddAction(t, function bco_ordered)\n"
+    "endfunction\n";
+
+static void bco_call(cstring_t function) {
+    jass_callbyname(level.vm, function, false);
+    T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
+}
+
+TEST(wc3_build_cost, the_order_event_comes_before_the_payment) {
+    UnitBalance_t const *b = G_UnitBalance(bco_barracks);
+    vec2_t const point = { 64.0f, 64.0f };
+    edict_t *worker = bco_worker();
+
+    T_ASSERT(run_test_jass(bco_script));
+    T_ASSERT(G_IssueBuildOrder(worker, bco_barracks, &point)); /* a script's order */
+    bco_call("bco_once");
+    T_EQ(bco_gold(), 1000 - b->goldCost);
+    T_ASSERT(unit_issueimmediateorder(worker, "stop"));
+    bco_call("bco_stops");
+    T_ASSERT(G_IssueUnitBuildOrder(worker, bco_barracks, &point, false, 0)); /* a click, stopped by the trigger */
+    bco_call("bco_once");
+    T_EQ(bco_gold(), 1000);
+    T_EQ(bco_lumber(), 1000);
+    T_ASSERT(!worker->orders->build_project);
+    bco_call("bco_sends");
+    T_ASSERT(G_IssueBuildOrder(worker, bco_barracks, &point)); /* the trigger orders another site, which is paid once */
+    bco_call("bco_twice");
+    T_EQ(bco_gold(), 1000 - b->goldCost);
+    T_EQ(bco_lumber(), 1000 - b->lumberCost);
+    T_FEQ(worker->goalentity->s.origin2.x, 512.0f, 0.01f);
+    T_ASSERT(worker->orders->build_paid && unit_issueimmediateorder(worker, "stop"));
+    T_EQ(bco_gold(), 1000);
+}
+
+/* Not measured in 1.29.2: a trigger that empties the purse. The worker sets off unpaid and is refused at the site. */
+TEST(wc3_build_cost, a_purse_emptied_by_the_event_pays_nothing) {
+    vec2_t const point = { 64.0f, 64.0f };
+    edict_t *worker = bco_worker();
+
+    T_ASSERT(run_test_jass(bco_script));
+    bco_call("bco_spends");
+    T_ASSERT(G_IssueBuildOrder(worker, bco_barracks, &point));
+    T_EQ(bco_gold(), 1);
+    T_EQ(bco_lumber(), 1000);
+    T_ASSERT(!worker->orders->build_paid);
+    worker->s.origin2 = worker->goalentity->s.origin2;
+    build_build(worker);
+    T_ASSERT(!worker->build);
+    T_EQ(bco_gold(), 1);
+    T_EQ(bco_lumber(), 1000);
+}
+
 /* Retail: Stop 1 s after a Farm order gave back all of its 80/20 in that frame. */
 TEST(wc3_build_cost, stop_before_the_site_gives_the_cost_back) {
     edict_t *worker = bco_worker();

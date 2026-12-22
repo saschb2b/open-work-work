@@ -40,12 +40,21 @@ static void script_selection_changed(uint32_t changed) {
         if (G_ClientSelectionMask(&game.clients[i]) & changed) game.clients[i].selection_dirty = true;
 }
 
+/* ShowUnit(unit, false): 1.29.2's hidden unit is out of every selection as the call returns, with no event known.
+ * Fix (#3351): it waited for the frame's view pass, so IsUnitSelected still answered true in the same script. */
+void G_ScriptDropHidden(edict_t *unit) {
+    script_selection_changed(unit->selected);
+    unit->selected = 0;
+}
+
 /* #3342: 1.29.2's SelectUnit of a Blademaster that Mirror Image hides raised the event and selected nothing, then or
- * once it had landed (input-mirror-select.j). */
+ * once it had landed (input-mirror-select.j). Fix (#3351): one hidden by ShowUnit raised none either; ours selected
+ * it for the rest of the frame. */
 void G_ScriptSelectUnit(player_t const *player, edict_t *unit, bool selected) {
     uint32_t const mask = script_selection_mask(player), old = unit->selected;
     bool const hidden = selected && S_MirrorImageHides(unit);
     bool was[MAX_CLIENTS] = { false };
+    if (selected && !hidden && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN)) return;
     FOR_LOOP(i, MIN(game.max_clients, MAX_CLIENTS)) was[i] = G_IsEntitySelected(&game.clients[i], unit);
     if (!hidden) unit->selected = selected ? unit->selected | mask : unit->selected & ~mask;
     script_selection_changed(old ^ unit->selected);

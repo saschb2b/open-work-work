@@ -123,8 +123,14 @@ for a unit that was selected, and only for a player with a machine (a connected
 client): a slot nobody plays has no selection. Tests:
 `wc3_script_selection_events.*`.
 
+`ShowUnit(u, false)` takes `u` out of every selection as the call returns, and
+`SelectUnit(u, true)` on a hidden unit selects nothing and raises nothing
+(`input-mirror-select.j`, stages 12 and 13, #3351). Ours dropped the unit at the
+end of the frame, so `IsUnitSelected` still answered true in the same script.
+
 Still different: 1.29.2's events came about 0.17 s after the script, a network
-turn, where ours run in the next event pass. Not measured: a unit of another
+turn, where ours run in the next event pass. Not measured: whether hiding a unit
+raises a deselection (ours raises none), a unit of another
 player, `SelectUnit(u, false)` on a unit that is not selected, and whose
 player the events name with several machines.
 

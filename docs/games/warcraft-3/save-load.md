@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 331 (browser 191) has `workCast_t.finished`: a repair whose target was no building site as the work began, which
+[ends when the worker next looks at the purse](building-construction/repair-orders.md#payment) (#3274). An older save's
+repair would end as its target is whole.
+
 Version 330 (browser 190) saves what a computer is told [of its enemies](player-ai-enemy-targets.md#in-the-engine): whom
 a running `StartGetEnemyBase` still has to look at, the nearest so far with the length of its way, and the mega target
 of the last look (`botEnemies_t`, #2139). Until then it was one unit and the time at which it was to be known.

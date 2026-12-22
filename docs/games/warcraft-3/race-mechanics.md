@@ -93,9 +93,9 @@ The normal Warcraft UI skin/error-string selector remains four-race indexed. Cam
 
 ## Undead summon window
 
-Warsmash keeps the Acolyte in its work behavior for approximately 2.267 seconds after the structure is created. Open Work Work stores this as `construction.worker_release_time` using the authoritative simulation clock (`level.time` / `G_Time()`). The building starts autonomous progress immediately; releasing the Acolyte does not alter the construction clock.
+1.29.2 keeps the Acolyte at its work for exactly 1.0 s after the structure is created; then its order reads 0 (`joins2.j`, `site-cancel.j`, [#3273](https://github.com/saschb2b/open-work-work/issues/3273)). Ours held it for Warsmash's 2.267 s. Open Work Work stores the moment as `construction.worker_release_time` using the authoritative simulation clock (`level.time` / `G_Time()`). The building starts autonomous progress immediately; releasing the Acolyte does not alter the construction clock.
 
-The value is a construction-behavior compatibility constant, not an animation-file duration discovered at runtime.
+The value (`WC3_UNDEAD_BUILD_WORK_MS`) is a constant of the engine; no data row holds it.
 
 ## Ancient classification
 

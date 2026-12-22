@@ -35,7 +35,7 @@ lumber, and the next sample adds 205 gold and 30 lumber. The Keep's upgrade-canc
 | any, map key at 0 | any | 120, 45 (Altar 135, 37) |
 
 - **Damage is what the site lost to damage while it was built** (`construction_t.damage`, added in `T_DamageInternal` through `G_ConstructionDamaged`). Healing does not give it back and life a script takes does not count; the life the site gains by building does not matter.
-- **The share is a single-precision division and the product is rounded down once**, in `G_ConstructionCancelRefund`: 300 of 1500 is `0.200000003`, so 120 * 0.79999999 = 95, not the exact 96, and the Altar's 37.5 lumber becomes 30, not 37 first and then 29. Without damage the refund goes through `G_CancelRefund` as before (with its epsilon).
+- **The share is a single-precision division and the product is rounded down once**, in `construction_refund` (`units/construction_cancel.c`): 300 of 1500 is `0.200000003`, so 120 * 0.79999999 = 95, not the exact 96, and the Altar's 37.5 lumber becomes 30, not 37 first and then 29. Without damage the refund goes through `G_CancelRefund` as before (with its epsilon).
 - **A map's `war3mapMisc.txt`** sets the key: 0 refunds as if undamaged. The penalty scales whatever `ConstructionRefundRate` the map sets.
 
 Tests: `wc3_construction_damage_refund.*` (`t_construction_damage_refund.c`).

@@ -6,6 +6,7 @@
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
 #include "units/buff_states.h"
+#include "units/construction_cancel.h"
 #include "units/construction_finish.h"
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
@@ -26,8 +27,6 @@
 #include "sc2api/sc2api_server.h"
 #endif
 
-//void unit_die(edict_t *self);
-//void unit_decay2(edict_t *self);
 void unit_cooldown(edict_t *self);
 void unit_stand(edict_t *self);
 bool G_UnitIsHero(edict_t const *ent);
@@ -418,6 +417,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     if (!self || (self->svflags & SVF_DEADMONSTER)) return;
     S_LocustSwarmCancelForCaster(self);
     S_LavaSpawnRelease(self);
+    G_DeathAtSite(self);
 #ifdef WC3_SC2API
     WC3_SC2API_RecordDeath(self);
 #endif
@@ -428,7 +428,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
     script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) && G_UnitBlowsUp(self);
     phoenix_to_egg = !(self->aiflags & AI_SCRIPT_EXPLODED) && self->class_id == MAKEFOURCC('h','p','h','x') &&
                      G_UnitAbilityLevel(self, MAKEFOURCC('A','p','h','x')) != 0;
-
     S_AvatarExpire(self);
     /* A dead polymorphed unit must not later restore as a living unit when its
      * timed buff expires.  Keep the death presentation chosen at the time of

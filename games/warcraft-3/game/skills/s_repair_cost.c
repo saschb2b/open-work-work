@@ -5,6 +5,7 @@
 
 #define REPAIR_ROUNDING 1e-4f // seconds; what adding up 0.1 s steps loses, so no payment is a tick late
 #define REPAIR_NEAR 1.0f // seconds; a payment this near stays when the helpers of a building site change (measured)
+#define REPAIR_WHOLE_GAP 1.0f // hit points; with less missing the work is done: 1.29.2 left a Ziggurat at 549 of 550
 
 /* The seconds between two payments of one gold and of one lumber; 0 for a resource the repair does not take. */
 typedef struct { float gold, lumber; } repairPeriod_t;
@@ -78,18 +79,25 @@ static bool repair_second_over(float *wait, float period, float seconds) {
 
 /* Fix (#3322): the price was taken after the work it was for, so the last of it was never paid, and a worker went on
  * for seconds without a coin. 1.29.2 takes one of each resource as the work begins and the next one each time another
- * is owed. A payment, and a full second since a resource's last one, wants one of everything the repair costs. */
-static bool repair_pay(edict_t *ent, repairPeriod_t period, float seconds) {
+ * is owed. A payment, and a full second since a resource's last one, wants one of everything the repair costs.
+ * Fix (#3274): only then does the worker see that its target is whole, too. A Farm 15 short, mended in 1.58 s, ended the
+ * work at its second gold, 1.89 s, and one a script healed at the next full second (work-spell-events.j, worker-ends.j).
+ * Ours ended it at once. A repair that costs nothing never looks, so it ends with the last of the damage. */
+static repairPay_t repair_pay(edict_t *ent, edict_t const *building, repairPeriod_t period, float seconds) {
     buildwork_t *work = G_GetBuildwork(ent);
     bool const gold_second = repair_second_over(&work->gold_wait, period.gold, seconds);
+    bool const free_work = period.gold <= 0.0f && period.lumber <= 0.0f;
+    bool const whole = !G_GetConstruction(building) &&
+        building->health.max_value - building->health.value < (free_work ? REPAIR_ROUNDING : REPAIR_WHOLE_GAP);
     bool asks = repair_second_over(&work->lumber_wait, period.lumber, seconds) || gold_second, paid = false;
     while (true) {
         bool const gold = period.gold > 0.0f && work->gold_wait <= REPAIR_ROUNDING;
         bool const lumber = period.lumber > 0.0f && work->lumber_wait <= REPAIR_ROUNDING;
+        if (whole && (free_work || asks || gold || lumber)) return REPAIR_WHOLE;
         bool const missing = (asks || gold || lumber) && repair_missing(ent, period);
         if (missing || (!gold && !lumber)) {
             if (paid) G_RefreshResourceBar(G_GetPlayerEntityByNumber(ent->s.player));
-            return !missing;
+            return missing ? REPAIR_SHORT : REPAIR_GOES_ON;
         }
         if (gold) (*repair_stock(ent, PLAYERSTATE_RESOURCE_GOLD))--, work->gold_wait += period.gold;
         if (lumber) (*repair_stock(ent, PLAYERSTATE_RESOURCE_LUMBER))--, work->lumber_wait += period.lumber;
@@ -136,20 +144,20 @@ bool S_RepairPayFirst(edict_t *ent, edict_t const *building) {
     edict_t const *other = S_RepairHelps(ent, building) ? repair_first_helper(building, ent) : NULL;
     if (!other) {
         work->gold_wait = work->lumber_wait = 0.0f;
-        return repair_pay(ent, period, 0.0f);
+        return repair_pay(ent, building, period, 0.0f) != REPAIR_SHORT;
     }
     work->gold_wait = G_GetBuildwork(other)->gold_wait, work->lumber_wait = G_GetBuildwork(other)->lumber_wait;
     repair_helpers_changed(ent, building);
     return true;
 }
 
-bool S_RepairPay(edict_t *ent, edict_t const *building, float seconds) {
+repairPay_t S_RepairPay(edict_t *ent, edict_t const *building, float seconds) {
     buildwork_t const *work = G_GetBuildwork(ent);
     bool const helps = S_RepairHelps(ent, building);
-    if (helps && repair_first_helper(building, NULL) != ent) return true; /* the first of the helpers pays for all */
-    if (!repair_pay(ent, repair_period(building, work->ability, work->primary), seconds)) return false;
-    if (helps) repair_share_meter(work, building);
-    return true;
+    if (helps && repair_first_helper(building, NULL) != ent) return REPAIR_GOES_ON; /* the first helper pays for all */
+    repairPay_t const pay = repair_pay(ent, building, repair_period(building, work->ability, work->primary), seconds);
+    if (helps && pay == REPAIR_GOES_ON) repair_share_meter(work, building);
+    return pay;
 }
 
 void S_RepairHelperLeft(edict_t const *building) {

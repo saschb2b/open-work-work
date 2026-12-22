@@ -989,6 +989,8 @@ static bool spell_names_nobody(ability_t const *spell, uint32_t code) {
         CAbilityRoar, CAbilityHowlOfTerror, CAbilityStarfall, CAbilityTranquility,
         /* items: Mechanical Critter and Moonstone (#3291) */
         CAbilityMechanicalCritter, CAbilityItemChangeTOD,
+        /* those that pick a corpse themselves, at their end; until then they name it (spell_cast_event) */
+        CAbilityRaiseDead, CAbilityCannibalize,
     };
     FOR_LOOP(i, sizeof(nobody) / sizeof(nobody[0])) if (spell->proc == nobody[i]) return true;
     return spell->proc == CAbilityFrenzy && G_AbilityCode(code) == MAKEFOURCC('A','b','s','k');
@@ -1010,6 +1012,16 @@ static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellT
                 .point = placed ? &st->point : NULL);
 }
 
+/* The same for CHANNEL, CAST and EFFECT. Fix (#3292): Raise Dead and Cannibalize name the corpse they pick there, with
+ * no point, as in 1.29.2 (corpse-targets.j); they named their caster, on FINISH and ENDCAST too, which name nobody. */
+static gameEventPointParams_t spell_cast_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    gameEventPointParams_t event = spell_event(caster, code, st);
+    abilityitem_t const item = S_AbilityItem(code);
+    if (item.ability && item.ability->proc == CAbilityRaiseDead) event.source = S_RaiseDeadCorpse(caster, code);
+    if (item.ability && item.ability->proc == CAbilityCannibalize) event.source = S_CannibalizeCorpse(caster, &item);
+    return event;
+}
+
 edict_t *S_SpellSelfTarget(edict_t *caster, uint32_t code) { return spell_event(caster, code, NULL).source; }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
@@ -1026,8 +1038,8 @@ void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type) {
 static void spell_publish_begin(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     abilityitem_t const item = S_AbilityItem(code);
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &MAKE(abilityCall_t, .item = &item));
-    S_SpellPublish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
-    S_SpellPublish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
+    S_SpellPublish(spell_cast_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    S_SpellPublish(spell_cast_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
 }
 
 /* A begun cast ends: one that ran to its end fires SPELL_FINISH and SPELL_ENDCAST naming no target; one `cut` short
@@ -1335,7 +1347,7 @@ static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
  * Publish SPELL_EFFECT at the irreversible cast point: resources have been
  * committed, but the gameplay callback has not run yet. */
 static void spell_publish_effect(edict_t *caster, uint32_t code, spellTarget_t target) {
-    S_SpellPublish(spell_event(caster, code, &target), EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    S_SpellPublish(spell_cast_event(caster, code, &target), EVENT_PLAYER_UNIT_SPELL_EFFECT);
     /* Keep a per-controller repeat-cast hint. This is transient input state;
      * the normal spell command still validates and executes the next cast. */
     if (caster && caster->inuse && caster->s.number && code) {

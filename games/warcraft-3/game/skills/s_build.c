@@ -163,7 +163,7 @@ static void ai_build_walk(edict_t *ent) {
 static umove_t build_move_walk = { "walk", ai_build_walk, NULL, CAbilityBuild, .travel = true };
 /* Undead builders remain visible for the short summon animation while the
  * structure has already begun autonomous construction. The building-owned
- * construction timer releases this worker after the Warsmash 2.267 s window. */
+ * construction timer releases this worker after 1.0 s, as in 1.29.2 (#3273). */
 static umove_t build_move_summon = { "stand work", NULL, NULL, CAbilityBuild };
 
 /* Gives back the cost a pending build order took at the order. 1.29.2 returns all of it when the worker stops, is
@@ -175,8 +175,28 @@ void S_BuildOrderRefund(edict_t *builder) {
     G_RefundBuilding(G_GetPlayerClientByNumber(builder->s.player), builder->orders->build_project);
 }
 
-/* Shared callers submit only validated legal orders. The order takes the cost; build_build gives it back and
- * revalidates and charges again at arrival, so a site whose requirements or placement changed is refused there.
+/* 1.29.2 takes the cost when the order is given, not when the worker reaches the site (#1704): retail's purse drops in
+ * the frame of the order. The command state proved it affordable as the order was taken. A trigger that emptied the purse
+ * since leaves the order unpaid, which build_build then refuses at the site; one that gave the worker something else to
+ * do, or another site, which paid for itself, leaves nothing to pay here. */
+static void build_order_pay(edict_t *builder, uint32_t building_id) {
+    unitOrders_t *const orders = builder->inuse ? builder->orders : NULL;
+    if (orders && orders->build_preview && orders->build_project == building_id && !orders->build_paid)
+        orders->build_paid = G_ChargeBuilding(G_GetPlayerClientByNumber(builder->s.player), building_id);
+}
+
+/* The order's event, then its cost. Fix (#3360): the engine took the cost first, so a trigger that looked at the purse
+ * found it gone; 1.29.2 still had 1000/1000 inside the event and 920/980 as the native returned (build-from-mine.j).
+ * Warcraft reports an accepted construction placement as a point order: build orders expose the building rawcode as
+ * GetIssuedOrderId(), which is how campaign GUI triggers distinguish the structure that was placed. */
+static void build_order_issued(edict_t *builder, uint32_t building_id, vec2_t const *site, uint32_t issuer) {
+    G_PublishIssuedPointOrder(builder, building_id, site, issuer, "build");
+    G_RunEventsNow();
+    build_order_pay(builder, building_id);
+}
+
+/* Shared callers submit only validated legal orders, and take the cost with build_order_pay; build_build gives it back
+ * and revalidates and charges again at arrival, so a site whose requirements or placement changed is refused there.
  * Fix (#2139): a builder under a net or roots took the order and its cost; 1.29.2 refuses it (net-new-orders.j). */
 bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location) {
     gameClient_t *client;
@@ -252,9 +272,6 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     }
     builder->goalentity = waypoint;
     builder->orders->build_project = building_id;
-    /* 1.29.2 takes the cost when the order is given, not when the worker reaches the site (#1704): retail's purse
-     * drops in the frame of the order. The command state above proved it affordable. */
-    builder->orders->build_paid = G_ChargeBuilding(client, building_id);
     move_reset_progress(builder);
     unit_setmove(builder, &build_move_walk);
     /* Every build entry (player, JASS, queued) retires a previous guard position. */
@@ -311,10 +328,7 @@ bool G_IssueBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *loc
     if (!G_ExecuteBuildOrder(builder, building_id, location)) return false;
     snapped = *location;
     G_SnapBuildingPoint(building_id, &snapped);
-    /* Warcraft reports an accepted construction placement as a point order.
-     * Build orders expose the building rawcode as GetIssuedOrderId(), which is
-     * how campaign GUI triggers distinguish the structure that was placed. */
-    G_PublishIssuedPointOrder(builder, building_id, &snapped, builder->s.player, "build");
+    build_order_issued(builder, building_id, &snapped, builder->s.player);
     return true;
 }
 
@@ -348,7 +362,7 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
         return build_queue_site(builder, building_id, &snapped, issuer_player, false);
     if (!queue) G_ClearUnitOrderQueue(builder);
     if (!G_ExecuteBuildOrder(builder, building_id, &snapped)) return false;
-    G_PublishIssuedPointOrder(builder, building_id, &snapped, issuer_player, "build");
+    build_order_issued(builder, building_id, &snapped, issuer_player);
     return true;
 }
 
@@ -872,9 +886,9 @@ BZ_ABILITY_PROC(CAbilityBuild) {
     }
     if ((msg == A_QUEUE_ORDER_START || msg == A_QUEUE_ORDER_CANCEL) && queued &&
         queued->target_type == UNIT_ORDER_TARGET_BUILD) {
-        /* The entry was paid at the click. Cancelled, the cost comes back; started, G_ExecuteBuildOrder takes it
-         * again in this frame, so a start that is refused there ends refunded. An entry without an indicator was not
-         * paid (build_queue_site). */
+        /* The entry was paid at the click. Cancelled, the cost comes back; started, build_order_pay takes it again in
+         * this frame, so a start that is refused ends refunded. An entry without an indicator was not paid
+         * (build_queue_site). */
         bool const paid = queued->target_number != 0;
         build_clear_queued_indicator(queued);
         if (paid) G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
@@ -889,7 +903,9 @@ BZ_ABILITY_PROC(CAbilityBuild) {
             G_PublishPointOrderEvents(ent, queued->order_id, &queued->point);
             return true;
         }
-        /* 1.29.2 fired a Shift-queued build's point-order event as the entry started, not at the click (#1988). */
+        /* 1.29.2 fired a Shift-queued build's point-order event as the entry started, not at the click (#1988). Its
+         * triggers find the cost taken since then, so it is taken again ahead of them. */
+        build_order_pay(ent, queued->order_id);
         G_PublishIssuedPointOrder(ent, queued->order_id, &queued->point, queued->issuer_player, "build");
         return true;
     }

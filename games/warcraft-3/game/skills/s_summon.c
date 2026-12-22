@@ -376,7 +376,9 @@ edict_t *S_SummonAbilityOnSpot(edict_t *caster, uint32_t code, uint32_t unit_id,
  * abilities: UnitID selects the unit, DataA is count (minimum one), and Dur is
  * timed life. Every result records the concrete ability alias; point-target
  * variants spawn at the authored target point and other variants ahead of the
- * caster. */
+ * caster. Fix (#3078): here and in every spell below that makes several units, one unit's summon triggers run before
+ * the next unit is made, as in 1.29.2 (joins2.j, two Spirit Wolves). All were made first, so a trigger that counts,
+ * orders or removes them met them all. */
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target) {
     uint32_t level, unit_id, count;
     float duration;
@@ -398,11 +400,13 @@ void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *t
                 count, duration, target ? (unsigned)target->type : 0u,
                 caster->s.origin2.x, caster->s.origin2.y);
     if (!unit_id) return;
-    if (target && target->type == SPELL_TARGET_POINT) {
-        FOR_LOOP(i, count) (void)S_SummonAbilityAt(caster, code, unit_id, &target->point, duration);
-        return;
+    FOR_LOOP(i, count) {
+        if (target && target->type == SPELL_TARGET_POINT)
+            S_SummonAbilityAt(caster, code, unit_id, &target->point, duration);
+        else
+            summon_ability_unit(caster, code, unit_id, i, count, duration);
+        G_RunEventsNow();
     }
-    FOR_LOOP(i, count) (void)summon_ability_unit(caster, code, unit_id, i, count, duration);
 }
 
 /* Some Warcraft summon abilities cap one authored unit type rather than all
@@ -609,6 +613,7 @@ static void summon_execute(edict_t *caster, spellTarget_t st, abilityitem_t cons
         if (!summon) continue;
         if (!summon_magical_death(spell->code))
             G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
+        G_RunEventsNow();
     }
 }
 
@@ -647,6 +652,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
         if (buff && strlen(buff) >= 4) unit_addstatus(summon, buff, level);
         if (G_AbilityCode(spell->code) == ID_LAVA_SPAWN) S_LavaSpawnRegister(summon, caster, spell->code, level);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
+        G_RunEventsNow();
     }
 }
 
@@ -684,7 +690,10 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritWolf) {
         else unit_die(unit, caster);
     }
 
-    FOR_LOOP(i, count) (void)S_SummonAbilityAhead(caster, spell->code, unit_id, duration);
+    FOR_LOOP(i, count) {
+        S_SummonAbilityAhead(caster, spell->code, unit_id, duration);
+        G_RunEventsNow();
+    }
 }
 
 static uint32_t force_of_nature_unit_id(uint32_t code, uint32_t level) {
@@ -754,6 +763,7 @@ static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityit
         if (!summon) continue;
         if (!summon_magical_death(spell->code))
             G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
+        G_RunEventsNow();
     }
 }
 
