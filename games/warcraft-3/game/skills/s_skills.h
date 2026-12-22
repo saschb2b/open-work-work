@@ -803,6 +803,8 @@ void S_AttackDropTarget(edict_t *target);
 void S_AttackScriptDeath(edict_t *target, uint32_t death);
 void S_AttackCompletionRan(edict_t *unit);
 void S_AttackInterrupt(edict_t *attacker);
+void S_AttackCooldownScaled(edict_t *ent, float part);
+void S_AttackRateChanged(edict_t *ent);
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure);
 void S_AvatarExpire(edict_t *unit);
 float S_BloodlustAttackBonus(edict_t const *unit);

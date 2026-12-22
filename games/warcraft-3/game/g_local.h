@@ -2588,6 +2588,7 @@ typedef struct edictData_s {
 typedef struct {
     uint32_t attack_cooldown_end_time, attack_backswing_end_time; /* independent weapon/hit gates, simulation ms */
     uint32_t attack_hit_time; /* ms; the last swing's damage point: an attack order before it drops its cooldown (#1589) */
+    float attack_rate; /* attack_speed_divisor the times above were set for, 0 before the first swing (#3280) */
     uint32_t attack_target_spawn_time; /* active Attack target incarnation */
     uint32_t death_deadline; /* simulation ms while the authored Death move is active */
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */

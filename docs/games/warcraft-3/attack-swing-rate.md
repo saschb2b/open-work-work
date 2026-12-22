@@ -201,6 +201,54 @@ swing with no lag until this carry reached it too. Test: `games/warcraft-3/game/
 missile). `t_attack_cooldown_order.c` and `t_attack_stop_cancel.c` now expect 1.29.2's 1350 ms between a swing and
 the one after a re-order, where they read 1400.
 
+## A rate that changes during a swing
+
+**What is left of a running cooldown, of a windup whose hit is still to come and of a backswing lasts
+`old rate / new rate` times as long from the moment the rate changes.** The rate is the attack speed (agility, buffs, items, auras, research) or, for
+an Orc Burrow, one more than the Peons aboard. Before
+([#3280](https://github.com/saschb2b/open-work-work/issues/3280)), the rate was read only when a swing began, so the
+first swing after a change came at the old time.
+
+`tools/parity/probes/running-cooldown.j` (December 2026): a Mountain King (`cool1` 2.22, `dmgpt1` 0.35, 20 agility: 1.4
+times the speed, 1.586 s and 0.25 s) swings at a paused Footman, or a Burrow (`cool1` 4.0) shoots at one. Times are in
+seconds since the swing that the change falls into. Ours start on a 0.1 s tick.
+
+| Change | At | Factor | Next swing, 1.29.2 | Before | Now |
+| --- | --- | --- | --- | --- | --- |
+| agility 20 to 120 | 0.5 | 1.4 / 3.4 | 0.947 | 1.6 | 1.0 |
+| agility 120 to 20 | 0.3 | 3.4 / 1.4 | 1.157 | 0.7 | 1.1 |
+| agility 20 to 120 before the hit | 0.1 | 1.4 / 3.4 | 0.712, the hit at 0.162 | 1.6, 0.3 | 0.8, 0.2 |
+| Bloodlust, +0.4 | 1.1 | 1.4 / 1.8 | 1.478 | 1.6 | 1.5 |
+| Gloves of Haste, +0.15 | 0.5 | 1.4 / 1.55 | 1.481 | 1.6 | 1.5 |
+| second Peon boards | 0.744, ours 0.9 | 2 / 3 | 1.581 | 2.0 | 1.7 |
+| second and third Peon board | 0.523 and 0.793, ours 0.6 and 0.9 | 2 / 3, 3 / 4 | 1.329 | 2.0 | 1.4 |
+| one of two Peons is removed | 0.5 | 3 / 2 | 1.750 | not run | 1.7 |
+| `BlzSetUnitAttackCooldown` to 1.0 or 4.0 | 0.5 | none | 1.586 | 1.6 | 1.6 |
+
+The backswing is in `tools/parity/probes/running-backswing.j`: the Footman is put 500 away after the hit, and the hero's
+first step shows when his backswing (`backSw1` 0.65) is over. Our walks start about 0.15 s later than 1.29.2's anyway,
+as the hit and the walk fall on ticks.
+
+| Agility | First step, 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| 20 | 0.73 | 0.91 | 0.91 |
+| 120 | 0.32 | 0.41 | 0.41 |
+| 20 to 120 at 0.3 s, after the hit | 0.49 | 0.61 | 0.61 |
+| 120 to 20 at 0.15 s, after the hit | 0.53 | 0.41 | 0.61 |
+
+In the third row our hit falls on the tick of the change itself, so its backswing already began at the new rate before.
+The test puts the change after the hit.
+
+- A new weapon cooldown from `BlzSetUnitAttackCooldown` counts from the next swing on. It is not a rate.
+- `S_AttackRateChanged` (`skills/s_attack.c`) compares the rate with the one the running times were set for
+  (`unitState_t.attack_rate`, saved) and rescales them, with the `wait` of the attack's move.
+  `G_RecomputeHeroStats` (agility) and the timed-buff helpers call it at the moment of the change, inside a frame too
+  (`level.timer_at`). `G_RunEntity` calls it once a frame for the rest: items, auras, research and buffs that end.
+- `cargo_update_burrow_attacks` calls `S_AttackCooldownScaled` with the Burrow's factor. The probe's `unload` case is
+  about another gap ([Orc Burrows](orc-burrows.md#cargo-and-attack-timing)).
+
+Test: `games/warcraft-3/game/tests/t_running_cooldown.c`.
+
 ## Whole ticks
 
 A swing's damage point and its recovery are `wait`s in float seconds, counted down once per 100 ms tick by

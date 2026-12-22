@@ -464,6 +464,7 @@ void G_RunEntity(edict_t *ent) {
     if (ent->unit_state &&
         ent->unit_state->timed_status_update_mask != (1u << MAX_UNIT_STATUSES))
         unit_updatestatuses(ent);
+    S_AttackRateChanged(ent); /* an aura, an upgrade, an item or a buff that ended (#3280) */
     G_SettleUnitTint(ent);
     if (world_active) {
         SAFE_CALL(ent->prethink, ent);

@@ -30,9 +30,12 @@ runtime cooldown = authored cooldown / (1 + N)
 
 For stock `otrb` (`cool1=4.0`), that yields 2.00 s, 1.33 s, 1.00 s, and 0.80 s for 1–4 Peons, and restores 4.00 s when emptied.
 
-**Not matched yet** ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)): in 1.29.2 a Peon that boards also
-shortens the cooldown already running, which keeps its share. A shot at 1.10 s and a second Peon aboard at 1.47 s gave
-the next shot at 2.56 s (`boards` in `tools/parity/probes/burrow-spell-events.j`). Ours keeps the old wait, 3.10 s.
+A Peon that boards or leaves changes the cooldown already running too: what is left of it is scaled by the same factor,
+as in 1.29.2 ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)). The numbers are in
+[a rate that changes during a swing](attack-swing-rate.md#a-rate-that-changes-during-a-swing).
+
+**Not matched yet** ([#3286](https://github.com/saschb2b/open-work-work/issues/3286)): a script's `unload` order at a Peon
+aboard lets it out in 1.29.2 and ends the Burrow's attack. Ours ignores it.
 
 If that scaled cooldown is less than or equal to the weapon damage point there
 is no post-shot recovery. The attack state must begin the next swing/shot

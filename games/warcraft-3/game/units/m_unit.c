@@ -3151,6 +3151,7 @@ void G_RecomputeHeroStats(edict_t *ent) {
                 + (int32_t)S_TinkerEngineeringDamageBonus(ent));
         }
     }
+    S_AttackRateChanged(ent); /* agility */
 }
 
 /* ---- Hero experience / leveling (verified against WC3/Warsmash data flow) ---
