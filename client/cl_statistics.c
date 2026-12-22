@@ -22,9 +22,10 @@
 #endif
 #define BZ_STATS_AGENT "Mozilla/5.0 (" BZ_STATS_SYSTEM ") OpenWorkWork"
 
-/* What both requests of stats_post start with, up to the page: "launcher" or "game". */
+/* What both requests of stats_post start with, up to the page: "launcher" or "game". The version is the page's title
+ * for Umami's filters: a page view has no data, so filtering the Overview by the events' version finds nobody. */
 #define BZ_STATS_BODY "{\"type\":\"event\",\"payload\":{\"website\":\"" BZ_STATS_SITE "\"," \
-                      "\"hostname\":\"open-work-work\",\"url\":\"/%s\""
+                      "\"hostname\":\"open-work-work\",\"title\":\"Open Work Work " BZ_VERSION "\",\"url\":\"/%s\""
 
 static cstring_t const stats_names[] = {
     [STATS_LAUNCHER] = "launcher-open",

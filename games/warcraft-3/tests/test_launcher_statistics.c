@@ -218,6 +218,17 @@ TEST(launcher, statistics_opening_posts_a_page_view_before_its_event) {
     }
 }
 
+/* A page view has no data, so filtering Umami's Overview by the events' version finds nobody. By page title it works, so
+ * every request has the version there. */
+TEST(launcher, statistics_every_request_is_titled_with_the_version) {
+    LT_Begin(NULL);
+    for (int event = STATS_LAUNCHER; event <= STATS_REPLAY; event++) {
+        int const want = event == STATS_LAUNCHER || event == STATS_GAME ? 2 : 1;
+        stats_share((statsEvent_t)event, want);
+        FOR_LOOP(i, want) T_ASSERT(strstr(sent[i].payload, "\"title\":\"Open Work Work " BZ_VERSION "\""));
+    }
+}
+
 /* Umami takes address and User-Agent together for a visitor: with the version in it, each update counted the same
  * player again. It answers 200 and records nothing for a bot, which "Mozilla/5.0 OpenWorkWork" is to it. */
 TEST(launcher, statistics_agent_names_the_system_and_never_the_version) {
