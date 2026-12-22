@@ -28,8 +28,9 @@ Cvars are stored in a singly-linked list. `Cvar_Get(name, value, flags)` finds o
 `CVAR_ARCHIVE` makes `writeconfig` save a cvar for the next launch. Session-only cvars like `map` and `connect`
 omit this flag. `CVAR_UI` lets game-authored controls such as the in-game Video dialog change a client setting.
 `CVAR_USERINFO` marks a preference the game is told, as Quake 2's userinfo cvars: `client/cl_userinfo.c` sends
-`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes.
-The game's `userinfo` command decides what each name means and logs a name it does not use; the client names none.
+`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes,
+both on the [reliable stream](lossy-start.md#what-carries-it-now). The game's `userinfo` command decides what each
+name means and logs a name it does not use; the client names none.
 `CVAR_CMDLINE` marks a value the command line set for this run only; `writeconfig` writes the value it replaced
 (`cvar_t.saved`), see [`writeconfig` output](#writeconfig-output).
 

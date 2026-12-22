@@ -34,11 +34,14 @@ static void CL_UserinfoVisit(cstring_t name, void *unused) {
 }
 
 /* Before begin every preference goes, since a new map, a loaded game or another server knows none; in a game, each
- * frame, only one that changed (the Options rows edit them live). */
+ * frame, only one that changed (the Options rows edit them live). A change goes on the reliable stream, as begin's
+ * message does as a whole (CL_SendBegin): it is not told again, and lost it left the server with the old choice. */
 void CL_SendUserinfo(bool begin) {
+    uint32_t const size = cls.netchan.message.cursize;
     if (begin) cl_userinfo_count = 0;
     else if (cls.state != ca_active) return;
     Cvar_ForEachVariable(CL_UserinfoVisit, NULL);
+    if (!begin && cls.netchan.message.cursize > size) Netchan_MessageToReliable(&cls.netchan);
 }
 
 #ifdef BZ_TESTS
@@ -99,5 +102,37 @@ TEST(client_userinfo, no_preference_is_left_out) {
     T_ASSERT(flagged && flagged < CL_USERINFO_MAX);
     T_EQ(cl_userinfo_count, flagged);
     cls.netchan.message = kept;
+}
+
+/* Over UDP a change is resent until the server has it: it counts as sent, so in a packet that got lost the player's choice
+ * was gone for the rest of the game. A frame without a change moves nothing to the reliable stream: what else it sends,
+ * such as the pointer's place, goes out once. */
+TEST(client_userinfo, a_change_in_a_game_survives_a_lost_packet) {
+    static uint8_t data[512], stream[512];
+    sizeBuf_t const kept = cls.netchan.message, kept_stream = cls.netchan.reliable;
+    netadr_t const address = cls.netchan.remote_address;
+    connstate_t const state = cls.state;
+    char saved[16];
+
+    strlcpy(saved, Cvar_String("cl_game_timer", "0"), sizeof(saved));
+    Cvar_Set("cl_game_timer", "0");
+    SZ_Init(&cls.netchan.message, data, sizeof(data)), SZ_Init(&cls.netchan.reliable, stream, sizeof(stream));
+    cls.netchan.remote_address.type = NA_IP;
+    CL_SendUserinfo(true);
+    T_EQ(cls.netchan.reliable.cursize, 0u); /* CL_SendBegin moves the whole of its message */
+    SZ_Clear(&cls.netchan.message);
+    cls.state = ca_active;
+    MSG_WriteByte(&cls.netchan.message, clc_input);
+    CL_SendUserinfo(false);
+    T_EQ(cls.netchan.message.cursize, 1u); T_EQ(cls.netchan.reliable.cursize, 0u);
+    Cvar_Set("cl_game_timer", "1");
+    CL_SendUserinfo(false);
+    T_STREQ(cl_userinfo_line(&cls.netchan.reliable), "userinfo cl_game_timer \"1\"");
+    T_NULL(cl_userinfo_line(&cls.netchan.message));
+    SZ_Clear(&cls.netchan.reliable);
+    CL_SendUserinfo(false);
+    T_EQ(cls.netchan.reliable.cursize, 0u);
+    Cvar_Set("cl_game_timer", saved);
+    cls.netchan.message = kept, cls.netchan.reliable = kept_stream, cls.netchan.remote_address = address, cls.state = state;
 }
 #endif
