@@ -419,13 +419,17 @@ class Stage:
 
     def glide(self) -> None:
         """A pointer that moves evenly on its player's screen comes in ten samples a second and is drawn on its way
-        between them: many more places than samples."""
+        between them: a new sample finds it short of it, and it moves on in the pictures until it is there. How many that
+        takes is up to the machines: a busy one draws hardly one for each sample, and some before its game runs on."""
         self.tell(("ed_move 400 240", "wait 30", *(line for x in range(400, 880, 8) for line in (f"ed_move {x} 240", "wait 1"))))
         got = [answer.pointers[0] for answer in ask(self.watcher, "wait 30", answers=70) if answer.pointers]
-        steps = [apart(a.pixel, b.pixel) for a, b in zip(got, got[1:]) if a.pixel != b.pixel]
-        samples = len({pointer.at for pointer in got})
-        self.check(f"   a moving pointer glides: {len(steps)} places in {len(got)} pictures from {samples} samples, up to "
-                   f"{max(steps, default=0)} px apart, 8 px on its own screen", samples > 3 and len(steps) > 1.5 * samples)
+        pairs = list(zip(got, got[1:]))
+        short = [b.drawn != b.at for a, b in pairs if a.at != b.at]
+        moves = [a.drawn != b.drawn for a, b in pairs if a.at == b.at and a.drawn != a.at]
+        widest = max((apart(a.pixel, b.pixel) for a, b in pairs), default=0)
+        self.check(f"   a moving pointer glides: {sum(short)} of {len(short)} new samples found it on its way, and it moved on "
+                   f"in {sum(moves)} of {len(moves)} pictures between them, up to {widest} px a picture, 8 px on its own screen",
+                   len(short) > 3 and sum(short) >= 0.8 * len(short) and 2 * sum(moves) >= len(moves))
 
     def stays(self, what: str) -> None:
         """Past the time a pointer at rest takes to fade, this one is as strong as before."""
@@ -435,7 +439,7 @@ class Stage:
             got[:] = ask(self.watcher)
             return bool(got) and got[-1].frames >= self.seen + (REST_SECONDS + 2) * SECTIONS
 
-        waited = poll(late, REST_SECONDS + 10)
+        waited = poll(late, 60)  # by the game's own clock, which a busy machine cannot keep up with
         self.check(f"   {what} does not fade: {strength(got[-1]) * 100 // 255 if got else 0} % after {REST_SECONDS + 2} s at rest",
                    bool(waited) and strength(got[-1]) == 255)
 

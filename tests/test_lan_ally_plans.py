@@ -290,16 +290,20 @@ class Stage(unittest.TestCase):
                 self.assertEqual(self.outcome(), [ok], self.results)
 
     def test_a_pointer_that_moves_is_drawn_between_its_samples(self):
-        for case, between, ok in (("glides", 3, True), ("jumps", 1, False)):
+        """How far it is drawn behind its sample in the pictures from one sample to the next. A busy machine draws hardly
+        one for each, and one that plans on a busy machine moves in steps that are over before the next."""
+        for case, behind, ok in (("glides", (24, 16, 8), True), ("jumps", (0, 0, 0), False), ("hangs behind", (24, 24, 24), False),
+                                 ("a picture for each sample", (24,), True), ("waits for the next", (24, 12, 0, 0, 0), True),
+                                 ("stands still", (0,) * 100, False)):
             with self.subTest(case), tempfile.TemporaryDirectory() as run:
                 self.run_dir, self.results = Path(run), []
                 stage = self.stage()
 
                 def sees(watcher: Client = stage.watcher) -> str:
-                    """A sample every third picture, drawn on its way in `between` steps."""
                     n = watcher.told.count("peers") - 1
-                    x = n // 3 * 24 + min(n % 3, between - 1) * 8
-                    return says(9, 0, records=(POINTER.replace("at=-3900", f"at={n // 3}").replace("px=901", f"px={x}"),))
+                    sample = n // len(behind) * 24
+                    drawn = sample - behind[n % len(behind)]
+                    return says(9, 0, records=(POINTER.replace("at=-3900", f"at={sample}").replace("drawn=-3900", f"drawn={drawn}"),))
                 stage.watcher.sees = sees
                 stage.glide()
                 self.assertEqual(self.outcome(), [ok], self.results)
