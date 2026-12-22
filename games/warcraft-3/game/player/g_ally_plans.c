@@ -9,7 +9,7 @@
  * comes from the client, and only while somebody watches it (CURSOR_INPUT_REPORT, BZ_INPUT_POINTER). The game knows the
  * rest and takes it where it writes the player's own pointer (G_PlanCursor), so an ally sees what that player sees.
  *
- * Who is shown to whom is worked out anew every tick (G_RunAllyPlans), since a game may change alliances, sight and
+ * Who is shown to whom is worked out anew for every frame (G_PlansSeen), since a game may change alliances, sight and
  * players at any time: whoever wants to see plans is shown each player it is allied with both ways who shares its sight
  * and has not opted out of being seen. Being seen is on from the start, so nobody has to be asked first.
  * Every frame carries all that a machine is shown (G_WriteAllyPlans, common/peers.h), so a lost one costs nothing.
@@ -30,7 +30,7 @@
 #define PLAN_REST_MSEC 4000 // ms; a pointer that rests this long points at nothing any more and starts to fade
 #define PLAN_FADE_STEP 26 // of 255 a tick; gone within a second, slowly enough to be seen going
 #define PLAN_LEAVE_STEP 85 // of 255 a tick; 0.3 s for one that left the world, so a slip over the HUD does not blink
-#define PLAN_SITE_ALPHA 128 // of 255; a structure in hand is as see-through as an ordered one (units/build_preview.c)
+#define PLAN_ORDER_TICKS 6 // ticks; the next five frames (0.5 s) show an order, however soon after its key it is given
 #define PLAN_COMMAND_LEN 32 // bytes; a command word ("CmdAttackGround") or a rawcode
 
 /* What a machine chose, a bit for each box of the Multiplayer page. With none it takes no part, as a computer player,
@@ -54,11 +54,11 @@ static struct { cstring_t cvar; uint8_t bit; } const plan_options[] = {
 
 /* What one machine shows the others. */
 typedef struct {
-    uint8_t choice;  /* PLANS_* */
-    bool armed;      /* its next click gives an order: a command waits for its target, or an item it holds for its place */
-    uint8_t player;  /* player number */
-    uint16_t name;   /* G_NameConfigstring's index of the one its pointer goes by; 0 before its first report */
-    uint32_t sees;   /* the slots whose plans it is shown now */
+    uint8_t choice; /* PLANS_* */
+    uint8_t player; /* player number */
+    bool named;     /* its name was asked for (look.name) */
+    bool armed;     /* its next click gives an order: a command waits for its target, or an item it holds for its place */
+    uint8_t hold;   /* ticks that order goes on being shown, also if it was given or taken back by now */
     struct {
         bool on;       /* over the world */
         uint8_t alpha; /* 0 not shown */
@@ -68,22 +68,28 @@ typedef struct {
     char pressed[PLAN_COMMAND_LEN]; /* the command that runs now; empty between commands */
     char command[PLAN_COMMAND_LEN]; /* the one that is armed; empty once its icon is looked up */
     bool by_item;                   /* an item armed it */
-    uint8_t interaction;            /* wc3PointerInteraction_t */
-    uint16_t model, icon;           /* CS_MODELS, CS_IMAGES */
-    uint16_t area, radius;          /* CS_IMAGES, world units */
+    struct { uint16_t image, radius; } area; /* what its own pointer carries now: CS_IMAGES, world units */
+    peerPointer_t look; /* its pointer as the others are shown it, but for its place, its colour and its strength */
     struct {
         uint32_t id;            /* the structure in its hand; 0 none */
         uint16_t width, height; /* texels of its path texture */
         peerGhost_t ghost;      /* its look */
+        bool placed;            /* the next two are this tick's */
+        vec2_t at;              /* where the click would put it on the building grid */
+        edict_t *under;         /* the structure there that it is built on; NULL none */
     } site;
 } plan_t;
 
 /* All that one machine is shown, on its way into a frame. */
 typedef struct {
-    uint8_t choice; /* PLANS_*, the machine's own */
+    gameClient_t *viewer;
+    uint8_t choice;            /* PLANS_*, its own */
+    uint8_t colors[MAX_PEERS]; /* the others' team colours as it sees them, by slot */
     peersHeader_t count;
     peerPointer_t pointers[MAX_PEERS];
     peerGhost_t ghosts[MAX_PEER_GHOSTS];
+    uint16_t before[MAX_PEER_GHOSTS]; /* how many sites its player has before each ghost */
+    uint16_t sites[MAX_PLAYERS];      /* how many each player has so far */
     peerMark_t marks[MAX_PEER_MARKS];
     uint32_t left_out;
 } planView_t;
@@ -94,7 +100,9 @@ static uint32_t plans_watched; /* the slots whose cursor or next order somebody 
 
 _Static_assert(MAX_PEERS == 8 * sizeof(((edict_t *)0)->selected), "a plan for each selection bit");
 
-static plan_t *G_ClientPlan(gameClient_t const *client) { return plans + __builtin_ctz(G_ClientViewBit(client)); }
+static uint32_t G_PlanSlot(gameClient_t const *client) { return (uint32_t)__builtin_ctz(G_ClientViewBit(client)); }
+
+static plan_t *G_ClientPlan(gameClient_t const *client) { return plans + G_PlanSlot(client); }
 
 /* The client that plays the plan's player in the game now; NULL when it takes no part, only watches, was taken out or
  * has left. */
@@ -111,6 +119,17 @@ static bool G_PlanShared(plan_t const *viewer, plan_t const *shown) {
            G_PlayerTreatsPlayerAsAlly(shown->player, viewer->player) && G_FowPlayersShareVision(viewer->player, shown->player);
 }
 
+/* The slots whose plans the machine in this one may see now. A cinematic hides the player's own interface, so it hides
+ * the others' too. */
+static uint32_t G_PlansSeen(uint32_t slot) {
+    plan_t const *plan = plans + slot;
+    gameClient_t const *viewer = plan->choice & PLANS_SEE ? G_PlanClient(plan) : NULL;
+    uint32_t seen = 0;
+    if (!viewer || viewer->ps.client_ui_state != CLIENT_UI_GAME) return 0;
+    FOR_LOOP(i, MAX_PEERS) if (i != slot && G_PlanClient(plans + i) && G_PlanShared(plan, plans + i)) seen |= 1u << i;
+    return seen;
+}
+
 /* One of the four choices (G_UserinfoCommand), told before begin and whenever the player changes it. A client that has
  * not said yet that it shares does not, so one that opted out is never shown for a moment. */
 bool G_SetPlanOption(edict_t *clent, cstring_t cvar, bool on) {
@@ -125,12 +144,13 @@ bool G_SetPlanOption(edict_t *clent, cstring_t cvar, bool on) {
 
 /* The client reports the same place again now and then, in case a report was lost: that is no move. The first report
  * names the pointer for good, after the person at a co-op guest's machine, whom the server knows once it plays, else
- * after the player: a map that counts kills in its players' names would fill the pool all items' names share. */
+ * after the player: a map that counts kills in its players' names would fill the pool all items' names share. A pool that
+ * is full already is not asked again, as it answers every time with a search and a line in the log. */
 void G_PlanPointer(edict_t *clent, inputCmd_t const *cmd) {
     plan_t *plan = G_ClientPlan(clent->client);
-    if (!plan->name) {
+    if (!plan->named) {
         cstring_t const guest = G_ClientViewName(clent);
-        plan->name = G_NameConfigstring(guest ? guest : clent->client->ps.name);
+        plan->look.name = G_NameConfigstring(guest ? guest : clent->client->ps.name), plan->named = true;
     }
     if (cmd->pointer.on) {
         if (!plan->pointer.on || plan->pointer.x != cmd->pointer.x || plan->pointer.y != cmd->pointer.y) plan->pointer.rest = 0;
@@ -153,12 +173,12 @@ void G_PlanArmed(edict_t const *clent) {
     plan_t *plan = G_ClientPlan(clent->client);
     memcpy(plan->command, plan->pressed, sizeof(plan->command));
     plan->by_item = clent->client->menu.ability_item != NULL;
-    plan->icon = 0;
+    plan->look.icon = 0;
 }
 
 void G_PlanArea(edict_t const *clent, int32_t image, float radius) {
     plan_t *plan = G_ClientPlan(clent->client);
-    plan->area = (uint16_t)image, plan->radius = (uint16_t)MIN(radius, UINT16_MAX);
+    plan->area.image = (uint16_t)image, plan->area.radius = (uint16_t)MIN(radius, UINT16_MAX);
 }
 
 /* The icon the player clicked: the item's, else the command button's as the player's own card shows it. */
@@ -194,32 +214,43 @@ static void G_PlanSiteLook(plan_t *plan, uint32_t id) {
     plan->site.ghost = (peerGhost_t){ .model = (uint16_t)look.model, .scale = look.scale, .angle = look.angle, .frame = look.frame };
 }
 
-/* The player's own pointer was written (UI_UpdateCursorPresentation), after each of its commands and once a tick. */
+/* The player's own pointer was written (UI_UpdateCursorPresentation), after each of its commands and once a tick.
+ *
+ * An order that is given or taken back leaves the player's own pointer at once. The others see it a while longer
+ * (PLAN_ORDER_TICKS): who knows the keys, or has Quick Cast click for them, is done with it before the next frame, and
+ * it was in none. */
 void G_PlanCursor(gameClient_t *client) {
     plan_t *plan = G_ClientPlan(client);
     uint32_t *stats = client->ps.stats;
     uint32_t site;
 
     plan->armed = client->menu.on_entity_selected || client->menu.on_location_selected;
-    if (!plan->armed) plan->icon = plan->area = plan->radius = 0, *plan->command = '\0';
-    if (!(plans_watched & G_ClientViewBit(client))) return;
+    if (!plan->armed) *plan->command = '\0';
+    if (!(plans_watched & G_ClientViewBit(client))) {
+        plan->hold = 0; /* what nobody saw being aimed is over for whoever starts to watch */
+        return;
+    }
     stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_REPORT;
     site = plan->armed ? G_PlacedStructure(client) : 0;
     if (site != plan->site.id) G_PlanSiteLook(plan, site);
-    plan->model = (uint16_t)stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL];
+    if (site) plan->hold = 0; /* once placed it stands on as an ordered site */
+    if (!plan->armed && plan->hold) return;
+    plan->look.model = (uint16_t)stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL];
     /* A ping about to be given is no plan of its own: the others get the ping. */
-    plan->interaction = stats[UI_PLAYERSTAT_CURSOR_INTERACTION] == WC3_POINTER_SIGNALING ? WC3_POINTER_IDLE
-                                                                                        : (uint8_t)stats[UI_PLAYERSTAT_CURSOR_INTERACTION];
-    if (plan->interaction == WC3_POINTER_HOLDING) plan->icon = (uint16_t)stats[UI_PLAYERSTAT_CURSOR_IMAGE];
-    else if (site) plan->icon = 0;
-    else if (*plan->command) plan->icon = G_PlanIcon(client, plan);
+    plan->look.interaction = stats[UI_PLAYERSTAT_CURSOR_INTERACTION] == WC3_POINTER_SIGNALING ? WC3_POINTER_IDLE
+                                                                                             : (uint8_t)stats[UI_PLAYERSTAT_CURSOR_INTERACTION];
+    plan->look.area = plan->area.image, plan->look.area_radius = plan->area.radius;
+    if (!plan->armed || site) plan->look.icon = 0;
+    else if (plan->look.interaction == WC3_POINTER_HOLDING) plan->look.icon = (uint16_t)stats[UI_PLAYERSTAT_CURSOR_IMAGE];
+    else if (*plan->command) plan->look.icon = G_PlanIcon(client, plan), plan->hold = PLAN_ORDER_TICKS;
     *plan->command = '\0';
 }
 
 /* How strongly the pointer is shown: at full strength while it moves or aims, then fading. A pause does not count as
- * rest: players stop the game to show each other something. */
+ * rest, nor against an order just given: players stop the game to show each other something. */
 static void G_FadePlan(plan_t *plan, bool paused) {
-    bool const shown = plan->pointer.on && (plan->armed || plan->pointer.rest < PLAN_REST_MSEC);
+    if (plan->hold && !paused) plan->hold--;
+    bool const shown = plan->pointer.on && (plan->armed || plan->hold || plan->pointer.rest < PLAN_REST_MSEC);
     uint8_t const step = plan->pointer.on ? PLAN_FADE_STEP : PLAN_LEAVE_STEP;
     plan->pointer.alpha = shown ? 255 : (uint8_t)(plan->pointer.alpha - MIN(plan->pointer.alpha, step));
     if (!paused) plan->pointer.rest += FRAMETIME;
@@ -229,20 +260,11 @@ static void G_FadePlan(plan_t *plan, bool paused) {
  * A paused game writes none, so there a change writes them. */
 void G_RunAllyPlans(bool paused) {
     uint32_t const watched = plans_watched;
-    uint32_t playing = 0;
 
     plans_watched = 0;
-    FOR_LOOP(i, MAX_PEERS) if (G_PlanClient(plans + i)) playing |= 1u << i;
+    FOR_LOOP(i, MAX_PEERS) if (plans[i].choice & PLANS_SEE_POINTERS) plans_watched |= G_PlansSeen(i);
     FOR_LOOP(i, MAX_PEERS) {
-        plan_t *plan = plans + i;
-        plan->sees = 0;
-        /* A cinematic hides the player's own interface, so it hides the others' too. */
-        if (!(plan->choice & PLANS_SEE) || !(playing & 1u << i) ||
-            G_PlanClient(plan)->ps.client_ui_state != CLIENT_UI_GAME) continue;
-        FOR_LOOP(j, MAX_PEERS) if (j != i && (playing & 1u << j) && G_PlanShared(plan, plans + j)) plan->sees |= 1u << j;
-        if (plan->choice & PLANS_SEE_POINTERS) plans_watched |= plan->sees;
-    }
-    FOR_LOOP(i, MAX_PEERS) {
+        plans[i].site.placed = false;
         if (plans_watched & 1u << i) G_FadePlan(plans + i, paused);
         else memset(&plans[i].pointer, 0, sizeof(plans[i].pointer)); /* its client stops telling, so the place grows old */
     }
@@ -251,53 +273,67 @@ void G_RunAllyPlans(bool paused) {
         FOR_CLIENT_VIEWS(game.clients + i) UI_UpdateCursorPresentation(game.clients + i);
 }
 
-/* Where the click would put the structure: on the building grid, or on the one it is built on (a Haunted Gold Mine). */
-static vec2_t G_PlanSitePoint(plan_t const *plan) {
-    vec2_t at = { plan->pointer.x, plan->pointer.y };
-    edict_t *under = NULL;
-    WC3_SnapBuildPoint(&at, plan->site.width, plan->site.height);
-    return G_FindBuildOnTarget(plan->site.id, &at, &under) && under ? under->s.origin2 : at;
+/* Where the click would put the structure: on the building grid, or on the one it is built on (a Haunted Gold Mine on
+ * its mine). That one is looked for once a tick, among all entities, and it moves the structure only for a viewer who
+ * sees it as its builder does: a structure off the grid told of a mine that neither of them had found. */
+static vec2_t G_PlanSitePoint(plan_t *plan, uint32_t viewer) {
+    if (!plan->site.placed) {
+        plan->site.at = (vec2_t){ plan->pointer.x, plan->pointer.y }, plan->site.placed = true;
+        WC3_SnapBuildPoint(&plan->site.at, plan->site.width, plan->site.height);
+        G_FindBuildOnTarget(plan->site.id, &plan->site.at, &plan->site.under);
+    }
+    edict_t const *under = plan->site.under;
+    bool const known = under && G_SnapshotCanSeeEntity(plan->player, under) && G_SnapshotCanSeeEntity(viewer, under);
+    return known ? under->s.origin2 : plan->site.at;
 }
 
-static void G_ShowGhost(planView_t *view, peerGhost_t const *ghost) {
-    if (view->count.ghosts < MAX_PEER_GHOSTS) view->ghosts[view->count.ghosts++] = *ghost;
-    else view->left_out++;
+/* When the frame has no more room, the player with the most sites gives up the last one for another's: whoever queues a
+ * whole base with Shift leaves the rest of the team theirs. What a player holds comes before all that it has ordered. */
+static void G_ShowGhost(planView_t *view, peerGhost_t const *ghost, uint16_t before) {
+    uint32_t at = view->count.ghosts;
+    if (at < MAX_PEER_GHOSTS) view->count.ghosts++;
+    else {
+        view->left_out++, at = 0;
+        FOR_LOOP(i, MAX_PEER_GHOSTS) if (view->before[i] > view->before[at]) at = i;
+        if (view->before[at] <= before) return;
+    }
+    view->ghosts[at] = *ghost, view->before[at] = before;
 }
 
 /* A machine's pointer and, to whoever sees orders, what it is about to do there. Who sees orders but no cursors sees the
- * pointer only while it is armed, as that is where the order will go. */
-static void G_ShowPointer(planView_t *view, uint32_t slot, uint8_t color) {
-    plan_t const *plan = plans + slot;
-    bool const order = plan->armed && view->choice & PLANS_SEE_ORDERS;
+ * pointer only with one, as that is where the order will go. */
+static void G_ShowPointer(planView_t *view, uint32_t slot) {
+    plan_t *plan = plans + slot;
+    bool const order = (plan->armed || plan->hold) && view->choice & PLANS_SEE_ORDERS;
     if (!plan->pointer.alpha || !(order || view->choice & PLANS_SEE_CURSORS)) return;
     peerPointer_t *pointer = &view->pointers[view->count.pointers++];
-    *pointer = (peerPointer_t){
-        .id = (uint8_t)slot, .color = color, .alpha = plan->pointer.alpha, .interaction = plan->interaction,
-        .x = plan->pointer.x, .y = plan->pointer.y, .model = plan->model, .name = plan->name,
-    };
-    if (!order) return;
-    pointer->icon = plan->icon, pointer->area = plan->area, pointer->area_radius = plan->radius;
-    if (!plan->site.id) return;
+    *pointer = plan->look;
+    pointer->id = (uint8_t)slot, pointer->color = view->colors[slot], pointer->alpha = plan->pointer.alpha;
+    pointer->x = plan->pointer.x, pointer->y = plan->pointer.y;
+    if (!order) pointer->icon = pointer->area = pointer->area_radius = 0;
+    if (!order || !plan->site.id) return;
     pointer->model = 0; /* the structure in its hand stands for the pointer, as on the player's own screen */
-    vec2_t const at = G_PlanSitePoint(plan);
+    vec2_t const at = G_PlanSitePoint(plan, view->viewer->ps.number);
     peerGhost_t ghost = plan->site.ghost;
-    ghost.x = (int16_t)at.x, ghost.y = (int16_t)at.y, ghost.color = color;
-    ghost.alpha = (uint8_t)(PLAN_SITE_ALPHA * plan->pointer.alpha / 255);
-    G_ShowGhost(view, &ghost);
+    ghost.x = peers_coord(at.x), ghost.y = peers_coord(at.y), ghost.color = pointer->color;
+    ghost.alpha = (uint8_t)(WC3_BUILD_SITE_INDICATOR_ALPHA * pointer->alpha / 255);
+    G_ShowGhost(view, &ghost, 0);
 }
 
 /* An ordered site stays its owner's private edict; the others get its look (server/sv_ents.c, SVF_OWNER_ONLY). */
-static void G_ShowSite(planView_t *view, edict_t const *ent, uint8_t color) {
+static void G_ShowSite(planView_t *view, edict_t const *ent) {
+    uint32_t const player = ent->s.player;
+    uint8_t const color = (uint8_t)G_ViewedTeamColor(view->viewer, player, G_GetPlayerClientByNumber(player)->ps.color);
     G_ShowGhost(view, &(peerGhost_t){
-        .x = (int16_t)ent->s.origin.x, .y = (int16_t)ent->s.origin.y, .model = (uint16_t)ent->s.model, .color = color,
-        .alpha = ent->vertex_color.a, .scale = ent->s.scale, .angle = ent->s.angle, .frame = ent->s.frame });
+        .x = peers_coord(ent->s.origin.x), .y = peers_coord(ent->s.origin.y), .model = (uint16_t)ent->s.model, .color = color,
+        .alpha = ent->vertex_color.a, .scale = ent->s.scale, .angle = ent->s.angle, .frame = ent->s.frame }, view->sites[player]++);
 }
 
 /* One mark for each machine in `by` that has the entity selected. */
-static void G_ShowMarks(planView_t *view, edict_t const *ent, uint32_t by, uint8_t const colors[MAX_PEERS]) {
+static void G_ShowMarks(planView_t *view, edict_t const *ent, uint32_t by) {
     for (; by; by &= by - 1) {
         if (view->count.marks < MAX_PEER_MARKS)
-            view->marks[view->count.marks++] = (peerMark_t){ .entity = (uint16_t)ent->s.number, .color = colors[__builtin_ctz(by)] };
+            view->marks[view->count.marks++] = (peerMark_t){ .entity = (uint16_t)ent->s.number, .color = view->colors[__builtin_ctz(by)] };
         else view->left_out++;
     }
 }
@@ -319,25 +355,23 @@ static uint32_t G_FitPlans(planView_t *view, uint32_t size) {
 /* The BZ_GAME_DATAGRAM_PEERS section for one machine; 0 when nobody shows it anything. */
 uint32_t G_WriteAllyPlans(edict_t const *clent, uint8_t *data, uint32_t size) {
     gameClient_t *viewer = clent ? clent->client : NULL;
-    plan_t const *plan = viewer ? G_ClientPlan(viewer) : NULL;
-    planView_t view = { .choice = plan ? plan->choice : 0 };
-    uint8_t colors[MAX_PEERS] = { 0 };
+    uint32_t const seen = viewer ? G_PlansSeen(G_PlanSlot(viewer)) : 0;
     uint32_t players = 0; /* whose ordered sites it sees */
 
-    if (!plan || !plan->sees) return 0;
-    FOR_LOOP(i, MAX_PEERS) if (plan->sees & 1u << i) {
+    if (!seen) return 0;
+    planView_t view = { .viewer = viewer, .choice = G_ClientPlan(viewer)->choice };
+    FOR_LOOP(i, MAX_PEERS) if (seen & 1u << i) {
         uint32_t const player = plans[i].player;
-        colors[i] = (uint8_t)G_ViewedTeamColor(viewer, player, G_GetPlayerClientByNumber(player)->ps.color);
-        if (plan->choice & PLANS_SEE_ORDERS) players |= 1u << player;
-        G_ShowPointer(&view, i, colors[i]);
+        view.colors[i] = (uint8_t)G_ViewedTeamColor(viewer, player, G_GetPlayerClientByNumber(player)->ps.color);
+        if (view.choice & PLANS_SEE_ORDERS) players |= 1u << player;
+        G_ShowPointer(&view, i);
     }
-    players &= ~(1u << plan->player); /* its own player's come with its snapshot */
+    players &= ~(1u << viewer->ps.number); /* its own player's come with its snapshot */
     FILTER_EDICTS(ent, ent->inuse) {
-        uint32_t const by = plan->choice & PLANS_SEE_SELECTIONS ? ent->selected & plan->sees : 0;
-        if (G_IsBuildPreview(ent) && (players & 1u << ent->s.player))
-            G_ShowSite(&view, ent, (uint8_t)G_ViewedTeamColor(viewer, ent->s.player, G_GetPlayerClientByNumber(ent->s.player)->ps.color));
+        uint32_t const by = view.choice & PLANS_SEE_SELECTIONS ? ent->selected & seen : 0;
+        if (G_IsBuildPreview(ent) && (players & 1u << ent->s.player)) G_ShowSite(&view, ent);
         /* A mark names its entity, so one in the fog would tell that it is there. */
-        if (by && G_SnapshotCanSeeEntity(viewer->ps.number, ent)) G_ShowMarks(&view, ent, by, colors);
+        if (by && G_SnapshotCanSeeEntity(viewer->ps.number, ent)) G_ShowMarks(&view, ent, by);
     }
     if (size < sizeof(view.count) || !G_FitPlans(&view, size)) return 0;
     if (view.count.pointers)

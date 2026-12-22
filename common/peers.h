@@ -16,7 +16,8 @@
 
 #define MAX_PEERS 32 // pointers; one for each machine of a game: 28 player slots and 4 machines that share a player
 #define MAX_PEER_GHOSTS 64 // structures; one under each pointer and as many again that builders are on their way to
-#define MAX_PEER_MARKS 384 // selected entities; twelve, a full selection, for each pointer
+#define MAX_PEER_MARKS 744 // selected entities; 24, a full selection, for each pointer but the viewer's own. With all the
+                           // rest a section has 4884 bytes then, of the MAX_GAME_DATAGRAM_SIZE it shares
 
 typedef struct {
     uint8_t pointers, ghosts; /* records that follow, at most MAX_PEERS and MAX_PEER_GHOSTS */
@@ -70,5 +71,9 @@ static inline uint32_t peers_size(peersHeader_t const *header) {
     return header->pointers * (uint32_t)sizeof(peerPointer_t) + header->ghosts * (uint32_t)sizeof(peerGhost_t) +
            header->marks * (uint32_t)sizeof(peerMark_t);
 }
+
+/* A world coordinate as the records and a client's report have it. A place next to the last one that fits may not: a
+ * structure is moved onto a grid. */
+static inline int16_t peers_coord(float value) { return (int16_t)MAX(INT16_MIN, MIN(INT16_MAX, value)); }
 
 #endif
