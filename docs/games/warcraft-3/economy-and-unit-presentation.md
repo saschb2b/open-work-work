@@ -202,9 +202,10 @@ reservoir. Invulnerable mines continue to omit the health bar while retaining th
 
 ### Gold Mine Workers
 
-An option beyond 1.29.2, Reforged 2.0's counter (issue #565): with Options, Interface, Mine Workers on
-(`cl_mine_workers 1`, off by default) a white number over each mine says how many of the player's own workers harvest
-it. It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, which holds the one occupant at a time.
+An addition beyond 1.29.2, Reforged 2.0's counter (issue #565): a white number over each mine says how many of the
+player's own workers harvest it. It is on until the player turns off Options, Interface, Mine Workers
+(`cl_mine_workers 0`), as the [owner decided](../../project-decisions.md#beyond-retail) for such additions.
+It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, which holds the one occupant at a time.
 `S_GoldMineOfWorker` (`s_goldmine.c`) names the mine a worker works:
 
 - a Peasant or Peon whose move is `CAbilityGoldMine` with a valid remembered `resource_goal` (walking there, inside,
@@ -215,12 +216,13 @@ it. It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, w
 A worker sent elsewhere drops out at once; a dead one does not count.
 
 The client's cvar is a `CVAR_USERINFO` preference ([game timer](time-of-day.md#game-timer) has the path): the game
-keeps one bit per client (`hud_mine_workers.c`, not saved) and counts only for players who turned it on. Each
-(mine, player) pair with workers gets a permanent text tag, sent with `G_SendTextTag` to that player alone, attached to
-the mine 210 units over its origin (just above a Gold Mine's roof) at height 0.03 of the viewport, larger than the
-0.024 gain texts. Ids sit above `MAX_TEXTTAGS`, so script text tags never collide. A tag is sent only when its count
-changes; at 0 it is removed, so an empty mine shows nothing. `G_ClientBegin` resends every label. 64 labels are kept
-(24 players on two mines each, with room); past that one log line names the mine.
+keeps one bit per client (`hud_mine_workers.c`, not saved) and counts only for players who have it on. A cutscene hides
+the interface, so it takes these numbers away too until it ends. Each (mine, player) pair with workers gets a permanent
+text tag, sent with `G_SendTextTag` to that player alone, attached to the mine 210 units over its origin (just above a
+Gold Mine's roof) at height 0.03 of the viewport, larger than the 0.024 gain texts. Ids sit above `MAX_TEXTTAGS`, so
+script text tags never collide. A tag is sent only when its count changes; at 0 it is removed, so an empty mine shows
+nothing. `G_ClientBegin` resends every label. 64 labels are kept (24 players on two mines each, with room); past that
+one log line names the mine.
 
 Look follows interface.md's spatial-label rule: a bare number, no "/5", because saturation differs with the distance
 to the hall and the race. Only the player's own workers count, so an enemy's or an ally's mine shows nothing; whether

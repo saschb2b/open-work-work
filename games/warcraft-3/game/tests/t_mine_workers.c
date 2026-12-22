@@ -238,6 +238,34 @@ TEST(wc3_mine_workers, the_option_off_shows_nothing) {
     mwk_end(&saved, old, rows);
 }
 
+/* A cutscene hides the player's interface and the counts with it, which stood over every mine its camera passed. They
+ * are back when it ends. */
+TEST(wc3_mine_workers, a_cutscene_hides_the_counts) {
+    struct game_import const saved = gi;
+    slkTestData_t *rows = parse_slk_string(mwk_slk), *old = G_SetSLKRows("AbilityData", rows);
+    uint32_t const ui = game.clients[0].ps.client_ui_state;
+    edict_t *mine;
+
+    mwk_begin();
+    game.clients[0].ps.client_ui_state = CLIENT_UI_GAME;
+    mine = mwk_mine(0);
+    T_ASSERT(harvest_gold_order(mwk_worker(MAKEFOURCC('h','p','e','a'), 0, 0), mine));
+    mwk_frame();
+    T_NOT_NULL(mwk_label_for(mine));
+    game.clients[0].ps.client_ui_state = CLIENT_UI_CINEMATIC;
+    mwk_frame();
+    T_EQ(mwk.nlabels, 1);
+    T_ASSERT(mwk.labels[0].remove);
+    mwk_frame();
+    T_EQ(mwk.nlabels, 0);
+    game.clients[0].ps.client_ui_state = CLIENT_UI_GAME;
+    mwk_frame();
+    T_NOT_NULL(mwk_label_for(mine));
+
+    game.clients[0].ps.client_ui_state = ui;
+    mwk_end(&saved, old, rows);
+}
+
 /* The real scheduler sends the labels, and a client that begins again (a load, a rejoin) is sent them anew. */
 TEST(wc3_mine_workers, the_frame_sends_labels_and_a_begin_sends_them_again) {
     struct game_import const saved = gi;

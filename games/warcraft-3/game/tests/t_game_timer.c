@@ -2,10 +2,10 @@
 /*
  * t_game_timer.c — the optional elapsed-game timer under the day/night clock (issue #564, as Reforged 2.0 added).
  *
- * Off by default, so the HUD stays 1.29.2's. The player's Options row (cl_game_timer, which the client tells the game
- * as "userinfo cl_game_timer <0|1>") or "/time" typed into chat turns it on: the console then carries one text frame
- * bound to UI_STAT_GAME_CLOCK_TEXT, and the player's UI_PLAYERSTAT_GAME_CLOCK holds the game's elapsed seconds, the
- * simulation frames run (level.framenum), so it follows game speed, stands still while paused and survives a save.
+ * On until the player turns it off, with the Options row (cl_game_timer, which the client tells the game as "userinfo
+ * cl_game_timer <0|1>") or "/time" typed into chat. While it is on the console carries one text frame bound to
+ * UI_STAT_GAME_CLOCK_TEXT, and the player's UI_PLAYERSTAT_GAME_CLOCK holds the game's elapsed seconds, the simulation
+ * frames run (level.framenum), so it follows game speed, stands still while paused and survives a save.
  */
 #include "test.h"
 #include "t_utils.h"
@@ -50,7 +50,7 @@ static edict_t *gtm_setup(void) {
     return ent;
 }
 
-TEST(wc3_game_timer, off_by_default_the_console_shows_no_timer) {
+TEST(wc3_game_timer, turned_off_the_console_shows_no_timer) {
     edict_t *ent = gtm_setup();
     T_EQ(gtm_console(ent), 0u);
     level.framenum = 100;

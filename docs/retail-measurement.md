@@ -219,7 +219,9 @@ python3 tools/oww.py loop
 For visual work use the same scripted inputs and `python3 tools/oww.py compare before.jpg after.jpg retail.jpg`.
 The last line measures both frames against retail. Use `--crop x,y,w,h` for an affected region and inspect
 the [whole frames](pull-requests.md#pictures) for final evidence. A smaller pixel difference alone cannot
-prove that behavior matches.
+prove that behavior matches. A melee picture shows [additions](project-decisions.md#beyond-retail) that 1.29.2 lacks.
+Leave them out of a comparison with
+`oww shot ... -- +set cl_game_timer 0 +set cl_mine_workers 0 +set cl_deny_indicator 0`.
 
 ### Probe format
 
