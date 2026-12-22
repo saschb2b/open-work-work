@@ -1,0 +1,13 @@
+// Imported by ai-gather-held.j. After command 1 every worker the engine offers goes to wood, once a second.
+function main takes nothing returns nothing
+    call InitAI()
+    call SetMeleeAI()
+    call CreateCaptains()
+    loop
+        if CommandsWaiting() > 0 then
+            call ClearHarvestAI()
+            call HarvestWood(0, 20)
+        endif
+        call Sleep(1.0)
+    endloop
+endfunction

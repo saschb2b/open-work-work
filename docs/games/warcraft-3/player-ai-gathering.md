@@ -59,8 +59,10 @@ The units, from `Units\UnitAbilities.slk`:
 
 ## Workers
 
-`G_BotHarvest` picks the nearest free units to the town for which `S_HarvestGathers(unit, resource)` holds
-(`s_harvest_lumber.c`), by ability class (`code` of the unit's ability, so a map's own `A0xx` on `Aaha` counts):
+`G_BotHarvest` picks the [newest](#which-worker-a-pass-sends) free units for which `S_HarvestGathers(unit, resource)`
+holds (`s_harvest_lumber.c`), by ability class (`code` of the unit's ability, so a map's own `A0xx` on `Aaha` counts).
+A unit is not free while the script has it in hand: released with `RemoveGuardPosition`, hidden, or on an order the
+script gave it ([units a script takes](player-ai-released-units.md)).
 
 | Resource | Ability class |
 |---|---|
@@ -80,8 +82,9 @@ script `ClearHarvestAI` + `HarvestWood(0, 20)` every second: the starting Peasan
 creation orders, all went to trees at the first pass, and a recycled woodcutter took the two mine orders, then
 851974 and `smart` on a tree at the next pass. With `HarvestGold(0, 20)` the recycled worker got a third 851974 and
 `harvest`. A Peasant without cargo is ordered through `G_BotGatherer`: 851974, then `smart` on the tree or
-`harvest` on the mine, which map triggers see. Other workers and a worker carrying resources keep the silent start
-below; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
+`harvest` on the mine, which map triggers see. A Ghoul and a Wisp sent to a tree get the same 851974 and `smart`
+(`ai-harvest-released.j`). A worker of a Haunted or Entangled Mine and one carrying resources keep the silent start
+above; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
 seconds. `t_ai_recycled_wood.c` covers both resources, a map-ordered worker, shutdown, slot reuse and a load.
 
 A member counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
