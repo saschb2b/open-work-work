@@ -66,9 +66,10 @@ BZ_ABILITY_PROC(CAbilityEntanglingRoots) {
         /* Fix (#1816): the first tick falls as the roots take hold. 1.29.2's level 1 ticked at 0.71, 1.71 ... nine
          * times for 135; one interval later, the engine dealt eight for 120. */
         slot->next_tick = G_Time();
-        /* Roots interrupt active channels but are not a stun/silence: the
-         * victim may still issue otherwise legal spell casts afterwards. */
-        S_SpellCancelChannel(target);
+        /* Roots end the unit's order, an active channel included, but are not a stun/silence: the victim takes new
+         * orders and may still issue otherwise legal spell casts. Fix (#2139): only the channel ended, so a rooted
+         * walker walked on and an attacker struck again afterwards, which 1.29.2's do not (s_bind.c). */
+        S_RootsEndOrder(target);
         unit_status_enabletargetart(target, slot, "origin");
         return true;
     }

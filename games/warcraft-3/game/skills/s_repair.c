@@ -323,8 +323,7 @@ static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bo
     return target->health.value < target->health.max_value;
 }
 
-static float repair_range(edict_t *ent, edict_t const *target) {
-    AbilityData_t const *data = repair_data(ent);
+static float repair_range(AbilityData_t const *data, edict_t const *target) {
     float range = data ? MAX(0.0f, data->level[0].range) : 0.0f;
 
     /* Repair DataE is the naval range bonus. Warsmash applies it only to unit
@@ -339,19 +338,23 @@ static float repair_range(edict_t *ent, edict_t const *target) {
  * next movement step here: doing so makes walk hand off early, then the work
  * state immediately fail the same range check before applying repair/build
  * progress, producing a walk/work oscillation with zero HP/progress change. */
-static bool repair_in_range(edict_t *ent, edict_t *target) {
-    float footprint;
-    float range;
-
-    if (!ent || !target) return false;
-    range = repair_range(ent, target);
+static bool repair_reaches(edict_t const *ent, edict_t *target, AbilityData_t const *data) {
+    float const range = repair_range(data, target);
     if (G_UnitIsStructure(target)) {
-        footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2);
-        if (footprint < FLT_MAX) {
-            return footprint <= ent->collision + range;
-        }
+        float const footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2);
+        if (footprint < FLT_MAX) return footprint <= ent->collision + range;
     }
-    return M_DistanceToGoal(ent) <= ent->collision + target->collision + range;
+    return Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision + target->collision + range;
+}
+
+static bool repair_in_range(edict_t *ent, edict_t *target) {
+    return ent && target && repair_reaches(ent, target, repair_data(ent));
+}
+
+/* A net and roots keep the worker from repairing even what it stands beside, Purge's pause from walking there. 1.29.2
+ * refuses the order then (net-new-orders.j, #2139); ours took it and marched on the spot. */
+static bool repair_held_back(edict_t const *ent, edict_t *target, uint32_t code) {
+    return S_BindBarsWork(ent) || (S_UnitIsBound(ent) && !repair_reaches(ent, target, G_AbilityData(code)));
 }
 
 static void repair_set_work(edict_t *ent) {
@@ -475,7 +478,7 @@ static bool repair_prepare_approach(edict_t *ent) {
     bool found;
 
     if (!ent || !building) return false;
-    interaction_range = ent->collision + repair_range(ent, building);
+    interaction_range = ent->collision + repair_range(repair_data(ent), building);
 
     /* Mobile mechanical units are live movement goals, not static pathing
      * footprints. Following the entity also lets Repair track a target that
@@ -720,6 +723,13 @@ static umove_t repair_generic_move_walk = { "walk", ai_repair_walk, NULL, CAbili
 static umove_t repair_generic_move_work = { "stand work", ai_repair, NULL, CAbilityRepairGeneric };
 static umove_t repair_legacy_move_work = { "stand work", ai_repair_legacy, NULL, CAbilityRepair };
 
+/* A stun or a pause takes the hammer away (S_WorkStartsOver). The worker's walk finds it in reach and takes it up again. */
+void S_RepairStartsOver(edict_t *ent) {
+    if (ent->currentmove == &repair_legacy_move_work) return; /* has no walk; its building goes on without a pose */
+    repair_loop_sound(ent, false);
+    unit_setmove(ent, ent->currentmove == &repair_generic_move_work ? &repair_generic_move_walk : &repair_move_walk);
+}
+
 /* Renderer presentation must follow actual Repair work, not an assigned or
  * approaching worker. An unfinished Human building can have several workers;
  * only a live worker executing the work move contributes progress. */
@@ -848,7 +858,7 @@ bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred) {
             primary = true;
         }
     }
-    if (!repair_target_valid(ent, target, code, primary)) return false;
+    if (!repair_target_valid(ent, target, code, primary) || repair_held_back(ent, target, code)) return false;
     /* Fix (#3322): ours answered true to a player without money, sent the worker and stopped it later. 1.29.2 answers
      * false without an event, and the order before it goes on. */
     if (repair_order_short(ent, target, code)) return false;
@@ -1093,7 +1103,8 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
         return false;
     }
 
-    /* Fix (#3322): nothing named the missing resource. 1.29.2 shows one line for all the workers and keeps the cursor. */
+    /* Fix (#3322): nothing named the missing resource. 1.29.2 shows one line for all the workers and keeps the cursor. So
+     * it does for one in Purge's pause at a building out of its reach (input-held-clicks.j, #2139). */
     cstring_t missing = NULL;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
         if (G_IssueUnitTargetOrder(ent, repair_order(ent), target,
@@ -1102,6 +1113,7 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
             issued = true;
         } else if (!missing && (code = repair_find_code(ent, NULL, 0)) != 0) {
             missing = repair_order_short(ent, target, code);
+            if (!missing && repair_held_back(ent, target, code)) missing = "Notinrange";
         }
     }
     if (!issued && missing) G_ShowCommandErrorKey(clent, missing, NULL);

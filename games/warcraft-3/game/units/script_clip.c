@@ -9,9 +9,10 @@
  *
  * Only a unit that stands keeps such a clip (UNIT_FLAG_SCRIPT_CLIP, saved), and so does a building under construction. A
  * unit that works or fights shows it until its move ends, and one that walks does not take it. A pause or a stun makes
- * any walking unit a standing one.
+ * a walking, fighting or working unit a standing one.
  */
 #include "g_local.h"
+#include "skills/s_skills.h"
 #include "units/script_clip.h"
 
 #define CLIP_QUEUE_SIZE 256  // bytes; every name a unit has queued, as text. Maps queue one or two
@@ -38,9 +39,10 @@ bool G_KeepsScriptClip(edict_t const *unit, umove_t const *next) {
     return G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP) && clip_stands(unit->currentmove) && clip_stands(next);
 }
 
-/* A paused or stunned unit stands and goes on moving in place, also one that was stopped on its way; its walk comes back
- * with its next step. Ours froze them all in the pose they had. Returns whether its clip advances. */
+/* A paused or stunned unit stands and goes on moving in place, also one that was stopped on its way or at its work; its
+ * walk comes back with its next step. Ours froze them all in the pose they had. Returns whether its clip advances. */
 bool G_StoppedUnitStands(edict_t *unit) {
+    if (!M_IsDead(unit)) S_WorkStartsOver(unit);
     if (!clip_stays(unit)) return false;
     if (unit->currentmove->travel && !G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP) && !G_AnimationHasPrimary(unit->animation, "stand"))
         G_SetUnitAnimation(unit, "stand");

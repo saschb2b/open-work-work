@@ -147,7 +147,8 @@ therefore put the new creeps into the old one's camp. Wait a moment between the 
 Beside means within `[Misc] CreepCallForHelp` (600) to the other creep's edge. Whoever comes as a stranger calls nobody.
 A creep more than 2000 from the enemy, edge to edge, stays (`CREEP_ANSWER_RANGE`). Creeps under an order, walking
 home or unable to move stay too, and sleepers wake. A called creep with a spell for the occasion
-[throws it at once](creep-opening-spells.md).
+[throws it at once](creep-opening-spells.md). Nobody comes for an invulnerable enemy, and the creep it hit
+[steps back](flee-when-hit.md) (`creep-flee.j`, #2139).
 
 Measured with `creep-camp.j` (#2267) on [an empty map](creep-opening-spells.md#which-enemies-each-spell-wants). Every row
 agrees in both engines. Gnolls (radius 31) stand in a row, and the one at 0 sees a Footman (31) or is hit by one:

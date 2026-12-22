@@ -111,19 +111,18 @@ BZ_ABILITY_PROC(CAbilityCyclone) {
     }
     slot = S_SpellApplyTimedStatus(target->entity, buff, level,
                                     S_SpellResistantDuration(call->item->code, level, target->entity));
+    if (!slot) return false;
     /* Timed-status replacement clears payload; restore the applying rawcode. */
-    if (slot) {
-        slot->data = call->item->code;
-        S_DisableSource(slot, ent, call->item->code);
-        if (cyclone_is_lift_buff(slot->code)) {
-            slot->next_tick = original_height.bits;
-            cyclone_set_fly_height(target->entity, BZ_CYCLONE_LIFT_HEIGHT);
-        }
-        slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
-        unit_status_enabletargetart(target->entity, slot, NULL);
+    slot->data = call->item->code;
+    /* Fix (#3179, #2139): a stun, as in 1.29.2: the unit's order waits and goes on when it is down again. Ours put it on
+     * Hold Position for good. A map's own buff has no state by its rawcode (buff_states.c). */
+    slot->state_mask |= WC3_STATUS_STATE_STUNNED;
+    S_DisableSource(slot, ent, call->item->code);
+    if (cyclone_is_lift_buff(slot->code)) {
+        slot->next_tick = original_height.bits;
+        cyclone_set_fly_height(target->entity, BZ_CYCLONE_LIFT_HEIGHT);
     }
-    if (!slot) return false; /* Do not interrupt movement on allocation failure at impact time. */
-    target->entity->goalentity = NULL;
-    target->entity->currentmove = &holdpos_move_stand;
+    slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+    unit_status_enabletargetart(target->entity, slot, NULL);
     return true;
 }

@@ -1,0 +1,30 @@
+# The command cards of units a net, Entangling Roots or Purge hold (input-held-cards.j), 1024x768.
+wait 2
+move 500 150; console s1; wait 2; shot s01; wait 2.5
+move 500 150; console s2; wait 2; shot s02; wait 2.5
+move 500 150; console s3; wait 2; shot s03; wait 2.5
+move 500 150; console s4; wait 2; shot s04; wait 2.5
+move 500 150; console s5; wait 2; shot s05; wait 2.5
+move 500 150; console s6; wait 2; shot s06; wait 2.5
+move 500 150; console s7; wait 2; shot s07; wait 2.5
+move 500 150; console s8; wait 2; shot s08; wait 2.5
+move 500 150; console s9; wait 2; shot s09; wait 2.5
+move 500 150; console s10; wait 2; shot s10; wait 2.5
+move 500 150; console s11; wait 2; shot s11; wait 2.5
+move 500 150; console s12; wait 2; shot s12; wait 2.5
+move 500 150; console s13; wait 2; shot s13; wait 2.5
+move 500 150; console s14; wait 2; shot s14; wait 2.5
+move 500 150; console s15; wait 2; shot s15; wait 2.5
+move 500 150; console s16; wait 2; shot s16; wait 2.5
+move 500 150; console s17; wait 2; shot s17; wait 2.5
+move 500 150; console s18; wait 2; shot s18; wait 2.5
+move 500 150; console s19; wait 2; shot s19; wait 2.5
+move 500 150; console s20; wait 2; shot s20; wait 2.5
+move 500 150; console s21; wait 2; shot s21; wait 2.5
+move 500 150; console s22; wait 2; shot s22; wait 2.5
+move 500 150; console s23; wait 2; shot s23; wait 2.5
+move 500 150; console s24; wait 2; shot s24; wait 2.5
+move 500 150; console s25; wait 2; shot s25; wait 2.5
+move 500 150; console s26; wait 2; shot s26; wait 2.5
+move 500 150; console s27; wait 2; shot s27; wait 2.5
+wait 3

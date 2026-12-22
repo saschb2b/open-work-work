@@ -296,6 +296,7 @@ bool S_MilitiaTargetOrder(edict_t *worker, cstring_t order, edict_t *hall) {
     if (worker->s.player != hall->s.player) {
         return false;
     }
+    if (S_BindBarsWork(worker)) return false; /* under a net or roots (input-held-cards.j, #2139) */
     if (G_UnitHasFlag(worker, UNIT_FLAG_PAUSED) || G_UnitHasFlag(hall, UNIT_FLAG_PAUSED)) {
         return false;
     }

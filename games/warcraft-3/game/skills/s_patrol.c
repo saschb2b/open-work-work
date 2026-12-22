@@ -50,6 +50,7 @@ static void ai_patrol_walk(edict_t *ent) {
             return;
         }
     }
+    if (S_WalkWaits(ent)) return;
 
     float distance = M_DistanceToGoal(ent);
     float move_distance = unit_movedistance(ent);

@@ -281,6 +281,9 @@ tests are `wc3_spell_running.*`.
 Not measured: the inventory icon of an item that is held this way (ours stays bright), and a script that takes `BNcr`
 away. 1.29.2 has the Alchemist back in his own form 0.7 s later, ours leaves him in the rage's.
 
+A net and Entangling Roots darken a worker's buttons, every form and, the roots, Attack:
+[units held where they are](bound-units.md#the-command-card).
+
 ## The button of a form
 
 A unit in its other form keeps the ability's button in 1.29.2. Measured with

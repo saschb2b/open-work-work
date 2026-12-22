@@ -857,6 +857,16 @@ static void move_stand_without_translation(edict_t *self) {
         unit_setanimation(self, "stand");
 }
 
+/* A unit that is held where it is (s_bind.c) turns towards its way and stands, and its walk goes on once it is free, as
+ * 1.29.2's does (hold-keeps-order.j, #2139). The walk ended with the hold here, or went on marching on the spot. */
+bool S_WalkWaits(edict_t *self) {
+    if (S_UnitCanTranslate(self)) return false;
+    if (S_UnitIsBound(self) && self->goalentity) unit_changeangle(self);
+    move_route_wait_diag(self, false, MOVE_DIAG_NONE);
+    move_stand_without_translation(self);
+    return true;
+}
+
 /* Advance the unit one tick.  Avoidance is decided ONCE per tick in
  * unit_changeangle (which picks a free heading via unit_desired_heading and
  * turns the facing toward it); this function only commits the step.  WC3 moves a
@@ -902,6 +912,10 @@ static bool move_partial_step(edict_t *self, float dist, moveCollisionPolicy_t p
 
 static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t collision_policy, float share) {
     if (self->aiflags & AI_IMMOBILE) return;
+    if (S_UnitIsBound(self)) {
+        move_stand_without_translation(self);
+        return;
+    }
     G_BeginMovement(self);
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
     bool const wisp_egress = move_wisp_egress_tree_valid(self) &&
@@ -1057,7 +1071,7 @@ void unit_moveindirection_ignore_units(edict_t *self) {
  * selecting it again from the opposite side next think. Only Mine/drop-off
  * legs ignore live units. Both policies retain static pathing. */
 static bool move_snap_to_point(edict_t *self, vec2_t const *point, moveCollisionPolicy_t policy) {
-    if (!self || !point || (self->aiflags & AI_IMMOBILE))
+    if (!self || !point || (self->aiflags & AI_IMMOBILE) || S_UnitIsBound(self))
         return false;
     if (Vector2_distance(&self->s.origin2, point) > unit_movedistance(self) + 0.001f)
         return false;
@@ -1388,10 +1402,11 @@ static bool move_leg_queue(edict_t const *self, edict_t *b, float angle) {
 
 /* A paused unit can retain a chase move when its neighbour is hit. It cannot
  * advance or accumulate blocked frames, so nobody should queue behind it.
+ * Neither behind one that a stun or a net holds on its way.
  * Parked Attack-Move outer-ring units also stand still at ease (#2829). */
 static bool move_body_travelling(edict_t const *body) {
     return body->currentmove && body->currentmove->travel &&
-        !G_UnitHasFlag(body, UNIT_FLAG_PAUSED) && !S_MoveCrowdBodyIsParked(body);
+        !G_UnitHasFlag(body, UNIT_FLAG_PAUSED) && S_UnitCanTranslate(body) && !S_MoveCrowdBodyIsParked(body);
 }
 
 /* How a walker with a body waits at a unit in its way, before it slides round it (crowd-melee.md#the-clash). In
@@ -3237,10 +3252,10 @@ static vec2_t move_formation_slot(moveFormation_t const *form, edict_t *const *u
                         form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
 
-/* A unit that walks with its group: it can move and is not locked in a spell. Fix (#3314): one inside a gold mine goes
- * too, once it is out; it was left out here, so a player's right-click never reached it. */
+/* A unit that walks with its group: it can move, now or once its hold ends, and is not locked in a spell. Fix (#3314):
+ * one inside a gold mine goes too, once it is out; it was left out here, so a player's right-click never reached it. */
 static bool move_group_member(edict_t *ent) {
-    return S_UnitCanTranslate(ent) && ent->data.UnitBalance->speed > 0 && !S_SpellOrdersLocked(ent);
+    return S_UnitTakesWalk(ent) && ent->data.UnitBalance->speed > 0 && !S_SpellOrdersLocked(ent);
 }
 
 static uint32_t move_collect_selected(gameClient_t *client,
@@ -3454,9 +3469,9 @@ bool move_should_arrive(edict_t *ent, float move_distance) {
 
 /* move_is_blocked's counter; crowd says the unit is at the crowd standing on its goal (move_at_goal_crowd),
  * which counts as near the goal: a unit sliding round that crowd without gaining ground settles as one beside the
- * goal does. */
+ * goal does. A bound unit waits and is not blocked. */
 static bool move_count_blocked(edict_t *ent, float distance, float move_distance, bool crowd) {
-    if (!ent->movement) return false;
+    if (!ent->movement || S_UnitIsBound(ent)) return false;
     float const settle_distance = move_distance + ent->collision + MOVE_SLOT_MARGIN;
     if (ent->movement->last_distance >= 0) {
         /* move_last_distance is the *closest* the unit has come to its goal (a
@@ -3779,6 +3794,7 @@ static void ai_follow_walk(edict_t *ent) {
      * approach worked out the tick before, so a follower of a unit it cannot reach stood in its pocket, 481 from
      * the mate where 1.29.2's walked out to 358 (follow-stop.j f450). */
     if (!ent->movement) move_reset_progress(ent);
+    if (S_WalkWaits(ent)) return;
     unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, &ent->orders->follow_goal);
     if (ent->movement->flow_unreachable) {
         unit_setanimation(ent, "stand");
@@ -4132,16 +4148,11 @@ static void ai_move_walk(edict_t *ent) {
     float const lost = move_lost_reach(ent);
     bool blocked;
 
-    if (S_UnitIsCycloned(ent) || G_UnitStatusLevel(ent, MAKEFOURCC('B', 'E', 'e', 'r'))
-        || S_PurgeIsImmobilized(ent)) {
-        move_route_wait_diag(ent, false, MOVE_DIAG_NONE);
-        ent->stand(ent);
-        return;
-    }
     if ((lost > 0 && distance <= lost) || G_HeldOrderIsOver(ent)) {
         ent->stand(ent);
         return;
     }
+    if (S_WalkWaits(ent)) return;
 
     bool const item = S_SpellIsItemApproach(ent->goalentity);
     bool const first = ent->movement->last_distance < 0 && level.time - ent->movement->leg_started <= FRAMETIME;
@@ -4391,34 +4402,12 @@ bool move_is_active_order_walk(edict_t const *ent) {
     return ent && ent->currentmove == &move_move_walk;
 }
 
-bool S_UnitIsEntanglingRooted(edict_t const *unit) {
-    return unit && G_UnitStatusLevel(unit, MAKEFOURCC('B', 'E', 'e', 'r')); /* Distinct from generic ROOTED: Roots also disarms. */
-}
-
-bool S_UnitIsDisarmed(edict_t const *unit) {
-    return S_UnitIsEntanglingRooted(unit) ||
-           (unit && G_UnitStatusLevel(unit, MAKEFOURCC('B', 'm', 'l', 't')));
-}
-
-/* Move owns translation eligibility. False means the unit cannot change
- * position this tick (immobile, Cyclone, Entangling Roots, Ensnare, Purge
- * pause). Entangling Roots is also a disarm; attack owns that separate check. */
-bool S_UnitCanTranslate(edict_t const *unit) {
-    if (!unit) return false;
-    if (S_ManaFlareActive(unit)) return false;
-    if (G_UnitStandsFast(unit) || S_UnitIsCycloned(unit) ||
-        unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED) ||
-        unit_hasstatusstate(unit, WC3_STATUS_STATE_ROOTED) || S_PurgeIsImmobilized(unit)) return false;
-    return true;
-}
-
-/* Set the unit's move target and begin walking.
+/* Set the unit's move target and begin walking, or wait to while the unit is bound (s_bind.c).
  * goalentity must be a waypoint or any entity whose origin is the destination. */
 void order_move(edict_t *self, edict_t *target) {
     if (S_GoldMineWorkerIsInside(self))
         return;
-    if (G_UnitStandsFast(self) || S_UnitIsCycloned(self) || unit_hasstatusstate(self, WC3_STATUS_STATE_ROOTED)
-        || S_PurgeIsImmobilized(self))
+    if (G_UnitStandsFast(self) || S_UnitIsCycloned(self))
         return;
     S_SpellCancelChannel(self);
     move_cancel_displacement(self);

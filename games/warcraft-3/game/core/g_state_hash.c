@@ -7,16 +7,26 @@
  * `wc3_state_hash 2` also prints a line for each edict whose hash changed since the frame before, so two runs' logs
  * name the first edict that went apart, not only the frame. `tools/oww.py tick MAP --hash` runs a map twice this way
  * and compares. 0 (the default) costs one cvar read per frame.
+ *
+ * `wc3_seed N` gives a run the seed it would take from the clock, so a lobby's game can be played again.
  */
 
 #include "../g_local.h"
 #include "g_state_hash.h"
+#include <time.h>
 
 #define G_FNV_OFFSET 0xcbf29ce484222325ULL // FNV-1a 64-bit offset basis
 #define G_FNV_PRIME 0x100000001b3ULL // FNV-1a 64-bit prime
 
 static uint64_t hash_prev[MAX_ENTITIES]; /* each edict's hash at the frame before, for `wc3_state_hash 2` */
 static uint32_t hash_frame; /* level.framenum of the last frame hashed; a smaller one starts a new game */
+
+/* Two servers tools/oww_match.py started in the same millisecond played one game twice, and a crash after an hour of
+ * play could not be looked at: a lobby game draws its races, start locations and dice from the run's seed. */
+uint32_t G_RunSeed(void) {
+    cstring_t const seed = gi.CvarString("wc3_seed", "");
+    return *seed ? (uint32_t)strtoul(seed, NULL, 10) : (uint32_t)time(NULL) ^ (uint32_t)gi.MonotonicMilliseconds();
+}
 
 static uint64_t G_HashWords(uint64_t h, uint32_t const *words, uint32_t count) {
     FOR_LOOP(i, count) FOR_LOOP(b, 4) h = (h ^ ((words[i] >> (b * 8)) & 0xff)) * G_FNV_PRIME;

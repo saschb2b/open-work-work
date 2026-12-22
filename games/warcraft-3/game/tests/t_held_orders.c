@@ -172,20 +172,20 @@ static void ho_end(void) {
     reset_entities();
 }
 
-/* Stuns the unit for HO_STUN; false when there is none to stun. */
-static bool ho_stun(void) {
+/* Stuns the unit for HO_STUN with a buff that stuns; false when there is none to stun. */
+static bool ho_stun(cstring_t buff) {
     edict_t *unit = ho_unit();
     T_NOT_NULL(unit);
     if (!unit) return false;
-    T_NOT_NULL(unit_applystatus(unit, &(status_application_t){ .buff = "Bstu", .level = 1, .duration = HO_STUN }));
+    T_NOT_NULL(unit_applystatus(unit, &(status_application_t){ .buff = buff, .level = 1, .duration = HO_STUN }));
     T_ASSERT(unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED));
     return true;
 }
 
 /* A stunned unit's case: `act` gives the order inside the stun, `after` checks once it is over. */
-static void ho_stunned(cstring_t act, cstring_t after) {
+static void ho_under(cstring_t buff, cstring_t act, cstring_t after) {
     ho_begin();
-    if (ho_stun()) {
+    if (ho_stun(buff)) {
         ho_call(act);
         ho_frames(2);
         ho_call("ho_stunned_idle");
@@ -196,8 +196,27 @@ static void ho_stunned(cstring_t act, cstring_t after) {
     ho_end();
 }
 
+static void ho_stunned(cstring_t act, cstring_t after) {
+    ho_under("Bstu", act, after);
+}
+
 TEST(wc3_held_orders, a_stunned_unit_takes_a_move_and_walks_when_the_stun_is_over) {
     ho_stunned("ho_stunned_move", "ho_after_move");
+}
+
+/* #3179: 1.29.2's Footman read 851973 under Sleep, Cyclone and Aerial Shackles too, and walked to the point it was told
+ * meanwhile when they were over (hold-keeps-order.j, net-on-errands.j). Ours read 0 in a Cyclone and in Shackles, and
+ * refused the move. */
+TEST(wc3_held_orders, a_sleeping_unit_takes_a_move_and_walks_when_it_wakes) {
+    ho_under("BUsl", "ho_stunned_move", "ho_after_move");
+}
+
+TEST(wc3_held_orders, a_cycloned_unit_takes_a_move_and_walks_when_it_is_down) {
+    ho_under("Bcyc", "ho_stunned_move", "ho_after_move");
+}
+
+TEST(wc3_held_orders, a_shackled_unit_takes_a_move_and_walks_when_it_is_free) {
+    ho_under("Bmlt", "ho_stunned_move", "ho_after_move");
 }
 
 TEST(wc3_held_orders, a_stunned_unit_takes_holdposition_for_after_the_stun) {
@@ -227,7 +246,7 @@ TEST(wc3_held_orders, a_stunned_unit_without_an_order_reads_851973_and_then_0) {
 TEST(wc3_held_orders, the_held_order_survives_a_save) {
     cstring_t const filename = Test_TempPath("held-orders.bin");
     ho_begin();
-    if (ho_stun()) {
+    if (ho_stun("Bstu")) {
         ho_call("ho_stunned_move");
         T_ASSERT(WriteGame(filename));
         G_FreeHeldOrder(ho_unit());

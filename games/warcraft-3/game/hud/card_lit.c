@@ -1,6 +1,6 @@
 /*
  * card_lit.c — the green frame of a command card: 1.29.2 lays it round the button of what the unit does now. And the
- * dark button of a spell that is still on.
+ * dark buttons of a spell that is still on and of what a net or roots keep the unit from.
  *
  * Ours laid the frame round every ability that was switched on, every form's way back and every autocast, and round Move
  * or Stop for a unit that walked up to its spell or channelled it (#3310). Measured with
@@ -49,5 +49,19 @@ void G_DarkenRunningSpells(edict_t *ent, gameCommandButton_t *buttons, uint8_t c
         abilityitem_t const item = S_AbilityItem(FS_SLKKey(buttons[i].command));
         abilityCall_t const call = { .item = &item };
         if (item.ability && S_AbilityMessage(ent, A_SPELL_RUNNING, &call)) buttons[i].disabled = 1;
+    }
+}
+
+/* Fix (#2139): under a net and Entangling Roots 1.29.2 darkens Build and what S_BindBarsAbility names, and under roots
+ * Attack too (input-held-cards.j). Blink stays bright, and its click is refused with a message. Ours left all bright. */
+void G_DarkenHeldWork(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
+    if (!S_BindBarsWork(ent)) return;
+    FOR_LOOP(i, count) {
+        cstring_t const command = buttons[i].command;
+        abilityitem_t const item = strlen(command) == 4 ? S_AbilityItem(FS_SLKKey(command)) : MAKE(abilityitem_t, 0);
+        if (buttons[i].research || buttons[i].indicator) continue;
+        if (!strcmp(command, STR_CmdBuild) || (S_UnitIsEntanglingRooted(ent) && !strcmp(command, STR_CmdAttack)) ||
+            (item.ability && item.ability->proc != CAbilityBlink && S_BindBarsAbility(ent, item.code)))
+            buttons[i].disabled = 1;
     }
 }
