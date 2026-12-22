@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_repair_cost.h"
 #include "units/construction_finish.h"
 #include <float.h>
 
@@ -171,6 +172,7 @@ static void repair_promote_primary(edict_t *building, edict_t const *exclude) {
         if (!other_work) continue;
         other_work->primary = true;
         site->primary_builder = other;
+        S_RepairBuilderChanged(building);
         return;
     }
 }
@@ -186,16 +188,17 @@ static void repair_loop_sound(edict_t *ent, bool on) {
     else if (!on && ent->s.sound == loop) ent->s.sound = 0;
 }
 
-static void repair_release(edict_t *ent) {
-    edict_t *building;
+/* `building` is named by the caller: a unit told to stand has cleared its build by now, and the other workers there must
+ * still hear that it left. */
+static void repair_release(edict_t *ent, edict_t *building) {
     bool was_primary;
     buildwork_t *work = G_GetBuildwork(ent);
     if (!work) return;
     S_WorkCastCut(ent); /* a repair that had not finished */
     repair_loop_sound(ent, false);
-    building = ent->build;
     was_primary = work->primary;
     construction_t *site = G_GetConstruction(building);
+    bool const helped = site && !was_primary && ent->currentmove == &repair_move_work;
     if (was_primary && building && site && site->primary_builder == ent) {
         site->primary_builder = NULL;
     }
@@ -203,6 +206,7 @@ static void repair_release(edict_t *ent) {
     *work = (buildwork_t){ .component = work->component };
     if (was_primary && building && site && !site->primary_builder)
         repair_promote_primary(building, ent);
+    if (helped) S_RepairHelperLeft(building);
 }
 
 void S_CancelRepair(edict_t *ent) {
@@ -234,7 +238,7 @@ void S_CancelRepair(edict_t *ent) {
                 repair_autocast_is_on(ent) ? 1 : 0);
     }
 #endif
-    repair_release(ent);
+    repair_release(ent, building);
     if (ent->goalentity == building) ent->goalentity = NULL;
 }
 
@@ -278,7 +282,7 @@ static void repair_stop_reason(edict_t *ent, cstring_t reason) {
     /* The order is still current for these triggers, as in 1.29.2 (#3201); one of them may give the worker another. */
     if (ent && !S_WorkCastFinish(ent)) return;
     if (ent) ent->goalentity = NULL;
-    repair_release(ent);
+    repair_release(ent, ent ? ent->build : NULL);
     if (resume_harvest) {
         /* Retail returns Town Hall builders to work after the final Repair tick;
          * standing here left the Human04 workers idle.  Remaining builders see
@@ -287,67 +291,6 @@ static void repair_stop_reason(edict_t *ent, cstring_t reason) {
         return;
     }
     if (ent && ent->stand) ent->stand(ent);
-}
-
-static float repair_time(UnitBalance_t const *balance) {
-    if (!balance) return 0.0f;
-    if (balance->reptm > 0) return (float)balance->reptm;
-    /* TODO: Current ROC/test rows can omit reptm. Preserve the old build-time
-     * duration for those rows until the normalized unit-data import always
-     * exposes the authoritative repair-time field. */
-    return (float)balance->buildTime;
-}
-
-static bool repair_charge(edict_t *ent, float gold_rate, float lumber_rate) {
-    gameClient_t *client;
-    float seconds;
-    int32_t gold_due, lumber_due;
-
-    if (!ent) return false;
-    client = G_GetPlayerClientByNumber(ent->s.player);
-    if (!client) return false;
-
-    seconds = (float)FRAMETIME / 1000.0f;
-    buildwork_t *work = G_GetBuildwork(ent);
-    work->gold_accum += MAX(0.0f, gold_rate) * seconds;
-    work->lumber_accum += MAX(0.0f, lumber_rate) * seconds;
-    /* A small epsilon prevents binary rounding (e.g. 40 * 0.025f = 0.99999994f)
-     * from deferring an exact whole resource deduction by an extra tick. */
-    gold_due = (int32_t)floorf(work->gold_accum + 1e-4f);
-    lumber_due = (int32_t)floorf(work->lumber_accum + 1e-4f);
-
-    if (gold_due > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] ||
-        lumber_due > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
-        return false;
-    }
-    if (gold_due > 0) {
-        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold_due;
-        work->gold_accum = MAX(0.0f, work->gold_accum - (float)gold_due);
-    }
-    if (lumber_due > 0) {
-        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber_due;
-        work->lumber_accum = MAX(0.0f, work->lumber_accum - (float)lumber_due);
-    }
-    if (gold_due || lumber_due) {
-        G_RefreshResourceBar(G_GetPlayerEntityByNumber(ent->s.player));
-    }
-    return true;
-}
-
-static bool repair_charge_power_cost(edict_t *ent, edict_t *building, AbilityData_t const *data) {
-    UnitBalance_t const *balance;
-    float build_time;
-    float cost_ratio;
-
-    if (!ent || !building || G_GetBuildwork(ent)->primary || G_BuildAllEnabled()) return true;
-    balance = building->data.UnitBalance;
-    build_time = balance ? (float)balance->buildTime : 0.0f;
-    cost_ratio = data ? data->level[0].data[2].number : 0.0f;
-    if (build_time <= 0.0f || cost_ratio <= 0.0f) return true;
-
-    return repair_charge(ent,
-        ((float)balance->goldRep / build_time) * cost_ratio,
-        ((float)balance->lumberRep / build_time) * cost_ratio);
 }
 
 static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bool primary) {
@@ -430,8 +373,12 @@ static bool repair_cast_begin(edict_t *ent) {
     edict_t *building = ent->build;
     buildwork_t const *work = G_GetBuildwork(ent);
     if (S_WorkCastActive(ent)) return true;
-    return S_WorkCastBegin(ent, work->ability, building, work->self_given ? NULL : &building->s.origin2) &&
-        ent->build == building;
+    if (!S_WorkCastBegin(ent, work->ability, building, work->self_given ? NULL : &building->s.origin2) ||
+        ent->build != building) return false;
+    if (S_RepairPayFirst(ent, building)) return true;
+    /* The player spent the money while the worker walked (#3322). */
+    repair_stop_reason(ent, "unaffordable");
+    return false;
 }
 
 /* 1.29.2 answers true to a script's second repair order at the building under repair and goes on without an event. */
@@ -645,6 +592,7 @@ static void ai_repair(edict_t *ent) {
         if (!work->primary && !repair_primary_active(building)) {
             G_GetBuildwork(ent)->primary = true;
             site->primary_builder = ent;
+            S_RepairBuilderChanged(building);
         }
         if (G_GetBuildwork(ent)->primary) {
             if (site->primary_builder != ent) {
@@ -659,11 +607,6 @@ static void ai_repair(edict_t *ent) {
                 return;
             }
         }
-        if (!repair_charge_power_cost(ent, building, data)) {
-            repair_stop_reason(ent, "power_build_unaffordable");
-            return;
-        }
-
         duration = MAX(1.0f, (float)building->data.UnitBalance->buildTime * 1000.0f);
         site->progress += (float)FRAMETIME * ratio;
         G_UpdateConstructionAnimation(building);
@@ -687,6 +630,8 @@ static void ai_repair(edict_t *ent) {
                 if (building->serial != building_serial) ent->build = NULL;
                 repair_stop_reason(ent, "construction_complete");
             }
+        } else if (!S_RepairPay(ent, building, (float)FRAMETIME / 1000.0f)) {
+            FILTER_EDICTS(other, S_RepairHelps(other, building)) repair_stop_reason(other, "unaffordable");
         }
         return;
     }
@@ -694,8 +639,7 @@ static void ai_repair(edict_t *ent) {
     if (data) {
         UnitBalance_t const *balance = building->data.UnitBalance;
         float seconds = (float)FRAMETIME / 1000.0f;
-        float duration = repair_time(balance);
-        float cost_ratio = data->level[0].data[0].number;
+        float duration = S_RepairSeconds(balance);
         float time_ratio = data->level[0].data[1].number;
         float hp_rate;
 
@@ -708,13 +652,11 @@ static void ai_repair(edict_t *ent) {
          * time_ratio, making stock 1.5x repairs 2.25x faster than retail. */
         float total_time = duration * time_ratio;
         hp_rate = hp->max_value / total_time;
-        if (!repair_charge(ent,
-                ((float)balance->goldRep * cost_ratio) / total_time,
-                ((float)balance->lumberRep * cost_ratio) / total_time)) {
-            repair_stop_reason(ent, "repair_unaffordable");
+        G_AddHealth(building, hp_rate * seconds);
+        if (hp->value < hp->max_value && !S_RepairPay(ent, building, seconds)) {
+            repair_stop_reason(ent, "unaffordable");
             return;
         }
-        G_AddHealth(building, hp_rate * seconds);
     }
     if (hp->value >= hp->max_value) {
         G_SetHealth(building, hp->max_value);
@@ -883,6 +825,11 @@ bool G_UnitHasHumanRepair(edict_t *ent) {
     return repair_find_code(ent, CAbilityRepair, 0) != 0;
 }
 
+/* The message for a player who cannot begin the repair, NULL for one who can. */
+static cstring_t repair_order_short(edict_t const *ent, edict_t *target, uint32_t code) {
+    return S_RepairShort(ent, target, code, G_GetConstruction(target) && !repair_primary_active(target));
+}
+
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred) {
     construction_t *site = G_GetConstruction(target);
     abilityProc_t wanted = NULL;
@@ -909,6 +856,9 @@ bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred) {
         }
     }
     if (!repair_target_valid(ent, target, code, primary)) return false;
+    /* Fix (#3322): ours answered true to a player without money, sent the worker and stopped it later. 1.29.2 answers
+     * false without an event, and the order before it goes on. */
+    if (repair_order_short(ent, target, code)) return false;
 
     return repair_begin(ent, target, code, primary);
 }
@@ -970,7 +920,8 @@ static cstring_t repair_autocast_reject_reason(edict_t *ent, edict_t *target, ui
     } else if (target->health.value >= target->health.max_value) {
         return "full_health";
     }
-    return repair_target_valid(ent, target, code, primary) ? NULL : "repair_target_rules";
+    if (!repair_target_valid(ent, target, code, primary)) return "repair_target_rules";
+    return repair_order_short(ent, target, code); /* 1.29.2's worker gives itself no order either (#3322) */
 }
 
 /* Warsmash CUnit.distance() compares unit edges by subtracting both collision
@@ -1149,13 +1100,18 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
         return false;
     }
 
+    /* Fix (#3322): nothing named the missing resource. 1.29.2 shows one line for all the workers and keeps the cursor. */
+    cstring_t missing = NULL;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
         if (G_IssueUnitTargetOrder(ent, repair_order(ent), target,
                                    clent->client->menu.order_queued,
                                    clent->client->ps.number)) {
             issued = true;
+        } else if (!missing && (code = repair_find_code(ent, NULL, 0)) != 0) {
+            missing = repair_order_short(ent, target, code);
         }
     }
+    if (!issued && missing) G_ShowCommandErrorKey(clent, missing, NULL);
     return issued;
 }
 

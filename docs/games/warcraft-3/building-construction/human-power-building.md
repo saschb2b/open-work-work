@@ -45,7 +45,22 @@ Each additional worker independently contributes:
 progress += frame_time * DataD
 ```
 
-and accumulates incremental gold/lumber cost from the building's `goldRep` / `lumberRep`, build time, and `DataC`. An additional repairer stops when that incremental payment cannot be made. `+set wc3_build_all 1` suppresses those debug-time costs.
+and costs `DataC` of the building's `goldRep` and `lumberRep` over the whole construction, however fast that goes. `+set wc3_build_all 1` suppresses those costs.
+
+### What the helpers pay
+
+Measured in 1.29.2 with `tools/parity/probes/repair-cost.j` (its `join`, `pair`, `trio` and `leave` cases, #3322). The first builder pays nothing, also one who resumes an unattended site. The helpers have one meter between them, with `n` helpers at work:
+
+```text
+seconds per gold = buildTime / (goldRep * n * DataC * (1 + n * DataD))
+```
+
+A Farm (80 gold, 20 lumber, 35 s) with the stock 0.15 and 0.6 takes a gold every 1.82 s from one helper, every 0.66 s from two and every 0.35 s from three. [Payment](repair-orders.md#payment) describes the order's demand for one gold and one lumber, the payment in advance and the end without money. All helpers stop then, and the first builder goes on. The number of helpers changes the payments so:
+
+- A helper comes or leaves: a payment that is less than a second away stays where it is. A resource whose next payment is further off is paid at once, and its time starts over. So a third helper at a Farm costs a lumber at once and no gold.
+- The first builder leaves: a helper takes over and pays no more. The ones left over begin anew with a gold and a lumber. In 1.29.2 they stop for 0.3 s and give themselves the repair order again; ours go on at once and without the event (#3355).
+
+Ours charged each helper by the building's own time, whatever its speed, so five helpers paid a quarter of the price.
 
 Ordinary repair aliases remain separate and do not acquire Human power-building behavior automatically. Human power building additionally requires a paused construction component (`G_GetConstruction(ent)->paused`) and a positive `DataD`; standard `Aren` / `Arst` Repair rejects an unfinished structure.
 

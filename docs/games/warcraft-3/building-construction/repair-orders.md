@@ -16,7 +16,41 @@ lumber/sec = (lumberRep * DataA) / total_time
 
 `repair_time` is `UnitBalance.reptm` when populated. Current ROC/test rows can leave that field at zero, so the implementation has a documented compatibility TODO that retains the previous `buildTime` duration for those rows until normalized unit-data import always exposes authoritative repair time.
 
-Gold and lumber use per-worker floating-point accumulators; only whole accumulated resources are deducted. Affordability is checked before the corresponding HP/progress update. The `wc3_build_all` override continues to suppress incremental **power-build** cost only; it does not make ordinary completed-target Repair free.
+What the player is asked for, and when, is in [Payment](#payment). The `wc3_build_all` override suppresses the cost of **power building** only; it does not make ordinary completed-target Repair free.
+
+## Payment
+
+Measured in 1.29.2 with `tools/parity/probes/repair-cost.j` (orders and payments, on an empty map) and
+`tools/parity/probes/input-repair-cost.j` (clicks), for #3322. `games/warcraft-3/game/skills/s_repair_cost.c` holds the
+rules, `games/warcraft-3/game/tests/t_repair_cost.c` pins them.
+
+**The order.** A repair order wants one of every resource the repair costs: a gold and a lumber for a Farm, a Siege
+Engine or a Moon Well, a gold alone for a Lumber Mill (120 gold, no lumber), nothing for a Forest Troll Hut. It does not
+matter how much will be needed: 1 gold and 1 lumber start a Draenei Haven at 31 gold a second. Without them the order
+answers false, sends no event and leaves the worker at what it was doing. This holds for `repair`, `renew` and
+`restoration` alike. Auto Repair gives itself no order then. A right-click is accepted and walks up to the building, as
+on a building without damage. A click with the Repair cursor says `Nogold` ("Not enough gold."), or `Nolumber` when only
+the lumber is missing, once for all the selected workers, and the cursor stays. `RepairHPmaxed` comes before both.
+
+**The work.** The price is paid in advance, one gold or lumber at a time. The first of each is taken as the work begins,
+inside the order's call for a worker in range, and the next one each time a whole one is owed at the rates above: a Farm
+takes a gold every 1.875 s and a lumber every 7.5 s. Each worker at a finished target has a meter of its own.
+
+**The end.** Two moments ask whether the player still has one of everything the repair costs:
+
+- a payment falls due, of either resource; if one is missing, neither is taken;
+- a full second has passed since a resource's last payment.
+
+If not, the worker stops with order 0 and no message. A Farm on 1 gold and 1 lumber is worked on for 1.0 s, on 3 and 3 for
+4.0 s: the last gold goes at 3.75 s, and the lumber paid at 0 s asks at its fourth second. A Castle takes 2.1 gold and
+1.2 lumber a second, so none of its payments is a second old and only they ask: on 3 and 3 it stops at 1.45 s. A worker
+whose player spends the money while it walks arrives and stops without having worked.
+
+Ours took the order from a player with nothing, charged after the work it was for and named no missing resource.
+
+**At a building site** see [power building](human-power-building.md).
+
+## Range and targets
 
 Repair range comes from ability `Rng`. Buildings retain footprint-aware contact through `CM_DistanceToPathingFootprint()` when authored pathing exists, with the legacy collision-circle distance as a no-footprint fallback. Repairable mobile mechanical units instead remain a live entity `goalentity`, use collision-edge range, and can therefore be followed while moving. Repair `DataE` is added to `Rng` only when the target's authored movement type is `float`, matching Warsmash's naval-range rule. When in range, the worker uses `stand work`. Leaving Repair through another order or death releases its Repair state and any primary-builder ownership.
 

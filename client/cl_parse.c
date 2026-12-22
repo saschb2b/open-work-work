@@ -131,6 +131,7 @@ static frameHistory_t *CL_FindFrameHistory(int serverframe) {
 void CL_ResetFrameHistory(void) {
     FOR_LOOP(i, UPDATE_BACKUP) {
         free(cl_frame_history[i].entities);
+        MSG_CopyPlayerState(&cl_frame_history[i].playerstate, &(player_t){ 0 });
         cl_frame_history[i] = (frameHistory_t){ 0 };
     }
     cl_frame_history_next = 0;
@@ -152,7 +153,7 @@ static void CL_SaveFrameHistory(void) {
         states[i] = cl.ents[number].current;
         states[i].number = number; // the table index is the identity; do not trust the decoded copy
     }
-    slot->playerstate = cl.playerstate;
+    MSG_CopyPlayerState(&slot->playerstate, &cl.playerstate);
     slot->serverframe = cl.frame.serverframe;
     slot->valid = true;
 }
@@ -165,10 +166,8 @@ static bool CL_RestoreDeltaBase(int base) {
     if (base != -1 && !slot) return false;
     while (cl.num_active) CL_ClearEntity(cl.active_entities[cl.num_active - 1]);
     while (cl.num_modelless) CL_ClearEntity(cl.modelless_entities[cl.num_modelless - 1]);
-    if (!slot) {
-        memset(&cl.playerstate, 0, sizeof(cl.playerstate));
-    } else {
-        cl.playerstate = slot->playerstate;
+    MSG_CopyPlayerState(&cl.playerstate, slot ? &slot->playerstate : &(player_t){ 0 });
+    if (slot) {
         FOR_LOOP(i, slot->count) {
             entityState_t const *state = &slot->entities[i];
             centity_t *ent = &cl.ents[state->number % MAX_CLIENT_ENTITIES];
@@ -551,8 +550,9 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
     uint32_t bits;
     uint32_t plnum = MSG_ReadPlayerBits(msg, &bits);
     if (cl_frame_discard) { /* part of an undecodable frame: consume it only */
-        player_t skip = cl.playerstate;
+        player_t skip = { 0 };
         MSG_ReadDeltaPlayerState(msg, &skip, plnum, bits);
+        MSG_CopyPlayerState(&skip, &(player_t){ 0 }); /* frees the texts it read */
         return;
     }
     MSG_ReadDeltaPlayerState(msg, &cl.playerstate, plnum, bits);
@@ -868,11 +868,13 @@ static void CL_FogUnpackRun(uint32_t index, uint8_t value, uint32_t count, void 
 /* Apply one validated wire chunk and report whether the caller must publish the assembled texture. */
 static bool CL_ParseFogOfWar(sizeBuf_t *msg) {
     uint32_t flags = MSG_ReadByte(msg);
-    uint32_t width = MSG_ReadShort(msg);
-    uint32_t height = MSG_ReadShort(msg);
-    uint32_t first_row = MSG_ReadShort(msg);
-    uint32_t row_count = MSG_ReadShort(msg);
-    uint32_t payload_bytes = MSG_ReadShort(msg);
+    /* Unsigned shorts. As signed ones, two negative sizes multiplied to a grid of a few cells, and with a negative row
+     * count the runs went on far behind it. */
+    uint32_t width = (uint16_t)MSG_ReadShort(msg);
+    uint32_t height = (uint16_t)MSG_ReadShort(msg);
+    uint32_t first_row = (uint16_t)MSG_ReadShort(msg);
+    uint32_t row_count = (uint16_t)MSG_ReadShort(msg);
+    uint32_t payload_bytes = (uint16_t)MSG_ReadShort(msg);
     uint32_t plane_count = 0;
     uint32_t expected_bits;
     uint32_t decoded;
@@ -885,7 +887,7 @@ static bool CL_ParseFogOfWar(sizeBuf_t *msg) {
         plane_count++;
     }
     expected_bits = width * row_count * plane_count;
-    if (!plane_count || !width || !height || !(flags & FOW_MSG_RLE) ||
+    if (!plane_count || !width || !height || !(flags & FOW_MSG_RLE) || width * height > TERRAIN_MASK_MAX_CELLS ||
         first_row >= height || row_count > height - first_row ||
         payload_bytes > msg->cursize - msg->readcount)
     {

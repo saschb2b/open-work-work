@@ -333,7 +333,11 @@ int MSG_ReadByte(sizeBuf_t *buf);
 int MSG_ReadShort(sizeBuf_t *buf);
 int MSG_ReadLong(sizeBuf_t *buf);
 float MSG_ReadFloat(sizeBuf_t *buf);
-void MSG_ReadString(sizeBuf_t *buf, string_t value);
+/* Read a string into a char array, which cuts it to its size; the string is always read to its end. This was a function
+ * that knew no size: a longer string from a host or a replay went over whatever lies behind the array, on the stack for
+ * svc_mirror. A pointer does not compile (its own size would cut the string to seven letters): use MSG_ReadStringN. */
+#define MSG_ReadString(buf, array) \
+    MSG_ReadStringN(buf, array, _Generic(&(array), char (*)[sizeof(array)]: sizeof(array)))
 void MSG_ReadStringN(sizeBuf_t *buf, string_t value, int maxlen);
 void MSG_ReadPos(sizeBuf_t *buf, vec3_t *pos);
 void MSG_ReadDir(sizeBuf_t *buf, vec3_t *dir);
@@ -343,6 +347,7 @@ void MSG_ReadDeltaEntity(sizeBuf_t *buf, entityState_t *edict, int number, int b
 void MSG_ReadDeltaUIFrame(sizeBuf_t *msg, uiFrame_t *edict, int number, int bits);
 bool MSG_ReadDeltaUIWindowFrame(sizeBuf_t *msg, uiFrame_t *edict, int number, int bits);
 void MSG_ReadDeltaPlayerState(sizeBuf_t *msg, player_t *edict, int number, int bits);
+void MSG_CopyPlayerState(player_t *to, player_t const *from);
 int MSG_ReadEntityBits(sizeBuf_t *msg, uint32_t *bits);
 int MSG_ReadPlayerBits(sizeBuf_t *msg, uint32_t *bits);
 
