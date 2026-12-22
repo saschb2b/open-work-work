@@ -28,7 +28,7 @@ void setup_test_world(void);
 static uint8_t gas_cells[GAS_CELLS * GAS_CELLS];
 
 /* An empty flat world with a 3 x 4 block of Footmen at (-800, 0), rows along x, in one group, given one
- * GroupPointOrder by the script's function `order` (attack or move) to (1000, 0); returns the units' mean distance
+ * GroupPointOrder by the script's function `order` (attack, move, aimove) to (1000, 0); returns the units' mean distance
  * from the point once they stood. */
 static float gas_spread(cstring_t order) {
     vec2_t const point = { 1000.0f, 0.0f };
@@ -61,6 +61,10 @@ static float gas_spread(cstring_t order) {
         "endfunction\n"
         "function move takes nothing returns nothing\n"
         "  call BJassAssert(GroupPointOrder(gasGroup, \"move\", 1000.0, 0.0), \"group order taken\")\n"
+        "endfunction\n"
+        "function aimove takes nothing returns nothing\n"
+        "  call BJassAssert(not GroupPointOrderById(gasGroup, 851988, 1000.0, 0.0), \"obeyed, but answered false\")\n"
+        "  call BJassAssert(GetUnitCurrentOrder(FirstOfGroup(gasGroup)) == 851988, \"current order\")\n"
         "endfunction\n"));
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = g_edicts + i;
@@ -87,5 +91,11 @@ TEST(wc3_group_attack_spread, an_attack_moved_group_stands_in_the_moves_grid) {
 
 TEST(wc3_group_attack_spread, a_moved_group_stands_in_the_same_grid) {
     T_FEQ(gas_spread("move"), GAS_SPREAD, GAS_SPREAD * GAS_TOLERANCE);
+}
+
+/* "AImove", how a computer's captain sends its group, went unit by unit to the bare point. 1.29.2's keeps the move's grid
+ * and pace (tools/parity/probes/aimove-group.j, #2139). */
+TEST(wc3_group_attack_spread, a_group_on_aimove_stands_in_the_same_grid) {
+    T_FEQ(gas_spread("aimove"), GAS_SPREAD, GAS_SPREAD * GAS_TOLERANCE);
 }
 #endif

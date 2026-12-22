@@ -33,13 +33,19 @@ typedef struct {
     bool called; /* AddAssault took new units: the group gets its order at the captain's next look */
     bool home_valid; /* home is the town's (G_BotTownHome) or a script's SetCaptainHome, not the unset (0, 0) */
     bool fresh; /* not out yet since CreateCaptains: its goal is the home it got then, whatever SetCaptainHome said */
-    bool engaged; /* out, with an enemy in reach at its last look: only then does an enemy's death turn it home */
+    bool apart; /* sent on or home by its script in the middle of a fight: it walks there alone and then back to `foe` */
     vec2_t home, goal;
     vec2_t home_widget; /* the free cell at the home, where the captain stands and new units walk */
     vec2_t at; /* where the captain itself stands */
     float pace; /* world units a second; its slowest member's, and still that once the last one has left it */
     struct edict_s *target; /* the unit it goes for, or NULL; held with `born` as botHoming_t.unit is */
     uint32_t born; /* the target's spawn_time */
+    /* Its fight (ai/g_bot_captain.c), from the enemy it takes until its group has nobody left to fight: CaptainInCombat. */
+    struct edict_s *foe; /* the enemy it goes to, NULL at peace; held with `foe_born`, and no longer alive for a while */
+    uint32_t foe_born; /* the foe's spawn_time */
+    vec2_t foe_at; /* the point of the group's "attack": the foe's place at the last look at which one of them fought him */
+    uint32_t blow; /* ms, game time of its group's last blow at an enemy or of their first meeting, 0 until one takes him up */
+    uint32_t turned; /* ms, game time at which it last took an enemy or turned home: hits right after that count nothing */
     botCaptainState_t state;
 } botCaptain_t;
 

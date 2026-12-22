@@ -325,7 +325,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 182 saves the autocast a unit's other form has on (native 322). */
 /* Browser version 183 has queued buildings that are not paid (native 323). */
 /* Browser version 184 saves what holds each handle number and which numbers are free (native 324). */
-static uint32_t const save_version = 184;
+/* Browser version 185 saves the fight of a computer's attack captain (native 325). */
+static uint32_t const save_version = 185;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -586,7 +587,8 @@ static uint32_t const save_version = 184;
 /* Version 322 adds unitState_t.form_type and form_autocast: the autocast a unit's other form has on (#3324). */
 /* Version 323 has queued buildings without an indicator, which are not paid, and a queued Hold's id (#3328). */
 /* Version 324 appends G_JassNumberSnapshot and keeps the handle number of every hashtable entry (#2897). */
-static uint32_t const save_version = 324;
+/* Version 325 has botCaptain_t's foe, foe_born, foe_at, blow, turned and apart, for engaged: a captain's fight (#2139). */
+static uint32_t const save_version = 325;
 
 #endif
 

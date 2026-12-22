@@ -1,5 +1,6 @@
 #include <float.h>
 #include "g_local.h"
+#include "ai/bot_captain.h"
 #include "units/acquisition.h"
 #include "units/creep_camp.h"
 #include "units/script_clip.h"
@@ -546,7 +547,8 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
  * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner
  * asks that ally for help and the ally answers it (call_for_help_answers); an idle worker (UNIT_TYPE_PEON) never
  * answers; a unit whose acquisition range a script set to 0 answers. The engine had called the victim's own units
- * only, workers included, and none with acquisition range 0. */
+ * only, workers included, and none with acquisition range 0. A computer's attack captain answers for its whole group
+ * (G_BotCaptainHit, #2139): nobody in the victim's does by itself. */
 static bool call_for_help_answers(uint32_t owner, uint32_t helper) {
     return helper == owner || (helper < MAX_PLAYERS && (level.alliances[owner][helper] & (1u << ALLIANCE_HELP_REQUEST)) && (level.alliances[helper][owner] & (1u << ALLIANCE_HELP_RESPONSE)));
 }
@@ -559,6 +561,7 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
         !S_SpellIsEnemy(victim, attacker)) return;
     radius = G_CreepGuardMisc("CallForHelp", 600.0f);
     if (radius <= 0.0f) return;
+    botCaptain_t const *captain = G_BotCaptainOf(victim);
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
         if (ally == victim || !ally->inuse || !call_for_help_answers(victim->s.player, ally->s.player) ||
@@ -566,6 +569,7 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
             M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
             G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
+            (captain && G_BotCaptainOf(ally) == captain) ||
             S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
             S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
         /* Fix (#1378): a unit that picks no target itself (Wind Walk) answers no call either. 1.29.2's wind-walking

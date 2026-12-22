@@ -47,14 +47,18 @@ static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     BOT_FIELD(cap->called);
     BOT_FIELD(cap->home_valid);
     BOT_FIELD(cap->fresh);
-    BOT_FIELD(cap->engaged);
+    BOT_FIELD(cap->apart);
     BOT_FIELD(cap->home);
     BOT_FIELD(cap->goal);
     BOT_FIELD(cap->home_widget);
     BOT_FIELD(cap->at);
     BOT_FIELD(cap->pace);
-    if (!bot_ref(io, &cap->target)) return false;
+    if (!bot_ref(io, &cap->target) || !bot_ref(io, &cap->foe)) return false;
     BOT_FIELD(cap->born);
+    BOT_FIELD(cap->foe_born);
+    BOT_FIELD(cap->foe_at);
+    BOT_FIELD(cap->blow);
+    BOT_FIELD(cap->turned);
     BOT_FIELD(cap->state);
     return cap->claimed <= ARRAY_COUNT(cap->units) && (uint32_t)cap->state <= BOT_CAPTAIN_RETREATING;
 }

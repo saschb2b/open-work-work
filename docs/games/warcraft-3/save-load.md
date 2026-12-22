@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 325 (browser 185) saves the fight of a computer's attack captain: its enemy, where that was last, when its group
+struck last, when it took him or turned home, and whether its script sent it away meanwhile
+([in the engine](player-ai-captain-fight.md#in-the-engine), #2139). Whether an enemy is in reach is no longer saved.
+Regression: `wc3_bot_save.a_captain_fights_on_after_a_load`.
+
 Version 324 (browser 184) saves what holds each handle number, the free numbers and those that wait for their step
 ([when a number is used again](handle-numbers.md#when-a-number-is-used-again), #2897). They come last, after the AI
 scripts (`G_JassNumberSnapshot`). Each hashtable entry keeps its handle's number, also where the object is gone. JSVM
