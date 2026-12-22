@@ -66,7 +66,6 @@
 #include "units/ghost_draw.h"
 #include "script/jass_ability_presentation.h"
 #include <stdarg.h>
-#include <time.h>
 
 struct game_export globals;
 struct game_import gi;
@@ -1254,7 +1253,7 @@ static void G_InitGame(void) {
     /* A new random sequence per run. libc rand() had one only by accident (the renderer's particles drew from it);
      * the in-engine tests keep seed 1, the start they were written against. SetRandomSeed and the SC2API seed
      * still set it later. */
-    G_SeedRandom((uint32_t)time(NULL) ^ (uint32_t)gi.MonotonicMilliseconds());
+    G_SeedRandom(G_RunSeed());
 #endif
     fprintf(stderr, "Game initialization.\n");
     fprintf(stderr, "Game is starting up.\n");

@@ -1,0 +1,75 @@
+# Computer against computer
+
+`tools/oww.py match MAP A B` plays two computers against each other, several games at once and without a window, and
+counts who wins. It answers "is this computer stronger than that one" with a number, for changes to the
+[player AI](player-ai.md) and for the stronger opt-in computer of
+[#2139](https://github.com/saschb2b/open-work-work/issues/2139).
+
+```bash
+tools/oww.py build release                     # the games run build/release/bin
+tools/oww.py match "Maps/FrozenThrone/(2)EchoIsles.w3x" human orc --games 10
+tools/oww.py match "Maps/(2)PlunderIsle.w3m" undead:insane undead:normal --minutes 40 --seed 7
+tools/oww.py match "Maps/FrozenThrone/(2)EchoIsles.w3x" human human:normal --import "Scripts/human.ai=build/mine/human.ai"
+```
+
+- A side is `RACE[:LEVEL]`: `human`, `orc`, `undead`, `elf` or `random`, at `easy`, `normal` or `insane` (the default).
+- `--import PATH=FILE` writes a file into the map, as in `tools/oww.py parity`. A script there replaces 1.29.2's for
+  **both** sides if they play that race, so compare two scripts through two races or two series.
+- `--minutes` (60) ends a game nobody has won, `--jobs` (half the processors) sets how many run at once, `--timeout`
+  (3600) how many wall seconds one may take, `--debug` takes the debug build, `--name` names the folder.
+- An hour of game time takes about four minutes with six games at once on the reference machine.
+
+## What a game is
+
+Each game is a dedicated server of its own with `-com_fast_forward` and an empty user folder. The console commands of
+the lobby (`lobby_start_local`, `lobby_config`, `lobby_options`, `lobby_slot`) seat two computer slots, so the map's
+own melee triggers and `Scripts\<race>.ai` play the game as they do in a Custom Game. The tool adds
+`tools/parity/match_watch.j` to a private copy of the map. It gives no orders. Once a game minute it writes down both
+sides' food, gold, lumber, gold mined, Hero levels, units, buildings and total score, and it notes the melee rules'
+victory or defeat, after which the tool ends that server.
+
+A side **wins** when the other is out by the melee rules (`MeleeCheckForLosersAndVictors`), which is when its last
+building falls. A game nobody won in `--minutes` is **undecided**. Its line says who led by total score, which is no
+win: a computer that has razed all but one building and then stands still has not won. A server that ended with an
+error or ran out of `--timeout` is **broken**, counts for nobody, and makes the command exit 1.
+
+The last line gives the wins and the sign test: how often two *equal* sides would give a result at least that uneven.
+Five wins of five are 6%, nine of ten 2%, seven of ten 34%. Undecided games are left out of it, so read their number
+too.
+
+`build/match/<name>/` keeps `results.json` (each game's seed, slots, winner, second and the rows of every minute) and
+`game-<n>.log`, the server's log.
+
+## One game again
+
+Game *n* plays seed `--seed` + *n* − 1, and the sides swap slots with every seed, since the first slot's start location
+may be the better one. `--seed 3004 --games 1` plays the fifth game of `--seed 3000` again on the same build, move for
+move, which is how a crash after an hour of play can be looked at in a debugger.
+
+`wc3_seed N` is the engine's side of it (`G_RunSeed`, `core/g_state_hash.c`): the seed a run otherwise takes from the
+clock. The tool also sets `wc3_test_fixedseed 0`. A dedicated server loads `+map` once before the lobby opens, and that
+[direct launch](server-tick.md#same-game-every-run) went back to Test Map's one seed: eight games of eight seeds were
+the same two games, one for each order of the slots.
+
+## First series
+
+Insane against Easy of the same race with 1.29.2's own scripts, on `Maps/FrozenThrone/(2)EchoIsles.w3x`, eight games of
+45 minutes each, seeds 3000 to 3007, on df85102a9 (2026-12-22):
+
+| Race | Insane wins | Easy wins | Undecided (ahead by score) | Broken |
+|---|---|---|---|---|
+| Human | 0 | 0 | 8 (Insane 3, Easy 5) | 0 |
+| Orc | 0 | 0 | 6 (Insane 2, Easy 4) | 2 |
+| Undead | 0 | 0 | 8 (Insane 5, Easy 3) | 0 |
+| Night Elf | 1 (17:49) | 1 (28:46) | 2 (Easy 2) | 4 |
+
+Our computers hardly ever finish a game, and Insane is no stronger than Easy. Both say more about our
+[player AI](player-ai.md) than about the scripts, so its gaps come before a stronger script. The rows show the same
+gold mined on both sides for the first ten minutes: ours gives Insane no income of its own, and whether 1.29.2 does is
+not measured yet. The broken games are crashes of the game: Ensnare on a worker between two chops
+([#3179](https://github.com/saschb2b/open-work-work/issues/3179)) and a unit on its way into a Goblin Zeppelin.
+
+## Tests
+
+`make test-oww-match` (`tests/test_oww_match.py`) covers the lobby commands, the rows, the count and the servers'
+lifetimes with a stub server; `wc3_same_game_every_run.a_run_starts_from_the_seed_it_is_given` covers `wc3_seed`.

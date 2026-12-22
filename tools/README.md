@@ -78,6 +78,11 @@ Warcraft III assets and game data, plus the repository's own checks.
     `tests/test_oww_tickprof.py`. `--hash` plays two runs or more with the per-tick state hash and names the first
     frame and edicts where they differ, exit 1 then (`oww_tickhash.py`,
     [same game every run](../docs/games/warcraft-3/server-tick.md#same-game-every-run)). `tests/test_oww_tickhash.py`.
+  - `match Maps/... A B [--games N] [--minutes M] [--jobs J] [--seed S] [--import PATH=FILE]`: two computers against
+    each other on dedicated servers, several games at once, each with a seed of its own; who won, how likely that is
+    between equal sides, and each side's economy by the minute in `build/match/`. Exit 1 when a game crashed
+    (`oww_match.py`, `parity/match_watch.j`, [computer against computer](../docs/games/warcraft-3/match-runner.md)).
+    `tests/test_oww_match.py`, `make test-oww-match`;
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).

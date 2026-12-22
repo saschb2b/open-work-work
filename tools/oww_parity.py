@@ -106,10 +106,10 @@ def import_specs(specs):
     return pairs
 
 
-def prepare(work, data, stock, probe, imports=()):
+def prepare(work, data, stock, probe, imports=(), melee=False):
     script = invoke("parity-extract", [oww.MPQTOOL, "-mpq", stock, "cat", "war3map.j"], 60)
     source = work / "probe.j"
-    source.write_text(splice(script, probe), encoding="utf-8", newline="\n")
+    source.write_text(splice(script, probe, melee=melee), encoding="utf-8", newline="\n")
     return install(work, data, stock, source, imports)
 
 
