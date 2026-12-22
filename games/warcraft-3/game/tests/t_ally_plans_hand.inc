@@ -235,11 +235,13 @@ TEST(wc3_ally_plans, a_structure_in_hand_fades_with_its_pointer) {
     T_EQ(apl_seen(0).ghosts[0].alpha, whole);
 }
 
-/* Attack Ground's circle goes with the order, also where the card is written anew and ends it: another unit selected,
- * and Stop. Only a spell cleared its area there, so the circle stayed under the player's own cursor. */
+/* Attack Ground's circle goes with the order, also where something else ends it: another unit selected, Stop, or a Meat
+ * Wagon's Get Corpse, which asks for no target. Only a spell cleared its area there, so the circle stayed under the
+ * player's own cursor. */
 TEST(wc3_ally_plans, an_area_goes_with_its_order) {
     static UnitWeapons_t const weapons = { .attacksEnabled = 1 };
-    FOR_LOOP(i, 2) {
+    static cstring_t const ends[] = { NULL, "CmdStop", "Amel" };
+    FOR_LOOP(i, 3) {
         edict_t *siege, *other;
         char number[8];
         apl_world();
@@ -251,7 +253,7 @@ TEST(wc3_ally_plans, an_area_goes_with_its_order) {
         apl_point(2, 100, 100), apl_button(2, "CmdAttackGround"), apl_run(1);
         T_FEQ(apl_own.area, 175, 0.001f); T_EQ(apl_seen(0).pointers[0].area_radius, 175);
         snprintf(number, sizeof(number), "%u", (unsigned)other->s.number);
-        if (i) apl_button(2, "CmdStop");
+        if (ends[i]) apl_button(2, ends[i]);
         else G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "select", number });
         T_NULL(game.clients[2].menu.on_location_selected);
         T_FEQ(apl_own.area, 0, 0.001f);
@@ -298,4 +300,44 @@ TEST(wc3_ally_plans, an_item_picked_up_takes_its_structure_out_of_the_hand) {
     T_EQ(seen.pointers[0].interaction, WC3_POINTER_HOLDING);
     apl_spy(false);
     apl_unpack(&kit);
+}
+
+/* Two keys may be faster than the card that says the first order waits for its target: the second order opens over it,
+ * and the first is over. Its circle or its building stayed under the second one's cursor, for the player and its allies,
+ * and a click the second order has no use for still went to the first. */
+TEST(wc3_ally_plans, an_order_opened_over_another_starts_with_an_empty_hand) {
+    static UnitWeapons_t const weapons = { .attacksEnabled = 1 };
+    aplPack_t const kit = apl_kit("AInv,A000", "AIbl");
+    menu_t const *menu = &game.clients[2].menu;
+    aplSeen_t seen;
+    kit.hero->data.UnitWeapons = &weapons;
+    kit.hero->unit_state->attack1.type = ATK_SIEGE, kit.hero->unit_state->attack1.weapon = WPN_ARTILLERY;
+    kit.hero->unit_state->attack1.areaSmall = 175;
+    apl_spy(true);
+
+    apl_button(2, "A000");
+    T_FEQ(apl_own.area, 450, 0.001f);
+    apl_button(2, "CmdAttack"), apl_run(1);
+    seen = apl_seen(0);
+    T_FEQ(apl_own.area, 0, 0.001f); T_EQ(seen.pointers[0].area_radius, 0);
+    T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
+
+    T_NOT_NULL(menu->on_entity_selected);
+    apl_button(2, "CmdAttackGround"), apl_run(1); /* takes a place, never a unit */
+    T_NULL(menu->on_entity_selected); T_NOT_NULL(menu->on_location_selected);
+    T_FEQ(apl_own.area, 175, 0.001f); T_EQ(apl_seen(0).pointers[0].area_radius, 175);
+
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "inventory", "0" }), apl_run(1); /* a structure of its own stays */
+    T_FEQ(apl_own.area, 0, 0.001f); T_EQ(apl_own.structure.model, G_UnitModel(G_UnitUI(APL_BARRACKS)));
+    apl_expect_held(APL_BARRACKS);
+    apl_button(2, "CmdAttack"), apl_run(1);
+    T_EQ(apl_own.structure.model, 0); T_EQ(apl_seen(0).count.ghosts, 0);
+    apl_spy(false);
+    apl_unpack(&kit);
+
+    apl_world(), apl_spy(true), apl_builder(), apl_point(2, 100, 100), apl_run(1);
+    T_NE(apl_own.structure.model, 0); T_EQ(apl_seen(0).count.ghosts, 1);
+    apl_button(2, "CmdAttack"), apl_run(1);
+    T_EQ(apl_own.structure.model, 0); T_EQ(apl_seen(0).count.ghosts, 0);
+    apl_spy(false);
 }

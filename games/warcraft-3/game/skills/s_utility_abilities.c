@@ -706,8 +706,8 @@ static void ancient_root_command(edict_t *clent) {
         return;
     }
     if (!ancient_root_ready(unit)) return;
-    clent->client->menu.on_location_selected = ancient_root_select_location;
     G_ShowRootPlacementCursor(clent, unit);
+    clent->client->menu.on_location_selected = ancient_root_select_location;
 }
 
 static void ancient_root_update(edict_t *unit) {

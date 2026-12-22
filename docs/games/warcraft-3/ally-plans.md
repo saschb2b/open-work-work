@@ -101,7 +101,8 @@ The game decides and authors everything. The client only reports its pointer, an
    The rest of a plan is what the game knows: `S_AbilityCommand` calls `G_PlanCommand` with the command that may open a
    target mode, `UI_AddCancelButton` calls `G_PlanArmed` when it did, `S_SpellCursorSplat` calls `G_PlanArea`, and
    `UI_UpdateCursorPresentation` calls `G_PlanCursor` whenever it writes the player's own pointer. So an ally sees what
-   that player sees.
+   that player sees. Whatever ends a target mode, or opens another over it, calls `S_AbilityTargetModeExit`, which takes
+   the area and the held structure away.
 4. **Audience and fading.** `G_PlansSeen` works out whose plans one machine may see. `G_RunAllyPlans`, once a tick and in
    `G_PausedFrame`, asks the watched clients for their pointers and fades them.
 5. **Frame.** `G_WriteAllyPlans` writes the game datagram's section `BZ_GAME_DATAGRAM_PEERS`
@@ -133,8 +134,10 @@ for each race and colour in the game.
 ## Tests
 
 - `games/warcraft-3/game/tests/t_ally_plans.c` (`tools/oww.py test wc3-engine 'wc3_ally_plans.*'`): the boxes, who is
-  shown to whom, the fading, armed orders, spells and items, structures in hand and ordered ones, selections and the
-  fog, a paused game, two machines of one player, a full frame.
+  shown to whom, the fading, armed orders, structures in hand and ordered ones, selections and the fog, a paused game,
+  two machines of one player. Its `_hand.inc` has everything a hand can hold and what ends it, `_game.inc` a running
+  game in which a script changes alliances, sight and players and a builder walks to its site, `_frame.inc` whose plans
+  a machine is sent and what one frame has room for.
 - `tests/test_net_peers.c` (`tools/oww.py test core 'net_peers.*'`): the section on the wire, broken sections, the glide
   and the fading, the marks, when and how often the client reports.
 - `client/cl_peers_scene_test.inc` (`tools/oww.py test wc3-engine 'client_entities.other_players*'`): what the others

@@ -518,8 +518,12 @@ void UI_AddCommandButton(cstring_t code) {
     UI_AddCommandButtonExtended(code, false, 0);
 }
 
+/* Every order that waits for its target opens with this card, and sets its callbacks after it. A key that is faster than
+ * the card, or an item, opens one over another: what that one left under the cursor stayed there, and a click the new
+ * one has no use for still went to it. */
 void UI_AddCancelButton(edict_t *ent) {
     if (!ent || G_ClientMenuUISuppressed(ent)) return;
+    S_AbilityTargetModeExit(ent);
     G_PlanArmed(ent); /* allies are shown what waits for its target (player/g_ally_plans.c) */
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);

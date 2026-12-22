@@ -76,7 +76,7 @@ BZ_ABILITY_PROC(CAbilityCorpseLoad) {
     case A_COMMAND: {
         gameClient_t *client = call->entity ? call->entity->client : NULL;
         if (!client) return false;
-        client->menu.on_entity_selected = NULL, client->menu.on_location_selected = NULL;
+        S_AbilityTargetModeExit(call->entity);
         return S_CorpseLoadNearest(G_GetMainSelectedUnit(client));
     }
     default: return CAbilityModalSpell(ent, msg, call);

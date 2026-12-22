@@ -2724,15 +2724,17 @@ bool S_SpellEntityTarget(edict_t *clent, edict_t *target) {
              spell_ability_entity_target_selected(clent, target));
 }
 
-/* The command and HUD paths end a target mode without knowing whose it is; they call this while its callback is still
- * set. The circle and the building under the cursor go for every mode. Only a spell was told to take its circle back
- * before, so Attack Ground's stayed when another unit was selected, and a spell's or a Tiny item's stayed under an item
- * picked up or aimed over it, for the player and its allies. */
+/* The open target mode, whosever it is, is over: the circle and the building it left under the cursor go, and no click
+ * is its any more. Only a spell was told to take its circle back before, so Attack Ground's stayed when another unit was
+ * selected, and a spell's or a Tiny item's stayed under an item picked up or aimed over it, for the player and its
+ * allies. */
 void S_AbilityTargetModeExit(edict_t *clent) {
-    if (!clent || !clent->client ||
-        (!clent->client->menu.on_entity_selected && !clent->client->menu.on_location_selected)) return;
+    menu_t *menu = clent && clent->client ? &clent->client->menu : NULL;
+    if (!menu || (!menu->on_entity_selected && !menu->on_location_selected)) return;
     S_SpellCursorSplat(clent, 0.0f);
     spell_tiny_cursor_clear(clent);
+    menu->on_entity_selected = NULL, menu->on_location_selected = NULL;
+    menu->supports_order_queue = menu->order_queue_chained = false;
 }
 
 bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target) {
@@ -3674,10 +3676,12 @@ static void spell_cursor_area(edict_t *clent, edict_t *caster, abilityitem_t con
     S_SpellCursorSplat(clent, area);
 }
 
-/* Resolve the point cursor before opening target mode so a missing Tiny Structure has no dead Cancel button. */
+/* Resolve the point cursor before opening target mode so a missing Tiny Structure has no dead Cancel button. A mode still
+ * open ends before that, as the Cancel button would take the new building away with whatever that one left. */
 static void spell_arm_point_command(edict_t *clent, edict_t *caster, abilityitem_t *item) {
     ability_t const *spell = item->ability;
     uint32_t const code = item->code;
+    S_AbilityTargetModeExit(clent);
     if (spell_is_tiny_structure(spell) && !spell_tiny_cursor_show(clent, caster, code)) {
         fprintf(stderr, "spell_cmd: Tiny Structure '%.4s' has no buildable UnitID\n", (cstring_t)&code);
         return;
@@ -3780,7 +3784,6 @@ void spell_cmd(edict_t *clent) {
             return;
         }
     }
-    if (aim != SPELL_TARGET_NONE) S_AbilityTargetModeExit(clent); /* an item is aimed while another mode is still open */
     switch (aim) {
     case SPELL_TARGET_NONE:
         spell_no_target_execute(clent);

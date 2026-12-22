@@ -2356,13 +2356,12 @@ CLIENTCOMMAND(ItemDrag) {
      * target-mode lifecycle used by WC3 point abilities. A following left-click
      * on terrain therefore submits a point drop; right-click/CmdCancel clears
      * it through the normal target-mode cancellation path. */
-    S_AbilityTargetModeExit(clent);
+    UI_AddCancelButton(clent);
     memset(&client->menu, 0, sizeof(client->menu));
     client->menu.dragged_item = item;
     client->menu.dragged_item_spawn_time = item->spawn_time;
     client->menu.on_entity_selected = G_ItemDragSelectEntity;
     client->menu.on_location_selected = G_ItemDragSelectLocation;
-    UI_AddCancelButton(clent);
 }
 
 CLIENTCOMMAND(DropItem) {
