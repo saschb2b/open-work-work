@@ -196,6 +196,7 @@ order with `tools/parity/probes/input-lit-buttons.j`:
 | Hides (current order 0) | Hide |
 | Archmage on the way to a Blizzard, or channelling it | Blizzard |
 | Peasant that builds a Farm (current order `repair`) | Repair |
+| Peasant on the way to a Gold Mine and inside it (current order `harvest`, `input-mine-select.j`) | Gather |
 | Faerie Dragon with Mana Flare, its order still `manaflareon` | Mana Flare, while Stop is dark and plain |
 | The same after a `stop`, the flare still on | Stop, dark as it is |
 
@@ -217,7 +218,8 @@ Ours framed whatever was switched on, and Move or Stop for the Archmage
 ([#3310](https://github.com/saschb2b/open-work-work/issues/3310)). `G_LightCommandButton`
 (`games/warcraft-3/game/hud/card_lit.c`) now sets `engaged` by the unit's current order, and `toggled` keeps the `Un` art
 apart from it. Move, Attack, Patrol and Repair run by moves of their own, which name their ability in
-`entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A new
+`entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A gold
+trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. A new
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 

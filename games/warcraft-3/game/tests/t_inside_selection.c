@@ -76,7 +76,7 @@ static iselFix_t isel_mining(uint32_t owner) {
     fix.peasant->movetype = MOVETYPE_STEP, fix.peasant->unitinfo.MoveSpeed = 190.0f, fix.peasant->think = monster_think;
     gi.LinkEntity(fix.peasant);
     G_SelectEntity(fix.player->client, fix.peasant);
-    harvest_gold_start(fix.peasant, fix.mine);
+    T_ASSERT(unit_issuetargetorder(fix.peasant, "harvest", fix.mine));
     for (uint32_t i = 0; i < ISEL_WALK_FRAMES && !S_GoldMineWorkerIsInside(fix.peasant); i++) isel_frame();
     T_ASSERT(S_GoldMineWorkerIsInside(fix.peasant));
     return fix;
@@ -100,6 +100,24 @@ TEST(wc3_inside_selection, a_worker_stays_selected_in_the_mine) {
         T_EQ(G_GetCurrentOrderId(fix.peasant), G_OrderId("resumeharvesting"));
         isel_end(&fix);
     }
+}
+
+/* Its Gather has the green frame there and on the way in. The client knows the move by the mine's ability, not by
+ * Gather's, so the server says so; no button had the frame. */
+TEST(wc3_inside_selection, gather_is_lit_in_the_mine) {
+    iselFix_t fix = isel_mining(0);
+    gameCommandButton_t button = { 0 };
+    T_ASSERT(G_BuildCommandButton(fix.peasant, "Ahar", false, 0, &button));
+    T_ASSERT(button.engaged);
+    T_ASSERT(G_BuildCommandButton(fix.peasant, STR_CmdStop, false, 0, &button));
+    T_ASSERT(!button.engaged);
+    G_ClientCommand(fix.player, 2, (cstring_t[]){ "button", "CmdStop" });
+    FOR_LOOP(n, ISEL_STAY_FRAMES) isel_frame();
+    T_ASSERT(G_BuildCommandButton(fix.peasant, "Ahar", false, 0, &button));
+    T_ASSERT(!button.engaged);
+    T_ASSERT(G_BuildCommandButton(fix.peasant, STR_CmdStop, false, 0, &button));
+    T_ASSERT(button.engaged);
+    isel_end(&fix);
 }
 
 /* The player's Stop and Hold Position reach the worker inside: it comes out, keeps the gold and stands. */
