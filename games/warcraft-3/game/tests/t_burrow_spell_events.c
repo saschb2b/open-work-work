@@ -8,6 +8,7 @@
  *   x a Peon's stop, b a Peon's board, + a Peon aboard, - a Peon let out, each with the Peon's number
  * See docs/games/warcraft-3/work-spell-events.md. */
 #include "t_utils.h"
+#include "../skills/s_channel_end.h"
 #include "../skills/s_skills.h"
 #include "../units/script_order.h"
 
@@ -34,7 +35,7 @@ static char const bse_slk[] =
 typedef struct {
     slkTestData_t *rows, *old;
     edict_t *burrow, *peon[BSE_PEONS];
-    uint32_t peons, mark, frame, shown, code;
+    uint32_t peons, mark, frame, shown, code, running; /* `running`: the ability of the cast an order may cut */
     bool aboard[BSE_PEONS];
     char log[512];
 } bseFix_t;
@@ -79,6 +80,17 @@ static void bse_look(bseFix_t *fix) {
         if (now != fix->aboard[i]) bse_add(fix, now ? "+" : "-", (int)i);
         fix->aboard[i] = now;
     }
+}
+
+/* A cut cast's ENDCAST runs inside the order and never enters the queue (#3278). */
+static bseFix_t *bse_fix;
+static void bse_heard(gameEvent_t const *event) {
+    if (event->type != EVENT_PLAYER_UNIT_SPELL_ENDCAST) return;
+    bse_look(bse_fix);
+    uint32_t const next = bse_fix->code;
+    if (bse_fix->running) bse_fix->code = bse_fix->running;
+    bse_event(bse_fix, event);
+    bse_fix->code = next;
 }
 
 static void bse_run(bseFix_t *fix, uint32_t frames) {
@@ -145,6 +157,7 @@ static void bse_begin(bseFix_t *fix, cstring_t abilities, bool cut) {
         "  call TriggerAddAction(t, function bse_cut)\n"
         "endfunction\n" : "function main takes nothing returns nothing\nendfunction\n"));
     fix->mark = level.events.write;
+    bse_fix = fix, S_TestChannelEnd = bse_heard;
 }
 
 static void bse_end(bseFix_t *fix) {
@@ -157,6 +170,7 @@ static bool bse_order(bseFix_t *fix, uint32_t id) {
     if (id != BSE_STOP) fix->code = id == BSE_DOWN ? MAKEFOURCC('A','s','t','d') : MAKEFOURCC('A','b','t','l');
     bool const taken = G_ScriptImmediateOrder(fix->burrow, id);
     bse_look(fix);
+    fix->running = fix->code;
     return taken;
 }
 
@@ -224,7 +238,7 @@ TEST(wc3_burrow_spell_events, a_stop_in_the_effect_trigger_leaves_the_peons_out)
     T_ASSERT(bse_order(&fix, BSE_BATTLE));
     bse_run(&fix, BSE_END + 1);
     cstring_t const log = bse_log(&fix);
-    T_ASSERT(strstr(log, "o852099 c s e") && strstr(log, "o851972") && strstr(log, " n"));
+    T_ASSERT(strstr(log, "o852099 c s e n o851972"));
     T_ASSERT(!strstr(log, " f") && !strstr(log, " b"));
     T_EQ(BSE_NOW(&fix), 0);
     bse_end(&fix);
@@ -237,7 +251,7 @@ TEST(wc3_burrow_spell_events, a_stop_in_the_effect_trigger_keeps_the_peons_in) {
     T_ASSERT(bse_order(&fix, BSE_DOWN));
     bse_run(&fix, BSE_END + 1);
     cstring_t const log = bse_log(&fix);
-    T_ASSERT(strstr(log, "o852113 c s e") && strstr(log, "o851972") && strstr(log, " n"));
+    T_ASSERT(strstr(log, "o852113 c s e n o851972"));
     T_ASSERT(!strstr(log, " f") && !strstr(log, " x") && !strstr(log, " -"));
     T_ASSERT(fix.aboard[0]);
     bse_end(&fix);
@@ -256,7 +270,7 @@ TEST(wc3_burrow_spell_events, a_stop_in_the_backswing_ends_the_cast_alone) {
     T_EQ(BSE_NOW(&fix), 0);
     bse_run(&fix, BSE_END);
     cstring_t const log = bse_log(&fix);
-    T_ASSERT(strstr(log, "o851972") && strstr(log, " n") && !strstr(log, " f"));
+    T_ASSERT(strstr(log, "n o851972") && !strstr(log, " f"));
     bse_run(&fix, 60);
     T_ASSERT(fix.aboard[0]);
     bse_end(&fix);
@@ -286,7 +300,7 @@ TEST(wc3_burrow_spell_events, the_same_order_again_changes_nothing) {
     bse_end(&fix);
 }
 
-/* The cut cast's ENDCAST comes after the new order's event here and before it in 1.29.2 (#3278), so it is left open. */
+/* The cut cast's ENDCAST comes before the new order's event (#3278). */
 TEST(wc3_burrow_spell_events, each_cuts_the_others_cast) {
     bseFix_t fix;
     bse_begin(&fix, "Abun,Abtl,Astd", false);
@@ -295,13 +309,11 @@ TEST(wc3_burrow_spell_events, each_cuts_the_others_cast) {
     bse_run(&fix, 2);
     T_STREQ(bse_log(&fix), "o852099 c s e x1 b1");
     T_ASSERT(bse_order(&fix, BSE_DOWN));
-    cstring_t log = bse_log(&fix);
-    T_ASSERT(strstr(log, "o852113") && strstr(log, " n") && !strstr(log, " f") && strstr(log, " c s e x0 x0 -0"));
+    T_ASSERT(strstr(bse_log(&fix), "n o852113 c s e x0 x0 -0"));
     T_EQ(BSE_NOW(&fix), BSE_DOWN);
     bse_run(&fix, 2);
     T_ASSERT(bse_order(&fix, BSE_BATTLE));
-    log = bse_log(&fix);
-    T_ASSERT(strstr(log, "o852099") && strstr(log, " n") && !strstr(log, " f") && strstr(log, " c s e x0 b0"));
+    T_ASSERT(strstr(bse_log(&fix), "n o852099 c s e x0 b0"));
     T_EQ(BSE_NOW(&fix), BSE_BATTLE);
     bse_end(&fix);
 }

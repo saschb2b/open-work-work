@@ -10,6 +10,7 @@
 #include "../g_local.h"
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
+#include "../skills/s_channel_end.h"
 #include "../skills/s_move_crowd.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
@@ -233,6 +234,7 @@ void reset_test_state(void) {
     G_ResetAttackAlerts();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
+    S_TestChannelEnd = NULL;
     /* GetLocalPlayer's player: a test that set it made every later script run as that player's machine, so a
      * GetLocalPlayer() block ran for the wrong player (wc3_custom_maps.*local_player*, wc3_dialog.click_visibility*). */
     currentplayer = NULL;

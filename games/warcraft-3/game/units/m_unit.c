@@ -839,7 +839,7 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
-    if (!M_IsDead(self)) /* a walk cut short by death sends nobody home */
+    if (!M_IsDead(self) && !G_IsDeferredFree(self)) /* a walk cut short by death or RemoveUnit sends nobody home */
         G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number], issued_order_target_valid[number]);
 }
 
@@ -1157,16 +1157,6 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     return false;
 }
 
-/* ENDCAST sees the old order. Its listeners can remove or kill this unit. */
-bool G_CutChannelForOrder(edict_t *self) {
-    channelEnd_t end;
-    if (!S_TakeChannelEnd(self, &end)) return true;
-    if (!S_RunChannelEnd(&end) || M_IsDead(self)) return false;
-    if (!G_IsDeferredFree(self)) return true;
-    G_EndCurrentOrder(self); /* The handle remains readable until the deferred free. */
-    return false;
-}
-
 static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams_t const *params) {
     vec2_t const *point = params->point;
     float const group_speed = params->group_speed;
@@ -1181,9 +1171,10 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
     if (G_UnitStandsFast(self)) return false;
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
-    if (walk && (!S_UnitCanTranslate(self) || !G_CutChannelForOrder(self))) return false;
+    if (walk && !S_UnitCanTranslate(self)) return false;
     if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
-    if (S_OrderAttacks(order) && S_WorkCastActive(self) && !G_CutChannelForOrder(self)) return false; /* #3201 */
+    if (!walk && !S_OrderAttacks(order) && strcmp(order, "patrol")) return false;
+    if (!G_CutChannelForOrder(self)) return false; /* #3201, #3278 */
 
     target = *point;
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
@@ -1846,6 +1837,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     /* A sleeping neutral creep takes scripted Stop without waking. Other orders are refused (#2255). */
     if (G_UnitIsSleeping(self)) return order && !strcmp(order, "stop");
+    if (S_SpellOrderedAgain(self, id, &accepted)) return accepted; /* #3278 */
     if (order) return !unit_script_order_refused(self, order) && (unit_issueimmediateorder(self, order) || G_TakeBareOrder(self, id));
     if (!self || M_IsDead(self)) return false;
     /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
@@ -1863,7 +1855,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 /* A building's rawcode is a point order too, the build order of retail's build buttons; it is no entry of the
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
+    bool again;
     if (!self || !point || G_UnitIsSleeping(self)) return false;
+    if (S_SpellOrderedAgain(self, id, &again)) return again; /* #3278 */
     if (G_NamelessPointOrder(self, id, point)) return false;
     if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssuePointBuildOrder(self, id, point);
     cstring_t const order = G_OrderId2String(id);
@@ -1874,7 +1868,9 @@ bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
 /* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
  * Acolyte's build-on-mine order, which walks to the mine and binds the overlay on arrival. Other ids are orders. */
 bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
+    bool again;
     if (!self || G_UnitIsSleeping(self)) return false;
+    if (S_SpellOrderedAgain(self, id, &again)) return again; /* #3278 */
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
     bareOrderResult_t const nameless = G_NamelessTargetOrder(self, id, target);

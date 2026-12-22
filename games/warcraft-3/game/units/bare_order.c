@@ -185,6 +185,7 @@ bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order) {
     if (!ready) return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
     bool const hold = G_OrderHoldsAcquire(self);
+    if (!G_CutChannelForOrder(self)) return false; /* #3278: another spell's cast */
     G_ClearUnitOrderQueue(self);
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return bare_order_stand(self, hold);

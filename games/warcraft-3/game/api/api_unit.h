@@ -248,11 +248,12 @@ uint32_t RemoveUnit(jass_t *j) {
         gameClient_t *owner = G_GetPlayerClientByNumber(whichUnit->s.player);
         /* 1.29.2 cuts a removed caster's channel inside RemoveUnit: ENDCAST alone, naming its target, its triggers run
          * before the call returns and still read the caster and its order (#1388). The engine freed the channel with
-         * the unit and fired nothing. Cut before the removal queues, which turns the unit's handle null. */
-        if (S_SpellIsChanneling(whichUnit)) S_SpellCancelChannel(whichUnit), G_RunEventsNow();
-        else if (S_WorkCastCut(whichUnit)) G_RunEventsNow(); /* a repair, load or unload likewise (#3201) */
+         * the unit and fired nothing. Cut before the removal queues, which turns the unit's handle null. A repair, load
+         * or unload (#3201) and a begun cast (#3278) likewise; after the call the unit reads no order. */
+        G_CutChannelForOrder(whichUnit);
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
         G_DeferScriptUnitRemoval(whichUnit);
+        G_EndCurrentOrder(whichUnit);
     }
     return 0;
 }

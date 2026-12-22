@@ -85,8 +85,6 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
   ([#3274](https://github.com/saschb2b/open-work-work/issues/3274)).
 - An order other than stop, smart, move, attack at a point or repair. Its ENDCAST comes first, but
   `GetUnitCurrentOrder` in that trigger already reads the new order.
-- A Burrow's cut cast raises its ENDCAST after the new order's event, as every spell's does
-  ([#3278](https://github.com/saschb2b/open-work-work/issues/3278)).
 - `GetUnitCurrentOrder` of a called Peon in its `stop` event reads that stop in 1.29.2, `board` here.
 - When the Burrow dies, 1.29.2 raises a second `board` target order for each Peon on its way, before the ENDCAST. When it
   is removed, each gets a `board` order at a point 0.5 s later. Ours raises neither.

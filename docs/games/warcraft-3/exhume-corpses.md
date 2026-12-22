@@ -84,9 +84,8 @@ nothing on `unloadallcorpses`, and its buttons loaded and dropped at once withou
 (`corpse_nearest`) and the thinker that lets the corpses out (`corpse_drop_think`, saved since version 314). The hold
 stays in `s_cargo.c`.
 
-Still different: a cast's ENDCAST after a cutting order comes a frame late, as for
-[every spell](spell-cast-phases.md#not-yet-modelled), and 1.29.2 sets each corpse down on a side of its own, 70 to 90
-from the wagon's centre, where ours always takes the same one.
+Still different: 1.29.2 sets each corpse down on a side of its own, 70 to 90 from the wagon's centre, where ours always
+takes the same one.
 
 ```sh
 python3 tools/oww.py test wc3-engine 'wc3_corpse_orders.*'

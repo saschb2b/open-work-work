@@ -56,15 +56,15 @@ run out and once stopped:
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
 | `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
-| An instant spell (Divine Shield) | all five inside its order | its caster as the target unit, as any spell with no target |
+| An instant spell (Divine Shield) | all five inside its order | not measured; ours names its caster |
 | A spell with no target: Thunder Clap, a Channel (`ANcl`) with no target ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
 
 `GetSpellTargetUnit` of a spell with no target was measured with Thunder Clap (four Mountain Kings ordered by script,
-the hero-effect probes, #1657) and the no-target Channel; Divine Shield's target unit was not, and the engine names its
-caster as for every spell with no target (`spell_event`, `s_spell.c`). `tools/parity/probes/spell-target-self.j`
-logs Thunder Clap, Divine Shield, Avatar and a Blizzard point cast; it has not run on retail yet (on 2026-12-14 every
-retail run on the measuring machine ended with no result file and an empty game log). The Meat Wagon's Drop All Corpses
-names nobody instead ([its orders](exhume-corpses.md#the-wagons-orders)).
+the hero-effect probes, #1657) and the no-target Channel. The engine names the caster for every spell with no target
+(`spell_event`, `s_spell.c`), but 1.29.2 does not: Avatar and Water Elemental name nobody (`cut-cast-orders.j`,
+[#3282](https://github.com/saschb2b/open-work-work/issues/3282)). `tools/parity/probes/spell-target-self.j` logs Thunder
+Clap, Divine Shield, Avatar and a Blizzard point cast; it has no 1.29.2 recording yet. The Meat Wagon's Drop All Corpses
+names nobody either ([its orders](exhume-corpses.md#the-wagons-orders)), and ours matches there.
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
@@ -116,8 +116,40 @@ for 0.50. The fix uses `G_RunEventsNow`, as EFFECT already did:
 | `S_SpellEndChannel` | FINISH and ENDCAST of a channel that ran out, after its thinker is freed |
 | `spell_cast_after` | whatever the effect published, SUMMON included, in the effect's frame |
 
-A cut cast's ENDCAST, published inside the cutting order, is left as it was. Test: `wc3_finish_trigger_frame.*`
-(includes a FINISH trigger that orders the caster on and one that removes it).
+Test: `wc3_finish_trigger_frame.*` (includes a FINISH trigger that orders the caster on and one that removes it).
+
+### An order that cuts a cast
+
+`tools/parity/probes/cut-cast-orders.j` (#3278) gave a Mountain King and an Archmage 16 second orders in the cast
+point, the backswing and the channel of a spell. 1.29.2 treats the three phases alike:
+
+- An order it takes raises `ENDCAST` first, still naming the cast's target and with the spell's order still current.
+  Then comes the order's own event. This holds for stop, hold position, move, smart, attack, patrol, follow and another
+  spell.
+- An order it refuses, such as a spell the caster lacks, cuts nothing.
+- `KillUnit` raises `ENDCAST` under the spell's order, then the death event under order 0. `RemoveUnit` raises it inside
+  the call.
+
+Ours left a cast in its cast point or backswing to its thinker, which raised `ENDCAST` on the next frame, after the new
+order's event. `G_CutChannelForOrder` (`s_channel_end.c`) now ends it where an order is accepted, as it already did for
+a channel. The item orders do the same, unmeasured.
+
+`tools/parity/probes/recast-orders.j` gave the caster the order of the spell it was already at:
+
+| When | The native answers | What happens |
+|---|---|---|
+| While it walks or turns | true | an order event, and the new target is taken |
+| From `CHANNEL` to the end of the backswing | true, or false while the spell cools down | nothing: no event, and the first cast goes on at its first target |
+| Thunder Clap in its cast point, Blizzard in its channel | false | nothing |
+
+Ours began the cast anew, so a second click held the spell up. `S_SpellOrderedAgain` (`s_spell.c`) answers now, for
+scripts and clicks. Drop All Corpses, Battle Stations and Stand Down answer true (`S_OrderCastGoesOn`).
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_cut_cast_orders.*'
+python3 tools/oww.py parity cut-cast-orders
+python3 tools/oww.py parity recast-orders
+```
 
 ### What an EFFECT trigger sees and does
 
@@ -616,8 +648,8 @@ weapon's reach is untested; the larger-of rule is a guess there. Test: `games/wa
   `Animnames`.
 - An instant spell whose `SPELL_EFFECT` handler stops its caster fires `FINISH` and `ENDCAST` after its effect;
   1.29.2 fires `ENDCAST` alone, inside the stop.
-- A stop or a new order during the cast point or the backswing fires `ENDCAST` on the next frame (the thinker sees
-  the order then), not inside the order; a cut channel fires it inside the order.
+- An order that begins work or changes a form (harvest, repair, build, load, militia, burrow) ends a cast on paths of
+  its own. Its `ENDCAST` may come a frame late or under the new order. Not measured either.
 
 ## How the engine casts
 
@@ -635,9 +667,9 @@ its target with no cast point and no backswing) takes effect at once in `spell_c
 5. `CAST_HOLD`, a morph's instead of the backswing ([Morphs](#morphs)): the order is held until `phase_end`, whatever
    move the caster is in.
 
-Any order that replaces the caster's move or goal ends the cast at the next frame, with nothing spent before the
-effect. An ability whose effect takes the caster over (a channel, Devour's walk) owns it after the effect, and no
-backswing follows; a morph holds its order instead.
+An order ends the cast [as it is accepted](#an-order-that-cuts-a-cast). Anything else that replaces the caster's move or
+goal ends it at the next frame. Nothing is spent before the effect. An ability whose effect takes the caster over (a
+channel, Devour's walk) owns it after the effect, and no backswing follows; a morph holds its order instead.
 
 The events come from the same places: `spell_publish_begin` when `spell_cast_think` moves from `CAST_TURN` to
 `CAST_POINT` (or in `spell_cast_now`), `spell_publish_effect` with the effect, and `spell_publish_end` in

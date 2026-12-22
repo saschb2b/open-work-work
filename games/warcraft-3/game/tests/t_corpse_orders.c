@@ -9,6 +9,7 @@
  *   L a corpse's loaded event, + a corpse aboard, - a corpse let out
  * See docs/games/warcraft-3/exhume-corpses.md. */
 #include "t_utils.h"
+#include "../skills/s_channel_end.h"
 #include "../skills/s_skills.h"
 #include "../units/corpse_decay.h"
 #include "../units/script_order.h"
@@ -86,6 +87,14 @@ static void mwc_look(mwcFix_t *fix) {
     }
 }
 
+/* A cut cast's ENDCAST runs inside the order and never enters the queue (#3278). */
+static mwcFix_t *mwc_fix;
+static void mwc_heard(gameEvent_t const *event) {
+    if (event->type != EVENT_PLAYER_UNIT_SPELL_ENDCAST) return;
+    mwc_look(mwc_fix);
+    mwc_add(mwc_fix, "n", event->source, event);
+}
+
 static void mwc_run(mwcFix_t *fix, uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
@@ -138,6 +147,7 @@ static void mwc_begin(mwcFix_t *fix) {
     level.started = level.scriptsStarted = true; /* the frames run the world and its events, so a script must be there */
     T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
     fix->mark = level.events.write;
+    mwc_fix = fix, S_TestChannelEnd = mwc_heard;
 }
 
 static void mwc_end(mwcFix_t *fix) {
@@ -196,12 +206,10 @@ static bool mwc_button(mwcFix_t *fix, uint32_t code) {
 
 #define MWC_NOW(fix) ((int)G_ScriptCurrentOrderId((fix)->wagon))
 
-/* The log of a cast that `order` cut: ENDCAST (`end`) without FINISH, and nothing loaded or let out after it. 1.29.2
- * has ENDCAST before the order's event; every cast's comes a frame later here (spell-cast-phases.md#not-yet-modelled),
- * so the two are looked for apart. */
-static void mwc_cut(mwcFix_t *fix, cstring_t order, cstring_t end) {
-    cstring_t const log = mwc_log(fix), cut = strstr(log, order);
-    T_ASSERT(cut && strstr(log, end));
+/* The log of a cast that an order cut: ENDCAST and then the order's event (`end`), without FINISH, and nothing loaded or
+ * let out after it. */
+static void mwc_cut(mwcFix_t *fix, cstring_t end) {
+    cstring_t const log = mwc_log(fix), cut = strstr(log, end);
     T_ASSERT(!strstr(log, " f") && !strstr(log, " L") && !strstr(log, " +"));
     T_ASSERT(cut && !strstr(cut, " -"));
 }
@@ -355,7 +363,7 @@ TEST(wc3_corpse_orders, a_stop_in_the_effect_trigger_leaves_the_corpse) {
     fix.mark = level.events.write;
     T_ASSERT(mwc_at(&fix, MWC_LOAD, fix.corpse[0]));
     mwc_run(&fix, 12);
-    mwc_cut(&fix, "o851972", "n0@100");
+    mwc_cut(&fix, " n0@100 o851972");
     T_ASSERT(!S_CorpseCargoIsStored(fix.corpse[0]));
     mwc_end(&fix);
 }
@@ -396,13 +404,13 @@ TEST(wc3_corpse_orders, an_order_during_the_cast_keeps_the_rest_aboard) {
     mwc_log(&fix);
     T_ASSERT(mwc_bare(&fix, MWC_STOP));
     mwc_run(&fix, 20);
-    mwc_cut(&fix, "o851972", " n");
+    mwc_cut(&fix, " n o851972");
     T_ASSERT(mwc_bare(&fix, MWC_DROP));
     mwc_run(&fix, 7);
     mwc_log(&fix);
     T_ASSERT(mwc_point(&fix, MWC_MOVE, 0.0f, 300.0f));
     mwc_run(&fix, 20);
-    mwc_cut(&fix, "p851986", " n");
+    mwc_cut(&fix, " n p851986");
     T_EQ(G_GetCargo(fix.wagon)->count, 1);
     mwc_end(&fix);
 }

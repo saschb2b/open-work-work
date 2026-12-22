@@ -131,7 +131,9 @@ BZ_ABILITY_PROC(CAbilityCorpseDrop) {
     case A_COMMAND:
         if (call->entity && call->entity->client && corpse_drop_goes_on(G_GetMainSelectedUnit(call->entity->client))) return true;
         return CAbilitySimpleSpell(ent, msg, call);
-    /* Any order that cuts the cast, its backswing too, keeps the rest aboard; one that ran out has no thinker here. */
+    /* Any order that cuts the cast, its backswing too, keeps the rest aboard (#3278), and so does a stun, which only the
+     * move's end tells of; a cast that ran out has no thinker there. */
+    case A_CANCEL: corpse_drop_end(ent); return true;
     case A_MOVE_LEAVE:
         if (S_SpellIsCasting(ent) && corpse_drop_goes_on(ent)) corpse_drop_end(ent);
         return CAbilityCargoDrop(ent, msg, call);

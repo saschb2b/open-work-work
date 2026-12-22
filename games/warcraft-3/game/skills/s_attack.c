@@ -29,6 +29,7 @@
 #include "../units/creep_camp.h"
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
+#include "../units/script_order.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -2799,6 +2800,7 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
         return false;
     /* Fix (#3025): 1.29.2's Guard Tower refused a unit and an item 900 away; ours took both and fired at neither. */
     if (G_UnitStandsFast(self) && attack_target_out_of_range_for_mode(self, target, ATTACK_REACH_BASE)) return false;
+    if (!G_CutChannelForOrder(self)) return false; /* #3278 */
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = NULL;
     self->orders->patrol_a = self->orders->patrol_b = self->orders->patrol_target = NULL;
@@ -3136,7 +3138,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
     edict_t *waypoint;
 
     if (!unit || !point || S_UnitIsDisarmed(unit) || !attack_ground_valid(unit) || S_GoldMineWorkerIsInside(unit) ||
-        S_UnitPolymorphed(unit) || attack_ground_too_close(unit, point)) return false;
+        S_UnitPolymorphed(unit) || attack_ground_too_close(unit, point) || !G_CutChannelForOrder(unit)) return false;
     waypoint = Waypoint_add(point);
     if (!waypoint) return false;
     unit->orders->attackmove_waypoint = NULL;

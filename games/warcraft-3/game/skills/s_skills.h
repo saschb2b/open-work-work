@@ -1028,6 +1028,7 @@ void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpe
 void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
 bool S_IssueOrderSpells(spellOrder_t const *o);
 bool S_OrderCastGoesOn(edict_t *unit, uint32_t order); /* the order again, while the cast it began lasts */
+bool S_SpellOrderedAgain(edict_t *caster, uint32_t order, bool *accepted); /* as above, for every other spell; s_spell.c */
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
