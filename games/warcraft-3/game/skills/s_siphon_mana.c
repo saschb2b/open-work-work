@@ -123,9 +123,13 @@ void siphon_mana_think(edict_t *ent) {
     edict_t *caster = ent->owner, *target = S_SpellChannelTarget(ent);
     uint32_t now = G_Time(), code = ent->class_id, rank = ent->resources;
     float amount, before;
-    /* ShowUnit on the target ends the drain, as invulnerability does (1.29.2, held-ticks.j); ours went on. */
+    /* ShowUnit on the target ends the drain, as invulnerability does (1.29.2, held-ticks.j); ours went on. Its leash,
+     * Area, is between the centres; whether 1.29.2 counts it between the edges, as the cast's range, is not measured. */
     if (!S_SpellChannelActive(ent) || !S_SpellAreaReaches(target) || !S_SpellAllowsTarget(code, caster, target) ||
-        !S_SpellTargetInRange(caster, target, ent->collision)) { siphon_mana_end(ent); return; }
+        (ent->collision > 0.0f && Vector2_distance(&caster->s.origin2, &target->s.origin2) > ent->collision)) {
+        siphon_mana_end(ent);
+        return;
+    }
     if (now < ent->freetime) return;
     if (S_SharesSpells(caster, target)) {
         amount = MIN(MAX(0, caster->health.value - 1), S_SpellData(code, rank, 4) * ent->velocity);
@@ -139,7 +143,7 @@ void siphon_mana_think(edict_t *ent) {
         /* Fix (#1375): a full caster drains on at the full rate for the whole channel, as 1.29.2's Life Drain does
          * (build/retail/drain.j). The engine ended the channel once the caster was full and held back the drain. */
         amount = MIN(before, S_SpellData(code, rank, 1) * ent->velocity);
-        if (amount > 0 && S_SpellDamage(target, caster, (int)amount))
+        if (amount > 0 && S_SpellDamage(target, caster, amount))
             S_SpellHeal(caster, MAX(0, before - target->health.value));
         /* Damage may kill the target or dispatch a trigger that interrupts this
          * channel. Do not continue draining mana from a dead/stale target or

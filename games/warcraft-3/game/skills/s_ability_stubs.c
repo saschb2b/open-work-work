@@ -89,7 +89,7 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
                       S_SpellHurtsSide(passive.alias, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
             uint32_t const victim = target->serial;
-            if (S_PulseDamage(target, ent, code, PULSE_IMMOLATION, (int)damage, IMMOLATION_TICK_MS) &&
+            if (S_PulseDamage(target, ent, code, PULSE_IMMOLATION, damage, IMMOLATION_TICK_MS) &&
                 target->inuse && target->serial == victim && !G_IsDeferredFree(target)) G_SpawnBuffSpecialArt(code, target);
             if (!ent->inuse || ent->serial != serial || G_IsDeferredFree(ent) || M_IsDead(ent) ||
                 unit_findstatus(ent, code) != status || status->instance_id != instance || !status->next_tick) return true;
@@ -175,7 +175,7 @@ static void item_immolation_update(edict_t *unit, edict_t const *excluded, bool 
         FILTER_EDICTS(target, target != unit && S_SpellIsAliveTarget(target) &&
                       S_SpellAllowsAreaTarget(code, unit, target) &&
                       Vector2_distance(&target->s.origin2, &unit->s.origin2) <= area)
-            if (S_PulseDamage(target, unit, FS_SLKKey(buff), PULSE_IMMOLATION, (int)damage, IMMOLATION_TICK_MS))
+            if (S_PulseDamage(target, unit, FS_SLKKey(buff), PULSE_IMMOLATION, damage, IMMOLATION_TICK_MS))
                 G_SpawnBuffSpecialArt(status->code, target);
     }
 }
@@ -231,7 +231,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
                               !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     /* The buff's Specialart burns each unit the pulse damages, as 1.29.2 shows (issue #607). */
-                    if (S_PulseDamage(target, ent, status->code, PULSE_IMMOLATION, (int)damage, IMMOLATION_TICK_MS))
+                    if (S_PulseDamage(target, ent, status->code, PULSE_IMMOLATION, damage, IMMOLATION_TICK_MS))
                         G_SpawnBuffSpecialArt(status->code, target);
                 }
             }
@@ -307,7 +307,7 @@ BZ_ABILITY_PROC(CAbilityColdArrows) {
 BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    uint32_t damage = (uint32_t)S_SpellData(spell->code, level, 1);
+    float const damage = S_SpellData(spell->code, level, 1);
 
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 
@@ -352,7 +352,7 @@ void mana_burn_think(edict_t *thinker) {
         char buf[24];
         snprintf(buf, sizeof(buf), "-%d", (int)amount);
         G_CombatFloatingText(target, "ManaBurn", buf);
-        S_SpellDamage(target, caster, (int)amount);
+        S_SpellDamage(target, caster, amount); /* fraction and all: 75.5 off a Sorceress in 1.29.2 (#3182) */
     }
     G_FreeEdict(thinker);
 }

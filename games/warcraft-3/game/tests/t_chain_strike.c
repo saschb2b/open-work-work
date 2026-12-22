@@ -43,11 +43,11 @@ TEST(wc3_spell, chain_lightning_anchors_strikes_to_effect) {
         T_FEQ(units[1]->health.value, 500, 0.001f);
         level.time = 800;
         G_RunEntities();
-        T_FEQ(units[1]->health.value, reuse ? 500 : 428, 0.001f);
+        T_FEQ(units[1]->health.value, reuse ? 500 : 427.75f, 0.001f); /* 85 less 15 %, not cut to 72 (#3182) */
         T_FEQ(units[2]->health.value, 500, 0.001f);
         level.time = 1050;
         G_RunEntities();
-        T_FEQ(units[2]->health.value, reuse ? 500 : 439, 0.001f);
+        T_FEQ(units[2]->health.value, reuse ? 500 : 438.5875f, 0.001f);
         G_SetSLKRows("AbilityData", old);
         free_slk_rows(rows);
     }

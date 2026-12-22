@@ -40,6 +40,7 @@ for each unit.
 | Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile. A cone like Breath of Fire's: `DataA1` at once, `DataE1` each second from its buff, own units spared; at a unit it breathes at the unit's place ([#3095](https://github.com/saschb2b/open-work-work/issues/3095), `s_breath_of_frost.c`) |
 | The Rune of Shielding's spell (`ANse`) | Answers `spellshieldaoe` (852572) |
 | Dark Portal (`ANdp`) | Answers `darkportal` (852229), which its profile does not name; the troops step out at the point ([#3154](https://github.com/saschb2b/open-work-work/issues/3154), `summon-spots.j`) |
+| Finger of Death (`ANfd`, the creeps' `ACfd`) | Answers `fingerofdeath` (852230), which its profile does not name; no Hero is a target ([#3177](https://github.com/saschb2b/open-work-work/issues/3177), `finger-of-death.j`) |
 
 ## The engine
 
@@ -60,8 +61,8 @@ left its order current after it was over.
   in 1.29.2, fire the event and stop the unit. Here they answer false.
 - The arrows' target orders (`poisonarrowstarg`, `flamingarrowstarg`) on a melee unit that was given the ability.
 - Other spells whose profile names no `Order` and that no row of the order table owns answer no string order, though
-  the table names one: Rain of Chaos (`ANrc`, `rainofchaos`), Finger of Death (`ANfd`, `fingerofdeath`, #3177) and
-  more. Their retail orders are not measured yet ([#3261](https://github.com/saschb2b/open-work-work/issues/3261)).
+  the table names one: Rain of Chaos (`ANrc`, `rainofchaos`) and more. Their retail orders are not measured yet
+  ([#3261](https://github.com/saschb2b/open-work-work/issues/3261)).
 - Force of Nature with no tree near answers true and fires CHANNEL, FINISH and ENDCAST. Here it answers false.
 
 ## How it was measured

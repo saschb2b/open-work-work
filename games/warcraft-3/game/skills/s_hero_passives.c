@@ -1711,6 +1711,6 @@ void S_PulverizeAttack(edict_t *attacker, edict_t const *primary) {
         float distance = Vector2_distance(&target->s.origin2, &primary->s.origin2);
         float amount = distance <= full_radius ? full_damage :
                        distance <= partial_radius ? partial_damage : 0.0f;
-        if (amount > 0.0f) S_SpellDamage(target, attacker, (int)amount);
+        if (amount > 0.0f) S_SpellDamage(target, attacker, amount);
     }
 }

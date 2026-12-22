@@ -39,7 +39,7 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
         if (!G_UnitIsUndead(target))
             S_SpellHeal(target, amount);
         else
-            S_SpellDamage(target, ent, (int)(amount * 0.5f));
+            S_SpellDamage(target, ent, amount * 0.5f);
         return true;
     }
     default:

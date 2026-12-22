@@ -28,9 +28,13 @@ void free_slk_rows(slkTestData_t *rows);
 #define SHO_GIANT_STOMP SHO('A','w','r','g')
 #define SHO_SILENCE SHO('A','N','s','i')
 #define SHO_CREEP_SILENCE SHO('A','C','s','i')
+#define SHO_SHIELD SHO('A','H','d','s')
+#define SHO_CREEP_SHIELD SHO('A','C','d','s')
+#define SHO_AVATAR SHO('A','H','a','v')
+#define SHO_GARITHOS_AVATAR SHO('A','N','a','v')
 
 static char const sho_rows[] =
-    "ID;PWXL;N;E\nB;X12;Y9;D0\n"
+    "ID;PWXL;N;E\nB;X12;Y13;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Dur1\"\n"
     "C;X7;K\"Cool1\"\nC;X8;K\"Cost1\"\nC;X9;K\"Area1\"\nC;X10;K\"BuffID1\"\nC;X11;K\"DataA1\"\nC;X12;K\"DataC1\"\n"
     "C;X1;Y2;K\"Aslo\"\nC;X2;K\"Aslo\"\nC;X3;K1\nC;X4;K\"air,ground,enemy\"\nC;X5;K700\nC;X6;K60\nC;X7;K9\nC;X8;K50\n"
@@ -49,12 +53,17 @@ static char const sho_rows[] =
     "C;X9;K200\nC;X10;K\"BNsi\"\nC;X11;K8\n"
     "C;X1;Y9;K\"ACsi\"\nC;X2;K\"ANsi\"\nC;X3;K1\nC;X4;K\"air,ground,enemy\"\nC;X5;K700\nC;X6;K40\nC;X7;K20\nC;X8;K75\n"
     "C;X9;K300\nC;X10;K\"BNsi\"\nC;X11;K8\n"
+    "C;X1;Y10;K\"AHds\"\nC;X2;K\"AHds\"\nC;X3;K1\nC;X4;K\"invu,vuln\"\nC;X6;K15\nC;X7;K35\nC;X8;K25\nC;X10;K\"BHds\"\n"
+    "C;X1;Y11;K\"ACds\"\nC;X2;K\"AHds\"\nC;X3;K1\nC;X4;K\"invu,vuln\"\nC;X6;K45\nC;X7;K55\nC;X8;K10\nC;X10;K\"BHds\"\n"
+    "C;X1;Y12;K\"AHav\"\nC;X2;K\"AHav\"\nC;X3;K1\nC;X6;K60\nC;X7;K180\nC;X8;K150\nC;X10;K\"BHav\"\nC;X11;K5\nC;X12;K20\n"
+    "C;X1;Y13;K\"ANav\"\nC;X2;K\"AHav\"\nC;X3;K1\nC;X6;K60\nC;X7;K180\nC;X8;K100\nC;X10;K\"BHav\"\nC;X11;K5\nC;X12;K20\n"
     "E\n";
 
 static char const sho_profile[] =
     "[Aslo]\nOrder=slow\nOrderon=slowon\nOrderoff=slowoff\n[ACsw]\nOrder=slow\nOrderon=slowon\nOrderoff=slowoff\n"
     "[Aams]\nOrder=antimagicshell\n[Aam2]\nOrder=antimagicshell\n"
-    "[Awrs]\nOrder=stomp\n[Awrg]\nOrder=stomp\n[ANsi]\nOrder=silence\n[ACsi]\nOrder=silence\n";
+    "[Awrs]\nOrder=stomp\n[Awrg]\nOrder=stomp\n[ANsi]\nOrder=silence\n[ACsi]\nOrder=silence\n"
+    "[AHds]\nOrder=divineshield\n[ACds]\nOrder=divineshield\n[AHav]\nOrder=avatar\n[ANav]\nOrder=avatar\n";
 
 typedef struct {
     slkTestData_t *rows, *old;
@@ -234,6 +243,36 @@ TEST(wc3_shared_orders, an_order_without_a_target_is_cast_by_both) {
     T_EQ(G_GetCurrentOrderId(w->caster), 0);
     T_ASSERT(!unit_issueimmediateorder(w->caster, "stomp")); /* both cooling down */
     T_STREQ(sho_log(w), "");
+    sho_end(w);
+}
+
+/* A Divine Shield is over within its order. Of two, the order cast the older one as well; 1.29.2 casts the newest that
+ * is ready alone, and the other on the next order (same-order-pairs.j, #3344). */
+TEST(wc3_shared_orders, a_spell_over_within_its_order_is_cast_alone) {
+    FOR_LOOP(turned, 2) {
+        uint32_t const older = turned ? SHO_CREEP_SHIELD : SHO_SHIELD, newer = turned ? SHO_SHIELD : SHO_CREEP_SHIELD;
+        shoWorld_t *w = sho_begin("");
+        G_ActorAddSkill(w->caster, older), G_ActorAddSkill(w->caster, newer);
+        T_ASSERT(unit_issueimmediateorder(w->caster, "divineshield"));
+        T_STREQ(sho_log(w), "o Hs Cs Es Fs Ns");
+        T_ASSERT(!S_SpellCooldownReady(w->caster, newer));
+        T_ASSERT(S_SpellCooldownReady(w->caster, older));
+        T_ASSERT(unit_issueimmediateorder(w->caster, "divineshield"));
+        T_STREQ(sho_log(w), "o Hs Cs Es Fs Ns"); /* and no word of the one that cools down */
+        T_ASSERT(!S_SpellCooldownReady(w->caster, older));
+        T_ASSERT(!unit_issueimmediateorder(w->caster, "divineshield"));
+        T_FEQ(w->caster->mana.value, 465.0f, 0.1f);
+        sho_end(w);
+    }
+}
+
+/* An Avatar fires no FINISH and leaves the order to the next. */
+TEST(wc3_shared_orders, two_avatars_are_both_cast) {
+    shoWorld_t *w = sho_begin("");
+    G_ActorAddSkill(w->caster, SHO_AVATAR), G_ActorAddSkill(w->caster, SHO_GARITHOS_AVATAR);
+    T_ASSERT(unit_issueimmediateorder(w->caster, "avatar"));
+    T_STREQ(sho_log(w), "o Hv Cv Ev Nv Hv Cv Ev Nv");
+    T_FEQ(w->caster->mana.value, 250.0f, 0.1f);
     sho_end(w);
 }
 

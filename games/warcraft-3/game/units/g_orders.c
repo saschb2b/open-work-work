@@ -31,14 +31,14 @@
  * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). Breath of Frost (ACbf) is bound to
  * "breathoffrost": its profile names "breathoffire", which 1.29.2 refuses for it. The Rune of Shielding's spell (ANse)
  * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). Dark Portal (ANdp)
- * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j). Drop All
- * Corpses (Amed) is bound to "unloadallcorpses": its profile's "unloadcorpse" has no id (#3215, corpse-orders.j).
- * Destroyer Form (Aave) is bound to "avengerform" and "unavengerform": its profile names "sphinxform", which has no id.
- * Orb of Annihilation (Afak, and Quill Spray, ANak, of its code) is bound to its three as Cold Arrows is: neither
- * profile names an order (#3323, destroyer-form-orders.j: ours refused all of them and raised events of id 0). Mana
- * Shield (ANms) is bound to its two for the creeps' ACmf, whose profile names "manashield", which has no id. A name
- * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
- * ability catalog through G_OrderDefinitionInfo. */
+ * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j); so is Finger
+ * of Death (ANfd) to "fingerofdeath", which was refused (#3177, finger-of-death.j). Drop All Corpses (Amed) is bound to
+ * "unloadallcorpses": its profile's "unloadcorpse" has no id (#3215, corpse-orders.j). Destroyer Form (Aave) is bound
+ * to "avengerform" and "unavengerform": its profile names "sphinxform", which has no id. Orb of Annihilation (Afak, and
+ * Quill Spray, ANak, of its code) is bound to its three as Cold Arrows is: neither profile names an order (#3323,
+ * destroyer-form-orders.j: ours refused all of them and raised events of id 0). Mana Shield (ANms) is bound to its two
+ * for the creeps' ACmf, whose profile names "manashield", which has no id. A name appears twice when two stock abilities
+ * share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
     cstring_t name;
     uint32_t id;
@@ -235,7 +235,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "darkconversion", 852228, MAKEFOURCC('S','N','d','c') },
     { "darkconversion", 852228, MAKEFOURCC('A','N','d','c') },
     { "darkportal", 852229, MAKEFOURCC('A','N','d','p') },
-    { "fingerofdeath", 852230, 0 },
+    { "fingerofdeath", 852230, MAKEFOURCC('A','N','f','d') },
     { "firebolt", 852231, MAKEFOURCC('A','N','f','b') },
     { "inferno", 852232, 0 },
     { "gold2lumber", 852233, 0 },

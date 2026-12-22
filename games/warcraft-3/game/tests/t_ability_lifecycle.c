@@ -2529,7 +2529,7 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_uses_wave_interval_cap_friendl
     T_NOT_NULL(thinker);
     if (!thinker) { rain_of_fire_test_done(rows, old); return; }
     /* The first of four waves falls for one interval (the 0.9 s fall, capped by Cast 0.5; #1821). The cap of 50
-     * splits among three targets (16 each, the building half), and the units' one burn ticks 7 at its first hit. */
+     * splits among three targets (16.67 each, the building half), and the units' one burn ticks 7 at its first hit. */
     T_EQ(thinker->resources, 4u);
     T_EQ(thinker->freetime, 1500u);
     T_FEQ(enemy->health.value, 1000, .001f);
@@ -2537,21 +2537,21 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_uses_wave_interval_cap_friendl
     T_FEQ(enemy->health.value, 1000, .001f);
     level.time = 1500; G_RunEntity(thinker);
     T_EQ(thinker->resources, 3u);
-    T_FEQ(enemy->health.value, 977, .001f);
-    T_FEQ(ally->health.value, 977, .001f);
-    T_FEQ(building->health.value, 992, .001f);
+    T_FEQ(enemy->health.value, 976.333f, .001f);
+    T_FEQ(ally->health.value, 976.333f, .001f);
+    T_FEQ(building->health.value, 991.667f, .001f);
     T_FEQ(outside->health.value, 1000, .001f);
     level.time = 2000; G_RunEntity(thinker);
     T_EQ(thinker->resources, 2u);
-    T_FEQ(enemy->health.value, 961, .001f); /* a renewed burn does not tick again */
+    T_FEQ(enemy->health.value, 959.667f, .001f); /* a renewed burn does not tick again */
     level.time = 2500; G_RunEntity(thinker);
     T_EQ(thinker->resources, 1u);
     level.time = 3000; G_RunEntity(thinker);
     T_ASSERT(!thinker->inuse); /* the channel ends with its last wave */
     T_ASSERT(!S_SpellIsChanneling(caster));
-    T_FEQ(enemy->health.value, 929, .001f);
-    T_FEQ(ally->health.value, 929, .001f);
-    T_FEQ(building->health.value, 968, .001f);
+    T_FEQ(enemy->health.value, 926.333f, .001f);
+    T_FEQ(ally->health.value, 926.333f, .001f);
+    T_FEQ(building->health.value, 966.667f, .001f);
     rain_of_fire_test_done(rows, old);
 }
 

@@ -41,7 +41,7 @@ BZ_ABILITY_PROC(CAbilityDetonate) {
                 }
                 if (summon_damage > 0.0f && S_SpellIsEnemy(ent, target) &&
                     S_DispelIsSummoned(target) && !S_SummonIsDispelImmune(target))
-                    affected |= S_SpellDamage(target, ent, (int)summon_damage);
+                    affected |= S_SpellDamage(target, ent, summon_damage);
             }
             if (affected && target->inuse)
                 G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);

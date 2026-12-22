@@ -14,7 +14,7 @@ void incinerate_explode_think(edict_t *ent) {
             float dist = Vector2_distance(&target->s.origin2, &ent->s.origin2);
             float damage = dist <= full ? S_SpellData(code, rank, 2) :
                            dist <= outer ? S_SpellData(code, rank, 4) : 0.0f;
-            if (damage > 0.0f) S_SpellDamage(target, source, (int)damage);
+            if (damage > 0.0f) S_SpellDamage(target, source, damage);
         }
     }
     G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_SPECIAL, 0, &ent->s.origin2, true);
@@ -51,7 +51,7 @@ void S_IncinerateOnHit(edict_t *attacker, edict_t *target) {
     slot->data = code; slot->source_ability = code; slot->rank = rank;
     slot->source = attacker; slot->source_spawn_time = attacker->spawn_time;
     if (stacks == 1) unit_status_enabletargetart(target, slot, "chest");
-    S_SpellDamage(target, attacker, (int)(MAX(0.0f, S_SpellData(code, rank, 1)) * stacks));
+    S_SpellDamage(target, attacker, MAX(0.0f, S_SpellData(code, rank, 1)) * stacks);
 }
 
 /* Incinerate Arrow's target order and click: one attack whose hit carries the arrow, with its autocast on or off. */

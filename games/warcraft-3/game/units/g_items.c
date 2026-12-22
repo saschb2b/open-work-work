@@ -111,13 +111,15 @@ cstring_t G_ItemAbilityList(edict_t const *item) {
     return item ? G_ItemTypeAbilityList(item->class_id, item->data.ItemData) : NULL;
 }
 
+/* The key of an item's cooldown group, for the S_SpellCooldown functions alone. Fix (#3345): it was the bare rawcode of
+ * cooldownID, and some name a Hero's spell, so a Paladin's Divine Shield and his Potion of Divinity (AHds) held each
+ * other back. 1.29.2 takes either while the other cools down (own-buff-recast.j). The top bit of the first letter, which
+ * no rawcode has, keeps the group apart. */
 uint32_t G_ItemCooldownCode(edict_t const *item, uint32_t ability_code) {
-    ItemData_t const *data;
     if (!item) return ability_code;
-    data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
+    ItemData_t const *data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
     if (!data || data->ignoreCD) return 0;
-    return data->cooldownID && strlen(data->cooldownID) == 4 ?
-        FS_SLKKey(data->cooldownID) : ability_code;
+    return 0x80u | (data->cooldownID && strlen(data->cooldownID) == 4 ? FS_SLKKey(data->cooldownID) : ability_code);
 }
 
 void G_StartItemCooldown(edict_t *unit, edict_t const *item, uint32_t ability_code, uint32_t level) {
@@ -1365,7 +1367,6 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
         abilityCall_t call = MAKE(abilityCall_t, .item = &ability_item, .entity = clent);
 
         if (!ability) continue;
-        clent->client->menu.ability_code = FS_SLKKey(ability_name);
         if (G_ItemUseIsInstant(ability, ability_item.code)) {
             uint32_t const cooldown_code = G_ItemCooldownCode(item, ability_item.code);
             if (cooldown_code && !S_SpellCooldownReady(unit, cooldown_code)) {
@@ -1377,6 +1378,9 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
             if ((ability->flags & AB_SPELL) && !S_AbilityMessage(unit, A_VALIDATE, &call)) return false;
             return G_UseItemNow(unit, slot, &call);
         } else if (S_AbilityHasCommand(ability)) {
+            /* Fix (#3302): a potion drunk at once wrote its code too, and the spell that waited for its target went out
+             * under it: the click after Storm Bolt and a potion threw no bolt. */
+            clent->client->menu.ability_code = ability_item.code;
             clent->client->menu.ability_item = item;
             clent->client->menu.ability_item_spawn_time = item->spawn_time;
             S_AbilityCommand(clent, ability);

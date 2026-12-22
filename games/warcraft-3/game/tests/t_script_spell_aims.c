@@ -16,7 +16,7 @@
 
 /* Stock-shaped rows: the targs, range and data 1.29.2's AbilityData has for them, without cost or cooldown. */
 static char const ssa_abilities[] =
-    "ID;PWXL;N;E\nB;X10;Y19;D0\n"
+    "ID;PWXL;N;E\nB;X10;Y20;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"BuffID1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataD1\"\n"
     "C;X1;Y2;K\"AHfs\"\nC;X2;K\"AHfs\"\nC;X3;K1\nC;X4;K\"ground,enemy,neutral,friend,structure,self,tree,debris\"\n"
@@ -44,6 +44,8 @@ static char const ssa_abilities[] =
     "C;X1;Y17;K\"AEbl\"\nC;X2;K\"AEbl\"\nC;X3;K1\nC;X4;K\"_\"\nC;X5;K99999\nC;X7;K1050\n"
     "C;X1;Y18;K\"Asdg\"\nC;X2;K\"Asds\"\nC;X3;K1\nC;X4;K\"ground,structure,debris,enemy,neutral\"\nC;X5;K0\nC;X7;K100\n"
     "C;X1;Y19;K\"AUcs\"\nC;X2;K\"AUcs\"\nC;X3;K1\nC;X4;K\"ground,air\"\nC;X5;K500\nC;X6;K100\nC;X7;K75\n"
+    "C;X1;Y20;K\"ACfd\"\nC;X2;K\"ANfd\"\nC;X3;K1\nC;X4;K\"air,ground,nonhero,structure,ancient,nonancient\"\nC;X5;K500\n"
+    "C;X7;K0.25\nC;X9;K1\n"
     "E\n";
 static char const ssa_profile[] =
     "[AHfs]\nOrder=flamestrike\n[AOsh]\nOrder=shockwave\n[AHhb]\nOrder=holybolt\n[ANdc]\nOrder=darkconversion\n"
@@ -295,11 +297,12 @@ TEST(wc3_script_spell_aims, the_side_is_the_lists) {
 }
 
 /* Breath of Frost answers "breathoffrost", not the "breathoffire" its profile names; at a unit it breathes at the unit's
- * place, a point order, as its cone does (#3095). The Acolyte's Sacrifice and the Avatar's Vengeance take no script
- * order in any form. */
+ * place, a point order, as its cone does (#3095). Finger of Death, whose profiles name no order, answers "fingerofdeath"
+ * (finger-of-death.j, #3177). The Acolyte's Sacrifice and the Avatar's Vengeance take no script order in any form. */
 TEST(wc3_script_spell_aims, orders_1_29_2_binds_otherwise) {
     UnitAbilities_t const lists[] = { { .abilList = "Alam" }, { .abilList = "Avng" } };
     cstring_t const orders[] = { "sacrifice", "Vengeance" };
+    T_EQ(ssa_case("ACfd", "fingerofdeath", SSA_FOE, NULL), 't');
     T_EQ(ssa_case("ACbf", "breathoffrost", SSA_FOE, NULL), 'p');
     T_EQ(ssa_case("ACbf", "breathoffire", SSA_FOE, NULL), '-');
     FOR_LOOP(i, 2) {

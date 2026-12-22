@@ -271,7 +271,7 @@ static void purge_execute(edict_t *caster, spellTarget_t st, abilityitem_t const
     /* Purge summon damage (DataC) applies only to hostile summons when DataC > 0. */
     if (hostile && S_UnitIsSummoned(st.entity) && !S_SummonIsDispelImmune(st.entity)) {
         float const summon_dmg = S_SpellData(spell->code, level, 3);
-        if (summon_dmg > 0.0f) S_SpellDamage(st.entity, caster, (int)summon_dmg);
+        if (summon_dmg > 0.0f) S_SpellDamage(st.entity, caster, summon_dmg);
     }
 }
 
