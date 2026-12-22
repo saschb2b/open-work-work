@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
 #define COBJMACROS
+#include <winsock2.h> /* winsock2.h before windows.h, as everywhere in this unity build */
 #include <windows.h>
 #include <shobjidl.h>
 #undef DrawText /* windows.h names DrawTextA so; the renderer's re.DrawText is meant */

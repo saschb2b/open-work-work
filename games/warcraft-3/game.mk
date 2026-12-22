@@ -670,12 +670,12 @@ TEST_BROWSER_SUITE := # test-browser
 # The suites that build with CI's Windows flags (BUILD=release WERROR=1, MinGW) and pass there; the windows job in
 # ci.yml runs this. docs/windows-build.md lists why each other suite is still missing. Add a suite once it is green.
 .PHONY: test-windows
-test-windows: test-core test-lan-share test-commandstest-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow
+test-windows: test-core test-lan-share test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow
 
 # The suites that build with CI's macOS flags (BUILD=release WERROR=1, Apple Clang) and pass there; the macos job in
 # ci.yml runs this. Add a suite once it is green.
 .PHONY: test-macos
-test-macos: test-core test-update test-lan-share test-mapsitetest-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow test-macos-packaging
+test-macos: test-core test-update test-lan-share test-mapsite test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow test-macos-packaging
 
 # Lossy 33.6 kbps modem simulation; kept off the default `make test` critical path (the `stress_` suites skip a `*` run).
 .PHONY: test-stress
