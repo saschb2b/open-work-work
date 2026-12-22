@@ -191,7 +191,7 @@ TEST(wc3_ally_plans, selections_leave_the_terrain_mask_its_room) {
     FOR_LOOP(i, 12) G_SelectEntity(game.clients + 2, apl_unit(2, 64.0f * i, 0));
     apl_point(2, 10, 10), apl_run(1);
     G_BlightMarkClientFull(g_edicts);
-    size += sizeof(terrainMaskChunk_t) + (level.blight.width + 7) / 8; /* one row */
+    size += sizeof(terrainMaskChunk_t) + 1 + (level.blight.width + 7) / 8; /* one row: how it is packed, and its cells */
     T_ASSERT(G_WriteClientDatagram(g_edicts, data, size) <= size);
     memcpy(&header, data, sizeof(header)), memcpy(&count, data + at, sizeof(count));
     T_EQ(header, BZ_GAME_DATAGRAM_PEERS | BZ_GAME_DATAGRAM_ENTITY_TINTS | BZ_GAME_DATAGRAM_TERRAIN_MASK);

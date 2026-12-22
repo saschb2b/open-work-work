@@ -269,8 +269,8 @@ sets carries `CVAR_UI`.
 - **Tabs.** A copy of `VideoButton` per page (`GraphicsButton`, "G**r**aphics", hotkey R; `InterfaceButton`,
   "**I**nterface", hotkey I; `MultiplayerButton`, "**M**ultiplayer", hotkey M) where Sound was. Sound and Network are
   copied after each tab and placed one step down; the earlier ones are hidden and `hud.options.SoundButton`/`NetworkButton`
-  point at the last copies. Retail's dialog has room for six buttons above Previous Menu, and these are seven, so the
-  list of pages is one button and its gap taller (`UI_GameMenuPageListGrow`); the pages keep retail's height.
+  point at the last copies. Retail's dialog has room for six buttons above Previous Menu, and these are seven, so while
+  the list of pages shows it is one button and its gap taller (`UI_GameMenuPageListGrow`). No page grows with it.
 
 Two rules of the wire layout shape this, and the test checks them on every page:
 
