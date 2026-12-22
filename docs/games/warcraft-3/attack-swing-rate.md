@@ -215,7 +215,7 @@ ranged. Test: `games/warcraft-3/game/tests/t_attack_end_swing.c`.
 
 **What is left of a running cooldown, of a windup whose hit is still to come and of a backswing lasts
 `old rate / new rate` times as long from the moment the rate changes.** The rate is the attack speed (agility, buffs, items, auras, research) or, for
-an Orc Burrow, one more than the Peons aboard. Before
+an Orc Burrow, one more than the seats its Peons take. Before
 ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)), the rate was read only when a swing began, so the
 first swing after a change came at the old time.
 
