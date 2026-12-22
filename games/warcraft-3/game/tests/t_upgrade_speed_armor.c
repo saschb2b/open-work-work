@@ -161,14 +161,15 @@ static edict_t *speed_armor_unit(uint32_t player, uint32_t id, float x, float y)
 }
 
 /* Two swings through the order and the real scheduler against an unarmed Footman of the other player put in reach.
- * A swing starting is the one thing that moves the weapon's cooldown deadline. */
+ * A swing starting is the one thing that moves the weapon's cooldown deadline while the rate stays the same. The weapon
+ * is ready at first: a cooldown left from the swings before would follow the rate the test has changed since (#3280). */
 static swingTimes_t swing_times(edict_t *attacker) {
     swingTimes_t out = { 0 };
     vec2_t const at = attacker->s.origin2;
     edict_t *victim = speed_armor_unit(attacker->s.player ^ 1, ID_HFOO, at.x + 80.0f, at.y);
     uint32_t last, first = 0;
     if (!victim || !S_OrderAttack(attacker, victim)) return out;
-    last = attacker->unit_state->attack_cooldown_end_time;
+    last = attacker->unit_state->attack_cooldown_end_time = 0;
     FOR_LOOP(i, 10000 / FRAMETIME) {
         level.time += FRAMETIME;
         G_RunEntities();

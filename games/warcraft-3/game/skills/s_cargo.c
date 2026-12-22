@@ -75,6 +75,7 @@ static void cargo_update_burrow_attacks(edict_t *transport) {
     if (!transport || !S_CargoIsBurrow(transport)) return;
     weapons = G_UnitWeapons(transport->class_id);
     if (!weapons) return;
+    float const old = transport->unit_state->attack1.cooldown;
     /* Retail 1.29.2 Orc Burrow (cool1=4.0) scales as cool / (1 + N):
      * 1->2.00s, 2->1.33s, 3->1.00s, 4->0.80s (previously used 2^N, which
      * yielded 0.25s at 4 Peons and left the scaled cooldown stale when emptied). */
@@ -83,6 +84,8 @@ static void cargo_update_burrow_attacks(edict_t *transport) {
         transport->unit_state->attack1.cooldown = weapons->attack1.cooldown / divisor;
     if (weapons->attack2.cooldown > 0.0f)
         transport->unit_state->attack2.cooldown = weapons->attack2.cooldown / divisor;
+    /* The cooldown that runs already changes with it (#3280). */
+    if (old > 0.0f) S_AttackCooldownScaled(transport, transport->unit_state->attack1.cooldown / old);
 }
 
 void S_CargoInitUnit(edict_t *unit) {

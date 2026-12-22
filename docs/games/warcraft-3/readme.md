@@ -165,7 +165,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
-  at the attack animation's end.
+  at the attack animation's end, and a change of the attack speed moves it at once.
 - [How long an attack's missile flies](missile-flight.md): from `launchY` ahead of the unit at `Missilespeed`; a near
   target is hit at the damage point.
 - [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group and a

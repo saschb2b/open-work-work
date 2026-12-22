@@ -3397,6 +3397,7 @@ heroabilitystatus_t *S_SpellApplyTimedStatus(edict_t *target, cstring_t buff, ui
     status_application_t app = { .buff = buff, .level = level, .duration = duration };
     heroabilitystatus_t *status = unit_applystatus(target, &app);
     if (status) status_apply_authored_modifiers(status, status->source_ability);
+    if (status) S_AttackRateChanged(target);
     return status;
 }
 
@@ -3442,6 +3443,7 @@ heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_
     status = unit_applystatus(target, &app);
     if (!status) return NULL;
     status_apply_authored_modifiers(status, code);
+    S_AttackRateChanged(target);
     return status;
 }
 

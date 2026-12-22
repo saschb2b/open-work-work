@@ -6114,6 +6114,7 @@ SAVE_INT_FIELD_TEST(field_projectile_owner_spawn_time_round_trip, missile->owner
 SAVE_COMPONENT_FLOAT_FIELD_TEST(field_avatar_original_scale_round_trip, avatar, G_GetAvatar, original_scale, 1.35f)
 SAVE_INT_FIELD_TEST(field_attack_cooldown_end_time_round_trip, unit_state->attack_cooldown_end_time, 12345)
 SAVE_INT_FIELD_TEST(field_attack_backswing_end_time_round_trip, unit_state->attack_backswing_end_time, 12346)
+SAVE_FLOAT_FIELD_TEST(field_attack_rate_round_trip, unit_state->attack_rate, 1.4f)
 /* The splash profile is a component payload: the edict schema no longer carries an artillery member. */
 TEST(wc3_save, artillery_profile_round_trips_inflight_projectile) {
     cstring_t filename = Test_TempPath("wc3-save-artillery-profile.bin");

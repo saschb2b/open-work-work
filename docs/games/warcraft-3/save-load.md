@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 315 (browser 175) saves the attack rate a running cooldown was set for (`unitState_t.attack_rate`), so a change
+of that rate still finds its old value after a load ([a swing under way](attack-swing-rate.md#a-rate-that-changes-during-a-swing))
+(#3280). Regression: `wc3_save.field_attack_rate_round_trip`.
+
 Version 314 (browser 174) saves the corpses a Meat Wagon still has to let out: `corpse_drop_think` takes the place of
 `corpse_cargo_approach_think` in `save_cfunctions`, whose walk is a cast's now
 ([the wagon's orders](exhume-corpses.md#the-wagons-orders)) (#3215). Regression:

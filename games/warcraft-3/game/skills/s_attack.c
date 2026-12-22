@@ -1936,8 +1936,9 @@ static bool attack_animation_can_finish(edict_t const *ent) {
 }
 
 static void attack_set_backswing_deadline(edict_t *ent) {
-    uint32_t duration = (uint32_t)ceilf(MAX(0.0f, ACTIVE_ATTACK(ent)->backswingPoint /
-                                                      attack_speed_divisor(ent)) * 1000.0f);
+    S_AttackRateChanged(ent); /* the running cooldown first: attack_rate stands for both */
+    float const rate = ent->unit_state->attack_rate = attack_speed_divisor(ent);
+    uint32_t duration = (uint32_t)ceilf(MAX(0.0f, ACTIVE_ATTACK(ent)->backswingPoint / rate) * 1000.0f);
     ent->unit_state->attack_backswing_end_time = G_Time() + duration;
 }
 
@@ -2231,6 +2232,7 @@ static float attack_cooldown_remaining(edict_t const *ent) {
 static void attack_set_cooldown(edict_t *ent, float seconds) {
     uint32_t duration = (uint32_t)ceilf(MAX(0.0f, seconds) * 1000.0f);
     ent->unit_state->attack_cooldown_end_time = G_Time() + duration;
+    ent->unit_state->attack_rate = attack_speed_divisor(ent); /* for S_AttackRateChanged */
 }
 
 /* Which reach an attack-range check uses: the weapon's range, that plus RngBuff while the weapon cools down (the
@@ -3132,6 +3134,56 @@ static void attack_ground_ranged(edict_t *ent) {
     ent->unit_state->attack_hit_time = G_Time() + attack_start_cooldown(ent, weapon);
     unit_setmove(ent, &attack_ground_move_ranged);
     ent->wait = MAX(weapon->damagePoint / attack_speed_divisor(ent), FLT_MIN); /* pending as in attack_start_swing */
+}
+
+/* Now, or a script timer's own moment inside the frame. */
+static uint32_t attack_moment(void) { return level.timer_at ? level.timer_at : G_Time(); }
+
+/* What is left until `when` lasts `part` times as long. Says how far it moved (ms). A time that has come stays. */
+static int32_t attack_rescale(uint32_t *when, float part) {
+    int32_t const left = (int32_t)(*when - attack_moment());
+    if (left <= 0) return 0;
+    int32_t const moved = (int32_t)lroundf(left * part) - left;
+    *when += (uint32_t)moved;
+    return moved;
+}
+
+/* Is the hit of a swing or a shot still to come? `wait` counts down to it. */
+static bool attack_winding_up(edict_t const *ent) {
+    umove_t const *move = ent->currentmove;
+    return ent->wait > 0.0f &&
+        (move == &attack_move_melee || move == &attack_move_ranged || move == &attack_ground_move_ranged);
+}
+
+/* Fix (#3280): the rest of a running cooldown lasts `part` times as long. A Burrow another Peon boards shoots that much
+ * earlier in 1.29.2: with 1.256 s of 2.0 s left it shot after 0.837 s (running-cooldown.j). The cooldown was only read
+ * when a shot began, so the first one after a change came at the old time. */
+void S_AttackCooldownScaled(edict_t *ent, float part) {
+    umove_t const *move = ent->currentmove;
+    attack_rescale(&ent->unit_state->attack_cooldown_end_time, part);
+    /* Standing ready or walking, the attack counts the old cooldown down in `wait` too and swings once both are over. */
+    if (move && (move->proc == CAbilityAttack || move->proc == CAbilityAttackGround) && !attack_winding_up(ent))
+        ent->wait = MIN(ent->wait, attack_cooldown_remaining(ent));
+}
+
+/* Fix (#3280): the same for every change of the attack speed, and then for the windup and the backswing as well. 1.29.2's
+ * Mountain King whose agility went from 20 to 120 in the middle of a swing had the rest of it 1.4 / 3.4 times as long,
+ * and Bloodlust and Gloves of Haste did the same (running-cooldown.j, running-backswing.j). Called where agility or a
+ * buff changes, and once a frame for the rest (G_RunEntity). The rate is only worked out while one of the times runs. */
+void S_AttackRateChanged(edict_t *ent) {
+    unitState_t *st = ent->unit_state;
+    uint32_t const now = attack_moment();
+    if (!st || !st->attack_rate || ((int32_t)(st->attack_cooldown_end_time - now) <= 0 &&
+                                    (int32_t)(st->attack_backswing_end_time - now) <= 0)) return;
+    float const rate = attack_speed_divisor(ent), part = st->attack_rate / rate;
+    if (rate == st->attack_rate) return;
+    st->attack_rate = rate;
+    if (attack_winding_up(ent)) {
+        float const moved = attack_rescale(&st->attack_hit_time, part) / 1000.0f;
+        ent->wait = MAX(FLT_MIN, ent->wait + moved);
+    }
+    attack_rescale(&st->attack_backswing_end_time, part);
+    S_AttackCooldownScaled(ent, part);
 }
 
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {

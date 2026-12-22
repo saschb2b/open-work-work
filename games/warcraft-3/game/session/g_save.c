@@ -315,7 +315,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 172 saves the order a stunned or paused unit holds for later (native 312). */
 /* Browser version 173 saves a begun repair, load or unload and what its last events name (native 313). */
 /* Browser version 174 saves the corpses a Meat Wagon still has to let out (native 314). */
-static uint32_t const save_version = 174;
+/* Browser version 175 saves the attack rate a running cooldown was set for (native 315). */
+static uint32_t const save_version = 175;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -566,7 +567,8 @@ static uint32_t const save_version = 174;
 /* Version 312 adds the heldOrder_t pool: the order a stunned or paused unit holds for later (#3218). */
 /* Version 313 adds the workCast_t pool and buildwork_t.self_given: a begun repair, load or unload (#3201). */
 /* Version 314 registers corpse_drop_think in place of corpse_cargo_approach_think, whose walk is a cast's now (#3215). */
-static uint32_t const save_version = 314;
+/* Version 315 adds unitState_t.attack_rate: the attack rate a running cooldown was set for (#3280). */
+static uint32_t const save_version = 315;
 
 #endif
 
@@ -1648,6 +1650,7 @@ static field_t const unit_state_fields[] = {
 
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),
+    TF(unitState_t, attack_rate, F_FLOAT),
     TF(unitState_t, attack_target_spawn_time, F_INT),
     TF(unitState_t, death_deadline, F_INT),
     TF(unitState_t, war_club_ability, F_INT),
