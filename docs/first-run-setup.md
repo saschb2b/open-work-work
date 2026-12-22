@@ -139,6 +139,7 @@ merges by line: a program writes the settings it changed itself and keeps what t
 | Music | `cl_launcher_music` | On (`1`): enables launcher audio (quiet ambient music with 1.2 s fade-in while focused, attenuated startup greeting and subtle clicks); synced with the top-bar mute button |
 | Check for updates | `cl_update_check` | On (`1`): checks GitHub releases on startup (toggling On checks immediately) |
 | Usage statistics | `<home>/statistics` | Off until the player selects **Allow**. Opens the explanation again. |
+| Share files on my network | `cl_share` | Off (`0`). On: the player's other computers can [copy the game files](launcher-lan-share.md) from this one, each after a prompt here |
 
 **Usage statistics** follow the same first-launch and Settings flow as CyberWorld Endless. **No thanks** has
 initial focus. Escape or controller B declines the first time and cancels a settings change later. Closing the
@@ -221,6 +222,8 @@ first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at th
   Throne (1.29.2)"), the path (shortened in the middle when long), and a tag: where it was found, yellow **check**
   when it plays but something is missing (`War3Local.mpq`, half of The Frozen Throne), or red **cannot play**
   (Reforged, a damaged or incomplete `War3.mpq`, a patch older than 1.29: [older versions](#older-versions)). The focused row explains its tag under the list.
+- **Launchers on the network** that share their files follow the installs, tagged **On your network**. One opens the
+  [copy view](launcher-lan-share.md#what-the-player-sees), and the first button reads **Copy...** while it is chosen.
 - **Select** uses the selected install. **Choose Folder…** opens a folder picker (below). **Search Again** rescans.
   **Quit** closes the game; with an install to go back to it reads **Back**.
 - **Drag and drop**: dropping the folder, or a file inside it such as `War3.mpq`, onto the window uses that folder.
@@ -228,7 +231,7 @@ first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at th
   folder that contains War3.mpq". For Reforged: "That is Warcraft III: Reforged …".
 - **Nothing found**: the title reads "Find Warcraft III" (the first start's normal state, not an error: the AppImage
   catalog's screenshot check reads "Not Found" as one), and an empty state explains which folder is needed and where
-  Battle.net, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
+  Battle.net, home network, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
 - **An update**: while the updater has something to offer (available, downloading, ready, failed: the page's
   [stage banner](#the-page)), the same banner sits between the subtitle and the list, 44 pixels high, and the dialog
   grows by it and an 8-pixel gap (`CL_SetupDrawUpdate`, `SETUP_UPDATE_H`), so the list keeps its five rows. Its button is the page's (`CL_LauncherUpdateAction`): Update,

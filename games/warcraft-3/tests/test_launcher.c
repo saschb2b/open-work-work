@@ -280,6 +280,7 @@ void LT_Begin(ltStep_t step) {
     Cvar_Set("cl_launcher_music", "1");
     Cvar_Set("cl_launcher_scale", "0");
     Cvar_Set("cl_update_check", "1");
+    LT_ShareReset();
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");
@@ -572,6 +573,7 @@ static void LT_StepSettings(void) {
     case 4:
         T_STREQ(Cvar_String("cl_update_check", ""), "0");
         LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN); /* Usage statistics */
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN); /* Share files on my network (test_launcher_share.c) */
         LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
         lt.stage++;
         break;

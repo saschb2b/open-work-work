@@ -113,7 +113,10 @@ void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]);
 bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size);
 bool UPD_VerifyFile(cstring_t path, updManifest_t const *manifest, string_t err, size_t errsz);
 
+bool UPD_NormalizeEntry(cstring_t name, string_t out, size_t size, string_t first, size_t first_size,
+                        uint32_t *parts);
 bool UPD_SafeEntry(cstring_t name, string_t out, size_t size);
+void UPD_MakeDirs(cstring_t file);
 bool UPD_Extract(cstring_t archive, cstring_t dest, string_t err, size_t errsz);
 bool UPD_Stage(cstring_t root, cstring_t archive, cstring_t version, string_t err, size_t errsz);
 updApply_t UPD_ApplyStaged(cstring_t root, cstring_t running, string_t err, size_t errsz);

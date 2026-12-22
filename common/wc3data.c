@@ -228,6 +228,25 @@ void WC3Data_Describe(wc3Data_t const *data, string_t out, size_t out_size) {
     else snprintf(out, out_size, "No Warcraft III game files (War3.mpq) here");
 }
 
+/* What a launcher shares of an install (docs/launcher-lan-share.md, owner decision 2026-12-22): the files on their
+ * own at the top, and every file under the folders. Letter case varies between CD, Wine and Battle.net installs. */
+static cstring_t const wc3data_shared_files[] = { "War3.mpq", "War3x.mpq", "War3Local.mpq", "War3xLocal.mpq",
+                                                  "Deprecated.mpq", ".build.info" };
+static cstring_t const wc3data_shared_dirs[] = { "Maps", "Movies" };
+
+bool WC3Data_IsShareable(cstring_t rel) {
+    size_t const n = rel ? strcspn(rel, "/") : 0;
+    if (!rel || !n) return false;
+    if (!rel[n]) {
+        FOR_LOOP(i, sizeof(wc3data_shared_files) / sizeof(*wc3data_shared_files))
+            if (!strcasecmp(rel, wc3data_shared_files[i])) return true;
+        return false;
+    }
+    FOR_LOOP(i, sizeof(wc3data_shared_dirs) / sizeof(*wc3data_shared_dirs))
+        if (strlen(wc3data_shared_dirs[i]) == n && !strncasecmp(rel, wc3data_shared_dirs[i], n) && rel[n + 1]) return true;
+    return false;
+}
+
 /* ------------------------------------------------------------------------------------------------ candidates */
 
 typedef struct {
