@@ -340,9 +340,9 @@ static void CL_WindowDebugLayout(clientWindow_t const *window) {
                 (unsigned)frame->color.r, (unsigned)frame->color.g,
                 (unsigned)frame->color.b, (unsigned)frame->color.a,
                 (unsigned)bd->Background, bg_name ? bg_name : "",
-                bd->Background < MAX_IMAGES ? (void *)cl.pics[bd->Background] : NULL,
+                (void *)CL_Pic(bd->Background),
                 (unsigned)bd->EdgeFile, edge_name ? edge_name : "",
-                bd->EdgeFile < MAX_IMAGES ? (void *)cl.pics[bd->EdgeFile] : NULL,
+                (void *)CL_Pic(bd->EdgeFile),
                 (int)bd->CornerFlags, bd->CornerSize, bd->BackgroundSize,
                 bd->BackgroundInsets[0], bd->BackgroundInsets[1],
                 bd->BackgroundInsets[2], bd->BackgroundInsets[3],
@@ -358,11 +358,11 @@ static void CL_WindowDebugLayout(clientWindow_t const *window) {
             uiEditBox_t const *edit = frame->buffer.data;
             uiFrame_t *text = CL_WindowEditTextFrame(frame);
             fprintf(stderr,
-                    "UI_WINDOW_DEBUG window=%08x control=edit frame=%u parent=%u id=\"%s\" "
+                    "UI_WINDOW_DEBUG window=%08x control=edit frame=%u parent=%u id=\"%.*s\" "
                     "rect=(%.4f,%.4f %.4fx%.4f) font=%u maxChars=%u focused=%d "
                     "textFrame=%u textRect=(%.4f,%.4f %.4fx%.4f) text=\"%s\"\n",
                     (unsigned)window->id, (unsigned)frame->number, (unsigned)frame->parent,
-                    edit->id, r->x, r->y, r->w, r->h, (unsigned)edit->font,
+                    (int)sizeof(edit->id), edit->id, r->x, r->y, r->w, r->h, (unsigned)edit->font,
                     (unsigned)edit->maxChars,
                     cl_windows.edit_window == window && cl_windows.edit_frame == frame->number,
                     text ? (unsigned)text->number : 0u,
@@ -378,11 +378,11 @@ static void CL_WindowDebugLayout(clientWindow_t const *window) {
             float inner_height = MAX(0.0f, r->h - list->border * 2.0f);
             int visible_rows = item_height > 0.0f ? (int)floorf(inner_height / item_height) : 0;
             fprintf(stderr,
-                    "UI_WINDOW_DEBUG window=%08x control=list frame=%u parent=%u id=\"%s\" "
+                    "UI_WINDOW_DEBUG window=%08x control=list frame=%u parent=%u id=\"%.*s\" "
                     "rect=(%.4f,%.4f %.4fx%.4f) font=%u itemHeight=%.4f border=%.4f "
                     "visibleRows=%d selected=%d scroll=%.3f text=\"%s\"\n",
                     (unsigned)window->id, (unsigned)frame->number, (unsigned)frame->parent,
-                    list->id, r->x, r->y, r->w, r->h, (unsigned)list->text.font,
+                    (int)sizeof(list->id), list->id, r->x, r->y, r->w, r->h, (unsigned)list->text.font,
                     list->itemHeight, list->border, visible_rows,
                     (int)list->selectedIndex, frame->value, frame->text ? frame->text : "");
         } else if ((frame->flags.type == FT_STRING || frame->flags.type == FT_TEXT) &&
@@ -421,11 +421,11 @@ static void CL_WindowDebugLayout(clientWindow_t const *window) {
                     (unsigned)window->id, (unsigned)frame->number, (unsigned)frame->parent,
                     r->x, r->y, r->w, r->h, frame->value,
                     (unsigned)cb->normal.Background, CL_WindowImageName(cb->normal.Background),
-                    cb->normal.Background < MAX_IMAGES ? (void *)cl.pics[cb->normal.Background] : NULL,
+                    (void *)CL_Pic(cb->normal.Background),
                     (unsigned)cb->checked.alphaFile, CL_WindowImageName(cb->checked.alphaFile),
-                    cb->checked.alphaFile < MAX_IMAGES ? (void *)cl.pics[cb->checked.alphaFile] : NULL,
+                    (void *)CL_Pic(cb->checked.alphaFile),
                     (unsigned)cb->mouseOver.alphaFile, CL_WindowImageName(cb->mouseOver.alphaFile),
-                    cb->mouseOver.alphaFile < MAX_IMAGES ? (void *)cl.pics[cb->mouseOver.alphaFile] : NULL);
+                    (void *)CL_Pic(cb->mouseOver.alphaFile));
         } else if ((frame->flags.type == FT_BUTTON || frame->flags.type == FT_TEXTBUTTON ||
                     frame->flags.type == FT_POPUPMENU || frame->flags.type == FT_GLUEPOPUPMENU ||
                     frame->flags.type == FT_GLUETEXTBUTTON || frame->flags.type == FT_GLUEBUTTON) &&
@@ -441,13 +441,13 @@ static void CL_WindowDebugLayout(clientWindow_t const *window) {
                     !!(frame->flagsvalue & UIFRAME_DISABLED), (unsigned)frame->flagsvalue,
                     frame->onclick ? frame->onclick : "",
                     (unsigned)button->normal.Background, CL_WindowImageName(button->normal.Background),
-                    button->normal.Background < MAX_IMAGES ? (void *)cl.pics[button->normal.Background] : NULL,
+                    (void *)CL_Pic(button->normal.Background),
                     (unsigned)button->pushed.Background, CL_WindowImageName(button->pushed.Background),
-                    button->pushed.Background < MAX_IMAGES ? (void *)cl.pics[button->pushed.Background] : NULL,
+                    (void *)CL_Pic(button->pushed.Background),
                     (unsigned)button->disabled.Background, CL_WindowImageName(button->disabled.Background),
-                    button->disabled.Background < MAX_IMAGES ? (void *)cl.pics[button->disabled.Background] : NULL,
+                    (void *)CL_Pic(button->disabled.Background),
                     (unsigned)button->highlight.alphaFile, CL_WindowImageName(button->highlight.alphaFile),
-                    button->highlight.alphaFile < MAX_IMAGES ? (void *)cl.pics[button->highlight.alphaFile] : NULL);
+                    (void *)CL_Pic(button->highlight.alphaFile));
         }
     }
 }
@@ -660,7 +660,8 @@ static void CL_WindowPickRow(clientWindow_t *window, uiFrame_t const *frame, cli
                 return;
             }
             char cmd[sizeof(wire->fetchCommand) + CMDARG_LEN + 4];
-            snprintf(cmd, sizeof(cmd), "%s \"%s\"", wire->fetchCommand, selected_text);
+            /* A command that fills its field has no NUL there; the client's memory behind it went to the server too. */
+            snprintf(cmd, sizeof(cmd), "%.*s \"%s\"", (int)sizeof(wire->fetchCommand), wire->fetchCommand, selected_text);
             Cmd_ForwardToServer(cmd);
         }
         return;
@@ -1028,8 +1029,9 @@ static bool CL_WindowSetScroll(clientWindow_t *window, uiFrame_t *owner, float v
     CL_WindowRememberScroll(window, owner->number, value);
     /* A standalone server-authored scrollbar may own a paged table instead
      * of a client TEXTAREA/LISTBOX. Send its new normalized position only in
-     * response to user input, never when restoring a saved scroll position. */
-    if (owner->flags.type == FT_SCROLLBAR && owner->onclick[0]) {
+     * response to user input, never when restoring a saved scroll position.
+     * One without a command has NULL here, which crashed the client. */
+    if (owner->flags.type == FT_SCROLLBAR && owner->onclick && *owner->onclick) {
         char command[CMDARG_LEN * 4], source[CMDARG_LEN * 2];
         snprintf(source, sizeof(source), "%s %.6f", owner->onclick, value);
         if (CL_WindowFormatCommand(window, source,

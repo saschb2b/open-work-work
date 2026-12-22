@@ -404,6 +404,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Asynchronous model and texture loading: `asset-decode` workers, budgeted main-thread GL upload, `r_async_load`, 1.29.2 `Preload`/first-sight measurements | [docs/architecture/async-asset-loading.md](architecture/async-asset-loading.md) |
 | Replays: the server-side recorder, a LAN guest's own recording, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
+| Tampered hosts and broken replay files: which numbers, sizes and circles the client checks, where, and what it does past a limit | [What a host sends](architecture/network.md#what-a-host-sends) |
 | Fog leaks (maphack hardening): every server-to-client channel checked for what a player's fog hides, each leak's issue or decision, how to check a new channel | [docs/architecture/fog-leaks.md](architecture/fog-leaks.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |
 | Launching UI/model scenes and maps from the command line; `make run` and `make run-map` shortcuts | [docs/rendering-scene-workflow.md](rendering-scene-workflow.md) |

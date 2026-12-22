@@ -326,14 +326,8 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         return text;
     } else if (SCR_LayoutEntityContextActive() && frame->stat == UI_STAT_CONTEXT_NAME) {
         entityState_t const *ent = SCR_LayoutContextEntity();
-        cstring_t name;
-        uint32_t ni, cs_index;
-
-        if (!ent || !ent->name) { text[0] = '\0'; return text; }
-        ni = ent->name - 1;
-        cs_index = CS_GENERAL + ni / ENT_NAMES_PER_CS;
-        if (cs_index >= MAX_CONFIGSTRINGS) { text[0] = '\0'; return text; }
-        name = cl.configstrings[cs_index] + (ni % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE;
+        cstring_t const name = ent ? CL_EntityName(ent->name) : NULL;
+        if (!name) { text[0] = '\0'; return text; }
         /* The server offsets present resource values by one so zero remains a
          * distinct, valid depleted-mine value instead of meaning absent. */
         if ((ent->hover_value & ENT_HOVER_LABELED_VALUE) && frame->tooltip && *frame->tooltip) {
@@ -433,7 +427,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                       cstring_t text,
                       uiLabel_t const *label)
 {
-    font_t const *font = cl.fonts[label->font];
+    font_t const *font = CL_Font(label->font);
     color32_t color = frame->color;
 
     /* A team colour index in color.r: the RGB of the palette this player chose, at the frame's alpha. */
@@ -453,7 +447,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                        parent->flags.type == FT_SLASHCHATBOX) &&
             parent->buffer.data && parent->buffer.size >= sizeof(uiEditBox_t)) {
             uiEditBox_t const *edit = parent->buffer.data;
-            if (edit->font) font = cl.fonts[edit->font];
+            if (edit->font) font = CL_Font(edit->font);
             if (edit->textColor.a) color = edit->textColor;
         }
     }
@@ -509,18 +503,22 @@ static bool SCR_IsWithin(uint32_t number, uint32_t box) {
 
 /* True when every vertical anchor of the frame leads, through frames anchored the same way, to the box's top edge:
  * such a frame keeps its place when the box grows. Frames hung from the box's centre or bottom (its backdrop) or
- * from outside it are not content. */
-static bool SCR_FollowsTop(uiFrame_t const *frame, uint32_t box, uint32_t depth) {
+ * from outside it are not content. `known` holds the answers found for this box, 1 for no and 2 for yes: each frame is
+ * followed once, and one that is being followed counts as no, which ends a circle. A frame was followed again for every
+ * anchor that led to it, so a host's 40 rows that hang on each other three ways kept the client busy for good. */
+static bool SCR_FollowsTop(uint32_t number, uint32_t box, uint8_t *known) {
     bool anchored = false;
-    if (depth > num_frames) return false;
+    if (known[number]) return known[number] == 2;
+    known[number] = 1;
     FOR_LOOP(i, FPP_COUNT) {
-        uiFramePoint_t const *p = frame->points.y + i;
-        uint32_t const target = p->relativeTo == UI_PARENT ? frame->parent : p->relativeTo;
+        uiFramePoint_t const *p = frames[number].points.y + i;
+        uint32_t const target = p->relativeTo == UI_PARENT ? frames[number].parent : p->relativeTo;
         if (!p->used) continue;
         if (target == box ? p->targetPos != FPP_MIN
-                          : target >= num_frames || !SCR_FollowsTop(frames + target, box, depth + 1)) return false;
+                          : target >= num_frames || !SCR_FollowsTop(target, box, known)) return false;
         anchored = true;
     }
+    if (anchored) known[number] = 2;
     return anchored;
 }
 
@@ -535,10 +533,11 @@ static void SCR_FitContentHeights(void) {
         float top, bottom;
         if (!(box->flagsvalue & UIFLAG_SIZE_TO_CONTENT) || box->buffer.size ||
             (box->points.y[FPP_MIN].used && box->points.y[FPP_MAX].used)) continue;
+        uint8_t known[MAX_LAYOUT_OBJECTS] = { 0 };
         top = bottom = SCR_LayoutRect(box)->y;
         for (uint32_t d = 1; d < num_frames; d++) {
             rect_t const *r;
-            if (!SCR_IsWithin(d, c) || !SCR_FollowsTop(frames + d, c, 0)) continue;
+            if (!SCR_IsWithin(d, c) || !SCR_FollowsTop(d, c, known)) continue;
             r = SCR_LayoutRect(frames + d);
             if (r->h > 0.0f) bottom = MAX(bottom, r->y + r->h);
         }
@@ -617,6 +616,7 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
         }
         case FT_NAMETAG: {
             uiNameTag_t const *tag = frame->buffer.data;
+            if (frame->buffer.size < sizeof(*tag)) break; /* a short payload: SCR_LayoutDrawFrame draws no such tag */
             if (frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT)
                 elemsize = SCR_MeasureSizeToContent(frame, avl_space);
             else {
@@ -681,15 +681,16 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
 /* Resolve the y-coordinate of frame 'idx' relative to a pmax-only container's
  * implicit top (which we treat as 0).  Follows pmin_y anchor chains, resolving
  * FPP_MAX target to (ref_y + ref_h).  Used only by SCR_InferContainerHeights
- * before runtimes[] are populated — never reads runtimes[]. */
-static float scr_frame_abs_y(uint32_t idx) {
-    if (idx == 0 || idx >= num_frames) return 0;
+ * before runtimes[] are populated — never reads runtimes[].  `depth` counts the
+ * steps: a host's frames may hang on each other in a circle, and following one
+ * ran the stack full. */
+static float scr_frame_abs_y(uint32_t idx, uint32_t depth) {
+    if (idx == 0 || idx >= num_frames || depth > num_frames) return 0;
     uiFrame_t const *f = &frames[idx];
     uiFramePoint_t const *pmin_y = &f->points.y[FPP_MIN];
     if (!pmin_y->used) return 0;
     uint32_t rel = pmin_y->relativeTo;
-    float parent_y = (rel == UI_PARENT) ? scr_frame_abs_y(f->parent) :
-                     (rel < num_frames) ? scr_frame_abs_y(rel) : 0;
+    float parent_y = scr_frame_abs_y(rel == UI_PARENT ? f->parent : rel, depth + 1);
     float off = -((float)pmin_y->offset / UI_FRAMEPOINT_SCALE);
     if (pmin_y->targetPos == FPP_MAX) {
         float parent_h = (rel == UI_PARENT) ? frames[f->parent].size.height :
@@ -711,17 +712,14 @@ static void SCR_InferContainerHeights(void) {
         if (!f->points.y[FPP_MAX].used) continue;
 
         /* Container top = 0 in relative coords (pmax-only frame has no pmin). */
-        float container_y = scr_frame_abs_y(p);
+        float container_y = scr_frame_abs_y(p, 0);
 
         /* Scan ALL descendants for max y-extent relative to this container. */
         float max_extent = 0;
         for (uint32_t c = 1; c < num_frames; c++) {
-            if (frames[c].size.height == 0) continue;
-            /* Walk parent chain to see if this frame is a descendant of p. */
-            uint32_t anc = c;
-            while (anc > 0 && anc < num_frames && anc != p) anc = frames[anc].parent;
-            if (anc != p) continue;
-            float abs_y = scr_frame_abs_y(c);
+            /* The walk up the parents here had no end where two frames were each other's parent. */
+            if (frames[c].size.height == 0 || !SCR_IsWithin(c, p)) continue;
+            float abs_y = scr_frame_abs_y(c, 0);
             float extent = (abs_y - container_y) + frames[c].size.height;
             if (extent > max_extent) max_extent = extent;
         }
