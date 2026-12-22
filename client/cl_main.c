@@ -115,6 +115,7 @@ void CL_ClearState(void) {
     SAFE_DELETE(cl.fow.explored, MemFree);
     SAFE_DELETE(cl.fow.texture, MemFree);
     SAFE_DELETE(cl.terrain_mask.cells, MemFree);
+    MSG_CopyPlayerState(&cl.playerstate, &(player_t){ 0 }); /* frees its texts */
     SAFE_DELETE(cl.minimap_model, re.ReleaseModel);
     SAFE_DELETE(cl.moveConfirmation, re.ReleaseModel);
     FOR_LOOP(model, MAX_MODELS) {

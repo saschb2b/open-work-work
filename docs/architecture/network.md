@@ -281,7 +281,9 @@ it overflowed). The rest of this section applies to `NA_IP`.
   carried: `SV_BuildClientFrame` also sends entities with only a looping sound or an event, which the client lists in
   `cl.modelless_entities` beside the model ones in `cl.active_entities`, and a delta for an entity already in the
   snapshot decodes from its current state, not its baseline, whether or not it has a model
-  (`client_frames.entities_without_a_model_survive_delta_base_rebuild`).
+  (`client_frames.entities_without_a_model_survive_delta_base_rebuild`). Each of these snapshots has its own copies of
+  the player's texts (`MSG_CopyPlayerState`), since the reader frees a text it replaces. They were shared: a guest whose
+  acknowledgement came late while a transmission spoke freed one twice (`client_text_frames.*`).
 - **Missing base.** If the named base is not held, the client reads past the frame (header, player state, entities) without
   applying or saving it, stays on its last good frame, and queues one `nodelta` string command on its reliable stream. The
   netchan still acknowledges that packet, so the server's `SV_NoDelta_f` -> `SV_ResetDeltaBase` sends the next snapshot in

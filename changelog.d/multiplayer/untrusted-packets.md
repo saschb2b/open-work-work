@@ -4,3 +4,5 @@
 - **An overlong text from a host or a replay file no longer crashes your game.** It is cut to the room the game has.
 - **A guest in the lobby can no longer crash the host.** What a guest asks of a running game is refused until the map is
   loaded.
+- **A lost packet no longer crashes a guest while someone speaks.** In a LAN game or a co-op campaign the crash could
+  come when a hero's line changed. The guest's replay now also has every line.

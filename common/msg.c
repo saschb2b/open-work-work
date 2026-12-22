@@ -668,6 +668,20 @@ void MSG_ReadDeltaPlayerState(sizeBuf_t *msg,
     FOR_LOOP(i, MAX_STATS) if (statbits & (1u << i)) edict->stats[i] = (uint32_t)MSG_ReadLong(msg);
 }
 
+/* Copy a player state that was read from a message, with its texts. A state owns them: reading the next one frees each
+ * that it replaces (NFT_DUPTEXT), so a plain copy had them freed under it, or a second time through it. `to` frees
+ * those it had; an empty `from` leaves it none. */
+void MSG_CopyPlayerState(player_t *to, player_t const *from) {
+    player_t copy = *from;
+    for (netField_t *field = playerStateFields; field->name; field++) {
+        if (field->type != NFT_DUPTEXT) continue;
+        string_t *text = (string_t *)((uint8_t *)&copy + field->offset);
+        if (*text) *text = strdup(*text);
+        MemFree(*(string_t *)((uint8_t *)to + field->offset));
+    }
+    *to = copy;
+}
+
 void SZ_Printf(sizeBuf_t *msg, cstring_t fmt, ...) {
     va_list argptr;
     int written;

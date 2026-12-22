@@ -347,6 +347,7 @@ void MSG_ReadDeltaEntity(sizeBuf_t *buf, entityState_t *edict, int number, int b
 void MSG_ReadDeltaUIFrame(sizeBuf_t *msg, uiFrame_t *edict, int number, int bits);
 bool MSG_ReadDeltaUIWindowFrame(sizeBuf_t *msg, uiFrame_t *edict, int number, int bits);
 void MSG_ReadDeltaPlayerState(sizeBuf_t *msg, player_t *edict, int number, int bits);
+void MSG_CopyPlayerState(player_t *to, player_t const *from);
 int MSG_ReadEntityBits(sizeBuf_t *msg, uint32_t *bits);
 int MSG_ReadPlayerBits(sizeBuf_t *msg, uint32_t *bits);
 

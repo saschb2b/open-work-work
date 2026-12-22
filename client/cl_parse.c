@@ -131,6 +131,7 @@ static frameHistory_t *CL_FindFrameHistory(int serverframe) {
 void CL_ResetFrameHistory(void) {
     FOR_LOOP(i, UPDATE_BACKUP) {
         free(cl_frame_history[i].entities);
+        MSG_CopyPlayerState(&cl_frame_history[i].playerstate, &(player_t){ 0 });
         cl_frame_history[i] = (frameHistory_t){ 0 };
     }
     cl_frame_history_next = 0;
@@ -152,7 +153,7 @@ static void CL_SaveFrameHistory(void) {
         states[i] = cl.ents[number].current;
         states[i].number = number; // the table index is the identity; do not trust the decoded copy
     }
-    slot->playerstate = cl.playerstate;
+    MSG_CopyPlayerState(&slot->playerstate, &cl.playerstate);
     slot->serverframe = cl.frame.serverframe;
     slot->valid = true;
 }
@@ -165,10 +166,8 @@ static bool CL_RestoreDeltaBase(int base) {
     if (base != -1 && !slot) return false;
     while (cl.num_active) CL_ClearEntity(cl.active_entities[cl.num_active - 1]);
     while (cl.num_modelless) CL_ClearEntity(cl.modelless_entities[cl.num_modelless - 1]);
-    if (!slot) {
-        memset(&cl.playerstate, 0, sizeof(cl.playerstate));
-    } else {
-        cl.playerstate = slot->playerstate;
+    MSG_CopyPlayerState(&cl.playerstate, slot ? &slot->playerstate : &(player_t){ 0 });
+    if (slot) {
         FOR_LOOP(i, slot->count) {
             entityState_t const *state = &slot->entities[i];
             centity_t *ent = &cl.ents[state->number % MAX_CLIENT_ENTITIES];
@@ -551,8 +550,9 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
     uint32_t bits;
     uint32_t plnum = MSG_ReadPlayerBits(msg, &bits);
     if (cl_frame_discard) { /* part of an undecodable frame: consume it only */
-        player_t skip = cl.playerstate;
+        player_t skip = { 0 };
         MSG_ReadDeltaPlayerState(msg, &skip, plnum, bits);
+        MSG_CopyPlayerState(&skip, &(player_t){ 0 }); /* frees the texts it read */
         return;
     }
     MSG_ReadDeltaPlayerState(msg, &cl.playerstate, plnum, bits);
