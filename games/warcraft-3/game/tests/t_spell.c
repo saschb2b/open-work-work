@@ -672,7 +672,7 @@ TEST(wc3_spell, registry_keeps_identity_outside_shared_handlers) {
     T_EQ(FindAbilityByClassname("Afbk")->proc, CAbilityFeedback);
     T_ASSERT(!(FindAbilityByClassname("Afbk")->flags & AB_SPELL));
     T_EQ(FindAbilityByClassname("Abtl")->proc, CAbilityBattlestations);
-    T_ASSERT(FindAbilityByClassname("Abtl")->flags & AB_COMMAND);
+    T_ASSERT(FindAbilityByClassname("Abtl")->flags & AB_SPELL); /* 1.29.2 casts it (#3272); it was a plain command */
     FOR_LOOP(i, game.num_abilities) {
         ability_t const *abil = GetAbilityByIndex(i);
         T_NOT_NULL(abil);

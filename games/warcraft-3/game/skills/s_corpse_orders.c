@@ -121,21 +121,19 @@ static void corpse_drop_begin(edict_t *wagon, uint32_t code) {
     thinker->think = corpse_drop_think;
 }
 
-/* 1.29.2 answers true to a second "unloadallcorpses" during the cast, raises nothing and goes on with the first. */
-bool S_CorpseDropGoesOn(edict_t *wagon) {
-    uint32_t const code = G_GetCargo(wagon) ? S_CargoActorAbilityAlias(wagon, CORPSE_DROP) : 0;
-    return code && corpse_cast(wagon, code);
+static bool corpse_drop_goes_on(edict_t *wagon) {
+    return G_GetCargo(wagon) && S_OrderCastGoesOn(wagon, G_OrderId("unloadallcorpses"));
 }
 
 BZ_ABILITY_PROC(CAbilityCorpseDrop) {
     switch (msg) {
     case A_EXECUTE: corpse_drop_begin(ent, call->item->code); return true;
     case A_COMMAND:
-        if (call->entity && call->entity->client && S_CorpseDropGoesOn(G_GetMainSelectedUnit(call->entity->client))) return true;
+        if (call->entity && call->entity->client && corpse_drop_goes_on(G_GetMainSelectedUnit(call->entity->client))) return true;
         return CAbilitySimpleSpell(ent, msg, call);
     /* Any order that cuts the cast, its backswing too, keeps the rest aboard; one that ran out has no thinker here. */
     case A_MOVE_LEAVE:
-        if (S_SpellIsCasting(ent) && S_CorpseDropGoesOn(ent)) corpse_drop_end(ent);
+        if (S_SpellIsCasting(ent) && corpse_drop_goes_on(ent)) corpse_drop_end(ent);
         return CAbilityCargoDrop(ent, msg, call);
     /* After the cast only a stop does. It is heard by every unit (AB_ENGINE_EVENTS), so ask for a hold first. */
     case A_ORDER_ACCEPTED:

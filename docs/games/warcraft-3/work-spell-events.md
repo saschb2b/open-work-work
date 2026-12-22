@@ -39,6 +39,28 @@ Measured with `tools/parity/probes/cargo-spell-events.j`, a Goblin Zeppelin and 
 | `unloadall` at a point | on arrival CHANNEL, CAST, EFFECT of `Adro` with the point and no unit. FINISH and ENDCAST 0.5 s (the hold's `Dur`) after the last unit |
 | `unload` of one unit, boarding a Burrow or a mine | none |
 
+## Battle Stations and Stand Down
+
+Measured with `tools/parity/probes/burrow-spell-events.j` and the two last Burrow cases of `cargo-spell-events.j`
+([#3272](https://github.com/saschb2b/open-work-work/issues/3272)). Both are ordinary casts without a target: no cast
+point, and the Burrow's backswing (`castbsw` 0.51 s, in ROC and TFT). Tests: `wc3_burrow_spell_events.*`.
+
+| `battlestations` (852099, `Abtl`), `standdown` (852113, `Astd`) | Events and order |
+| --- | --- |
+| Taken | order event, CHANNEL, CAST, EFFECT, the Peons' orders, all inside the call. FINISH and ENDCAST 0.51 s later, then order 0. None of them names a target, not even the caster |
+| `battlestations` with no Peon to call | refused, no event |
+| `standdown` of an empty Burrow | taken, with every event |
+| The same order again during the backswing | true, no event. A Peon that came near meanwhile is not called |
+| `stop` in the EFFECT trigger | ENDCAST alone. No Peon is called or let out |
+| `stop`, an attack or the other of the two during the backswing | ENDCAST alone, then the new order. Called Peons still come |
+| An attack after `standdown` | refused, as nobody is aboard. The cast goes on |
+| The Burrow's death or `RemoveUnit` | ENDCAST alone, before the death event |
+
+A Burrow that was shooting stops for the cast and takes up an enemy again afterwards. Ours carried both out as plain
+commands: no events, and the order read for good. They are now `AB_SPELL` rows that run through the shared cast path
+(`CAbilityBattlestations` in `s_cargo.c`, `CAbilityStandDown` in `s_cargo_drop_all.c`). `S_OrderCastGoesOn` answers the
+repeated order. The buttons give every selected Burrow the order, so they raise the same events.
+
 ## In the code
 
 - `workCast_t` is the begun work: the ability, its target by edict number and spawn time, and its point. The record is
@@ -63,8 +85,11 @@ Measured with `tools/parity/probes/cargo-spell-events.j`, a Goblin Zeppelin and 
   ([#3274](https://github.com/saschb2b/open-work-work/issues/3274)).
 - An order other than stop, smart, move, attack at a point or repair. Its ENDCAST comes first, but
   `GetUnitCurrentOrder` in that trigger already reads the new order.
-- Battle Stations (`Abtl`) and Stand Down (`Astd`) raise spell events in 1.29.2, none here
-  ([#3272](https://github.com/saschb2b/open-work-work/issues/3272)).
+- A Burrow's cut cast raises its ENDCAST after the new order's event, as every spell's does
+  ([#3278](https://github.com/saschb2b/open-work-work/issues/3278)).
+- `GetUnitCurrentOrder` of a called Peon in its `stop` event reads that stop in 1.29.2, `board` here.
+- When the Burrow dies, 1.29.2 raises a second `board` target order for each Peon on its way, before the ENDCAST. When it
+  is removed, each gets a `board` order at a point 0.5 s later. Ours raises neither.
 
 ## Not measured
 

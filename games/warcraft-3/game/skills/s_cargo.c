@@ -732,37 +732,38 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
     return count;
 }
 
+/* The Peons Battle Stations would call to this Burrow now: the nearest ones, as many as it has room for. */
+static uint32_t battlestations_peons(edict_t *transport, edict_t * *out) {
+    cargo_t const *hold = G_GetCargo(transport);
+    uint32_t const aboard = hold ? hold->count : 0;
+    uint32_t const capacity = S_CargoIsBurrow(transport) ? S_CargoCapacity(transport) : 0;
+    return capacity > aboard ? battlestations_collect(transport, out, MIN(capacity - aboard, (uint32_t)MAX_CARGO)) : 0;
+}
+
 /* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target
  * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). */
 static bool battlestations_call(edict_t *transport) {
-    cargo_t *hold;
-    edict_t *candidates[MAX_CARGO];
-    uint32_t capacity, count;
-
-    if (!S_CargoIsBurrow(transport)) return false;
-    hold = G_AddCargo(transport);
-    capacity = S_CargoCapacity(transport);
-    if (capacity <= hold->count) return false;
-    count = battlestations_collect(transport, candidates, MIN(capacity - hold->count, (uint32_t)MAX_CARGO));
+    edict_t *peons[MAX_CARGO];
+    uint32_t const count = battlestations_peons(transport, peons);
     FOR_LOOP(i, count) {
-        G_PublishIssuedImmediateOrder(candidates[i], G_OrderId("stop"), candidates[i]->s.player, "stop");
-        G_PublishIssuedTargetOrder(candidates[i], G_OrderId("board"), transport, candidates[i]->s.player, "board");
-        S_CargoOrderBoard(candidates[i], transport);
+        G_PublishIssuedImmediateOrder(peons[i], G_OrderId("stop"), peons[i]->s.player, "stop");
+        G_PublishIssuedTargetOrder(peons[i], G_OrderId("board"), transport, peons[i]->s.player, "board");
+        S_CargoOrderBoard(peons[i], transport);
     }
-    return count != 0; /* 1.29.2 refuses the order with no Peon to call (order-table.j, #3096) */
+    return count != 0;
 }
 
-/* Fix (#1764): the Burrow took Battle Stations only from the command card; 1.29.2 takes a script's battlestations too
- * (IssueImmediateOrder returned true and the Peons ran in, burrow-stations.j). */
+/* Fix (#3272): Battle Stations called the Peons without a word and stayed the Burrow's order. In 1.29.2 it is a cast
+ * with its spell events, over after the Burrow's backswing (burrow-spell-events.j), so the shared cast path runs it. It
+ * refuses the order with no Peon to call (order-table.j, #3096). This is also the procedure of a Peon's walk aboard. */
 BZ_ABILITY_PROC(CAbilityBattlestations) {
-    bool issued = false;
-
-    if (msg == A_ORDER) return battlestations_call(ent);
-    if (msg != A_COMMAND) return false;
-    edict_t *clent = call && call->entity ? call->entity : ent;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) issued |= battlestations_call(transport);
-    if (issued) G_RefreshCommandCardPreservingMode(clent);
-    return true;
+    edict_t *peons[MAX_CARGO];
+    switch (msg) {
+    case A_VALIDATE: return battlestations_peons(ent, peons) != 0;
+    case A_EXECUTE: return battlestations_call(ent);
+    case A_COMMAND: S_CargoBurrowsOrder(call && call->entity ? call->entity : ent, "battlestations"); return true;
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
 }
 
 /* ---- Drop (Adro): drop cargo at a point --------------------------------- */

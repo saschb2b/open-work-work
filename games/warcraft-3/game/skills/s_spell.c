@@ -944,14 +944,20 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
+/* The casts without a target whose events name nobody in 1.29.2, not their caster: Drop All Corpses (#3215,
+ * corpse-orders.j) and a Burrow's Battle Stations and Stand Down (#3272, cargo-spell-events.j). */
+static bool spell_names_nobody(ability_t const *spell) {
+    return spell->proc == CAbilityCorpseDrop || spell->proc == CAbilityBattlestations || spell->proc == CAbilityStandDown;
+}
+
 /* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
  * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
- * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). Drop All Corpses names nobody
- * there, and Get Corpse mostly no point (S_CorpseLoadUnplaced; #3215, corpse-orders.j). */
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). Some name nobody there
+ * (spell_names_nobody), and Get Corpse mostly no point (S_CorpseLoadUnplaced; #3215, corpse-orders.j). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     if (!spell) spell = S_AbilityItem(code).ability;
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc != CAbilityCorpseDrop &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && !spell_names_nobody(spell) &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     bool const placed = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) &&
         !(spell && spell->proc == CAbilityCorpseLoad && S_CorpseLoadUnplaced(caster, code));

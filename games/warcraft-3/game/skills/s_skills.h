@@ -296,7 +296,6 @@ BZ_ABILITY_PROC(CAbilityCorpseLoad); /* skills/s_corpse_orders.c: the Meat Wagon
 BZ_ABILITY_PROC(CAbilityCorpseDrop);
 bool S_CorpseLoadNearest(edict_t *wagon);
 bool S_CorpseLoadUnplaced(edict_t *wagon, uint32_t code);
-bool S_CorpseDropGoesOn(edict_t *wagon);
 bool S_CargoIsEntangledHarvester(edict_t const *unit, edict_t *mine);
 bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point);
 BZ_ABILITY_PROC(CAbilityInventory);
@@ -1028,6 +1027,7 @@ typedef struct {
 void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out);
 void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
 bool S_IssueOrderSpells(spellOrder_t const *o);
+bool S_OrderCastGoesOn(edict_t *unit, uint32_t order); /* the order again, while the cast it began lasts */
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);

@@ -30,6 +30,10 @@ runtime cooldown = authored cooldown / (1 + N)
 
 For stock `otrb` (`cool1=4.0`), that yields 2.00 s, 1.33 s, 1.00 s, and 0.80 s for 1–4 Peons, and restores 4.00 s when emptied.
 
+**Not matched yet** ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)): in 1.29.2 a Peon that boards also
+shortens the cooldown already running, which keeps its share. A shot at 1.10 s and a second Peon aboard at 1.47 s gave
+the next shot at 2.56 s (`boards` in `tools/parity/probes/burrow-spell-events.j`). Ours keeps the old wait, 3.10 s.
+
 If that scaled cooldown is less than or equal to the weapon damage point there
 is no post-shot recovery. The attack state must begin the next swing/shot
 immediately; leaving `wait == 0` in a `unit_runwait()` phase stalls after one
@@ -111,10 +115,14 @@ entrance keeps its existing turn and lane checks. See `t_burrow_turn.inc`.
 and the Burrow read 852099. Inside the call each called Peon fired a `stop` (851972) issued order and a `board`
 (852043) target order on the Burrow. It read `board` while it ran in and 0 once inside. A Peon just ordered to move
 came too. `standdown` returned true, fired two `stop`s for each Peon and emptied the Burrow on the next tick. The
-`Abtl`/`Sbtl` and `Astd` registry rows now name those orders, so `FindAbilityByOrder` finds them. `A_ORDER` runs the
-command card's code: `battlestations_call` in `skills/s_cargo.c` and `S_CargoStandDown` in
-`skills/s_cargo_drop_all.c`. Before, both script orders returned false. The Burrow's own event fires first, before
-the Peons' events (#2158; [the event order](issued-target-order-events.md#an-ability-order-fires-before-what-it-does)).
+`Abtl`/`Sbtl` and `Astd` registry rows now name those orders. Before, both script orders returned false. The Burrow's own
+event fires first, before the Peons' events (#2158).
+
+**Both are casts** ([#3272](https://github.com/saschb2b/open-work-work/issues/3272)). They raise spell events and stay the
+Burrow's order for its 0.51 s backswing. Orders during that time, an empty Burrow and the measurements are in
+[work spell events](work-spell-events.md#battle-stations-and-stand-down). The buttons and a script's order run the same
+cast: `CAbilityBattlestations` in `skills/s_cargo.c` and `CAbilityStandDown` in `skills/s_cargo_drop_all.c`. Only a
+Burrow whose data lacks `Astd` still releases its Peons without a cast (`S_CargoStandDown`).
 
 The bundled Warsmash checkout directly confirms generic Load/Smart boarding,
 Burrow cargo combat, Stand Down, and cargo-slot UI. Its checkout does not expose
