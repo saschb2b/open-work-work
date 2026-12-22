@@ -28,9 +28,11 @@ endif
 $(COMMAND_DIR)/client/cl_editor.o $(COMMAND_DIR)/client/cl_editor_input.o \
 $(COMMAND_DIR)/client/cl_launcher.o $(COMMAND_DIR)/client/cl_launcher_skin.o \
 $(COMMAND_DIR)/client/cl_launcher_pad.o: UI_CLOCK := -include tests/test_ui_clock.h
-# The updater's test copy and the test that drives it keep their BZ_TESTS hooks (CL_UpdateTestState): a dev build
-# never finds a newer release, so the launcher's tests put the updater where a release build's look leaves it.
-$(COMMAND_DIR)/client/cl_update.o \
+# The updater's test copy and the tests that drive it keep their BZ_TESTS hooks (CL_UpdateTestState): a dev build
+# never finds a newer release, so the launcher's tests put the updater where a release build's look leaves it. A test
+# can also let the updater's thread finish first (tests/test_thread_first.h).
+$(COMMAND_DIR)/client/cl_update.o: TEST_HOOKS := -DBZ_TESTS -include tests/test_thread_first.h
+$(COMMAND_DIR)/$(WC3_TEST_DIR)/test_launcher_update_fast_fail.o \
 $(COMMAND_DIR)/$(WC3_TEST_DIR)/test_launcher_chooser_update.o: TEST_HOOKS := -DBZ_TESTS
 
 $(COMMAND_OBJS): $(COMMAND_DIR)/%.o: %.c $(COMMAND_RECIPES)

@@ -65,6 +65,8 @@ static void LT_EndFrame(void) {
         return;
     }
     lt.timed_out = true;
+    fprintf(stderr, "launcher test: stuck in stage %u after %u frames, %u of them waiting for a thread; the updater is "
+                    "in state %u%s\n", lt.stage, lt.frames, lt_waits, st.state, st.looking ? ", looking" : "");
     SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
 }
 static void LT_Screenshot(void) {}
