@@ -304,6 +304,9 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     }
     /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
     if (!client->edict) return;
+    /* The player's preferences come before "begin", in one message with it, and are the view's that begin will give this
+     * connection. It had none yet, so a co-op guest's went to view 0, the host's. */
+    if (client->state != cs_spawned) client->view = SV_FreeView(client);
     SV_ClientView(client, CLIENT_VIEW_ENTER); /* a select or an order acts in this machine's selection */
     sv.command_client = client;
     ge->ClientCommand(client->edict, argc, argv);

@@ -25,6 +25,7 @@ static struct {
     struct { uint32_t view; clientViewEvent_t event; } events[SSV_EVENTS];
     uint32_t num_events, disconnects, begins;
     int32_t input_view;    /* the view an input arrived in */
+    int32_t command_view;  /* and a command the game answers */
 } ssv;
 
 static edict_t *ssv_client_entity(uint32_t playernum) { return playernum < 4 ? &ssv.edicts[playernum] : NULL; }
@@ -32,6 +33,7 @@ static void ssv_client_disconnect(edict_t *ent) { (void)ent; ssv.disconnects++; 
 static void ssv_client_begin(edict_t *ent) { (void)ent; ssv.begins++; }
 static void ssv_connection(uint32_t player, playerConnection_t state, uint32_t minutes) { (void)player, (void)state, (void)minutes; }
 static void ssv_client_input(edict_t *ent, inputCmd_t const *cmd) { (void)ent, (void)cmd; ssv.input_view = ssv.active; }
+static void ssv_client_command(edict_t *ent, uint32_t argc, cstring_t argv[]) { (void)ent, (void)argc, (void)argv; ssv.command_view = ssv.active; }
 static void ssv_customize(uint32_t player, edict_t const *ent, entityState_t *state) { (void)player, (void)ent, (void)state; }
 static uint32_t ssv_datagram(edict_t *ent, uint8_t *data, uint32_t size) { (void)ent, (void)data, (void)size; return 0; }
 
@@ -46,11 +48,12 @@ static void ssv_client_view(edict_t *ent, uint32_t view, clientViewEvent_t event
 /* A game on map player 0 played by the host (client 0, loopback, view 0) and a LAN guest (client 1, view 1). */
 static void ssv_game(void) {
     memset(&ssv, 0, sizeof(ssv)), memset(&sv, 0, sizeof(sv)), memset(&svs, 0, sizeof(svs));
-    ssv.active = ssv.input_view = -1;
+    ssv.active = ssv.input_view = ssv.command_view = -1;
     ssv.ge = (struct game_export){ .max_clients = 4, .edicts = ssv.edicts, .edict_size = sizeof(edict_t),
         .num_edicts = 4, .max_edicts = 4, .ClientEntity = ssv_client_entity, .ClientDisconnect = ssv_client_disconnect,
         .ClientBegin = ssv_client_begin, .PlayerConnection = ssv_connection, .ClientInput = ssv_client_input,
-        .ClientView = ssv_client_view, .CustomizeEntity = ssv_customize, .WriteClientDatagram = ssv_datagram };
+        .ClientCommand = ssv_client_command, .ClientView = ssv_client_view, .CustomizeEntity = ssv_customize,
+        .WriteClientDatagram = ssv_datagram };
     ge = &ssv.ge;
     ssv.edicts[0].client = &ssv.seat;
     ssv.camera[0] = (vec3_t){ 256, 512, 0 }, ssv.camera[1] = (vec3_t){ -1024, 2048, 0 };
@@ -85,6 +88,28 @@ TEST(server_shared_seat_view, each_machine_on_a_seat_begins_as_a_view_of_its_own
     T_EQ(ssv.events[1].event, CLIENT_VIEW_EXIT);
     T_EQ(ssv.events[2].view, 1);
     T_EQ(ssv.events[2].event, CLIENT_VIEW_ENTER);
+}
+
+/* A client tells the player's preferences before "begin", in one message with it (client/cl_view.c, CL_SendBegin), and
+ * they are its own view's already. A connection was numbered only at begin, so a guest's choices went to the host's
+ * view: one that kept its plans to itself (cl_share_plans 0) hid the host's instead. */
+TEST(server_shared_seat_view, what_a_guest_says_before_begin_is_its_own_views) {
+    client_t *guest = &svs.clients[1];
+    uint8_t buf[64];
+    sizeBuf_t msg;
+
+    FOR_LOOP(first, 2) {
+        ssv_game();
+        guest->state = cs_connected, guest->view = first; /* a new connection's, then the one it had on the map before */
+        if (first) svs.clients[0].state = cs_connected; /* on this one the guest has loaded sooner than the host */
+        SZ_Init(&msg, buf, sizeof(buf));
+        MSG_WriteByte(&msg, clc_stringcmd), MSG_WriteString(&msg, "userinfo cl_share_plans \"0\"");
+        MSG_WriteByte(&msg, clc_stringcmd), MSG_WriteString(&msg, "begin");
+        SV_ParseClientMessage(&msg, guest);
+        T_EQ(guest->state, cs_spawned);
+        T_EQ(guest->view, first ? 0 : 1);
+        T_EQ(ssv.command_view, first ? 0 : 1);
+    }
 }
 
 /* A pan on the guest's machine reaches the game in the guest's view, and each snapshot carries its own machine's camera:
