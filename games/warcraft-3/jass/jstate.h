@@ -52,12 +52,14 @@ struct jass_var {
     jassVar_t *lanes;
 };
 
-/* Shared handle metadata distinguishes VM-owned payloads from native light handles. */
+/* What the values that name one object share. The last of them ends it (jass_freeref), and with it a VM-owned payload. */
 struct jass_ref {
-    uint32_t refs, size, id;
+    uint32_t refs; /* the values that hold it */
+    uint32_t size, id;
     jassNumber_t number; /* what GetHandleId gives; {0}: the host's HandleId answers */
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
-    bool tracked_item;
+    bool light; /* the payload is the host's and outlives this (jass_lightref) */
+    bool tracked_item; /* light, and part of a jassItemRef_t */
     /* The host object's lifetime when the host pushed it (jassHost_t.HandleSerial): a unit's edict serial. Once the
      * object's storage holds another lifetime the handle names a removed object (jass_handleended). 0: no lifetime. */
     uint32_t serial;

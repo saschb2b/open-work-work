@@ -95,6 +95,24 @@ column. To repeat, pack a probe with `prepare` in `tools/oww_parity.py` into a m
 python3 tools/oww.py tick Maps/leak-leak.w3m --home build/tickleak/home --debug --runs 2 [--profile]
 ```
 
+### A script that cleans up keeps its size
+
+What the values that name one object share is a `jassref_t`, counted by those values. The last one frees it
+(`jass_freeref` in `jdo.c`), and with it the object when the VM owns that. Until December 2026 that held only for
+the VM's own objects. The record of a host's object (a unit, player, group, timer or trigger) stayed behind each time
+a native returned one, however well the map cleaned up. Measured on Lost Temple (release build, the process's
+resident memory once a second) with a 0.02 s timer that passes units and points through variables, arguments, arrays
+and a hashtable 200 times and makes and removes 200 locations and 5 groups:
+
+| Run | Memory at the start | Memory at the end |
+|---|---:|---:|
+| before, 160 s of game time | 477 MiB | 813 MiB, growing by 2 MiB each game second |
+| now, 160 s | 474 MiB | 501 MiB |
+| now, 610 s | 472 MiB | 500 MiB, the same for the last 500 s |
+
+`wc3_jass_handle_memory.*` counts the allocations that 200 more runs of a function leave, for each way a script gets
+or passes a handle. It has to be none.
+
 ## Measuring
 
 For #2258, clone `hsor` as `h000` with Locust and Slow, no model, zero cast point
