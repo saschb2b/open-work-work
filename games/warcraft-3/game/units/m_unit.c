@@ -1214,7 +1214,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
     bool const rally = unit_is_rally_order(self, order);
     /* Fix (#2875): upgrading structures still accept rally orders in 1.29.2, and target-rally fires target-order events. */
     if (M_IsDead(self) || (!rally && G_BuildingUpgradeActive(self)) || !S_AncientCanReceiveOrder(self) ||
-        (!queue && G_UnitIsBuildingInside(self))) return false;
+        (!queue && G_UnitIsBuildingInside(self)) || S_BindRefusesOrder(self, order, target)) return false;
     if (rally) {
         if (!queue) G_ClearUnitOrderQueue(self);
         bool const accepted = G_SetRallyEntity(self, target);
@@ -1313,6 +1313,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             unit_publish_target_order(self, order, target, issuer_player);
             S_AttackSwingNow(self); /* a ready attacker swings in the order call (#1437) */
             S_WorkStartNow(self); /* and a worker or transport in reach begins its work (#3201) */
+            S_BindLosesOrder(self); /* under a net, say (#2139) */
         }
         return accepted;
     }
@@ -1435,6 +1436,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             /* A repeated attack-move can reacquire immediately. As for target orders, swing only
              * after publishing the order and installing formation speed, since a swing releases movement. */
             if (S_OrderAttacks(order)) S_AttackSwingNow(self);
+            S_BindLosesOrder(self); /* a patrol under a net, say (#2139) */
         }
         return accepted;
     }
@@ -2347,6 +2349,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
                                     .previous = status_removal_stack };
     status_removal_stack = &guard;
     edict_t *source = reason == STATUS_REMOVE_EXPIRE ? S_StatusExpirySource(status) : NULL;
+    uint32_t const states = status->state_mask | G_BuffStates(status->code);
     S_HumanStatusExpired(ent, status->code, status->level);
     origin = status->source_ability ? status->source_ability : status->data;
     UnitDispatchStatus(ent, status, origin, A_STATUS_REMOVE, reason);
@@ -2366,6 +2369,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
      * new instance instead of dying and being born anew each time. */
     if (!other_targetart_owner && reason != STATUS_REMOVE_REPLACED) G_DestroyStatusEffectTarget(status->code, ent);
     memset(status, 0, sizeof(*status));
+    if (states & WC3_STATUS_STATE_ROOTED) G_InvalidateUnitCommands(ent); /* a worker's buttons were dark (#2139) */
     unit_status_track_timed_slot(ent, status);
     status_removal_stack = guard.previous;
     if (reconcile) {
@@ -2638,6 +2642,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     unit_refreshstatusflags(ent);
     unit_timed_status_log("add", ent, slot);
     G_InvalidateUnitInfoPanel(ent);
+    if (S_BindBarsWork(ent)) G_InvalidateUnitCommands(ent); /* and now they are (hud/card_lit.c) */
     return slot;
 }
 

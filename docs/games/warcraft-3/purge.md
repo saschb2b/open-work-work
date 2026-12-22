@@ -43,7 +43,7 @@ WorldEdit `AbilityMetaData` labels (`WESTRING_AEVAL_PRG*`):
 by a factor of `<DataA>` while recovering over `<Dur>`. Immobilization holds the
 unit where it is (`S_UnitIsBound`, 100% `S_PurgeMoveReduction`) without a
 separate stun buff. Its order stays, and it walks on afterwards
-([orders and holds](held-orders.md#what-a-hold-leaves-of-an-order)). Do not treat stock
+([units held where they are](bound-units.md)). Do not treat stock
 `DataA=5` as “zero speed”; pause comes from `DataD`/`DataE`.
 
 ### DataA slow + gradual recovery

@@ -6,6 +6,10 @@
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
+bool S_AttackHeldShort(edict_t const *ent, edict_t const *target); /* s_attack.c: held where it is, out of reach */
+void S_AttackNetEnds(edict_t *unit);
+bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point); /* s_attack_flee.c; `point` is where it goes */
+void S_SpellHitAnswer(edict_t *target, edict_t *caster);
 /* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
 cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
 bool S_AttackClickActive(void);
@@ -913,6 +917,7 @@ edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 bool S_SpellIsUnitForm(uint32_t code);
+bool S_SpellIsForm(uint32_t code);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
@@ -1002,7 +1007,10 @@ heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_
 heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
 bool S_SpellTouch(edict_t *target, edict_t *caster);
+bool S_SpellHoldTouch(edict_t *target, edict_t *caster);
+void S_SpellHoldAnswer(edict_t *target, edict_t *caster);
 bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster);
+void S_SpellCastAnswer(ability_t const *spell, edict_t *target, edict_t *caster);
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability);
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
 void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability);
@@ -1068,6 +1076,10 @@ bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 void S_NetEndsWork(edict_t *unit);
 void S_RootsEndOrder(edict_t *unit);
+bool S_BindBarsWork(edict_t const *unit);
+bool S_BindBarsAbility(edict_t const *unit, uint32_t code);
+bool S_BindRefusesOrder(edict_t const *unit, cstring_t order, edict_t const *target);
+void S_BindLosesOrder(edict_t *unit);
 void S_WorkStartsOver(edict_t *unit);
 void S_RepairStartsOver(edict_t *ent); /* s_repair.c */
 bool S_WalkWaits(edict_t *unit); /* s_move.c */

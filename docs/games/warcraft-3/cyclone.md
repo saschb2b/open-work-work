@@ -18,7 +18,7 @@ Casting tosses one living unit into the air until `Dur` / `HeroDur` expires. Whi
 cycloned the victim cannot move, attack, or cast, and others cannot attack or
 target it with spells. Physical `S_ResolveAttackHit` / `T_Damage` also no-op.
 It is a stun: the victim reads order 851973 and goes on with its own order when it is
-down again ([orders and holds](held-orders.md#what-a-hold-leaves-of-an-order)).
+down again ([what a stun leaves of an order](held-orders.md#what-a-stun-leaves-of-an-order)).
 The persistent visual is authored on the `Bcyc` buff: `Effectart` points to
 `Abilities\\Spells\\NightElf\\Cyclone\\CycloneTarget.mdl`, and
 `Targetattach=sprite,first` attaches it to the victim. ROC 1.0 and TFT 1.29

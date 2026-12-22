@@ -1,11 +1,15 @@
-// How far a unit under a net reaches (#2139): whether Ensnare's "Melee Attack Range" (DataC, 128) shortens a shooter's
-// range or lengthens a fighter's.
-//   scene 1  Footmen (range 90, collision 31) and a paused enemy Footman 147, 157, 167, 177, 187, 197 and 207 away
-//   scene 2  shooters: a Rifleman, Gryphon Riders and a Wind Rider with a paused enemy Footman, and a Gryphon Rider in a web
+// How far a unit under a net reaches (#2139): whom Ensnare's "Melee Attack Range" (DataC, 128) means, the netted unit
+// or the fighters at a netted flyer.
+//   scene 1  netted Footmen (range 90, collision 31); 2.5 s later a paused enemy Footman stands 147, 157, 167, 177,
+//            187, 197 and 207 away
+//   scene 2  netted shooters: a Rifleman, Gryphon Riders and a Wind Rider with a paused enemy Footman, and a Gryphon
+//            Rider in a web
+//   scene 3  free Footmen, 500 away from a netted and a webbed Gryphon Rider (collision 8), a netted Gyrocopter, a
+//            netted Rifleman and a free Peasant (16 each) and a netted and a free Knight
 // The net comes 1 s into the scene, `attack` by a script 3 s later: a unit that reaches its target takes the target order,
-// one that does not goes to its place under a point order. A row is written when what a unit does changes (its order,
-// whether it walks or is held), for each order event of theirs, and every second for the targets' lives.
-// Run with: python3 tools/oww.py parity net-range --timeout 200 --stock "Maps/(2)PlunderIsle.w3m"
+// a held one that does not takes a point order at its place. A row is written when what a unit does changes (its order,
+// whether it walks or is held), for each order event of theirs, and every second for the targets' distances and lives.
+// Run with: python3 tools/oww.py parity net-range --timeout 300 --stock "Maps/(2)PlunderIsle.w3m"
 // globals
 //     unit array ng_unit
 //     unit array ng_cast
@@ -13,6 +17,7 @@
 //     string array ng_spell
 //     string array ng_name
 //     string array ng_does
+//     real array ng_off
 //     real array ng_px
 //     real array ng_py
 //     timer ng_clock = null
@@ -101,24 +106,60 @@ function NG_Lane takes integer i returns real
     return ng_y + 800.0 - 240.0 * i
 endfunction
 
+function NG_Foe takes integer i returns nothing
+    set ng_foe[i] = CreateUnit(Player(1), 'hfoo', ng_x - 300.0 - ng_off[i], NG_Lane(i), 0.0)
+    call PauseUnit(ng_foe[i], true)
+    call SetUnitX(ng_foe[i], ng_x - 300.0 - ng_off[i])
+    call SetUnitY(ng_foe[i], NG_Lane(i))
+endfunction
+
+function NG_Caster takes integer i, player p, integer id, string spell returns nothing
+    set ng_spell[i] = spell
+    set ng_cast[i] = null
+    if id == 0 then
+        return
+    endif
+    set ng_cast[i] = CreateUnit(p, id, ng_x - 100.0, NG_Lane(i), 180.0)
+    call SetUnitAcquireRange(ng_cast[i], 0.0)
+    call SetUnitState(ng_cast[i], UNIT_STATE_MANA, 500.0)
+    call PauseUnit(ng_cast[i], true)
+    call SetUnitInvulnerable(ng_cast[i], true)
+endfunction
+
+// Scenes 1 and 2: the watched unit is the netted one.
 function NG_Unit takes integer id, integer caster, string spell, real off, string name returns nothing
     local integer i = ng_n + 1
     set ng_n = i
     set ng_name[i] = name
-    set ng_spell[i] = spell
+    set ng_off[i] = off
     set ng_unit[i] = CreateUnit(Player(0), id, ng_x - 300.0, NG_Lane(i), 180.0)
-    set ng_foe[i] = CreateUnit(Player(1), 'hfoo', ng_x - 300.0 - off, NG_Lane(i), 0.0)
-    set ng_cast[i] = CreateUnit(Player(1), caster, ng_x - 100.0, NG_Lane(i), 180.0)
     call SetUnitX(ng_unit[i], ng_x - 300.0)
     call SetUnitY(ng_unit[i], NG_Lane(i))
-    call SetUnitX(ng_foe[i], ng_x - 300.0 - off)
+    call SetUnitAcquireRange(ng_unit[i], 0.0)
+    call NG_Caster(i, Player(1), caster, spell)
+    if ng_scene == 2 then
+        call NG_Foe(i)
+    endif
+    set ng_px[i] = GetUnitX(ng_unit[i])
+    set ng_py[i] = GetUnitY(ng_unit[i])
+endfunction
+
+// Scene 3: the watched unit is a free Footman that shall fight the netted one.
+function NG_Fighter takes integer id, integer caster, string spell, string name returns nothing
+    local integer i = ng_n + 1
+    set ng_n = i
+    set ng_name[i] = name
+    set ng_unit[i] = CreateUnit(Player(0), 'hfoo', ng_x - 800.0, NG_Lane(i), 0.0)
+    set ng_foe[i] = CreateUnit(Player(1), id, ng_x - 300.0, NG_Lane(i), 180.0)
+    call SetUnitX(ng_unit[i], ng_x - 800.0)
+    call SetUnitY(ng_unit[i], NG_Lane(i))
+    call SetUnitX(ng_foe[i], ng_x - 300.0)
     call SetUnitY(ng_foe[i], NG_Lane(i))
     call SetUnitAcquireRange(ng_unit[i], 0.0)
-    call SetUnitAcquireRange(ng_cast[i], 0.0)
-    call SetUnitState(ng_cast[i], UNIT_STATE_MANA, 500.0)
-    call PauseUnit(ng_cast[i], true)
-    call PauseUnit(ng_foe[i], true)
-    call SetUnitInvulnerable(ng_cast[i], true)
+    call SetUnitAcquireRange(ng_foe[i], 0.0)
+    call PauseUnit(ng_unit[i], true)
+    call SetUnitInvulnerable(ng_unit[i], true)
+    call NG_Caster(i, Player(0), caster, spell)
     set ng_px[i] = GetUnitX(ng_unit[i])
     set ng_py[i] = GetUnitY(ng_unit[i])
 endfunction
@@ -140,24 +181,41 @@ function NG_Begin takes integer scene returns nothing
         call NG_Unit('hfoo', 'orai', "ensnare", 207.0, "Footman 207")
         return
     endif
-    call NG_Unit('hrif', 'orai', "ensnare", 400.0, "Rifleman 400")
-    call NG_Unit('hgry', 'orai', "ensnare", 420.0, "Gryphon Rider 420")
-    call NG_Unit('hgry', 'orai', "ensnare", 250.0, "Gryphon Rider 250")
-    call NG_Unit('hgry', 'orai', "ensnare", 150.0, "Gryphon Rider 150")
-    call NG_Unit('owyv', 'orai', "ensnare", 400.0, "Wind Rider 400")
-    call NG_Unit('hgry', 'ucry', "web", 420.0, "webbed Gryphon Rider 420")
-    call NG_Unit('hrif', 'orai', "ensnare", 200.0, "Rifleman 200")
+    if scene == 2 then
+        call NG_Unit('hrif', 'orai', "ensnare", 400.0, "Rifleman 400")
+        call NG_Unit('hgry', 'orai', "ensnare", 420.0, "Gryphon Rider 420")
+        call NG_Unit('hgry', 'orai', "ensnare", 250.0, "Gryphon Rider 250")
+        call NG_Unit('hgry', 'orai', "ensnare", 150.0, "Gryphon Rider 150")
+        call NG_Unit('owyv', 'orai', "ensnare", 400.0, "Wind Rider 400")
+        call NG_Unit('hgry', 'ucry', "web", 420.0, "webbed Gryphon Rider 420")
+        call NG_Unit('hrif', 'orai', "ensnare", 200.0, "Rifleman 200")
+        return
+    endif
+    call NG_Fighter('hgry', 'orai', "ensnare", "Footman at a netted Gryphon Rider")
+    call NG_Fighter('hgry', 'ucry', "web", "Footman at a webbed Gryphon Rider")
+    call NG_Fighter('hgyr', 'orai', "ensnare", "Footman at a netted Gyrocopter")
+    call NG_Fighter('hrif', 'orai', "ensnare", "Footman at a netted Rifleman")
+    call NG_Fighter('hpea', 0, "", "Footman at a free Peasant")
+    call NG_Fighter('hkni', 'orai', "ensnare", "Footman at a netted Knight")
+    call NG_Fighter('hkni', 0, "", "Footman at a free Knight")
+endfunction
+
+function NG_Away takes integer i returns integer
+    return R2I(SquareRoot(Pow(GetUnitX(ng_unit[i]) - GetUnitX(ng_foe[i]), 2.0) + Pow(GetUnitY(ng_unit[i]) - GetUnitY(ng_foe[i]), 2.0)) + 0.5)
 endfunction
 
 function NG_Lives takes nothing returns nothing
     local integer i = 1
     local string s = "lives"
+    local string away = "away"
     loop
         exitwhen i > ng_n
         set s = s + " " + I2S(R2I(GetUnitState(ng_foe[i], UNIT_STATE_LIFE)))
+        set away = away + " " + I2S(NG_Away(i))
         set i = i + 1
     endloop
     call NG_Row(s)
+    call NG_Row(away)
 endfunction
 
 // Quarter seconds.
@@ -166,15 +224,20 @@ function NG_Step takes nothing returns nothing
     set ng_step = ng_step + 1
     loop
         exitwhen i > ng_n
-        if ng_step == 4 then
+        if ng_step == 4 and ng_cast[i] != null then
             call PauseUnit(ng_cast[i], false)
-            if not IssueTargetOrder(ng_cast[i], ng_spell[i], ng_unit[i]) then
+            if not IssueTargetOrder(ng_cast[i], ng_spell[i], ng_unit[i]) and not IssueTargetOrder(ng_cast[i], ng_spell[i], ng_foe[i]) then
                 call NG_Row(ng_name[i] + ": " + ng_spell[i] + " refused")
             endif
         elseif ng_step == 14 then
             call RemoveUnit(ng_cast[i])
-            call NG_Row(ng_name[i] + " is " + I2S(R2I(SquareRoot(Pow(GetUnitX(ng_unit[i]) - GetUnitX(ng_foe[i]), 2.0) + Pow(GetUnitY(ng_unit[i]) - GetUnitY(ng_foe[i]), 2.0)) + 0.5)) + " away")
+            if ng_scene == 1 then
+                call NG_Foe(i)
+            endif
         elseif ng_step == 16 then
+            if ng_scene == 3 then
+                call PauseUnit(ng_unit[i], false)
+            endif
             if not IssueTargetOrder(ng_unit[i], "attack", ng_foe[i]) then
                 call NG_Row(ng_name[i] + ": attack refused")
             endif
@@ -185,7 +248,7 @@ function NG_Step takes nothing returns nothing
         call NG_Lives()
     endif
     if ng_step == 48 then
-        if ng_scene < 2 then
+        if ng_scene < 3 then
             call NG_Begin(ng_scene + 1)
         else
             call PauseTimer(GetExpiredTimer())
@@ -207,6 +270,7 @@ function NG_First takes nothing returns nothing
 endfunction
 
 function Probe_Start takes nothing returns nothing
+    local integer i = 0
     set ng_x = GetStartLocationX(GetPlayerStartLocation(Player(1)))
     set ng_y = GetStartLocationY(GetPlayerStartLocation(Player(1)))
     set ng_clock = CreateTimer()
@@ -216,7 +280,11 @@ function Probe_Start takes nothing returns nothing
     call NG_Clear(Player(0))
     call NG_Clear(Player(1))
     call NG_Clear(Player(PLAYER_NEUTRAL_AGGRESSIVE))
-    call SetPlayerTechResearched(Player(1), 'Roen', 1)
-    call SetPlayerTechResearched(Player(1), 'Ruwb', 1)
+    loop
+        exitwhen i > 1
+        call SetPlayerTechResearched(Player(i), 'Roen', 1)
+        call SetPlayerTechResearched(Player(i), 'Ruwb', 1)
+        set i = i + 1
+    endloop
     call TimerStart(CreateTimer(), 3.0, false, function NG_First)
 endfunction

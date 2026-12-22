@@ -1195,6 +1195,11 @@ static bool spell_activation_check(edict_t *clent, edict_t *caster, uint32_t cod
         if (clent) G_ShowCommandErrorText(clent, "Silenced.");
         return false;
     }
+    /* Fix (#2139): ours blinked out of a net and took another form in it (input-held-clicks.j, input-held-cards.j). */
+    if (S_BindBarsAbility(caster, code)) {
+        if (clent) G_ShowCommandErrorKey(clent, "Notdisabled", NULL);
+        return false;
+    }
     uint32_t const cooldown_code = source_item ? G_ItemCooldownCode(source_item, code) : code;
     if (!ignore_cooldown && cooldown_code && !S_SpellCooldownReady(caster, cooldown_code)) {
         if (clent) G_ShowCommandErrorKey(clent, "Cooldown", NULL);
@@ -1506,7 +1511,9 @@ static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *para
     bool const landed = !blocked && !spell_target_gone(params->code, params->caster, params->target);
     if (landed && (params->spell->flags & AB_CHANNEL))
         spell_begin_channel(params->caster, params->code, &st);
-    bool const executed = !landed || !spell_touch(params) || S_AbilityMessage(params->caster, A_EXECUTE, &call);
+    bool const touched = landed && spell_touch(params);
+    bool const executed = !touched || S_AbilityMessage(params->caster, A_EXECUTE, &call);
+    if (touched) S_SpellCastAnswer(params->spell, params->target, params->caster);
     /* Mass Teleport / Town Portal consume their item charge on teleport completion, not channel start. */
     if (executed && params->source_item && params->spell->proc != CAbilityMassTeleport)
         G_CompleteItemUse(params->caster, params->source_item);
@@ -1602,6 +1609,12 @@ bool S_SpellIsUnitForm(uint32_t code) { return spell_unit_morph(S_SpellAbilityFo
 static bool spell_hero_morph(ability_t const *spell, uint32_t code) {
     return spell && !spell_unit_morph(spell, code) &&
         (spell->proc == CAbilityRoboGoblin || spell->proc == CAbilityMetamorphosis);
+}
+
+/* Whether `code` gives its caster another form, a unit's or a Hero's. */
+bool S_SpellIsForm(uint32_t code) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    return spell_unit_morph(spell, code) || spell_hero_morph(spell, code);
 }
 
 static bool spell_type_flies(uint32_t type) {

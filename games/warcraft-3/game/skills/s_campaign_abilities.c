@@ -437,7 +437,7 @@ bool S_UnitIsEnsnared(edict_t const *unit) {
     return false;
 }
 
-/* DataC Melee Attack Range while the bind is active; 0 when not ensnared. */
+/* DataC, Melee Attack Range: the least the netted unit's own attack reaches (s_attack.c); 0 when not ensnared. */
 float S_EnsnareMeleeRange(edict_t const *unit) {
     heroabilitystatus_t const *slot = ensnare_status((edict_t *)unit);
     if (!slot || !slot->data) return 0.0f;
@@ -534,10 +534,10 @@ static void ensnare_bind(edict_t *target, abilityitem_t const *spell, uint32_t l
 /* The net's hit for nothing comes as it arrives, and a second zero once it lies (#3103, buff-events.j); Web has one more
  * before it. A caster gone by then raises none. */
 static void ensnare_land(edict_t *caster, edict_t *target, abilityitem_t const *spell, uint32_t rank) {
-    if (caster && !S_SpellTouch(target, caster)) return;
+    if (caster && !S_SpellHoldTouch(target, caster)) return;
     if (caster && spell->ability->proc == CAbilityWeb && !S_DisableEvent(target, caster)) return;
     ensnare_bind(target, spell, rank);
-    if (caster && !S_SharesSpells(caster, target)) S_DisableEvent(target, caster);
+    if (caster && !S_SharesSpells(caster, target) && S_DisableEvent(target, caster)) S_SpellHoldAnswer(target, caster);
 }
 
 /* The casting rank travels with the net. Only the original target can catch it. */

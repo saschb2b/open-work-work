@@ -20,7 +20,7 @@ it remains active:
 - the target is not stunned or silenced and may cast otherwise legal spells;
 - application ends every order of the target (`S_RootsEndOrder`), an already-active channel and an in-progress
   Mass Teleport too. A walk it is told later waits for the end of the roots
-  ([orders and holds](held-orders.md#what-a-hold-leaves-of-an-order));
+  ([units held where they are](bound-units.md));
 - the status remembers the applying rawcode, rank, source edict/incarnation, and
   next damage pulse;
 - `DataA`/`Eer1` is applied through `S_SpellDamage`, preserving spell immunity,

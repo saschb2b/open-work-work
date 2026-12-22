@@ -1,0 +1,27 @@
+# Clicks for a unit a net, Purge or Entangling Roots hold (input-held-clicks.j), 1024x768.
+wait 2
+move 500 150; console s1; wait 1.6; rclick 693 300; wait 0.4; shot s01; wait 3
+move 500 150; console s2; wait 1.4; key a; wait 0.2; click 693 300; wait 0.4; shot s02; wait 3
+move 500 150; console s3; wait 1.6; rclick 693 300; wait 0.4; shot s03; wait 3
+move 500 150; console s4; wait 1.4; key p; wait 0.2; click 693 300; wait 0.4; shot s04; wait 3
+move 500 150; console s5; wait 1.6; rclick 693 290; wait 0.4; shot s05; wait 3
+move 500 150; console s6; wait 1.4; key g; wait 0.2; click 693 290; wait 0.4; shot s06; wait 3
+move 500 150; console s7; wait 1.6; rclick 574 290; wait 0.4; shot s07; wait 3
+move 500 150; console s8; wait 1.6; rclick 693 300; wait 0.4; shot s08; wait 3
+move 500 150; console s9; wait 1.4; key r; wait 0.2; click 693 300; wait 0.4; shot s09; wait 3
+move 500 150; console s10; wait 1.2; key b; wait 0.2; key f; wait 0.2; click 693 300; wait 0.4; shot s10; wait 3
+move 500 150; console s11; wait 1.6; rclick 693 298; wait 0.4; shot s11; wait 3
+move 500 150; console s12; wait 1.6; rclick 737 300; wait 0.4; shot s12; wait 3
+move 500 150; console s13; wait 1.6; rclick 693 300; wait 0.4; shot s13; wait 3
+move 500 150; console s14; wait 1.4; key a; wait 0.2; click 693 300; wait 0.4; shot s14; wait 3
+move 500 150; console s15; wait 1.4; key r; wait 0.2; click 693 300; wait 0.4; shot s15; wait 3
+move 500 150; console s16; wait 1.6; rclick 693 290; wait 0.4; shot s16; wait 3
+move 500 150; console s17; wait 1.6; rclick 693 300; wait 0.4; shot s17; wait 3
+move 500 150; console s18; wait 1.6; rclick 693 290; wait 0.4; shot s18; wait 3
+move 500 150; console s19; wait 1.6; rclick 693 290; wait 0.4; shot s19; wait 3
+move 500 150; console s20; wait 1.6; rclick 693 290; wait 0.4; shot s20; wait 3
+move 500 150; console s21; wait 1.6; rclick 693 290; wait 0.4; shot s21; wait 3
+move 500 150; console s22; wait 1.4; key b; wait 0.2; click 693 300; wait 0.4; shot s22; wait 3
+move 500 150; console s23; wait 1.4; key b; wait 0.2; click 693 300; wait 0.4; shot s23; wait 3
+move 500 150; console s24; wait 1.4; key b; wait 0.2; click 693 300; wait 0.4; shot s24; wait 3
+wait 5

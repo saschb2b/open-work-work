@@ -258,7 +258,7 @@ TEST(wc3_spell, ensnare_roc_empty_buffid_and_recast) {
     ens_done(fix);
 }
 
-/* DataA/B lower FlyHeight over time; AI_FLYING clears immediately; DataC sets melee range. */
+/* DataA/B lower FlyHeight over time; AI_FLYING clears immediately; DataC is the least the unit's attack reaches. */
 TEST(wc3_spell, ensnare_flyer_gradual_land_uses_dataa_datab) {
     ensFix_t fix; ens_setup(&fix, ENS_GRADUAL_SLK);
     float mid;

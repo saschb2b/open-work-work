@@ -261,23 +261,12 @@ static bool G_BotDropHome(edict_t *unit) {
     return found;
 }
 
-#define GUARD_FLEE_MARGIN 100.0f // world units beyond the attacker's range, measured on four attackers (#2014)
-
-/* An unarmed computer guard moves away. Non-Heroes then attack back to their post. The ordinary
- * 300-unit attack-move stranded Shades outside True Sight. A replacement order cancels the step. */
+/* A computer guard moves away from what it cannot hurt. Non-Heroes then attack back to their post. The ordinary
+ * 300-unit attack-move stranded Shades outside True Sight. A replacement order cancels the step.
+ * Fix (#2139): only an unarmed one did; an armed one does it too, from an invulnerable enemy (creep-flee.j). */
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
-    if (!G_BotUnscripted(unit) || (S_UnitWeaponsOn(unit) && !G_UnitIsWorker(unit)) ||
-        !S_UnitAttackSlotEnabled(attacker, 0)) return false;
-    unitAttack_t const *atk = &attacker->unit_state->attack1;
-    if (atk->type == ATK_NONE || atk->range <= 0 ||
-        !(atk->targetsAllowed & G_TargetFlagForType(G_UnitTargetType(unit)))) return false;
-    if (G_BotGuardRemoved(unit)) return false;
-    vec2_t away = Vector2_sub(&unit->s.origin2, &attacker->s.origin2);
-    float const len = Vector2_len(&away);
-    if (!len) return false;
-    float const dist = atk->range + GUARD_FLEE_MARGIN;
-    vec2_t const point = Vector2_mad(&unit->s.origin2, dist / len, &away);
-    if (!unit_issueorder(unit, "move", &point)) return false;
+    vec2_t point;
+    if (!G_BotUnscripted(unit) || G_BotGuardRemoved(unit) || !S_FleeStep(unit, attacker, &point)) return false;
     G_BotDropHome(unit);
     botHoming_t *it = G_BotTrackHome(unit);
     it->state = BOT_HOMING_STEP;

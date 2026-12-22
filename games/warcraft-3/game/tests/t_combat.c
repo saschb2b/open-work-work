@@ -5334,7 +5334,7 @@ TEST(wc3_combat, attack_ground_stop_and_replace_while_locked) {
     T_FEQ(G_GetChannel(unit)->origin.x, other.x, 0.001f);
 }
 
-
+/* The buff by itself disarms. The spell ends the attack too (S_RootsEndOrder, t_bind_orders.c). */
 TEST(wc3_combat, entangling_roots_pauses_existing_attack_without_cancelling_order) {
     edict_t *attacker, *target;
     heroabilitystatus_t *roots;
