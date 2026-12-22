@@ -18,7 +18,8 @@ class TestBuild(unittest.TestCase):
         schemas = '\n'.join(re.findall(
             r'^define test_(?:fixture_)?schema\n.*?^endef', makefile, re.M | re.S))
         (self.root / 'fixtures/nested').mkdir(parents=True)
-        for name in ('fixtures/nested/input', 'source.c', 'server.h', 'unused.h', 'nested.h', 'library', 'generator', 'recipe.mk'):
+        for name in ('fixtures/nested/input', 'source.c', 'server.h', 'unused.h', 'nested.h', 'library.in', 'library',
+                     'generator', 'recipe.mk'):
             (self.root / name).write_text('input\n')
         (self.root / 'compiler.py').write_text('''import pathlib, sys
 if '-MM' in sys.argv:
@@ -43,6 +44,11 @@ archive:
 	@echo pack >> events
 	@find fixtures -type f | sort > $@
 	@test "$(FAIL)" != 1
+library: library.in
+	@echo library >> events
+	@touch $@
+$(BIN_DIR)/%: tools/%.c | library
+	@echo tool >> events
 .PHONY: assets suite suite-other
 assets:
 	@echo verify >> events
@@ -118,10 +124,10 @@ $(eval $(call test_schema,suite-other,library,,bin/other,source.c,,,assets))
 
     def test_missing_dependency_file_rebuilds_only_once(self):
         self.make()
-        (self.root / 'bin/test.d').unlink()
+        (self.root / 'bin/test.deps').unlink()
         self.make()
         self.make()
-        self.assertTrue((self.root / 'bin/test.d').is_file())
+        self.assertTrue((self.root / 'bin/test.deps').is_file())
         self.assertEqual(self.events('compile'), 2)
         self.assertEqual(self.events('run'), 3)
 
@@ -146,9 +152,26 @@ $(eval $(call test_schema,suite-other,library,,bin/other,source.c,,,assets))
         self.age_inputs()
         self.make()
         self.assertEqual(self.events('compile'), 2)
-        self.assertIn('moved.c', (self.root / 'bin/test.d').read_text())
+        self.assertIn('moved.c', (self.root / 'bin/test.deps').read_text())
         self.make()
         self.assertEqual(self.events('compile'), 2)
+
+    def test_dependency_file_of_an_older_build_is_not_read(self):
+        # A tree built before the sources were targets too has bin/test.d, which may name one that has moved since.
+        self.make()
+        (self.root / 'bin/test.d').write_text('bin/test: gone.c\n')
+        self.make()
+        self.assertEqual(self.events('compile'), 1)
+
+    def test_reading_the_dependency_files_builds_nothing(self):
+        # An empty rule for every .c made the tools' pattern rule fit these files, which lie beside the tools. Make then
+        # brought the libraries up to date for real before it did what it was asked, under -n too and in the middle of
+        # another job that was running a tool.
+        self.make()
+        self.age_inputs()
+        (self.root / 'library.in').write_text('changed\n')
+        self.make('-n')
+        self.assertEqual(self.events('library'), 0)
 
     def test_unrelated_server_header_leaves_standalone_binary_current(self):
         self.make()

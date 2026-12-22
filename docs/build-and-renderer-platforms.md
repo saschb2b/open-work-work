@@ -67,7 +67,7 @@ object per source.
   `python3 tools/oww.py build -W games/warcraft-3/editor/ed_orig.h build`. Blanket prerequisites rebuilt all
   192 editor objects. Only `ed_doc.o` and `ed_orig.o` consume that header. `make test-test-build` checks
   direct and transitive edits, a lost dependency file and a removed source in a private module, and a renamed source
-  of a test binary, whose dependency file still names the old one. It also checks
+  of a test binary, whose [dependency file](test-performance.md#execution-contract) still names the old one. It also checks
   the web, iPad and (with CMake installed) Android production source lists. Keep `game/tests/` out of each
   runtime even when most files guard their code with `BZ_TESTS`. Android's smoke library selects its own test.
 - **Every source compiles on its own.** A shard holds an arbitrary subset of its module, so no file may lean on a
