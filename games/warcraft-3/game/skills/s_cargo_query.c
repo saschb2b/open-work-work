@@ -74,6 +74,19 @@ uint32_t S_CargoSeatsTaken(edict_t const *transport) {
     return seats;
 }
 
+/* Does the card show this ability's button now? 1.29.2 leaves out Load and Battle Stations while every seat is taken,
+ * and what lets units out while nobody is aboard; a full Meat Wagon keeps Get Corpse. That goes by the ability's code:
+ * ours asked for the ship's two rawcodes, so a full Zeppelin kept Load and an empty mine Unload (#3307). */
+bool S_CargoButtonShown(edict_t *holder, ability_t const *ability) {
+    abilityProc_t const proc = ability->proc;
+    cargo_t const *hold = G_GetCargo(holder);
+    bool const aboard = hold && hold->count > 0;
+    if (proc == CAbilityCargoLoad || proc == CAbilityBattlestations)
+        return !aboard || S_CargoSeatsTaken(holder) < S_CargoCapacity(holder);
+    if (proc == CAbilityStandDown) return aboard && S_CargoIsBurrow(holder);
+    return aboard || (proc != CAbilityCargoDrop && proc != CAbilityCargoDropInstant && proc != CAbilityCorpseDrop);
+}
+
 bool S_CargoIsBurrow(edict_t *transport) {
     return S_CargoActorAbilityAlias(transport, MAKEFOURCC('A','b','u','n')) != 0;
 }

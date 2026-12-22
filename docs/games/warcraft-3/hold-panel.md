@@ -21,8 +21,7 @@ Ancients, burrowed Crypt Fiends and the three Pandaren of Storm, Earth, and Fire
   transport. With a Siege Engine, a Mortar Team and a Footman in a Zeppelin of eight, a second Mortar Team is refused and
   a second Footman takes the last seat (`tools/parity/probes/hold-seats.j`).
 - The yellow bar above the holder fills one part for each seat: six of eight for a Footman, a Siege Engine and a Footman.
-- The Load button leaves once all seats are taken, however few units that are. Ours does that for the Transport Ship so far
-  ([#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
+- With all seats taken, however few units that are, the card changes ([the buttons](#buttons-on-the-card)).
 
 Ours counted heads before ([#3304](https://github.com/saschb2b/open-work-work/issues/3304)), so a Zeppelin took two Siege
 Engines and two Footmen.
@@ -62,6 +61,25 @@ does everybody once it is empty. Ours showed the passengers of all but the ship 
 Passengers are in no snapshot. `HUD_HoldChanged` keeps what each view was last sent of their life and of the mine's gold
 and sends the panel anew when that changes.
 
+## Buttons on the card
+
+The card leaves out what the holder cannot do now ([#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
+
+| Holder | Nobody aboard | Some seats free | All seats taken |
+|---|---|---|---|
+| Goblin Zeppelin, Transport Ship | Load | Load, Unload | Unload |
+| Entangled Gold Mine | Load | Load, Unload | Unload |
+| Orc Burrow | Battle Stations | Battle Stations, Stand Down | Stand Down |
+| Meat Wagon | Get Corpse | Get Corpse, Drop All Corpses | Get Corpse, Drop All Corpses |
+
+`S_CargoButtonShown` decides it by the ability's code (`Aloa`, `Adro`, `Adri`, `Abtl`, `Astd`, `Amed`), so a map's own copy
+follows too. Ours went by the ship's rawcodes `Slo3` and `Sdro` before.
+
+A Burrow with Peons shows Stop and Attack, and its Stop is never framed in green. No tower's is
+([the lit Stop](command-card-layout.md#the-lit-stop)).
+
+In 1.29.2 a Burrow whose Peons have size 2 (map d) shows neither Stop nor Attack. Why is not measured, and ours shows both.
+
 ## Reproduce
 
 The scene has a script of its own; the pictures land in `build/parity/input-hold-panel/shots-retail`:
@@ -86,5 +104,6 @@ build/bin/maptool -objects "MAP" -data War3.mpq -data War3x.mpq -data War3xLocal
 | c | 3 | 7 | 9 | 10 | 4 | |
 | d | 4 | 8 | 11 | 8 | 5 | `hfoo.ucar=2`, `opeo.ucar=2`, `ewsp.ucar=2` |
 | e | 4 | 8 | 10 | 8 | 5 | `hfoo.ucar=0`, `opeo.ucar=0` |
+| f | 4 | 8 | 10 | 1 | 2 | the Meat Wagon and the mine are full |
 
-Tests: `python3 tools/oww.py test wc3-engine 'wc3_hold_*'`.
+Tests: `python3 tools/oww.py test wc3-engine 'wc3_hold*'`.
