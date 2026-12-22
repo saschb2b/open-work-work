@@ -946,9 +946,25 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
 }
 
 /* The casts without a target whose events name nobody in 1.29.2, not their caster: Drop All Corpses (#3215,
- * corpse-orders.j) and a Burrow's Battle Stations and Stand Down (#3272, cargo-spell-events.j). */
-static bool spell_names_nobody(ability_t const *spell) {
-    return spell->proc == CAbilityCorpseDrop || spell->proc == CAbilityBattlestations || spell->proc == CAbilityStandDown;
+ * corpse-orders.j), a Burrow's Battle Stations and Stand Down (#3272, cargo-spell-events.j) and the spells of
+ * spell-target-self.j. Fix (#3282): those named their caster, so a trigger that acts on the spell's target hit him.
+ * Berserk names nobody, Frenzy, which shares its procedure, its caster. */
+static bool spell_names_nobody(ability_t const *spell, uint32_t code) {
+    static abilityProc_t const nobody[] = {
+        CAbilityCorpseDrop, CAbilityBattlestations, CAbilityStandDown,
+        /* summons and images */
+        CAbilityWaterElemental, CAbilitySummonPhoenix, CAbilitySpiritWolf, CAbilitySpiritBeast, CAbilitySummonMisha,
+        CAbilitySummonGrizzly, CAbilitySummonQuillbeast, CAbilitySummonQuilbeastCampaign, CAbilitySummonWarEagle,
+        CAbilitySpiritOfVengeance, CAbilityScout, CAbilityMirrorImage,
+        /* what the caster turns into or puts on */
+        CAbilityAvatar, CAbilityAvatarCampaign, CAbilityDivineShield, CAbilityWindWalk, CAbilityWhirlwind,
+        CAbilityImmolation, CAbilityMetamorphosis, CAbilityRoboGoblin, CAbilityRavenForm, CAbilityStoneForm,
+        CAbilityCryptFiendBurrow,
+        /* the area around the caster */
+        CAbilityRoar, CAbilityHowlOfTerror, CAbilityStarfall, CAbilityTranquility,
+    };
+    FOR_LOOP(i, sizeof(nobody) / sizeof(nobody[0])) if (spell->proc == nobody[i]) return true;
+    return spell->proc == CAbilityFrenzy && G_AbilityCode(code) == MAKEFOURCC('A','b','s','k');
 }
 
 /* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
@@ -958,7 +974,7 @@ static bool spell_names_nobody(ability_t const *spell) {
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     if (!spell) spell = S_AbilityItem(code).ability;
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && !spell_names_nobody(spell) &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && !spell_names_nobody(spell, code) &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     bool const placed = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) &&
         !(spell && spell->proc == CAbilityCorpseLoad && S_CorpseLoadUnplaced(caster, code));
@@ -1933,9 +1949,13 @@ static bool spell_cast_now(spellCast_t const *c) {
     else
         take = spell_execute_no_target(caster, c->code, level, c->item);
     spell_effect_cast = outer;
-    if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter != caster &&
-        !(spell->flags & AB_CHANNEL))
-        unit_stand(caster);
+    bool const stands = caster->inuse && !M_IsDead(caster) && caster->currentmove == move &&
+        spell_interrupter != caster && !(spell->flags & AB_CHANNEL);
+    /* Fix (#3282): a cast given as an order ends under it. 1.29.2's Divine Shield reads `divineshield` at FINISH and
+     * ENDCAST, inside the call (spell-target-self.j); ours stood the caster first, so they read 0. */
+    bool const under_order = stands && (c->order || c->order_id);
+    uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
+    if (stands && !under_order) unit_stand(caster);
     /* An interrupting cast that issued its order gives the interrupted one back at once, issued again (#1610). */
     if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter == caster &&
         spell_interrupt_ordered && spell_issuer == caster && !(spell->flags & AB_CHANNEL))
@@ -1947,6 +1967,11 @@ static bool spell_cast_now(spellCast_t const *c) {
         spell_end_before_cooldown(caster, c->code, level);
     else if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
         spell_publish_end(caster, c->code, take == SPELL_TOOK && !M_IsDead(caster) ? NULL : &st);
+    if (under_order) {
+        G_RunEventsNow(); /* a trigger that gave the caster another order, killed or removed it, owns it from there */
+        if (caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
+            caster->currentmove == move && G_GetCurrentOrderId(caster) == order) unit_stand(caster);
+    }
     return take != SPELL_REFUSED;
 }
 
