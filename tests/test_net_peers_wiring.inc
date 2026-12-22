@@ -117,7 +117,7 @@ TEST(net_peers, a_number_behind_its_table_names_nothing) {
     cl.fonts[1] = NULL;
 
     /* A name there is, in a font that is none and in one the client could not load. */
-    pointer.name = 1;
+    pointer.name = 1, snprintf(cl.configstrings[CS_GENERAL], ENT_NAME_SLOT_SIZE, "Jaina");
     FOR_LOOP(i, 2) {
         npt_frame(BZ_GAME_DATAGRAM_PEERS);
         npt_section((peersHeader_t){ .pointers = 1, .font = i ? 1 : MAX_FONTSTYLES }, &pointer, NULL, NULL);
@@ -134,6 +134,7 @@ TEST(net_peers, a_pointer_that_has_not_faded_in_yet_is_not_drawn) {
 
     npt_init();
     cl.models[1] = NPT_MODEL, cl.pics[3] = NPT_TEXTURE, cl.fonts[1] = NPT_FONT;
+    snprintf(cl.configstrings[CS_GENERAL], ENT_NAME_SLOT_SIZE, "Jaina");
     npt_pointers(0, 1, &pointer);
     CL_DrawPeers(), CL_DrawPeersMinimap();
     T_EQ(test_cursor_draw_calls, 0); T_EQ(npt_drawn.images, 0); T_EQ(npt_drawn.texts, 0); T_EQ(npt_drawn.fills, 0);
@@ -258,7 +259,6 @@ static void npt_order_map(rect_t const *screen, cstring_t map, texture_t const *
     (void)screen, (void)map, (void)terrain;
     strlcat(npt_order, "m", sizeof(npt_order));
 }
-static void npt_no_frame(void) {}
 
 /* Every screen draws the pointers over the world and under the HUD, and the HUD's minimap its crosses. The picture of a
  * map, which is no map of this game, has none. */

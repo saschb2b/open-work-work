@@ -137,11 +137,16 @@ for each race and colour in the game.
   shown to whom, the fading, armed orders, structures in hand and ordered ones, selections and the fog, a paused game,
   two machines of one player. Its `_hand.inc` has everything a hand can hold and what ends it, `_game.inc` a running
   game in which a script changes alliances, sight and players and a builder walks to its site, `_frame.inc` whose plans
-  a machine is sent and what one frame has room for.
+  a machine is sent and what one frame has room for. The section behind a frame whose tints do not all fit is in
+  `t_minimap_camp_tints.inc` (`'wc3_minimap_camps.allies*'`).
 - `tests/test_net_peers.c` (`tools/oww.py test core 'net_peers.*'`): the section on the wire, broken sections, the glide
-  and the fading, the marks, when and how often the client reports.
-- `client/cl_peers_scene_test.inc` (`tools/oww.py test wc3-engine 'client_entities.other_players*'`): what the others
-  show moves on in a paused scene.
+  and the fading, the marks, when and how often the client reports. Its `test_net_peers_wiring.inc` has what each number
+  of a record does and where it names nothing, each reason for a pointer to be off the world, and what a screen draws.
+- `client/cl_peers_scene_test.inc` (`tools/oww.py test wc3-engine 'client_entities.other_players*'` and
+  `'client_entities.a_game_that_ends*'`): what the others show moves on in a paused scene and goes with the game. In
+  `client/cl_cursor.c`, `'client_cursor.a_watched*'`: the report follows the frame's own input.
+- `games/warcraft-3/tests/test_server_replay_peers.c` (`tools/oww.py test server-net 'server_replay_peers.*'`): a replay
+  shows the plans its player saw, its viewer reports no pointer, and a replay of another protocol is refused.
 - `tests/test_renderer_peer_cursor.inc` (`tools/oww.py test mdx-ui 'renderer_peer_cursor.*'`) and
   `tests/test_renderer_marks.inc` (`tools/oww.py test renderer-model 'renderer_marks.*'`): the coloured cursors and the
   broken rings.
