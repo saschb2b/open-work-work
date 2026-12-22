@@ -314,7 +314,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 171 saves a Healing Wave or Mana Burn bolt that has not landed (native 311). */
 /* Browser version 172 saves the order a stunned or paused unit holds for later (native 312). */
 /* Browser version 173 saves a begun repair, load or unload and what its last events name (native 313). */
-static uint32_t const save_version = 173;
+/* Browser version 174 saves the corpses a Meat Wagon still has to let out (native 314). */
+static uint32_t const save_version = 174;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -564,7 +565,8 @@ static uint32_t const save_version = 173;
 /* Version 311 registers healing_wave_think and mana_burn_think: a bolt that has not landed (#3185). */
 /* Version 312 adds the heldOrder_t pool: the order a stunned or paused unit holds for later (#3218). */
 /* Version 313 adds the workCast_t pool and buildwork_t.self_given: a begun repair, load or unload (#3201). */
-static uint32_t const save_version = 313;
+/* Version 314 registers corpse_drop_think in place of corpse_cargo_approach_think, whose walk is a cast's now (#3215). */
+static uint32_t const save_version = 314;
 
 #endif
 
@@ -641,7 +643,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(unsummon_think),
     /* New callbacks must only be appended: these indices are serialized. */
     SAVE_CFUNCTION(graveyard_think),
-    SAVE_CFUNCTION(corpse_cargo_approach_think),
+    SAVE_CFUNCTION(corpse_drop_think),
     SAVE_CFUNCTION(cannibalize_approach_think),
     SAVE_CFUNCTION(incinerate_explode_think),
     SAVE_CFUNCTION(monsoon_think),

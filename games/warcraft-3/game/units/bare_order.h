@@ -20,6 +20,7 @@ typedef enum {
 bool G_TakeBareOrder(edict_t *self, uint32_t id);
 /* The unit- or point-target spell `code`, ordered as `order` with no target. */
 bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order);
+void G_PublishAutocastOrder(edict_t *self, uint32_t code, bool on); /* a right click on the autocast's button */
 bareOrderResult_t G_NamelessTargetOrder(edict_t *self, uint32_t id, edict_t *target);
 bool G_UnitProduces(edict_t const *self); /* trains, researches, upgrades or revives */
 /* Whether `id` is a point order of these. The native answers false to each of them, also where the unit goes. */

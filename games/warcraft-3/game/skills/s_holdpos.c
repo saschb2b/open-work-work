@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "units/moving_building.h"
+#include "units/script_order.h"
 
 static void ai_holdpos_stand(edict_t *self) {
     if (G_UnitQueuedOrderCount(self) && G_UnitStartNextQueuedOrder(self))
@@ -38,7 +39,8 @@ static bool hold_position_state(edict_t *unit, bool preserve_queue) {
     if (!unit || M_IsDead(unit) || S_GoldMineWorkerIsInside(unit) || G_UnitStandsFast(unit))
         return false;
     /* Hold is an authoritative replacement order just like Stop. Interrupt an
-     * active channel before installing the persistent no-chase state. */
+     * active channel or cast before installing the persistent no-chase state. */
+    if (!G_CutChannelForOrder(unit)) return false; /* #3278 */
     S_SpellCancelChannel(unit);
     unit->orders->attackmove_waypoint = NULL;
     unit->orders->patrol_a = NULL;

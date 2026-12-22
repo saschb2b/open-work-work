@@ -12,6 +12,7 @@
 
 #include "test.h"
 #include "jass/jass.h"
+#include "../skills/s_channel_end.h"
 #include "../skills/s_skills.h"
 
 #define SEM(a, b, c, d) MAKEFOURCC(a, b, c, d)
@@ -155,9 +156,12 @@ static bool sem_check(cstring_t fn) {
     return false;
 }
 
+static uint32_t sem_cuts; /* ENDCASTs that ran inside an order, past the event queue (#3278) */
+static void sem_heard(gameEvent_t const *event) { sem_cuts += event->type == EVENT_PLAYER_UNIT_SPELL_ENDCAST; }
+
 /* The count of ENDCAST and of FINISH events `caster` fired since `from`, player forms. */
 static void sem_ends(edict_t const *caster, uint32_t from, uint32_t *endcast, uint32_t *finish) {
-    *endcast = *finish = 0;
+    *endcast = sem_cuts, *finish = 0;
     for (uint32_t i = from; i < level.events.write; i++) {
         gameEvent_t const *evt = G_QueuedEvent(i);
         if (evt->edict != caster) continue;
@@ -203,6 +207,7 @@ TEST(wc3_spell_effect_mana, a_stop_in_the_effect_trigger_cuts_a_cast_point_spell
     edict_t *caster = sem_begin(&fix, "act_stop"), *enemy = sem_unit(1, SEM_X + SEM_NEAR);
     uint32_t const from = level.events.write;
     uint32_t endcast, finish;
+    sem_cuts = 0, S_TestChannelEnd = sem_heard;
 
     T_ASSERT(S_CastUnitTargetSpell(caster, SEM_NOVA, enemy));
     sem_run(sem_frames(SEM_POINT));
@@ -238,6 +243,7 @@ TEST(wc3_spell_effect_mana, a_caster_killed_in_the_effect_trigger_casts_nothing)
     edict_t *caster = sem_begin(&fix, "act_kill");
     uint32_t const from = level.events.write;
     uint32_t endcast, finish;
+    sem_cuts = 0, S_TestChannelEnd = sem_heard;
 
     T_ASSERT(S_CastNoTargetSpell(caster, SEM_SHIELD));
     T_ASSERT(sem_check("check_unspent"));

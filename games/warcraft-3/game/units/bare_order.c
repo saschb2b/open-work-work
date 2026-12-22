@@ -14,6 +14,7 @@
 #define ORDER_ID_UNLOAD 852047 // order id; "unload" of 1.29.2's order table, at a unit that is not in the hold
 #define ORDER_ID_CORPSES_ON 852051 // order id; no name. Switches the Meat Wagon's Get Corpse autocast on (#3132)
 #define ORDER_ID_CORPSES_OFF 852052 // order id; no name. Switches it off
+#define ORDER_ID_CORPSE_NEAREST 852053 // order id; "loadcorpseinstant", Get Corpse's button: the nearest corpse (#3215)
 #define ORDER_ID_STAND_AT 852460 // order id; no name. Every unit that moves takes it at a unit and stands (#3132)
 
 /* Who has an order. A unit needs one row of an id to take it. */
@@ -76,7 +77,6 @@ static bareOrder_t const bare_orders[] = {
     { 852024, SKILL('A','r','e','p') }, /* repair */
     { 852046, SKILL('A','l','o','a') }, /* load */
     { 852048, SKILL('A','d','r','o') }, /* unloadall */
-    { 852054, SKILL('A','m','e','d') }, /* unloadallcorpses */
     { 852147, SKILL('A','e','n','t') }, /* entangle */
     { 852148, SKILL('A','e','n','t') }, /* entangleinstant */
     { 852161, SKILL('A','r','e','n') }, /* renew */
@@ -141,9 +141,19 @@ static bool unit_corpse_switch(edict_t *self, uint32_t id) {
     return bare_order_stand(self, hold);
 }
 
+/* The order a right click on an autocast's button issues. Fix (#3215): Get Corpse's has no name, and ours issued its
+ * cast's "loadcorpse"; 1.29.2 issues 852051 or 852052 (input-corpse-buttons.j). */
+void G_PublishAutocastOrder(edict_t *self, uint32_t code, bool on) {
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    if (S_AbilityItem(code).ability->proc != CAbilityCorpseLoad)
+        S_SpellPublishOrder(self, code, S_ToggleOrder(code, on), &none);
+    else G_PublishIssuedImmediateOrder(self, on ? ORDER_ID_CORPSES_ON : ORDER_ID_CORPSES_OFF, self->s.player, NULL);
+}
+
 bool G_TakeBareOrder(edict_t *self, uint32_t id) {
     if (!self || unit_shut(self)) return false;
     if (id == ORDER_ID_CORPSES_ON || id == ORDER_ID_CORPSES_OFF) return unit_corpse_switch(self, id);
+    if (id == ORDER_ID_CORPSE_NEAREST) return S_CorpseLoadNearest(self);
     FOR_LOOP(i, sizeof(bare_orders) / sizeof(bare_orders[0])) {
         if (bare_orders[i].id != id || !bare_order_owned(self, bare_orders + i)) continue;
         bool const hold = G_OrderHoldsAcquire(self);
@@ -158,6 +168,8 @@ bool G_TakeBareOrder(edict_t *self, uint32_t id) {
 static bool bare_spell_ready(edict_t *self, uint32_t code) {
     /* A rooted Ancient has no Eat Tree: 1.29.2's Tree of Life refused "eattree" (order-table.j), ours took it. */
     if (G_AbilityCode(code) == MAKEFOURCC('A','e','a','t') && S_AncientIsRooted(self)) return false;
+    /* 1.29.2 refuses "loadcorpse" without a target; "loadcorpseinstant" then finds its own (G_TakeBareOrder). */
+    if (S_AbilityItem(code).ability->proc == CAbilityCorpseLoad) return false;
     return G_UnitAbilityResearchAvailable(self, code) && S_SpellCanActivate(self, code, S_SpellLevel(self, code), false);
 }
 
@@ -173,6 +185,7 @@ bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order) {
     if (!ready) return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
     bool const hold = G_OrderHoldsAcquire(self);
+    if (!G_CutChannelForOrder(self)) return false; /* #3278: another spell's cast */
     G_ClearUnitOrderQueue(self);
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return bare_order_stand(self, hold);

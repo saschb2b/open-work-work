@@ -32,8 +32,9 @@ static bool order_ability_answers(edict_t *ent, orderAsk_t const *ask, uint32_t 
         !G_UnitAbilityLevel(ent, code)) return false;
     if (!ask->order) return S_AbilityOrderId(ent, code) == id;
     own = S_AbilityOrder(ent, code);
-    /* Load Corpse's only order is its own, so it is no switch: 1.29.2 refuses "loadcorpse" without a target. */
-    if (ask->toggle && !(flags & AB_SPELL) && own && G_OrderId(own) == id) return false;
+    /* Get Corpse's only named order is its own, so it is no switch: 1.29.2 refuses "loadcorpse" without a target. */
+    if (ask->toggle && (!(flags & AB_SPELL) || item.ability->proc == CAbilityCorpseLoad) && own && G_OrderId(own) == id)
+        return false;
     if (ask->toggle) return S_ToggleOrderState(code, ask->order) >= 0;
     if (own && G_OrderId(own) == id) return true;
     if (S_AutocastSwitchOrder(code, ask->order)) return false;
@@ -117,6 +118,25 @@ bool S_IssueOrderSpells(spellOrder_t const *o) {
         one.code = all.codes[i];
         if (S_IssueSpellOrder(&one)) return true;
         if (level.events.write != mark) return false;
+    }
+    return false;
+}
+
+/* The orders 1.29.2 takes again while the cast they began lasts, its backswing too: the native answers true, nothing is
+ * raised and the first cast goes on (corpse-orders.j, burrow-spell-events.j). Other spells are S_SpellOrderedAgain's:
+ * those without a target answer false (Thunder Clap, recast-orders.j). */
+bool S_OrderCastGoesOn(edict_t *unit, uint32_t order) {
+    static struct { cstring_t order; abilityProc_t proc; } const casts[] = {
+        { "unloadallcorpses", CAbilityCorpseDrop },
+        { "battlestations", CAbilityBattlestations },
+        { "standdown", CAbilityStandDown },
+    };
+    FOR_LOOP(i, sizeof(casts) / sizeof(casts[0])) {
+        if (order != G_OrderId(casts[i].order)) continue;
+        FILTER_EDICTS(cast, cast->inuse && cast->owner == unit && cast->think == S_SpellTargetApproachThink) {
+            ability_t const *spell = S_SpellAbilityForCode(cast->class_id);
+            if (spell && spell->proc == casts[i].proc) return true;
+        }
     }
     return false;
 }

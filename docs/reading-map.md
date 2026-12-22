@@ -243,7 +243,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 area-based JASS doodad animation, show/hide, looping and non-looping sequence lifecycle | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 Build/Repair blocked-footprint approach routing | [docs/games/warcraft-3/build-repair-routing.md](games/warcraft-3/build-repair-routing.md) |
 | WC3 generic autocast hooks, command-button right click, Auto Repair nearest-valid acquisition | [docs/games/warcraft-3/autocast.md](games/warcraft-3/autocast.md) |
-| WC3 spell events (CHANNEL, CAST, EFFECT, FINISH, ENDCAST) of a worker's repair and a transport's load and unload, `workCast_t`, an Acolyte's `restoration` and a Wisp's `renew` order | [docs/games/warcraft-3/work-spell-events.md](games/warcraft-3/work-spell-events.md) |
+| WC3 spell events (CHANNEL, CAST, EFFECT, FINISH, ENDCAST) of a worker's repair, a transport's load and unload and a Burrow's Battle Stations and Stand Down, `workCast_t`, an Acolyte's `restoration` and a Wisp's `renew` order | [docs/games/warcraft-3/work-spell-events.md](games/warcraft-3/work-spell-events.md) |
 | WC3 spell cast phases measured in 1.29.2: turn and its 11.7 degree tolerance, cast point, backswing, instant spells; the cast thinker's `castPhase_t` | [docs/games/warcraft-3/spell-cast-phases.md](games/warcraft-3/spell-cast-phases.md) |
 | WC3 hold after an instant cast or toggle: no acquisition until the next ordinary order, a hit issues `attack` (`unitOrders_t.acquire_held`) | [docs/games/warcraft-3/instant-cast-acquire-hold.md](games/warcraft-3/instant-cast-acquire-hold.md) |
 | WC3 spells without autocast cast by computer players' units and creeps: `S_TryUnitAICast`, spell classes by `targs`, target and waste rules, what is left out | [docs/games/warcraft-3/ai-spell-casting.md](games/warcraft-3/ai-spell-casting.md) |
@@ -330,7 +330,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Purge Apg2 DataD/DataE immobilize, Aprg/AIlp aliases, Bprg slow | [docs/games/warcraft-3/purge.md](games/warcraft-3/purge.md) |
 | WC3 Possession Apos/ACps instant and Aps2 channel, caster consume, DataB amp | [docs/games/warcraft-3/possession.md](games/warcraft-3/possession.md) |
 | WC3 Unstable Concoction Auco air suicide blast, DataB/C/D splash, caster dies | [docs/games/warcraft-3/unstable-concoction.md](games/warcraft-3/unstable-concoction.md) |
-| WC3 Meat Wagon corpse cargo Amel/Amed/Amtc, Exhume Corpses Aexh, stored-corpse consumers | [docs/games/warcraft-3/exhume-corpses.md](games/warcraft-3/exhume-corpses.md) |
+| WC3 Meat Wagon corpse cargo Amel/Amed/Amtc, its orders (`loadcorpse`, `loadcorpseinstant`, `unloadallcorpses`), buttons, autocast and spell events, Exhume Corpses Aexh, stored-corpse consumers | [docs/games/warcraft-3/exhume-corpses.md](games/warcraft-3/exhume-corpses.md) |
 | WC3 corpse decay/raisability/reservation, artillery and SetUnitExploded explosions, shadows of the dead, Graveyard Agyd, Cannibalize Acan, Raise Dead Arai/ACrd/AIrd | [docs/games/warcraft-3/corpse-mechanics.md](games/warcraft-3/corpse-mechanics.md) |
 | WC3 Unsummon Building Auns timed DataB demolition, progressive DataA refund, Buns immunity | [docs/games/warcraft-3/unsummon.md](games/warcraft-3/unsummon.md) |
 | WC3 Undead Sacrifice Asac/Alam Acolyte-to-Shade production lifecycle | [docs/games/warcraft-3/sacrifice.md](games/warcraft-3/sacrifice.md) |

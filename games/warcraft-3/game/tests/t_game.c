@@ -7022,7 +7022,7 @@ TEST(wc3_save, round_trip_entity_c_callbacks) {
     edict_t *far_sight = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 11.0f, 0.0f);
     edict_t *chain = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 12.0f, 0.0f);
     edict_t *chain_marker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 13.0f, 0.0f);
-    edict_t *cargo_approach = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 14.0f, 0.0f);
+    edict_t *corpse_drop = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 14.0f, 0.0f);
     edict_t *cannibalize_approach = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 15.0f, 0.0f);
     edict_t *land_mine = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 16.0f, 0.0f);
     edict_t *death_aoe = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 17.0f, 0.0f);
@@ -7036,7 +7036,7 @@ TEST(wc3_save, round_trip_entity_c_callbacks) {
     tree->stand = tree_stand; tree->birth = tree_birth; tree->pain = tree_pain; tree->die = tree_die; tree->think = G_FreeEdict;
     human->think = human_ability_think;
     portal->think = dark_portal_think; spray->think = healing_spray_think;
-    cargo_approach->think = corpse_cargo_approach_think; cannibalize_approach->think = cannibalize_approach_think;
+    corpse_drop->think = corpse_drop_think; cannibalize_approach->think = cannibalize_approach_think;
     land_mine->think = land_mine_think; death_aoe->think = death_damage_aoe_think;
     reincarnation->think = reincarnation_think; acid_bomb->think = acid_bomb_think;
     morph->think = morph_end;
@@ -7069,7 +7069,7 @@ TEST(wc3_save, round_trip_entity_c_callbacks) {
     T_ASSERT(WriteGame(filename));
     unit->think = mine->think = idle->think = effect->think = tree->think = human->think = monster_think;
     portal->think = spray->think = can->think = pos->think = lsh->think = far_sight->think = chain->think = monster_think;
-    cargo_approach->think = cannibalize_approach->think = monster_think;
+    corpse_drop->think = cannibalize_approach->think = monster_think;
     land_mine->think = death_aoe->think = monster_think;
     reincarnation->think = acid_bomb->think = morph->think = monster_think;
     reincarnation->owner = acid_bomb->owner = acid_bomb->goalentity = morph->owner = NULL;
@@ -7094,7 +7094,7 @@ TEST(wc3_save, round_trip_entity_c_callbacks) {
     T_ASSERT(tree->think == G_FreeEdict);
     T_ASSERT(human->think == human_ability_think);
     T_ASSERT(portal->think == dark_portal_think && spray->think == healing_spray_think);
-    T_ASSERT(cargo_approach->think == corpse_cargo_approach_think &&
+    T_ASSERT(corpse_drop->think == corpse_drop_think &&
              cannibalize_approach->think == cannibalize_approach_think);
     T_ASSERT(land_mine->think == land_mine_think && death_aoe->think == death_damage_aoe_think);
     T_ASSERT(reincarnation->think == reincarnation_think && acid_bomb->think == acid_bomb_think);

@@ -818,6 +818,7 @@ bool G_OrderPickupItem(edict_t *unit, edict_t *item) {
         G_ShowInventoryFull(unit);
         return false;
     }
+    if (!G_CutChannelForOrder(unit)) return false; /* #3278 */
 
     unit->goalentity = item;
     move_reset_progress(unit);
@@ -1062,6 +1063,8 @@ static umove_t item_move_give = {
 bool G_OrderGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient) {
     if (!G_CanGiveItemTarget(source, item, recipient))
         return false;
+    /* #3278: before the new goal, which an ENDCAST trigger's own order would change. A building cuts nothing. */
+    if (!(source->aiflags & AI_IMMOBILE) && !G_CutChannelForOrder(source)) return false;
     source->goalentity = recipient;
     if (source->aiflags & AI_IMMOBILE) {
         /* Buildings such as Rexxar's Stash cannot approach a Hero. Permit a
@@ -1176,6 +1179,7 @@ bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
     if (!G_PawnOrderValid(source, item, shop, &sale)) return false;
     bool const in_reach = Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop);
     if (!in_reach && (source->aiflags & AI_IMMOBILE)) return false;
+    if (!G_CutChannelForOrder(source)) return false; /* #3278 */
     source->goalentity = shop;
     move_reset_progress(source);
     unit_setmove(source, &item_move_pawn);
@@ -1199,6 +1203,7 @@ bool G_OrderDropItemAt(edict_t *unit, edict_t *item, vec2_t const *position) {
     /* A carrier that cannot walk drops at once within reach (1.29.2's Guard Tower with an inventory, 90 away). */
     if ((unit->aiflags & AI_IMMOBILE) &&
         Vector2_distance(&unit->s.origin2, position) > G_ItemReach(ITEM_REACH_DROP)) return false;
+    if (!G_CutChannelForOrder(unit)) return false; /* #3278 */
     unit->goalentity = Waypoint_add(position);
     if (!unit->goalentity) return false;
     if (unit->aiflags & AI_IMMOBILE) {

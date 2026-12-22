@@ -5,10 +5,7 @@
 #include "s_cargo_turn.h"
 #include "s_cargo_query.h"
 #include "s_cargo_load.h"
-
-#define BZ_AMEL MAKEFOURCC('A','m','e','l')
-#define BZ_AMED MAKEFOURCC('A','m','e','d')
-#define BZ_AMTC MAKEFOURCC('A','m','t','c')
+#include "units/corpse_decay.h"
 
 static void cargo_unload_all(edict_t *transport);
 static umove_t cargo_move_unload = { "stand", cargo_unload_all, NULL, CAbilityCargoDrop };
@@ -226,7 +223,7 @@ void S_CargoHolderGone(edict_t *transport) {
     cargo_drop_all(transport);
 }
 
-static uint32_t cargo_unload_interval_ms(edict_t *transport) {
+uint32_t S_CargoUnloadInterval(edict_t *transport) {
     uint32_t const alias = cargo_hold_alias(transport);
     abilityLevel_t const *level = alias ? G_AbilityLevel(alias, 1) : NULL;
     float const seconds = level ? MAX(0.0f, level->dur) : 0.0f;
@@ -264,7 +261,7 @@ static void cargo_unload_all(edict_t *transport) {
     unit = hold->units[0];
     if (unit && !S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
     S_CargoUnloadAt(transport, 0);
-    transport->freetime = G_Time() + cargo_unload_interval_ms(transport);
+    transport->freetime = G_Time() + S_CargoUnloadInterval(transport);
 }
 
 static bool cargo_unload_valid(edict_t *transport) {
@@ -425,14 +422,16 @@ static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
     return Vector2_distance(&transport->s.origin2, &target->s.origin2) <= range + tcol + target->collision;
 }
 
-static bool corpse_cargo_target_valid(edict_t *transport, edict_t *target) {
+/* Fix (#3215): a unit still in its death time is no corpse for the wagon, ours took it at once. 1.29.2 refused
+ * "loadcorpse" at a Footman dead for 2 s of his 3 and took one dead for 3.5 (corpse-orders.j, corpse-orders-late.j). */
+bool S_CorpseCargoTargetValid(edict_t *transport, edict_t *target) {
     uint32_t alias;
 
     if (!transport || !target || !S_CargoIsCorpseHolder(transport) ||
-        M_IsDead(transport) || !G_UnitIsRaisableCorpse(target) ||
+        M_IsDead(transport) || !G_UnitIsRaisableCorpse(target) || target->currentmove == &unit_move_death ||
         S_CorpseCargoIsStored(target) || (target->s.renderfx & RF_HIDDEN) ||
         S_CargoTransportForUnit(target) || !cargo_has_capacity(transport, 1)) return false;
-    alias = cargo_actor_ability_alias(transport, BZ_AMEL);
+    alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','m','e','l'));
     return alias && S_SpellAllowsCorpseTarget(alias, transport, target);
 }
 
@@ -479,7 +478,7 @@ bool S_CorpseCargoTryLoad(edict_t *transport, edict_t *target) {
     umove_t *move;
     float wait;
 
-    if (!corpse_cargo_target_valid(transport, target) || !cargo_target_in_range(transport, target)) return false;
+    if (!S_CorpseCargoTargetValid(transport, target) || !cargo_target_in_range(transport, target)) return false;
     move = target->currentmove;
     wait = target->wait;
     cargo_add_unit(transport, target);
@@ -489,104 +488,14 @@ bool S_CorpseCargoTryLoad(edict_t *transport, edict_t *target) {
     return S_CargoTransportForUnit(target) == transport;
 }
 
-static edict_t *corpse_cargo_nearest(edict_t *transport, float max_distance) {
-    edict_t *nearest = NULL;
-    float best = FLT_MAX;
-
-    if (!transport) return NULL;
-    FILTER_EDICTS(corpse, corpse != transport && corpse_cargo_target_valid(transport, corpse)) {
-        float const distance = Vector2_distance(&transport->s.origin2, &corpse->s.origin2);
-        if (max_distance > 0.0f && distance > max_distance + transport->collision + corpse->collision) continue;
-        if (distance < best) { nearest = corpse; best = distance; }
-    }
-    return nearest;
-}
-
-static void corpse_cargo_approach_cancel(edict_t *thinker) {
-    edict_t *transport = thinker ? thinker->owner : NULL;
-    if (transport && transport->inuse && transport->goalentity == thinker->goalentity &&
-        move_is_active_order_walk(transport)) unit_stand(transport);
-    if (thinker) G_FreeEdict(thinker);
-}
-
-void corpse_cargo_approach_think(edict_t *thinker) {
-    edict_t *transport = thinker ? thinker->owner : NULL;
-    edict_t *corpse = S_SpellChannelTarget(thinker);
-
-    if (!thinker || !transport || !transport->inuse || M_IsDead(transport) ||
-        !corpse || !corpse_cargo_target_valid(transport, corpse)) {
-        corpse_cargo_approach_cancel(thinker);
-        return;
-    }
-    if (transport->goalentity != corpse || !move_is_active_order_walk(transport)) {
-        G_FreeEdict(thinker);
-        return;
-    }
-    if (cargo_target_in_range(transport, corpse)) {
-        unit_stand(transport);
-        G_FreeEdict(thinker);
-        S_CorpseCargoTryLoad(transport, corpse);
-        return;
-    }
-    if (transport->movement->flow_unreachable || transport->movement->flow_goal_reached) {
-        corpse_cargo_approach_cancel(thinker);
-        return;
-    }
-}
-
-static bool corpse_cargo_start(edict_t *transport, edict_t *corpse, uint32_t code) {
-    edict_t *thinker;
-
-    if (!transport || !corpse || !corpse_cargo_target_valid(transport, corpse)) return false;
-    if (cargo_target_in_range(transport, corpse)) return S_CorpseCargoTryLoad(transport, corpse);
-    order_move(transport, corpse);
-    if (transport->goalentity != corpse || !move_is_active_order_walk(transport)) return false;
-    thinker = G_Spawn();
-    if (!thinker) return false;
-    thinker->owner = transport;
-    thinker->goalentity = corpse;
-    thinker->class_id = code;
-    G_AddChannel(thinker);
-    G_GetChannel(thinker)->target_spawn_time = corpse->spawn_time;
-    thinker->think = corpse_cargo_approach_think;
-    return true;
-}
-
-static bool corpse_cargo_command(edict_t *clent) {
-    edict_t *transport, *corpse;
-    uint32_t code;
-
-    if (!clent || !clent->client || !(transport = G_GetMainSelectedUnit(clent->client)) ||
-        !S_CargoIsCorpseHolder(transport) || !(corpse = corpse_cargo_nearest(transport, 0.0f))) return false;
-    code = clent->client->menu.ability_code;
-    return corpse_cargo_start(transport, corpse, code ? code : BZ_AMEL);
-}
-
-static bool corpse_cargo_autocast_acquire(edict_t *transport, uint32_t code) {
-    float radius;
-    edict_t *corpse;
-
-    if (!transport || M_IsDead(transport) || !cargo_has_capacity(transport, 1)) return false;
-    radius = G_AcquisitionRange(transport);
-    if (radius <= 0.0f) return false;
-    corpse = corpse_cargo_nearest(transport, radius);
-    return corpse && corpse_cargo_start(transport, corpse, code);
-}
-
 static bool load_selecttarget(edict_t *clent, edict_t *target) {
-    edict_t *caster = G_GetMainSelectedUnit(clent->client);
-    if (clent->client->menu.ability_code == BZ_AMEL)
-        return S_CorpseCargoTryLoad(caster, target);
-    return S_CargoTryLoad(caster, target);
+    return S_CargoTryLoad(G_GetMainSelectedUnit(clent->client), target);
 }
 
 BZ_ABILITY_PROC(CAbilityCargoLoad) {
-    uint32_t const code = call && call->item ? call->item->code : 0;
-    bool const corpse_load = code && G_AbilityCode(code) == BZ_AMEL;
-
     switch (msg) {
     case A_ISSUED_TARGET_ORDER:
-        if (corpse_load || !call || !call->order) return ABILITY_ORDER_UNHANDLED;
+        if (!call || !call->order) return ABILITY_ORDER_UNHANDLED;
         /* Entangled Mines have Load but no separate Drop ability. */
         /* Fix (#3037): a Zeppelin's Smart at a unit it can carry loads it, the order staying smart until then
          * (1.29.2); it only flew there. A transport that stands keeps its own Smart. */
@@ -600,24 +509,11 @@ BZ_ABILITY_PROC(CAbilityCargoLoad) {
         return S_CargoLoadMoveLeave(ent, call);
     case A_COMMAND: {
         edict_t *clent = call && call->entity ? call->entity : ent;
-        if (corpse_load) {
-            if (clent && clent->client) {
-                clent->client->menu.on_entity_selected = NULL;
-                clent->client->menu.on_location_selected = NULL;
-            }
-            return corpse_cargo_command(clent);
-        }
         if (!clent || !clent->client) return false;
         UI_AddCancelButton(clent);
         clent->client->menu.on_entity_selected = load_selecttarget;
         return true;
     }
-    case A_AUTOCAST_ON:
-        return corpse_load && ent && ent->unit_state->autocast == code;
-    case A_AUTOCAST_SET:
-        return corpse_load;
-    case A_AUTOCAST_ACQUIRE:
-        return corpse_load && corpse_cargo_autocast_acquire(ent, code);
     default:
         return false;
     }
@@ -836,37 +732,38 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
     return count;
 }
 
+/* The Peons Battle Stations would call to this Burrow now: the nearest ones, as many as it has room for. */
+static uint32_t battlestations_peons(edict_t *transport, edict_t * *out) {
+    cargo_t const *hold = G_GetCargo(transport);
+    uint32_t const aboard = hold ? hold->count : 0;
+    uint32_t const capacity = S_CargoIsBurrow(transport) ? S_CargoCapacity(transport) : 0;
+    return capacity > aboard ? battlestations_collect(transport, out, MIN(capacity - aboard, (uint32_t)MAX_CARGO)) : 0;
+}
+
 /* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target
  * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). */
 static bool battlestations_call(edict_t *transport) {
-    cargo_t *hold;
-    edict_t *candidates[MAX_CARGO];
-    uint32_t capacity, count;
-
-    if (!S_CargoIsBurrow(transport)) return false;
-    hold = G_AddCargo(transport);
-    capacity = S_CargoCapacity(transport);
-    if (capacity <= hold->count) return false;
-    count = battlestations_collect(transport, candidates, MIN(capacity - hold->count, (uint32_t)MAX_CARGO));
+    edict_t *peons[MAX_CARGO];
+    uint32_t const count = battlestations_peons(transport, peons);
     FOR_LOOP(i, count) {
-        G_PublishIssuedImmediateOrder(candidates[i], G_OrderId("stop"), candidates[i]->s.player, "stop");
-        G_PublishIssuedTargetOrder(candidates[i], G_OrderId("board"), transport, candidates[i]->s.player, "board");
-        S_CargoOrderBoard(candidates[i], transport);
+        G_PublishIssuedImmediateOrder(peons[i], G_OrderId("stop"), peons[i]->s.player, "stop");
+        G_PublishIssuedTargetOrder(peons[i], G_OrderId("board"), transport, peons[i]->s.player, "board");
+        S_CargoOrderBoard(peons[i], transport);
     }
-    return count != 0; /* 1.29.2 refuses the order with no Peon to call (order-table.j, #3096) */
+    return count != 0;
 }
 
-/* Fix (#1764): the Burrow took Battle Stations only from the command card; 1.29.2 takes a script's battlestations too
- * (IssueImmediateOrder returned true and the Peons ran in, burrow-stations.j). */
+/* Fix (#3272): Battle Stations called the Peons without a word and stayed the Burrow's order. In 1.29.2 it is a cast
+ * with its spell events, over after the Burrow's backswing (burrow-spell-events.j), so the shared cast path runs it. It
+ * refuses the order with no Peon to call (order-table.j, #3096). This is also the procedure of a Peon's walk aboard. */
 BZ_ABILITY_PROC(CAbilityBattlestations) {
-    bool issued = false;
-
-    if (msg == A_ORDER) return battlestations_call(ent);
-    if (msg != A_COMMAND) return false;
-    edict_t *clent = call && call->entity ? call->entity : ent;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) issued |= battlestations_call(transport);
-    if (issued) G_RefreshCommandCardPreservingMode(clent);
-    return true;
+    edict_t *peons[MAX_CARGO];
+    switch (msg) {
+    case A_VALIDATE: return battlestations_peons(ent, peons) != 0;
+    case A_EXECUTE: return battlestations_call(ent);
+    case A_COMMAND: S_CargoBurrowsOrder(call && call->entity ? call->entity : ent, "battlestations"); return true;
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
 }
 
 /* ---- Drop (Adro): drop cargo at a point --------------------------------- */
@@ -876,30 +773,24 @@ static bool drop_selectlocation(edict_t *clent, vec2_t const *point) {
     cargo_t *hold = G_GetCargo(caster);
 
     if (!caster || !hold || hold->count == 0 || !point) return false;
-    if (clent->client->menu.ability_code == BZ_AMED) {
-        bool dropped = false;
-        while (hold->count > 0 &&
-               S_CorpseCargoIsStored(S_CargoUnitAt(caster, hold->count - 1)))
-            dropped |= S_CargoUnloadAt(caster, hold->count - 1);
-        return dropped;
-    }
     return cargo_begin_unload_at(caster, point, clent->client->menu.ability_code);
 }
 
-/* Where `unit` sits in the transport's hold of living units, -1 when it is not there. */
+/* Where `unit` sits in the transport's hold, -1 when it is not there. */
 static int32_t drop_hold_index(edict_t *transport, edict_t const *unit) {
     cargo_t *hold = G_GetCargo(transport);
     FOR_LOOP(i, hold && unit ? hold->count : 0)
-        if (hold->units[i] == unit && !S_CorpseCargoIsStored(unit)) return (int32_t)i;
+        if (hold->units[i] == unit) return (int32_t)i;
     return -1;
 }
 
-/* The unload order's step after the order: the unit gets its stop event and stands beside the transport. */
+/* The unload order's step after the order: the unit gets its stop event and stands beside the transport. Fix (#3215): a
+ * Meat Wagon's corpse is let out too, without that event (1.29.2, corpse-orders.j); the order was refused. */
 static void drop_unit_think(edict_t *transport) {
     edict_t *unit = transport->orders->resource_goal;
     int32_t const index = drop_hold_index(transport, unit);
     if (index >= 0) {
-        S_CargoPublishStop(unit);
+        if (!S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
         S_CargoUnloadAt(transport, (uint32_t)index);
     }
     S_CargoOrderEnd(transport);
