@@ -351,7 +351,7 @@ class NativeStart(unittest.TestCase):
         def options(**wanted: str) -> list[str]:
             return [word for cvar, value in wanted.items() for word in ("+set", cvar, value)]
         args = argparse.Namespace(keep=False, hidden=True, port=20123, ally_plans=True, coop_campaign=False)
-        for name, shown in (("Host", lan_ally_plans.EVERYTHING), ("Guest1", lan_ally_plans.NOTHING)):
+        for name, shown in (("Host", {}), ("Guest1", lan_ally_plans.NOTHING)):
             self.assertEqual(lan_pair.engine_options(args, name), options(vid_hidden="1", game_port="20123", **shown))
         # A hidden game ends with its parent unless told otherwise, and --keep's outlives the run.
         args = argparse.Namespace(keep=True, hidden=True, port=0, ally_plans=False)

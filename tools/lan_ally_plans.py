@@ -1,8 +1,8 @@
 """What Ally Plans shows real clients over UDP (docs/games/warcraft-3/ally-plans.md): tools/lan_pair.py --ally-plans.
 
 A 2v2 on (4)LostTemple. The host and Guest1 are allies, Guest2 and a computer are their enemies. One ally makes one plan
-after another (POINTERS, PLANS) and the other must be shown each. One switch is enough, so only the one who watches has
-the options on: the one who plans must be shown nothing itself, and neither must the enemy, who has them on all the time.
+after another (POINTERS, PLANS) and the other must be shown each, though nobody turned anything on: only the one who
+plans has the options off. It must be shown nothing itself, and neither must the enemy, who has them on all the time.
 At the end the one who plans opts out of being seen and in again, while it watches the other's plan. Then the two allies
 swap, because the host's own client is on loopback and Guest1's behind UDP.
 
@@ -26,8 +26,8 @@ try:
 except ImportError:  # the pictures are taken all the same, and the run says that nothing looks at them
     Image = None
 
-# The options as cvars, named here alone: what a machine is shown of its allies, and whether they are shown its plans,
-# which they are from the start.
+# The options as cvars, named here alone: what a machine is shown of its allies, and whether they are shown its plans.
+# All are on from the start.
 CURSORS, ORDERS, SELECTIONS = {"cl_ally_cursors": "1"}, {"cl_ally_orders": "1"}, {"cl_ally_selections": "1"}
 EVERYTHING = CURSORS | ORDERS | SELECTIONS
 NOTHING = dict.fromkeys(EVERYTHING, "0")
@@ -50,9 +50,9 @@ FIELD = {  # what the one who plans gets there: rawcodes, and how far from the m
 
 
 def start_options(name: str, coop: bool) -> dict[str, str]:
-    """What an instance is shown from the start: Guest1 plans first, so it has the options off. Of two machines on one
-    player both have them on."""
-    return NOTHING if name == "Guest1" and not coop else EVERYTHING
+    """What an instance is told on its command line: Guest1 plans first, so it has the options off. The others are told
+    nothing, as a player who never opened the page; so are two machines on one player."""
+    return NOTHING if name == "Guest1" and not coop else {}
 
 
 def turn(options: dict[str, str]) -> list[str]:
@@ -277,11 +277,11 @@ class Stage:
         return int(found[-1]) if len(found) > done else 0
 
     def set_up(self) -> bool:
-        """The units, one camera for all three with the whole map in sight, and the options at the one who watches."""
+        """The units, one camera for all three with the whole map in sight, and the options off at the one who plans."""
         for inst in (self.planner, self.watcher, self.enemy):
             inst.command("cmd fog off", f"cmd camera move {self.place[0]} {self.place[1]}")
         self.planner.command(*turn(NOTHING), "cmd god all on", "cmd give gold 5000", "cmd give lumber 5000")
-        self.watcher.command(*turn(EVERYTHING), ASIDE)
+        self.watcher.command(ASIDE)
         self.units = {key: [self.give(*unit) for unit in units] for key, units in FIELD.items()}
         shown = ask(self.planner)
         self.shown_before = shown[-1].frames if shown else -1
@@ -579,10 +579,12 @@ class Stage:
 
 
 def run(host, ally, enemy, run_dir: Path, check) -> None:
-    """Both directions: Guest1 plans and the host watches, then the other way round. With --keep the game goes on as it
-    is then, otherwise Guest1 hangs for a while and leaves it first."""
+    """Both directions: Guest1 plans and the host, which was told nothing of the options, watches, then the other way
+    round. With --keep the game goes on as it is then, otherwise Guest1 hangs for a while and leaves it first."""
     first = Stage(run_dir, check, host, ally, host, enemy, PLACES[0])
-    number = Stage(run_dir, check, host, host, ally, enemy, PLACES[1], first.play()).play()
+    number = first.play()
+    ally.command(*turn(EVERYTHING))  # off since its start (start_options)
+    number = Stage(run_dir, check, host, host, ally, enemy, PLACES[1], number).play()
     if not host.args.keep:
         first.leave(number)
 

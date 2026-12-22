@@ -1,8 +1,8 @@
 /*
  * g_ally_plans.c — Ally Plans: a player sees what its allies are about to do while it is still a plan
- * (docs/games/warcraft-3/ally-plans.md). 1.29.2 shows nothing of it, so seeing them is the player's choice, off by
- * default: their pointers, their next orders and their selections, each with a box of its own on the Options'
- * Multiplayer page.
+ * (docs/games/warcraft-3/ally-plans.md). 1.29.2 shows nothing of it. Each player sees them from the start and turns off
+ * what it does not want: the allies' pointers, their next orders and their selections, each with a box of its own on the
+ * Options' Multiplayer page.
  *
  * Each machine has one plan: its pointer on the ground, the command it has armed (the button's icon and a spell's
  * area), the structure in its hand, the sites its builders have not reached yet and its selection. Only the pointer

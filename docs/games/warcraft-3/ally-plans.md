@@ -2,18 +2,18 @@
 
 Ally Plans is beyond 1.29.2: you see what your allies are about to do while it is still a plan. 1.29.2 shows an ally's
 order only once it is given, by what the units do. The four boxes are on the Multiplayer page of both Options screens
-([the page](../../gameplay-and-sound-options.md#multiplayer-page)).
+([the page](../../gameplay-and-sound-options.md#multiplayer-page)), all of them ticked from the start:
 
-| Box | Cvar | At first | What it does |
-|---|---|---|---|
-| Their cursors | `cl_ally_cursors` | off | you see where your allies point |
-| Their next orders and buildings | `cl_ally_orders` | off | you see what each is about to order or to build, and where |
-| What they have selected | `cl_ally_selections` | off | you see what each has selected |
-| My cursor, orders and selections | `cl_share_plans` | on | your allies may see all of this of you |
+| Box | Cvar | Ticked |
+|---|---|---|
+| Their cursors | `cl_ally_cursors` | you see where your allies point |
+| Their next orders and buildings | `cl_ally_orders` | you see what each is about to order or to build, and where |
+| What they have selected | `cl_ally_selections` | you see what each has selected |
+| My cursor, orders and selections | `cl_share_plans` | your allies may see all of this of you |
 
-One side is enough: a player who ticks one of the first three sees it of every ally who has not opted out with the last.
-Nobody has to be asked first. Whoever turns it on in a running game, or in a pause, sees it at once, with what the allies
-have already armed.
+So a team sees each other's plans without anybody having to open the page or to ask. The first three each take one thing
+off this player's own screen, the last keeps this player's plans from every ally. Whoever ticks one again in a running
+game, or in a pause, sees it at once, with what the allies have already armed.
 
 ## What the player sees
 
@@ -52,7 +52,8 @@ have already armed.
 - What the viewer's own fog hides is not told ([fog leaks](../../architecture/fog-leaks.md)). A selection ring names its
   entity, so it is left out. A structure that goes on another one (a Haunted Gold Mine) stands on it only if its builder
   and the viewer both see that one, else on the grid: off the grid it would tell of a mine nobody has found.
-- A replay keeps what the recorded player was shown and shows it to whoever opens it.
+- A replay keeps what the recorded player was shown. Whoever watches it sees of that what their own boxes are ticked for,
+  as in a game (`CL_TrimReplayPeers`): the server that would leave the rest out is not there any more.
 
 It is worked out anew for every frame, since a map may change alliances, sight and players at any time.
 
@@ -65,10 +66,13 @@ Through the `game-design` skill (`references/interface/guidance-and-feedback.md`
   feedforward for the team, as the player's own cursor, area preview and building ghost are for the player.
 - **One side is enough, and one can opt out.** The first version showed two allies to each other only when both had
   turned it on. The owner turned that down: one would switch it on, see nothing, and have to talk the others into it. An
-  opt-out was the owner's wish too. Seeing is off at first, as every option beyond retail that changes what the player
-  sees ([#577](https://github.com/saschb2b/open-work-work/issues/577)); being seen is on, or the first would be empty.
-- **A box for each thing.** Selections are the busiest part and moving cursors distract some players, so neither comes
-  with the orders.
+  opt-out was the owner's wish too.
+- **On from the start.** Seeing was off in the first versions, as the roadmap
+  ([#577](https://github.com/saschb2b/open-work-work/issues/577)) had it for what changes a player's screen. The owner
+  decided on 2026-12-22 that [such features are opt-out](../../project-decisions.md#beyond-retail). It is a feature of
+  the team: a page that each of its players has to find first would leave most teams without it.
+- **A box for each thing.** Selections are the busiest part and moving cursors distract some players, so each goes
+  without the others.
 - **Shape before colour.** An ally's ring is broken and one's own is whole, an ally's hand is smaller with a black edge
   and carries a name, and the minimap's crosses are no unit dots. Which ally a ring or a cross belongs to is told by its
   colour alone, in the viewer's own [ally color mode](team-colors.md#ally-color-mode-in-the-world).
@@ -130,8 +134,8 @@ look as a ghost record, which is no entity and cannot be clicked.
 A pointer is 20 bytes, a structure 20 and a selected entity 4, after a header of 8. With 24 units selected each, a
 player is sent 124 bytes a frame in a team of two, 356 in a team of four (3.6 KB a second) and 1,284 in a team of twelve;
 the largest section there can be has 4,884 bytes. Each watched client sends a report ten times a second, 43 bytes with
-all headers (0.4 KB a second). A game in which nobody ticked a box, or nobody has a human ally, sends nothing and asks no
-client for its pointer.
+all headers (0.4 KB a second). A game in which nobody has a human ally, or whose players turned it off, sends nothing and
+asks no client for its pointer.
 
 Measured on 2026-12-21 on the development machine: the server takes 3 to 7 µs a tick while nobody watches, and 20 to
 90 µs for four allied players with 24 units selected each, by the number of entities on the map. The client takes about
@@ -146,9 +150,12 @@ for each race and colour in the game.
   game in which a script changes alliances, sight and players and a builder walks to its site, `_frame.inc` whose plans
   a machine is sent and what one frame has room for. The section behind a frame whose tints do not all fit is in
   `t_minimap_camp_tints.inc` (`'wc3_minimap_camps.allies*'`).
+- `games/warcraft-3/tests/test_gameplay_options_cvars.c` (`tools/oww.py test commands 'commands.the_*'`): all four boxes
+  are ticked from the start and told to the game, and no line of the shipped `config.cfg` turns one off again.
 - `tests/test_net_peers.c` (`tools/oww.py test core 'net_peers.*'`): the section on the wire, broken sections, the glide
   and the fading, the marks, when and how often the client reports. Its `test_net_peers_wiring.inc` has what each number
-  of a record does and where it names nothing, each reason for a pointer to be off the world, and what a screen draws.
+  of a record does and where it names nothing, each reason for a pointer to be off the world, what a screen draws, and
+  what a replay shows for each choice of the boxes.
 - `client/cl_peers_scene_test.inc` (`tools/oww.py test wc3-engine 'client_entities.other_players*'` and
   `'client_entities.a_game_that_ends*'`): what the others show moves on in a paused scene and goes with the game. In
   `client/cl_cursor.c`, `'client_cursor.a_watched*'`: the report follows the frame's own input.
@@ -168,8 +175,9 @@ for each race and colour in the game.
   and an enemy. Guest1 makes one plan after another and the host watches, then they swap, since the host's own client is
   on loopback. After each plan the run compares what the watching client was sent with what the other did, and keeps a
   picture, in which the other's pointer, its ring round a structure and its cross on the minimap must be in its colour
-  (that takes Pillow). The one who plans has the options off and the enemy has them on: neither is ever sent a section,
-  and for the enemy the host's replay, the server's record of all it sent outside a pause, says so for the whole game.
+  (that takes Pillow). The host is told nothing of the options, so it sees them as a player who never opened the page.
+  The one who plans has them off and the enemy has them on: neither is ever sent a section, and for the enemy the host's
+  replay, the server's record of all it sent outside a pause, says so for the whole game.
   Then the watcher turns the options off and on again, all of them and one by one, and the one who plans opts out of
   being seen and in again while it watches too. At the end Guest1's game is stopped with a spell armed (not on Windows),
   runs on and leaves. With `--coop-campaign` the two machines of one player watch each other. In any game with

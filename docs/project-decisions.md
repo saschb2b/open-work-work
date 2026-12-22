@@ -12,6 +12,12 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
   Dependabot, target dev. [Releases](releasing.md) fast-forward main from dev and tag it with an annotated
   vX.Y.Z. Versions use 0.MINOR.PATCH with minor for features and patch for fixes.
 
+## Beyond retail
+
+- **2026-12-22** — Quality-of-life features that 1.29.2 does not have are opt-out, because they enrich the game so
+  much: on from the start, and each player can turn them off in Options. The first is
+  [Ally Plans](games/warcraft-3/ally-plans.md).
+
 ## Launcher and editor
 
 - **2026-12-02** — A single [launcher](first-run-setup.md) opens at every start and owns updates.

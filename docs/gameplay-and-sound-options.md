@@ -23,9 +23,9 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Interface | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Interface | Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | Interface | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Mine Workers. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
-| Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, off by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides ([Multiplayer page](#multiplayer-page)) |
-| Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, off by default: what each ally is about to order or to build, and where |
-| Multiplayer | What they have selected | `cl_ally_selections` | checkbox, off by default: a broken ring around what each ally has selected |
+| Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, on by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides ([Multiplayer page](#multiplayer-page)) |
+| Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, on by default: what each ally is about to order or to build, and where |
+| Multiplayer | What they have selected | `cl_ally_selections` | checkbox, on by default: a broken ring around what each ally has selected |
 | Multiplayer | My cursor, orders and selections | `cl_share_plans` | checkbox, on by default: off shows allies none of this player's |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |

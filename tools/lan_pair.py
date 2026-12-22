@@ -1177,9 +1177,9 @@ def main() -> int:
                          "host plays on")
     ap.add_argument("--ally-plans", action="store_true",
                     help="--chat's 2v2 with Ally Plans (tools/lan_ally_plans.py): the first guest makes one plan after "
-                         "another and the host, who alone of the two has the options on, must be shown each, then the "
-                         "other way round; the one who plans and the enemy must be shown nothing, and once the one "
-                         "who plans opts out of being seen its ally must be shown nothing either. With "
+                         "another and the host, who turned nothing on, must be shown each, then the other way round; "
+                         "the one who plans has the options off and must be shown nothing, as must the enemy, and "
+                         "once the one who plans opts out of being seen its ally must be shown nothing either. With "
                          "--coop-campaign the two machines of the campaign player show each other theirs. Windows "
                          "are hidden and the port is its own")
     ap.add_argument("--hidden", action="store_true",

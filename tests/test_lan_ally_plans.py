@@ -43,12 +43,10 @@ class ReadAnswers(unittest.TestCase):
 
 
 class StartOptions(unittest.TestCase):
-    def test_only_the_one_who_plans_first_has_them_off(self):
-        """One switch is enough, and the run proves it: the host sees Guest1's plans though Guest1 turned nothing on. Two
-        machines on one player both watch."""
-        self.assertEqual([plans.start_options(name, False) for name in ("Host", "Guest1", "Guest2")],
-                         [plans.EVERYTHING, plans.NOTHING, plans.EVERYTHING])
-        self.assertEqual(plans.start_options("Guest1", True), plans.EVERYTHING)
+    def test_only_the_one_who_plans_first_is_told_of_them(self):
+        """The others start as a player who never opened the options, two machines on one player as well."""
+        self.assertEqual([plans.start_options(name, False) for name in ("Host", "Guest1", "Guest2")], [{}, plans.NOTHING, {}])
+        self.assertEqual(plans.start_options("Guest1", True), {})
         self.assertEqual(plans.turn({"a": "1", "b": "0"}), ["set a 1", "set b 0"])
 
 
@@ -111,7 +109,7 @@ class Ally(Client):
         return self.last("set cl_share_plans ", "1") == "1"
 
     def shown(self) -> str:
-        cursor, order, selection = (self.last(f"set {cvar} ", "0") == "1" for cvar in plans.EVERYTHING)
+        cursor, order, selection = (self.last(f"set {cvar} ", "1") == "1" for cvar in plans.EVERYTHING)  # on from the start
         x, y = self.other.last("ed_move ", "640 690").split()
         keys = [line.split()[-1] for line in self.other.told if line.startswith(("cmd button ", "ed_key "))]
         armed = self.ARMED.get(keys[-1], "") if keys else ""
@@ -160,11 +158,12 @@ class Stage(unittest.TestCase):
         return host, guest
 
     def armed(self) -> plans.Stage:
-        """Guest1 has Blizzard armed and the host, who has the options on, is shown it."""
+        """Guest1, who has the options off, has Blizzard armed, and the host is shown it."""
         host, guest = self.allies()
         stage = plans.Stage(self.run_dir, self.check, host, guest, host, Client("Guest2", self.run_dir, says), (0, 0))
         stage.units, stage.shown_before = {"mage": [31]}, 0
-        host.command(*plans.turn(plans.EVERYTHING), plans.ASIDE)
+        guest.command(*plans.turn(plans.NOTHING))
+        host.command(plans.ASIDE)
         stage.tell(plans.SPELL)
         return stage
 
@@ -178,6 +177,14 @@ class Stage(unittest.TestCase):
 
     def outcome(self) -> list[bool]:
         return [ok for _, ok in self.results]
+
+    def test_the_one_who_watches_is_not_told_to(self):
+        """That a player sees the others' plans without having turned anything on is for the run to prove."""
+        host, guest = self.allies()
+        stage = plans.Stage(self.run_dir, self.check, host, guest, host, Client("Guest2", self.run_dir, says), (0, 0))
+        self.assertTrue(stage.set_up(), self.results)
+        self.assertEqual([line for line in host.told if line.startswith("set ")], [])
+        self.assertEqual([line for line in guest.told if line.startswith("set ")], plans.turn(plans.NOTHING))
 
     def test_a_plan_shown_to_the_ally_alone_passes(self):
         stage = self.stage()
@@ -378,8 +385,8 @@ class Stage(unittest.TestCase):
             return host.shown()
 
         def slow(host: Ally) -> str:  # an order armed before is there only after a while
-            turned_on = len(host.told) - 1 - host.told[::-1].index("set cl_ally_orders 1")
-            return host.shown() if host.told[turned_on:].count("peers") > 30 else says(host.sections)
+            since = itertools.takewhile(lambda line: line != "set cl_ally_orders 1", reversed(host.told))
+            return host.shown() if list(since).count("peers") > 30 else says(host.sections)
 
         def greedy(host: Ally) -> str:  # the selection is there without its option
             shown = host.shown()
@@ -427,8 +434,6 @@ class Stage(unittest.TestCase):
 
     def test_two_machines_of_one_player_have_no_enemy_to_check(self):
         host, guest = self.allies()
-        for inst in (host, guest):
-            inst.command(*plans.turn(plans.EVERYTHING))
         self.assertEqual(plans.run_coop(host, guest, {"Guest1": 40, "Host": 41}, (0, 0), self.run_dir, self.check), 7)
         self.assertEqual(self.outcome(), [True] * 6, self.results)
         self.assertEqual([path.stem for path in sorted(self.run_dir.glob("*.jpg"))],
