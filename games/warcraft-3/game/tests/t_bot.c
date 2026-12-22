@@ -6,6 +6,7 @@
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
 #include "../ai/bot_captain.h"
+#include "../ai/bot_enemy.h"
 #include "shared/test.h"
 #include "common/mpq.h"
 
@@ -1712,106 +1713,6 @@ TEST(wc3_bot, enemy_base_discovery_natives_are_registered_for_player_bound_ai) {
     T_ASSERT(!jass_rterror_pending(bot->vm));
 }
 
-TEST(wc3_bot, enemy_base_discovery_requires_start_waits_then_returns_nearest_hostile_town) {
-    player_t *caller = &game.clients[2].ps;
-    edict_t *home, *far, *near;
-
-    reset_entities();
-    InitUnitData();
-    home = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    far = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 5000, 0, 1, &bot_hall_abilities);
-    near = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 2500, 0, 3, &bot_hall_abilities);
-    level.time = 1000;
-
-    T_NULL(G_BotGetEnemyBase(caller));
-    G_BotStartGetEnemyBase(caller);
-    T_NULL(G_BotGetEnemyBase(caller));
-    T_ASSERT(G_BotWaitGetEnemyBase(caller));
-    level.time = 1999;
-    T_ASSERT(G_BotWaitGetEnemyBase(caller));
-    level.time = 2000;
-    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
-    T_ASSERT(G_BotGetEnemyBase(caller) == near);
-
-    near->health.value = 0;
-    T_NULL(G_BotGetEnemyBase(caller));
-    G_BotStartGetEnemyBase(caller);
-    level.time = 3000;
-    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
-    T_ASSERT(G_BotGetEnemyBase(caller) == far);
-    (void)home;
-}
-
-/* Footmen Frenzy's bases are a barracks the map marks "mechanical,townhall" with no Return Resources ability, and
- * its World Editor AI scripts attack GetEnemyBase. Towns were gold drop-offs, so the search found nothing and the
- * computer players never attacked; a Necropolis (Return Lumber only) was missed the same way. */
-TEST(wc3_bot, enemy_base_is_a_town_hall_without_resource_return) {
-    static UnitAbilities_t const lumber_only = { .abilList = "Arlm" };
-    static UnitBalance_t const barracks_hall = { .type = "mechanical,townhall" };
-    static UnitBalance_t const plain = { .type = "mechanical" };
-    player_t *caller = &game.clients[2].ps;
-    edict_t *home, *barracks, *tower, *necropolis;
-
-    reset_entities();
-    InitUnitData();
-    home = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 0, 0, 2, NULL);
-    barracks = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 4000, 0, 1, NULL);
-    tower = make_bot_harvest_unit(MAKEFOURCC('h','w','t','w'), 1000, 0, 1, NULL);
-    necropolis = make_bot_harvest_unit(MAKEFOURCC('u','n','p','l'), 6000, 0, 3, &lumber_only);
-    home->data.UnitBalance = barracks->data.UnitBalance = &barracks_hall;
-    tower->data.UnitBalance = &plain;
-    necropolis->data.UnitBalance = &bot_hall_balance;
-    T_ASSERT(G_BotTown(caller, 0) == home);
-    T_NULL(G_BotTown(caller, 1));
-    level.time = 1000;
-    G_BotStartGetEnemyBase(caller);
-    level.time = 2000;
-    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
-    T_ASSERT(G_BotGetEnemyBase(caller) == barracks); /* the nearer tower is no town hall */
-
-    barracks->health.value = 0;
-    G_BotStartGetEnemyBase(caller);
-    level.time = 3000;
-    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
-    T_ASSERT(G_BotGetEnemyBase(caller) == necropolis);
-
-    /* UnitRemoveType takes a unit out of the towns. */
-    necropolis->script_unit_types_removed = 1u << WC3_UNIT_TYPE_TOWNHALL;
-    G_BotStartGetEnemyBase(caller);
-    level.time = 4000;
-    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
-    T_NULL(G_BotGetEnemyBase(caller));
-}
-
-TEST(wc3_bot, get_enemy_expansion_returns_nearest_hostile_non_primary_town) {
-    player_t *caller = &game.clients[2].ps;
-    player_t *enemy = &game.clients[1].ps;
-    edict_t *caller_hall, *enemy_main, *enemy_far, *enemy_near;
-
-    reset_entities();
-    InitUnitData();
-    caller_hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    enemy_main = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 3000, 0, 1, &bot_hall_abilities);
-    enemy_far = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 5000, 0, 1, &bot_hall_abilities);
-    enemy_near = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 2000, 0, 1, &bot_hall_abilities);
-
-    T_ASSERT(G_BotGetEnemyExpansion(caller) == enemy_near);
-    G_SetPlayerAlliance(caller, enemy, ALLIANCE_PASSIVE, true);
-    T_NULL(G_BotGetEnemyExpansion(caller));
-
-    (void)caller_hall; (void)enemy_main; (void)enemy_far;
-}
-
-TEST(wc3_bot, get_enemy_expansion_ignores_enemy_primary_town) {
-    player_t *caller = &game.clients[2].ps;
-
-    reset_entities();
-    InitUnitData();
-    make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 3000, 0, 1, &bot_hall_abilities);
-    T_NULL(G_BotGetEnemyExpansion(caller));
-}
-
 TEST(wc3_bot, get_creep_camp_native_is_registered_for_player_bound_ai) {
     bot_t *bot = level.bots + 2;
 
@@ -2004,85 +1905,6 @@ TEST(wc3_bot, purchase_zeppelin_requires_nearby_hero_and_uses_neutral_shop_purch
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 760);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 440);
     T_EQ(G_GetStock(lab)->units[0].current, 0);
-}
-
-TEST(wc3_bot, get_mega_target_requires_watch_and_vulnerable_hostile_main) {
-    static UnitWeapons_t const enabled_attack = { .attacksEnabled = 1 };
-    player_t *caller = &game.clients[2].ps;
-    player_t *enemy = &game.clients[1].ps;
-    edict_t *caller_hall, *enemy_hall, *worker, *defender, *tower;
-
-    reset_entities();
-    InitUnitData();
-    caller_hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    enemy_hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 3000, 0, 1, &bot_hall_abilities);
-
-    level.bots[2].flags &= ~BOT_WATCH_MEGA;
-    T_NULL(G_BotGetMegaTarget(caller));
-    level.bots[2].flags |= BOT_WATCH_MEGA;
-    T_ASSERT(G_BotGetMegaTarget(caller) == enemy_hall);
-
-    worker = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 3072, 0, 1, &bot_harvester_abilities);
-    worker->data.UnitWeapons = &enabled_attack; worker->unit_state->attack1.type = ATK_NORMAL;
-    T_ASSERT(G_BotGetMegaTarget(caller) == enemy_hall); /* economy workers alone do not protect the main */
-
-    defender = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 3100, 0, 1, NULL);
-    defender->data.UnitWeapons = &enabled_attack; defender->unit_state->attack1.type = ATK_NORMAL;
-    T_NULL(G_BotGetMegaTarget(caller));
-    defender->s.origin2.x = 5000;
-    T_ASSERT(G_BotGetMegaTarget(caller) == enemy_hall);
-
-    tower = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 3200, 0, 1, NULL);
-    tower->data.UnitWeapons = &enabled_attack; tower->unit_state->attack1.type = ATK_PIERCE;
-    T_NULL(G_BotGetMegaTarget(caller));
-    tower->unit_state->attack1.type = ATK_NONE;
-    T_ASSERT(G_BotGetMegaTarget(caller) == enemy_hall);
-
-    G_SetPlayerAlliance(caller, enemy, ALLIANCE_PASSIVE, true);
-    T_NULL(G_BotGetMegaTarget(caller));
-    (void)caller_hall;
-}
-
-TEST(wc3_bot, is_towered_requires_nearby_base_and_attack_capable_defending_building) {
-    static UnitWeapons_t const enabled_attack = { .attacksEnabled = 1 };
-    static UnitWeapons_t const no_attack = { .attacksEnabled = 0 };
-    player_t *caller = &game.clients[2].ps;
-    edict_t *hall, *target, *tower;
-
-    reset_entities();
-    InitUnitData();
-    hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 1, &bot_hall_abilities);
-    target = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 128, 0, 1, NULL);
-    tower = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 256, 0, 1, NULL);
-    G_AddAncientRoot(tower);
-    G_GetAncientRoot(tower)->ability = 0;
-    hall->data.UnitAbilities = &bot_hall_abilities;
-    tower->data.UnitWeapons = &enabled_attack; tower->unit_state->attack1.type = ATK_PIERCE; tower->unit_state->attack1.range = 0;
-
-    T_ASSERT(G_BotIsTowered(caller, target));
-
-    /* Authored attack/acquisition ranges are not part of retail IsTowered classification. */
-    tower->unit_state->attack1.range = 99999; tower->runtime.acquisition_range = 1;
-    T_ASSERT(G_BotIsTowered(caller, target));
-
-    /* The target owner changes with the tower so the query tests its ownership filter. */
-    target->s.player = 2;
-    tower->s.player = 3;
-    T_ASSERT(!G_BotIsTowered(caller, target));
-    tower->s.player = 1;
-    target->s.player = 1;
-
-    tower->unit_state->attack1.type = ATK_NONE;
-    tower->unit_state->attack2.type = ATK_NONE;
-    tower->data.UnitWeapons = &no_attack;
-    target->s.player = 2;
-    T_ASSERT(!G_BotIsTowered(caller, target));
-    target->s.player = 1;
-
-    target->s.player = 2;
-    target->s.origin2.x = 2048;
-    T_ASSERT(!G_BotIsTowered(caller, target));
-    (void)hall;
 }
 
 TEST(wc3_bot, convert_units_rejects_missing_conversion_ability) {

@@ -541,19 +541,10 @@ one of them. Stock melee AI uses it as a defense gate before launching attacks a
 `AttackMoveKill` pursuit. What counts, how near and how long is measured in
 [When A Computer's Town Is Threatened](ai-town-threatened.md).
 
-### Towered Target Query
+### Whom To Attack
 
-`IsTowered(target)` reports whether a live target is defended by an attack-capable building owned by the target's
-player while the target is also in that player's base area. Stock melee AI uses this before attacking an enemy expansion:
-without siege support it avoids a hall that is tower-defended. Retail-facing AI documentation also records that custom
-attack-capable buildings may qualify and that the defending building's authored attack/acquisition ranges do not control
-the query. Open Work Work therefore classifies a defender from ordinary unit metadata (`G_UnitIsBuilding`, enabled attack slot,
-non-`ATK_NONE` attack) rather than hardcoded Guard Tower/Cannon Tower/etc. rawcodes.
-
-`BZ_COMPAT_GUESS`: Blizzard does not expose the internal base-proximity or tower-proximity radii. Open Work Work currently uses
-1024 world units for each test. Those constants live only in `g_bot.c`; direct retail/native capture can replace them without
-changing generic combat range, acquisition, building metadata, or the JASS API. The defending tower is required to share the
-target's owner; the invoking AI player's own towers do not make an enemy expansion "towered".
+`GetEnemyBase`, `GetEnemyExpansion`, `GetMegaTarget`, `IsTowered` and `GetExpansionFoe` have [a page of their
+own](player-ai-enemy-targets.md): what 1.29.2 answers, its rules and where it goes wrong.
 
 ### Zeppelin Purchase
 
@@ -597,14 +588,15 @@ An AI town is a completed unit of the player whose classification list (`UnitBal
 TownHall, which `IsUnitType(u, UNIT_TYPE_TOWNHALL)` also answers (`G_BotTown`, `G_UnitHasClassification`). The
 evidence: 1.29.2 `UnitBalance.slk` marks every race's halls TownHall (`htow`/`hkee`/`hcas`, `ogre`/`ostr`/`ofrt`,
 `unpl`/`unp1`/`unp2`, `etol`/`etoa`/`etoe`) plus the creep halls `ndh2`, `nntt` and the Corrupted Trees of Life, which
-have no Return Resources ability; `common.ai` asks `TownHasHall` and `TownHasMine` separately and calls what
-`GetEnemyBase` returns a hall. Towns used to be gold drop-offs: that missed the Necropolis and Tree of Life (their
-`Arlm` returns lumber only) and every custom map whose base is a building the map marks TownHall. Footmen Frenzy 9.0
-and 5.0 give each player a barracks with `utyp` `mechanical,townhall` and no return ability, and run World Editor AI
-scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the computer players never attacked.
-`wc3_bot.enemy_base_is_a_town_hall_without_resource_return` covers both; `UnitRemoveType(u, UNIT_TYPE_TOWNHALL)`
-takes a unit out of the towns. A mine belongs to the nearest gold drop-off or town (`G_BotMineOwner`), and a town's
-mine may be its Haunted or Entangled mine ([gathering](player-ai-gathering.md#towns-and-mines)).
+have no Return Resources ability; `common.ai` asks `TownHasHall` and `TownHasMine` separately. Towns used to be gold
+drop-offs: that missed the Necropolis and Tree of Life (their `Arlm` returns lumber only) and every custom map whose
+base is a building the map marks TownHall. Footmen Frenzy 9.0 and 5.0 give each player a barracks with `utyp`
+`mechanical,townhall` and no return ability, and run World Editor AI scripts whose attack loop needs `GetEnemyBase`.
+That looks [from the computer's own halls](player-ai-enemy-targets.md), found nothing, and the computer players never
+attacked. `wc3_bot_enemy.base_is_looked_for_from_any_building_the_map_calls_a_town_hall` covers it, and that
+`UnitRemoveType(u, UNIT_TYPE_TOWNHALL)` takes a unit out of the towns. A mine belongs to the nearest gold drop-off or
+town (`G_BotMineOwner`), and a town's mine may be its Haunted or Entangled mine
+([gathering](player-ai-gathering.md#towns-and-mines)).
 
 ### Towns Outlive Their Halls
 
@@ -647,8 +639,7 @@ enemies' towns.
   unit of the hall's type; `G_BotIsHall` leaves it out by `SVF_OWNER_ONLY`. It passed for a finished hall while the
   worker walked there.
 - **The engine's own searches use the first town that has a hall** (`G_BotMainHall`: home for fleeing and injured
-  units, the origin of the enemy-base, creep and expansion rankings, the hall `GetMegaTarget` looks at). That is
-  town 0's hall until town 0 loses it.
+  units, the origin of the creep and expansion rankings). That is town 0's hall until town 0 loses it.
 
 A [loaded game](save-load.md) keeps town IDs, sites without a hall and the woodcutting rotation. A script that
 restarts (`G_BotStart`) starts with a fresh list. A finished Haunted or Entangled mine of the player with no town
@@ -1045,55 +1036,7 @@ Both require a running computer script.
   row's amount; a person's Hero uses none of them. `wc3_bot_items_restore.*` (`t_bot_items_restore.c`): each
   measured moment above, kept a step before it.
 
-### Enemy Base Discovery
-
-`StartGetEnemyBase()` / `WaitGetEnemyBase()` / `GetEnemyBase()` implement the stock asynchronous enemy-base query
-contract. Retail-facing documentation requires Start before Get, and unchanged melee AI polls Wait once per second until
-it returns false. Open Work Work keeps discovery state per AI player: Start clears any prior result and begins a search, Wait
-reports that search as pending until completion, and Get returns only the completed live hostile town-hall result.
-Calling Get before Start or while discovery remains pending returns null.
-
-The completed search chooses the nearest live hostile AI town hall to the invoking AI's primary town. If the caller has no
-primary town, its first live owned unit supplies the distance origin; without either, stable player/town enumeration wins.
-All current town IDs are eligible because retail/community observation describes `GetEnemyBase()` as finding the closest
-enemy base, while stock `common.ai` separately gives `GetEnemyExpansion()` higher priority before starting this discovery.
-The query is read-only and does not issue captain orders, publish an alliance target, or reveal fog.
-
-`BZ_COMPAT_GUESS`: Warcraft exposes this as an asynchronous search but does not document its exact latency or internal
-search algorithm. Open Work Work currently holds the search pending for 1000 milliseconds, matching the stock script's polling
-cadence, then performs the deterministic nearest-town query above. Keep the delay and target arbitration confined to the
-bot discovery helpers so direct retail/native capture can replace them without changing the JASS API or town bookkeeping.
-
-### Enemy Expansion Query
-
-`GetEnemyExpansion()` returns a live hostile expansion hall using Open Work Work's existing AI town model. Retail
-`common.ai` describes it as the enemy expansion base and calls it before asynchronous
-`StartGetEnemyBase` / `WaitGetEnemyBase` / `GetEnemyBase` discovery. Open Work Work treats hostile town IDs after the primary
-town (`1+`) as expansions. The query does not publish an alliance target, form a captain, issue an attack, or modify
-enemy-base discovery state.
-
-`BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. Open Work Work
-selects the hostile expansion nearest the invoking AI's primary town, with entity order as a stable tie-break. If the
-caller has no primary town, stable player/town enumeration wins. Town IDs are kept when a hall is lost
-([Towns Outlive Their Halls](#towns-outlive-their-halls)), so an expansion stays an expansion after its player's
-first hall is destroyed; `GetEnemyBase` then finds the same hall, since it looks at every hostile hall.
-
-### Mega Target Query
-
-`GetMegaTarget()` participates only when `SetWatchMegaTargets(true)` has enabled the bot's `BOT_WATCH_MEGA` policy. Stock
-melee AI gives this query priority over ordinary enemy-expansion/base discovery, and contemporary analysis describes the
-mega target as an enemy main base left vulnerable while its defending army is elsewhere. Open Work Work therefore considers
-only each hostile player's primary town hall (`G_BotMainHall(enemy)`, the hall of its first town that has one), never an arbitrary unit.
-
-A main hall is eligible only when it is live, hostile, not `IsTowered`, and has no nearby live non-worker combat unit owned
-by that player. Workers carrying the stock/custom `Ahar` harvest command do not by themselves disqualify a vulnerable main.
-The native is a read-only selector: it does not publish an alliance target, form a captain, issue orders, or ping the minimap.
-
-`BZ_COMPAT_GUESS`: Blizzard does not publish the internal mega-target defender radius, combat-unit weighting, or arbitration
-when several enemy mains are simultaneously vulnerable. Open Work Work currently uses a 1200-world-unit protection radius and,
-when the invoking AI has a primary town, selects the qualifying main nearest that town; otherwise stable player-slot order
-wins. Keep those choices local to `G_BotGetMegaTarget` so direct retail/native capture can replace them without changing
-ordinary enemy-base discovery or captain attack behavior.
+### Assault And Town Queries
 
 `RemoveSiege()` compacts the attack-captain roster and removes live members classified as siege units before the next
 melee assault group is assembled. This matches stock `common.ai`, where `InitMeleeGroup()` calls `RemoveInjuries()` and

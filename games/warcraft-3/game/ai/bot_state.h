@@ -109,4 +109,20 @@ typedef struct {
     bool leads; /* StopGathering ran: every unit made since is the army's, not only what a captain took */
 } botThreat_t;
 
+/* A unit kept across frames. */
+typedef struct {
+    struct edict_s *unit;
+    uint32_t serial; /* the unit's, so a freed and reused edict is never taken for it */
+} botUnit_t;
+
+/* What a computer's script is told of its enemies (ai/g_bot_enemy.c). */
+typedef struct {
+    ARRAY(botUnit_t, left); /* StartGetEnemyBase's enemies, the newest first; freed once the search is through them */
+    uint32_t next; /* the one of them whose way is measured next */
+    bool search; /* WaitGetEnemyBase: the search is not through yet */
+    int32_t walk; /* half path cells, how far on foot `base` is from the computer's nearest hall */
+    botUnit_t base; /* GetEnemyBase: the nearest found so far */
+    botUnit_t mega; /* GetMegaTarget, from its last look */
+} botEnemies_t;
+
 #endif
