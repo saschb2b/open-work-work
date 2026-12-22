@@ -1,35 +1,31 @@
-# Video and Graphics options
+# Video and Image Quality options
 
-The main menu's Options screen has six pages: Gameplay, Video, Graphics, Interface, Multiplayer and Sound. Video holds
-the display settings, Graphics the image settings, Interface the client's presentation choices
-([Gameplay and Sound options](gameplay-and-sound-options.md#the-interface-page)), Multiplayer what allies show each other
-([the page](gameplay-and-sound-options.md#multiplayer-page)). The settings apply live except
-Display (`vid_apply`) and HDR (restart for a new window format). The in-game Options dialog (Esc, Options)
-offers the same rows except Display ([In-game Options](#in-game-options)). The Gameplay and Sound pages are in
-[Gameplay and Sound options](gameplay-and-sound-options.md).
+What the settings on two of the six Options pages do. Video is how the picture gets to the screen, Image Quality is how
+good it looks and what that costs. The other four pages are in
+[Gameplay, Interface and Sound options](gameplay-and-sound-options.md). How a page is arranged is in the
+[design system](design/patterns/options-pages.md), how the pages are made in
+[How the Options pages are built](options-pages.md).
+
+A change applies at once, except Display (when the player presses OK) and HDR (after a restart). The in-game dialog (Esc,
+Options) has the same rows without Display, and with a button to [HDR Calibration](#hdr-calibration).
 
 | Page | Row | Cvar | Values |
 |---|---|---|---|
 | Video | Gamma | `r_gamma` | slider: Dark end 0.5, notch 1.0, Bright end 2.2 |
-| Video | Display | `vid_mode`, `vid_native`, `vid_fullscreen` | a window of each fixed size, or Borderless (`menu_video_mode`) |
-| Video | FPS Limit | `com_maxfps` | 30, 60, 64, 120, 144, 165, 240, Unlimited (0) |
-| Video | Vertical Sync | `r_vsync` | Off, On |
-| Video | Render Scale | `r_render_scale` | 100, 90, 80, 75, 67, 50 percent (Android: its Display row) |
-| Video | Upscaling | `r_upscale` | Bilinear (0), FSR 1 (1) |
+| Video | Display | `vid_mode`, `vid_native`, `vid_fullscreen` | a window of each fixed size, or Borderless (`menu_video_mode`); main menu only, not on Android |
+| Video | FPS Limit | `com_maxfps` | 30, 60, 64 (default), 120, 144, 165, 240, Unlimited (0) |
 | Video | FPS Display | `scr_showfps` | Off (0, default), Simple (1), Medium (2), Full (3) |
-| Video | HDR | `r_hdr` | Off (0, default), On (1, restart) |
-| Graphics | Particles | `r_particles` | Low (0), Medium (1), High (2) |
-| Graphics | Unit Shadows | `r_unit_shadows` | Off, Classic, Real-time |
-| Graphics | Lighting | `r_lighting` | Classic (0), Enhanced (1) |
-| Graphics | Water | `r_water` | Classic (0), Enhanced (1) |
-| Graphics | Anti-aliasing | `r_fxaa` | Off, FXAA |
-| Graphics | Texture Filter | `r_anisotropy` | Off (1), 2x, 4x, 8x, 16x |
-| Graphics | Sharpening | `r_sharpen` | Off (0), Low (25), Medium (50), High (100) |
-
-The row tables are `video_rows` and `graphics_rows` in `games/warcraft-3/common/video_options.h`, shared by the main
-menu (`options_graphics.c`) and the in-game dialog (`hud_menu_video.c`); a new setting is one `OPT_ROW` line there and
-needs `CVAR_UI` where its cvar is registered (`common/cvar.c`) for the in-game dialog to set it. The main menu's pages
-have seven popup slots. In game, Video uses six rows and Graphics uses seven (`ESC_ROWS`).
+| Video | Vertical Sync | `r_vsync` | checkbox, off by default |
+| Video | HDR (after a restart) | `r_hdr` | checkbox, off by default |
+| Image Quality | Particles | `r_particles` | Low (0), Medium (1), High (2, default) |
+| Image Quality | Unit Shadows | `r_unit_shadows` | Off (0), Classic (1, default), Real-time (2) |
+| Image Quality | Texture Filter | `r_anisotropy` | Off (1, default), 2x, 4x, 8x, 16x |
+| Image Quality | Sharpening | `r_sharpen` | Off (0, default), Low (25), Medium (50), High (100) |
+| Image Quality | Render Scale | `r_render_scale` | 100 (default), 90, 80, 75, 67, 50 percent |
+| Image Quality | FSR 1 Upscaling (below 100%) | `r_upscale` | checkbox, off by default: bilinear. It works on Render Scale, the row above |
+| Image Quality | Enhanced Lighting | `r_lighting` | checkbox, off by default: Classic |
+| Image Quality | Enhanced Water | `r_water` | checkbox, off by default: Classic |
+| Image Quality | Anti-aliasing (FXAA) | `r_fxaa` | checkbox, off by default |
 
 **FPS Display** shows local performance in the bottom left. Simple shows frames per second. Medium adds average
 frame time in milliseconds and draw calls. Full also shows the slowest frame in the sample and submitted vertices,
@@ -44,56 +40,19 @@ submitted indices and instanced draws multiply the vertex and triangle counts by
 ## Removed retail rows
 
 Retail Video's Model Detail, Animation Quality, Texture Quality, Lights and Occlusion rows set cvars nothing read
-(`r_model_detail`, `r_anim_quality`, `r_texture_quality`, `r_lights`, `r_occlusion`), so the rows and cvars are gone and
-their frames carry the rows above:
+(`r_model_detail`, `r_anim_quality`, `r_texture_quality`, `r_lights`, `r_occlusion`), so the rows and cvars are gone:
 
 - Model Detail: classic MDX models have no detail levels to choose from.
 - Animation Quality: animation is always interpolated; lowering it saved CPU on 2002 machines only.
-- Texture Quality: every retail texture fits any current card at full size. Texture Filtering is the texture setting
+- Texture Quality: every retail texture fits any current card at full size. Texture Filter is the texture setting
   that matters now.
 - Lights: MDX light objects are parsed (`ReadLight`) but not drawn. A Lights row comes back with them.
 - Occlusion: retail fades trees and buildings (`occH`, the occluder height in the destructable and unit data) that hide
   a unit. Not implemented; an Occlusion row comes back with it.
 
-Retail's `GammaSlider` is now live: `OptionsMenu_RefreshGamma` writes `r_gamma` when it moves. The FDF hangs its "1.0"
-notch (`GammaNotch`) 0.06 along the 0.287-wide slider; that share is where gamma 1 sits, read from the frames.
-
-## Options rows
-
-OptionsMenu.fdf has no Graphics, Interface or Multiplayer page, so each is built from copies of retail frames
-(`OptionsGfx_Build`, one row of `opt_pages` in `options_graphics.c` each), once per load of the FDF:
-
-- The tab is `UI_CloneFrameTree(SoundBackdrop)`, renamed `<page>Backdrop`/`<page>Button`, placed where Sound was
-  (below Video for Graphics, below Graphics for Interface, below Interface for Multiplayer). Sound takes the step it had,
-  now below the new tab. Tab focus runs Video, Graphics, Interface, Multiplayer, Sound.
-- The page is a copy of `VideoPanel`; Multiplayer, which has checkboxes, is made of the Gameplay page's frames
-  ([Multiplayer page](gameplay-and-sound-options.md#multiplayer-page)). Every named retail frame in a copy of
-  `VideoPanel` becomes `<page><name>` (`GraphicsModelDetailMenu`, ...): `UI_FindFrame` and `UI_FindChildFrame` answer
-  with the first frame of a name, and the map browser clones `ModelDetailMenu` by name. A popup's `PopupMenuFrame`
-  follows its menu's new name; children named after templates keep their names.
-- `UI_TakePlace(row, slot, from, to)` (`games/warcraft-3/common/stb_fdf.h`, used by both Options screens) moves rows up: a row takes the anchors `slot` has in the FDF, with those
-  on `from` moved to `to`. Graphics row 0 takes Display's slot, row N the place AnimQuality has below ModelDetail, so
-  the column keeps the FDF's spacing. Row 0's popup stays on the hidden Display label, as Display's popup does, so the
-  popup column lines up with the Video page's whatever the labels say. Hidden frames still anchor others.
-
-No geometry is written in C: positions and spacing all come from the FDF's own anchors.
-
-### The taller right box
-
-The box around the page buttons is `UI\Glues\SpriteLayers\TopRightPanel.mdx`, posed per screen, not an FDF frame. Its
-`Options Stand` box holds three buttons (it ends at y 299 of 600 in a front orthographic render); `MainMenu Stand`
-and `SinglePlayer Stand` go from y 101 to 419, room for five. `MultiplayerPreGameChat Stand` goes from y 28 to 424, room
-for six, above the same OK and Cancel box. `Options Birth` is a slide-in, not a resize, so it has no taller frame. The
-Options screen therefore asks for the right tab `UI_GLUE_OPTIONS_TALL`, which `glue_panels` maps to the
-MultiplayerPreGameChat family (Stand, Birth, Death) with `motion_chatnav`'s travel. The retail column begins too low for
-six tabs above OK, so `OptionsGfx_RaiseTabs` begins it one tab higher, as this box does: Video takes Gameplay's place and
-Gameplay hangs above Video. The six tabs fill it: a seventh page needs a different way in, not another copied tab.
-
-```sh
-build/bin/mdxtool -mpq "$WC3DATA/War3x.mpq" -model 'UI\Glues\SpriteLayers\TopRightPanel.mdx' --info | grep SEQS -A64
-build/bin/mdxtool -mpq "$WC3DATA/War3x.mpq" -model 'UI\Glues\SpriteLayers\TopRightPanel.mdx' --front-ortho \
-  --anim "MultiplayerPreGameChat Stand" --once -o pose.png
-```
+Retail's `GammaSlider` is live. Both FDFs hang its "1.0" notch (`GammaNotch`) a share along the slider, 0.06 of 0.287 in
+the main menu and 0.027125 of 0.125 in the in-game dialog. That share is where gamma 1 sits, read from the frames
+(`OptionsGammaNotch`).
 
 ## Post-processing
 
@@ -121,8 +80,9 @@ backend. MSAA builds (`make MSAA=N`) skip the offscreen view and so the post cha
 
 ## HDR calibration
 
-Enable HDR on the Linux desktop or in Gamescope, choose **Options → Video → HDR → On**, then restart the game.
-Open **F10 → Options → HDR Calibration** on a map. Check for **HDR10** before adjusting anything.
+Enable HDR on the Linux desktop or in Gamescope, tick **HDR (after a restart)** under **Options → Video**, then restart
+the game. On a map open **F10 → Options → Video** and press **Calibrate** beside it. Check for **HDR10** before adjusting
+anything.
 If it says **SDR**, check the compositor, 10-bit window and MSAA requirements in
 [HDR output](renderer-backend.md#hdr-output). An inactive output cannot show test patches or edit calibration.
 
@@ -135,13 +95,19 @@ Start with the slider at **Auto** on the far left. Use **Preview** to check the 
    highlights. Use Auto or the display's known peak. The test cannot measure a panel through dynamic tone mapping.
 3. **Shadows** shows black followed by 0.005, 0.02, 0.05 and 0.1 nits. Look for increasing brightness towards the
    right. Which steps are visible depends on the panel and room. This is a check of the display's black level.
-4. Return to **Scene**. Compare **Saved** and **Adjusted** on the same paused view. Editing a brightness setting
-   returns to Adjusted. **OK** keeps the edits and **Cancel** restores the values from when Options opened.
+4. Return to **Scene**. Tick **Show the saved values** to see the same paused view without the changes, and untick it
+   to see them again. Editing a brightness setting unticks it. **OK** keeps the edits and **Cancel** restores the values
+   from when the page opened. Both lead back to Video, where **OK** keeps everything.
 
 Auto (`r_hdr_peak 0`) follows the reported peak. A reported 10,000 nits can describe the entire PQ range, so Auto
 uses 1,000 in that case. The slider covers 300–10,000 nits, with more travel near common peaks. **Limited** means
 the requested value exceeded the reported ceiling. The readout shows the effective value. Settings are local to
 the player and shared across displays. The preview and comparison choices last only for the open dialog.
+
+The page is `hud_menu_hdr.inc`, a copy of Video's Gamma row (the slider, for the peak) with lines of its own below it. The
+client fills in the output status and the live peak. Beside the text of a step stands what to do while the picture is not
+in HDR (`UI_WINDOW_HDR_INACTIVE`), and the client shows that one then. `client/cl_window.c` keeps `r_hdr_calibrate` and
+`r_hdr_compare` to this page, so neither is a setting.
 
 ## Enhanced lighting
 
@@ -185,7 +151,7 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
   Atlas relief uses the existing colour sample at 65 % height. The alpha mask fades the slope at transitions
   and never contributes to height. The driver test in `tests/test_terrain_relief.inc` checks opposite slopes,
   a mask-only edge, plain splats and Classic lighting.
-- **Water** (`r_water`, its own Graphics row; `enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water and
+- **Water** (`r_water`, a checkbox of its own; `enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water and
   `u_waterMode`). It is independent of Lighting: Enhanced water runs under Classic lighting too (the water surface
   alone goes through the Enhanced light), and Classic water under Enhanced lighting is the plain textured surface lit
   by `enh_material` like the ground. Stylised to read at the RTS camera. A
@@ -237,67 +203,16 @@ with `+set r_lighting 0` against `+set r_lighting 1`.
   `R_EmitParticlesAtTime` scale every rate emitter's rate by `1 - cut`. Burst (squirt) emitters fire whole: thinning
   ThunderClap's ring would break its shape. `r_particles 0` no longer turns particles off.
 
-## In-game Options
-
-The Esc dialog is game-authored (`games/warcraft-3/game/hud/hud_menu_video.c`, sent with `svc_window`), so the game
-never sets a cvar: each control's action names the cvar and its values, and the client sets it
-([Server-authored cvar controls](architecture/client-windows.md#server-authored-cvar-controls)). Every cvar the dialog
-sets carries `CVAR_UI`.
-
-- **Video.** `EscMenuOptionsPanel.fdf`'s `VideoPanel` has Gamma, four popup rows (`<slot>Label` and
-  `EscOptions<slot>Menu`, slots Particles, Lights, Shadows, Occlusion) and five read-only text rows (Resolution, Model
-  Detail, Animation Quality, Texture Quality, Spell Filter), which are hidden. The popups take `video_rows`.
-  The remaining rows copy Occlusion below the fourth, as on Graphics. Android omits Render Scale here.
-- **HDR Calibration.** `hud_menu_hdr.inc` copies the untouched VideoPanel before Video hides its text rows. It reuses
-  the original slider, popups, readouts, OK and Cancel. The last unused Network button opens this page with
-  `wc3_menu_options_video hdr`. The client fills the output status and live peak locally.
-- **Gamma.** `local_cvar_slider r_gamma 0:0.5 <notch>:1 1:2.2`: the main menu's scale, with the notch share read from
-  `GammaNotch`'s offset over `GammaSlider`'s width (`OptionsGammaNotch`, 0.027125 / 0.125 in the TFT FDF).
-- **Popups.** `local_cvar_popup <cvar> <value per row>`, e.g. `local_cvar_popup com_maxfps 30 60 64 120 144 165 240 0`.
-- **Graphics page.** A copy of `VideoPanel` named `GraphicsPanel`, with the slider hidden, its rows in the Video
-  page's places, and a fifth, sixth and seventh row copied from Occlusion, each placed below the one before
-  (`UI_TakePlace(copy, Occlusion, Shadows, <row above>)`). The seven rows end above OK and Cancel. `GammaLabel`
-  stays shown with no text: the first row hangs from it, and a hidden frame is not written, so the anchor would fall
-  back to the panel. In Gamma's own place the first popup touched the title.
-  `UI_SetGameMenuOptionsPage` shows it for `MENU_OPTIONS_GRAPHICS`; the command is `wc3_menu_options_graphics`.
-- **Interface page.** Built the same way (`InterfacePanel`, `gameplay_rows`), shown for `MENU_OPTIONS_INTERFACE` by
-  `wc3_menu_options_interface`.
-- **Multiplayer page.** Checkboxes under two headings, copies of the Gameplay page's frames (`EscBuildLines`,
-  [Multiplayer page](gameplay-and-sound-options.md#multiplayer-page)), shown for `MENU_OPTIONS_MULTIPLAYER` by
-  `wc3_menu_options_multiplayer`. All three added pages are rows of `esc_pages` (`EscBuildPage`, `EscBuildTab`);
-  `UI_GameMenuCopiedPanel(o, "Graphics")` finds a page's panel.
-- **Tabs.** A copy of `VideoButton` per page (`GraphicsButton`, "G**r**aphics", hotkey R; `InterfaceButton`,
-  "**I**nterface", hotkey I; `MultiplayerButton`, "**M**ultiplayer", hotkey M) where Sound was. Sound and Network are
-  copied after each tab and placed one step down; the earlier ones are hidden and `hud.options.SoundButton`/`NetworkButton`
-  point at the last copies. Retail's dialog has room for six buttons above Previous Menu, and these are seven, so while
-  the list of pages shows it is one button and its gap taller (`UI_GameMenuPageListGrow`). No page grows with it.
-
-Two rules of the wire layout shape this, and the test checks them on every page:
-
-- A window carries only shown frames, written depth first in frame order, and an anchor resolves only to a frame
-  written before it (`FindFrameNumber` in `hud.c`); any other falls back to the parent. So nothing may hang from a
-  hidden frame or from a later copy, which is why Sound and Network are copied rather than moved below the tab. The
-  main menu's trick of keeping its popup column on a hidden label does not work here.
-- The popup column hangs from the first label's right edge, which the client sizes to its text. A first label longer
-  than retail's ("Particles:") pushes the popups past the dialog's border, so the first rows say "FPS Limit:" and
-  "Particles:".
-
 ## Verification
 
-- `tools/oww.py test menu 'menu_fdf.options_video_and_graphics*'`: rows, cvars, the copy's names, tab placement, gamma.
-- `tools/oww.py test menu 'menu_options_layout*'`: no page's control lies below the lowest row retail laid out on it,
-  the Interface page holds every `gameplay_rows` row, and the six tabs sit above OK.
-- `tools/oww.py test wc3-engine 'wc3_options_video.*'` (and `--roc`): the in-game rows' actions, the Graphics and
-  Interface pages and tabs, anchors that resolve on the wire, and both commands; `'wc3_options_multiplayer.*'` the
-  Multiplayer page's.
-- `tools/oww.py test core 'net.window_cvar*'`: the client stores popup values and maps slider stops.
-- `tools/oww.py test core 'client_hdr.*'` exercises display limits, inactive controls and Escape during calibration.
+The pages themselves have their tests and picture commands in
+[How the Options pages are built](options-pages.md#verification). What the settings do:
+
+- `tools/oww.py test core 'client_hdr.*'` exercises display limits, inactive controls and Escape during calibration,
+  `test wc3-engine 'wc3_options_video.*'` the calibration page's actions and its Calibrate button.
 - `tools/oww.py test core 'screen.fps*'` checks the overlay levels, frame timing and reset through `SCR_UpdateScreen`.
 - `tools/oww.py test commands 'commands.video_and_graphics*'`: the cvars carry `CVAR_UI`.
 - `tools/oww.py test renderer-model 'renderer_post.*'`, `'renderer_texture.anisotropy*'`,
   `'renderer_model.particle_quality*'`.
-- Pictures: `tools/oww.py shot menu_options` with `+menu_video` or `+menu_options_graphics`, and a map with
-  `+set r_render_scale 50 +set r_upscale 1 +set r_sharpen 50` against `r_upscale 0` (the log shows the `Post:` line).
-  The in-game pages: start a map with `+set com_cmdfile <file>` whose lines are `wait 700`, `cmd menu`, `wait 20`,
-  `cmd wc3_menu_options`, `wait 20`, `cmd wc3_menu_options_graphics`, `wait 30`, `screenshot`, `quit`
-  ([running the game](running-the-game.md)); with `OWW_UI_TEST=1`, `click_at <x> <y>` opens a popup.
+- Pictures: `tools/oww.py shot` of a map with `+set r_render_scale 50 +set r_upscale 1 +set r_sharpen 50` against
+  `r_upscale 0` (the log shows the `Post:` line).

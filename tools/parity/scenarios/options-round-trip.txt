@@ -1,18 +1,31 @@
-# Main menu -> Options -> Video, Sound and Gameplay panels -> Cancel -> main menu, by frame name only.
-# Checks that each Options panel opens with its own controls laid out and clickable, and that Cancel returns.
+# Main menu -> every Options page, down its buttons and back to Gameplay -> Cancel -> main menu, by frame name only.
+# Checks that each page opens with its own controls laid out and clickable, and that Cancel returns.
 # Changes no setting. Locale independent: no text is read.
 #   tools/oww.py shot menu --roc --home "$(mktemp -d)" --do-file tools/parity/scenarios/options-round-trip.txt
-# An empty --home is a first start: no setting of the player's own changes what the panels show.
+# An empty --home is a first start: no setting of the player's own changes what the pages show.
 uiwait OptionsButton 40
 uiclick OptionsButton
-uiwait VideoButton 10
+uiwait InterfaceButton 10
+uiclick InterfaceButton
+uiwait cl_game_timerCheckBox 10
+uiwait cl_quick_castCheckBox 5
+shot options-interface
+uiclick MultiplayerButton
+uiwait cl_ally_cursorsCheckBox 10
+uiwait cl_share_plansCheckBox 5
+shot options-multiplayer
 uiclick VideoButton
 uiwait GammaSlider 10
 uiwait ResolutionMenu 5
+uiwait r_hdrCheckBox 5
 shot options-video
+uiclick QualityButton
+uiwait r_particlesMenu 10
+uiwait r_fxaaCheckBox 5
+shot options-quality
 uiclick SoundButton
-uiwait SoundRowsSlider5 10
-uiwait SubtitlesCheckBox 5
+uiwait s_mastervolumeSlider 10
+uiwait cl_subtitlesCheckBox 5
 shot options-sound
 uiclick GameplayButton
 uiwait MouseScrollSlider 10

@@ -340,13 +340,15 @@ APP_UNITY_FILTERS := ! -name 'sv_routing.c'
 define test_schema
 
 # Bootstrap dependency files for existing binaries once. Include only existing
-# .d files so unrelated make targets do not build every test's dependencies.
+# .deps files so unrelated make targets do not build every test's dependencies.
+# -MP lists each header as a target too, so a missing one is a reason to rebuild. The printf adds the sources, which
+# -MP leaves out: make stopped for want of a rule when one had moved. Older builds' .d files lack those lines and are
+# not read. No pattern rule for this: one that can make any .c lets the tools' rule below remake these very files.
 .PHONY: $(4)-missing-deps
-$(4): $(2) $(5) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(4)-missing-deps) | $$(BIN_DIR)
+$(4): $(2) $(5) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).deps),,$(4)-missing-deps) | $$(BIN_DIR)
 	@$$(CC) $(3) -o $(4) $(5) $$(RPATH) $$(LDFLAGS) $(6)
-	@$$(CC) $(3) -MM -MP -MT $(4) $(5) > $(4).d.tmp && mv $(4).d.tmp $(4).d
-
--include $(wildcard $(4).d)
+	@{ $$(CC) $(3) -MM -MP -MT $(4) $(5) && printf '%s:\n' $(filter %.c,$(5)); } > $(4).deps.tmp && mv $(4).deps.tmp $(4).deps
+-include $(wildcard $(4).deps)
 
 $(1): $(4) $(8) | $$(TEST_JUNIT_DIR)
 	@TEST_JUNIT="$$(TEST_JUNIT_DIR)/$(1).xml" TEST_JUNIT_SUITE="$(1)" $(4) $(7)

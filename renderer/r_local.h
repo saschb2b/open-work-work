@@ -158,7 +158,7 @@ static inline void R_SwapRedBlue(uint8_t *pixels, uint32_t count, uint32_t strid
 
 /* Typed shader values are separate from the program-owned GL locations. */
 
-/* r_lighting: the Graphics page's Lighting row. Classic is Warcraft III 1.29.2's per-vertex lighting clipped at 1 and
+/* r_lighting: the Options' Enhanced Lighting box. Classic is Warcraft III 1.29.2's per-vertex lighting clipped at 1 and
  * linear fog; Enhanced lights per pixel in linear space with a filmic tone curve and aerial fog
  * (docs/video-and-graphics-options.md#enhanced-lighting). Values are the archived cvar's, so they never change meaning. */
 typedef enum {
@@ -167,7 +167,7 @@ typedef enum {
     LIGHTING_COUNT,
 } lightingMode_t;
 
-/* r_water: the Graphics page's Water row, independent of Lighting. Classic water is the textured, depth-tinted surface
+/* r_water: the Options' Enhanced Water box, independent of Lighting. Classic water is the textured, depth-tinted surface
  * lit like the rest of the scene; Enhanced adds the stylised sky reflection, sparkle, depth shading and shore foam
  * (enh_water), under either lighting mode. Values are the archived cvar's. */
 typedef enum {

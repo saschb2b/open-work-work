@@ -10,20 +10,29 @@
  * (docs/games/warcraft-3/custom-keys.md); a player's own file is kept as CustomKeys.bak.txt before the page first
  * replaces it.
  *
- * OptionsMenu.fdf has no such page, so, as the Graphics page, it is a copy of VideoPanel with its popup rows moved up
- * (options_graphics.c), opened by a button beside the Gameplay page's Custom Keyboard Shortcuts. The card is native command buttons, which no glue
- * FDF defines, so its cells are made here (.claude/rules/ui.md).
+ * OptionsMenu.fdf has no such page, so its rows are made as every other page's of ours are (common/options_pages.h),
+ * and a button beside the Gameplay page's Custom Keyboard Shortcuts opens it. The card is native command buttons, which
+ * no glue FDF defines, so its cells are made here (.claude/rules/ui.md).
  */
 #include "../menu_screen.h"
 #include "options_local.h"
 #include "common/hotkeys.h"
 
-#define HK_PREFIX "Hotkeys" // frame-name prefix; the page's copies of retail frames are Hotkeys<name>
-#define HK_ROWS 6 // popup rows: Layout, Race, Units, Unit, Card, and the chosen ability's Quick Cast
-#define HK_ROW_QUICK (HK_ROWS - 1) // popup row; the chosen ability's Quick Cast, hidden without one
+#define HK_PREFIX "Hotkeys" // frame-name prefix; the card's frames are Hotkeys<name>, as the page's are (hk_page)
 #define HK_MAX_UNITS 32 // units; one popup's items (UI_MAX_MENU_ITEMS), and a race has fewer of each kind
 #define HK_KEY_ESCAPE 27 // SDL keycode of Esc: stops waiting for a key
 #define HK_KEY_SPACE 32 // SDL keycode of Space: cycles the chosen ability's Quick Cast; no button's key is a space
+
+/* The page's popup rows, from the top. */
+typedef enum {
+    HK_ROW_LAYOUT,
+    HK_ROW_RACE,
+    HK_ROW_KIND,
+    HK_ROW_UNIT,
+    HK_ROW_CARD,
+    HK_ROW_QUICK, /* the chosen ability's Quick Cast, hidden without one */
+    HK_ROWS,
+} hkRow_t;
 
 /* The Units popup's kinds, and how a unit of a race's file is told apart: a hero's rawcode starts with a capital,
  * a building is marked in UnitBalance.slk (TFT) or UnitUI.slk (RoC). */
@@ -88,8 +97,29 @@ static slkField_t const hk_bldg_schema[] = {
     { NULL },
 };
 
+/* The rows as a page of the Options lists its settings. None of them is a cvar: HK_SetRow gives each its items and its
+ * command, and the first member is only what its frames are named after. */
+static optionsControl_t const hk_controls[HK_ROWS] = {
+    [HK_ROW_LAYOUT] = { HK_PREFIX "Layout", OPT_CHOICE, 0, "Layout:" },
+    [HK_ROW_RACE] = { HK_PREFIX "Race", OPT_CHOICE, 0, "COLON_RACE" },
+    [HK_ROW_KIND] = { HK_PREFIX "Kind", OPT_CHOICE, 0, "Units:" },
+    [HK_ROW_UNIT] = { HK_PREFIX "Unit", OPT_CHOICE, 0, "Unit:" },
+    [HK_ROW_CARD] = { HK_PREFIX "Card", OPT_CHOICE, 0, "Card:" },
+    [HK_ROW_QUICK] = { HK_PREFIX "QuickCast", OPT_CHOICE, 0, "Quick Cast:" },
+};
+#define HK_LINE(ROW) { OPTL_CONTROL, NULL, &hk_controls[ROW] }
+static optionsLine_t const hk_lines[] = {
+    { OPTL_NOTE, "Click a button below, then press its new key." },
+    HK_LINE(HK_ROW_LAYOUT),
+    HK_LINE(HK_ROW_RACE),
+    HK_LINE(HK_ROW_KIND),
+    HK_LINE(HK_ROW_UNIT),
+    HK_LINE(HK_ROW_CARD),
+    HK_LINE(HK_ROW_QUICK),
+};
+static optionsPage_t const hk_page = OPT_PAGE(HK_PREFIX, "hotkeys", "Hotkeys", NULL, hk_lines);
+
 static cstring_t const hk_kind_names[HK_KINDS] = { "SCORESCREEN_TAB2", "SCORESCREEN_TAB1", "Buildings" };
-static cstring_t const hk_labels[HK_ROWS] = { "Layout:", "COLON_RACE", "Units:", "Unit:", "Card:", "Quick Cast:" };
 static cstring_t const hk_qc_values[HK_QC_CHOICES] = { NULL, "1", "0" }; /* QuickCast= of each choice; Default: none */
 
 /* A file of the data, NUL-terminated, or of the player's folder by its full path; NULL when there is none. */
@@ -209,11 +239,10 @@ static void HK_ListUnits(void) {
     free(text);
 }
 
-/* A popup row's label, items and command, the item `selected` shown. */
-static void HK_SetRow(uint32_t row, optionsMenuItem_t const *items, uint32_t count, uint32_t selected, cstring_t what) {
+/* A popup row's items and command, the item `selected` shown; without items the row is hidden. */
+static void HK_SetRow(hkRow_t row, optionsMenuItem_t const *items, uint32_t count, uint32_t selected, cstring_t what) {
     frameDef_t *popup = hk.rows[row][1], *menu = popup ? UI_FindChildFrame(popup, popup->Popup.MenuFrame) : NULL;
     if (!hk.rows[row][0] || !menu) return;
-    UI_SetText(hk.rows[row][0], "%s", UI_GetString(hk_labels[row]));
     UI_SetHidden(hk.rows[row][0], !count), UI_SetHidden((frameDef_t *)popup->Parent, !count);
     if (!count) return;
     OptionsMenu_SetPopupItems(popup, menu, items, count, selected);
@@ -268,16 +297,16 @@ static void HK_Refresh(void) {
     uint32_t n = 0, card = 0;
     bool shown = false;
     FOR_LOOP(i, HOTKEYS_LAYOUTS) items[i] = (optionsMenuItem_t){ hotkeys_layout_names[i], (int32_t)i };
-    HK_SetRow(0, items, HOTKEYS_LAYOUTS, HK_Layout(), "layout");
+    HK_SetRow(HK_ROW_LAYOUT, items, HOTKEYS_LAYOUTS, HK_Layout(), "layout");
     FOR_LOOP(i, HOTKEYS_RACES) items[i] = (optionsMenuItem_t){ hotkeys_races[i].name, (int32_t)i };
-    HK_SetRow(1, items, HOTKEYS_RACES, hk.race, "race");
+    HK_SetRow(HK_ROW_RACE, items, HOTKEYS_RACES, hk.race, "race");
     FOR_LOOP(i, HK_KINDS) items[i] = (optionsMenuItem_t){ hk_kind_names[i], (int32_t)i };
-    HK_SetRow(2, items, HK_KINDS, hk.kind, "kind");
+    HK_SetRow(HK_ROW_KIND, items, HK_KINDS, hk.kind, "kind");
     FOR_LOOP(i, hk.nunits) {
         Hotkeys_Name(&unit, hk.units[i], names[i], sizeof(names[i]));
         items[i] = (optionsMenuItem_t){ names[i], (int32_t)i };
     }
-    HK_SetRow(3, items, hk.nunits, hk.unit, "unit");
+    HK_SetRow(HK_ROW_UNIT, items, hk.nunits, hk.unit, "unit");
     /* The cards the unit has: its own, named after it, the build menu and the learn menu, named as the buttons that
      * open them are. */
     FOR_LOOP(c, HOTKEYS_CARDS) {
@@ -289,7 +318,7 @@ static void HK_Refresh(void) {
         items[n++] = (optionsMenuItem_t){ names[HK_MAX_UNITS + c], (int32_t)c };
     }
     if (!shown) hk.card = HOTKEYS_CARD_COMMANDS, card = 0;
-    HK_SetRow(4, items, hk.nunits ? n : 0, card, "card");
+    HK_SetRow(HK_ROW_CARD, items, hk.nunits ? n : 0, card, "card");
     hk.nbuttons = hk.nunits ? Hotkeys_Card(&unit, hk.card, hk.buttons) : 0;
     if (hk.chosen >= (int32_t)hk.nbuttons) hk.chosen = -1;
     if (hk.selected >= (int32_t)hk.nbuttons) hk.selected = -1;
@@ -324,9 +353,10 @@ static void HK_NoteConflict(uint32_t which) {
              mine, theirs);
 }
 
-/* Replaces the file with text and reads it back; the option goes on, as the file is now what the player chose. */
+/* Replaces the file with text and reads it back; the option goes on, as the file is now what the player chose. Like the
+ * file it stays when Options is cancelled. */
 static void HK_Save(char *text) {
-    if (text && HK_Write(HOTKEYS_FILE, text)) mi.Cvar_Set("cl_custom_keys", "1");
+    if (text && HK_Write(HOTKEYS_FILE, text)) OptionsMenu_SetKept(OPTC_CUSTOM_KEYS, "1");
     free(text);
     HK_LoadCustom();
 }
@@ -379,13 +409,13 @@ static void HK_SetQuickCast(hkQuickCast_t choice) {
 
 static void HK_SetLayout(hotkeysLayout_t layout) {
     hk.chosen = -1, hk.note[0] = '\0';
-    if (layout == HOTKEYS_CLASSIC) mi.Cvar_Set("cl_custom_keys", "0");
+    if (layout == HOTKEYS_CLASSIC) OptionsMenu_SetKept(OPTC_CUSTOM_KEYS, "0");
     if (layout == HOTKEYS_GRID) {
         HK_Backup();
         HK_Save(Hotkeys_Grid(&hk.data));
     }
     if (layout == HOTKEYS_CUSTOM && hk.text && Hotkeys_LayoutOf(hk.text, true) == HOTKEYS_CUSTOM)
-        mi.Cvar_Set("cl_custom_keys", "1");
+        OptionsMenu_SetKept(OPTC_CUSTOM_KEYS, "1");
     else if (layout == HOTKEYS_CUSTOM) HK_Save(HK_Base(false));
 }
 
@@ -447,31 +477,24 @@ bool OptionsMenu_HotkeysKey(int key) {
     return true;
 }
 
-/* The way in: a button on the Gameplay page beside Custom Keyboard Shortcuts, the option the page edits and where
- * 1.29.2 keeps hotkeys. The right box holds five tabs, Interface took the fifth, so the page has no tab (owner
- * decision, PR #1279). A copy of OK's button, shorter to fit the row, in a column of its own right of the label. */
+/* The way in: a button at the end of the Gameplay page's Custom Keyboard Shortcuts row, the option the page edits and
+ * where 1.29.2 keeps hotkeys, so the page has no button in the column (owner decision, PR #1279). A copy of OK's, as tall
+ * as a popup to fit the row, in a column of its own right of the row's words. */
 static void HK_BuildButton(OptionsMenu_t const *m) {
-    frameDef_t *button, *text;
-    if (UI_FindFrame(HK_PREFIX "EditButton") || !m->OKButton || !m->CustomKeysCheckBox || !m->GameplayPanel ||
-        !(button = UI_CloneFrameTree(m->OKButton, (frameDef_t *)m->GameplayPanel))) {
-        mi.Printf("Options: no OKButton and Custom Keyboard Shortcuts row for the Hotkeys button\n");
+    frameDef_t *button = m->CustomKeysCheckBox ? OptionsPage_Copy(m->GameplayPanel, m->OKButton, HK_PREFIX, "EditButton") : NULL;
+    if (!button) {
+        mi.Printf("Options: no Custom Keyboard Shortcuts row for the Hotkeys button\n");
         return;
     }
-    snprintf(button->Name, sizeof(button->Name), HK_PREFIX "EditButton");
-    snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
     button->Control.TabFocusNext[0] = '\0';
-    memset(&button->Points, 0, sizeof(button->Points));
-    UI_SetSize(button, 0.11f, 0.026f);
+    button->AnyPointsSet = false;
+    UI_SetSize(button, 0.11f, m->ResolutionMenu->Height);
     UI_SetPoint(button, FRAMEPOINT_LEFT, m->CustomKeysCheckBox, FRAMEPOINT_RIGHT, 0.24f, 0.0f);
+    OptionsPage_Hotkey(button, m->OptionsControlLayer, "|CffffffffH|Rotkeys");
     UI_SetOnClick(button, "menu_options_hotkeys");
-    if (button->TextStorage[0] && (text = UI_FindChildFrame(button, button->TextStorage))) {
-        snprintf(text->Name, sizeof(text->Name), HK_PREFIX "EditButtonText");
-        snprintf(button->TextStorage, sizeof(button->TextStorage), "%s", text->Name);
-        UI_SetText(text, HK_PREFIX);
-    }
 }
 
-/* The card: twelve command buttons below the rows, each with its key in the corner, and the note below them. */
+/* The card: twelve command buttons below the rows, each with its key in the corner, and the note beside them. */
 static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const *label) {
     FOR_LOOP(i, COMMAND_CARD_CELLS) {
         frameDef_t *cell = UI_Spawn(FT_BUTTON, panel), *plate = cell ? UI_Spawn(FT_TEXTURE, cell) : NULL;
@@ -523,27 +546,21 @@ void OptionsMenu_OpenHotkeys(void) {
     HK_Refresh();
 }
 
-/* The page's frames, made once per load of the options FDF (a copy found by name means this load has it). */
+/* The page's frames, made once per load of the options FDF (a panel found by its name means this load has it), by the art
+ * every other page of ours is made of (OptionsMenu_BuildPages found all of it). */
 void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
-    frameDef_t *panel = UI_FindFrame(HK_PREFIX "Panel"), *title;
+    frameDef_t *panel = UI_FindFrame(HK_PREFIX "Panel");
     if (!panel) {
-        if (!m->VideoPanel || !(panel = OptionsGfx_CopyVideoPanel(m, HK_PREFIX, (frameDef_t *)m->VideoPanel->Parent))) return;
-        OptionsGfx_PlaceRows(panel, HK_PREFIX);
+        optionsArt_t const art = OptionsMenu_Art(m);
+        if (!(panel = UI_Spawn(FT_FRAME, (frameDef_t *)m->VideoPanel->Parent))) return;
+        OptionsPage_Name(panel, hk_page.name, "Panel");
+        if (!OptionsPage_Build(&(optionsBuild_t){ .panel = panel, .page = &hk_page }, &art)) return;
+        HK_BuildCard(panel, OptionsPage_Find(panel, hk_controls[HK_ROW_QUICK].cvar, "Label"), art.heading);
         HK_BuildButton(m);
-        FOR_LOOP(i, OPT_SLOTS - HK_ROWS) {
-            frameDef_t *label = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Label");
-            frameDef_t *back = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Backdrop");
-            if (label) UI_SetHidden(label, true);
-            if (back) UI_SetHidden(back, true);
-        }
-        HK_BuildCard(panel, OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS - 1], "Label"),
-                     OptionsGfx_Find(panel, HK_PREFIX, opt_slots[OPT_SLOTS - 1], "Label"));
-        if ((title = OptionsGfx_Find(panel, HK_PREFIX, "VideoOptionsTitle", ""))) UI_SetText(title, "Hotkeys");
     }
     FOR_LOOP(i, HK_ROWS) {
-        frameDef_t *back = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[i], "Backdrop");
-        hk.rows[i][0] = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[i], "Label");
-        hk.rows[i][1] = OptionsGfx_Find(back, HK_PREFIX, opt_slots[i], "Menu");
+        hk.rows[i][0] = OptionsPage_Find(panel, hk_controls[i].cvar, "Label");
+        hk.rows[i][1] = OptionsPage_Control(panel, &hk_controls[i]);
     }
     FOR_LOOP(i, COMMAND_CARD_CELLS) {
         char name[32];

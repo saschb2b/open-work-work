@@ -1,37 +1,34 @@
 #ifndef OPTIONS_LOCAL_H
 #define OPTIONS_LOCAL_H
 
-/* The options screen's pages share these: options_menu.c owns the retail Gameplay, Video and Sound pages,
- * options_graphics.c the Video rows below Display and the pages made of copies: Graphics, Interface and Multiplayer
- * (docs/video-and-graphics-options.md#options-rows). */
+/* The main menu's Options screen, shared by its sources: options_menu.c shows a page and answers the commands,
+ * options_pages.c makes the pages and their buttons, options_controls.c keeps every control and its cvar in step and
+ * options_hotkeys.c is the Hotkeys page. common/options_pages.h lists what stands on a page, for the in-game dialog too
+ * (docs/design/patterns/options-pages.md). */
 
 #include "../menu_local.h"
 #include "../generated/options_menu.h"
-#include "common/video_options.h"
+#include "common/options_pages.h"
 
+/* options_menu.c */
+void OptionsMenu_ShowPage(uint32_t page); /* an optionsPageId_t, or OPTP_COUNT for Hotkeys */
 void OptionsMenu_SetPopupItems(frameDef_t *popup, frameDef_t *menu, optionsMenuItem_t const *items, uint32_t count,
                                uint32_t selected);
-void OptionsMenu_SetPopupCvar(frameDef_t *menu, cstring_t name);
-uint32_t OptionsMenu_ItemOf(cstring_t name, optionsMenuItem_t const *items, uint32_t count, uint32_t fallback);
-void OptionsMenu_InitRows(OptionsMenu_t const *menu);
-void OptionsMenu_RefreshGamma(OptionsMenu_t const *menu);
-void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked);
-void OptionsMenu_InitPages(OptionsMenu_t const *menu);
-void OptionsMenu_RefreshPages(void);
 
-#define OPT_SLOTS 7 // rows; VideoPanel's popup rows below Display (opt_slots, options_graphics.c)
-extern cstring_t const opt_slots[OPT_SLOTS];
-frameDef_t *OptionsGfx_Find(frameDef_t *root, cstring_t prefix, cstring_t slot, cstring_t part);
-frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *menu, cstring_t prefix, frameDef_t *parent);
-void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix);
+/* options_pages.c */
+optionsArt_t OptionsMenu_Art(OptionsMenu_t const *menu);
+bool OptionsMenu_BuildPages(OptionsMenu_t const *menu);
 
-/* options_hotkeys.c: the Hotkeys page (docs/games/warcraft-3/hotkey-editor.md). */
+/* options_controls.c */
+void OptionsMenu_InitControls(OptionsMenu_t const *menu);
+void OptionsMenu_RefreshControls(void);
+void OptionsMenu_KeepSettings(void);
+void OptionsMenu_PutBackSettings(void);
+void OptionsMenu_SetKept(optionsControlId_t id, cstring_t value);
+
+/* options_hotkeys.c (docs/games/warcraft-3/hotkey-editor.md) */
 void OptionsMenu_InitHotkeys(OptionsMenu_t const *menu);
 void OptionsMenu_OpenHotkeys(void);
 bool OptionsMenu_HotkeysKey(int key);
-
-/* options_sound.c: the Sound page (docs/gameplay-and-sound-options.md). */
-void OptionsMenu_InitSound(OptionsMenu_t const *menu);
-void OptionsMenu_RefreshSound(OptionsMenu_t const *menu);
 
 #endif

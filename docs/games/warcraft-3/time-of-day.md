@@ -185,25 +185,27 @@ An optional elapsed-game timer, h:mm:ss, centred under the clock dial (issue #56
 added one, toggled in Options or with `/time`. It is each player's own, on until they turn it off, as the
 [owner decided](../../project-decisions.md#beyond-retail) for such additions:
 
-- **The choice.** Options, Interface, Game Timer sets the client's `cl_game_timer` (`gameplay_rows`, both Options
-  screens). The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
+- **The choice.** The checkbox **Elapsed game time** under Options, Interface sets the client's `cl_game_timer`, in both
+  Options screens. The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
   each change ([runtime flags](../../architecture/runtime.md#flags)). `/time` typed into chat (any case, alone) flips
   it for the rest of the game and is no chat: no one gets the line and no `EVENT_PLAYER_CHAT` trigger fires. The
-  Options row stays what each game starts with. The game keeps the choice in `game_timer_clients`
+  checkbox stays what each game starts with. The game keeps the choice in `game_timer_clients`
   (`hud/hud_game_timer.c`), a bit per client that is never saved, since the client sends it again before each begin.
 - **The frame.** For a player with it on, `UI_WriteConsoleBackdrop` writes one `FT_TEXT` under the clock (classic
   and Modern HUD alike): the clock strip's width (`TIME_OF_DAY_HOVER_*`, `hud_local.h`), right below its 0.06 height,
   in `ResourceBarGoldText`'s font and shadow. Turning it on or off makes `G_RefreshResourceBar` write the console
   again. Placement through the game-design skill's interface pages: a non-diegetic overlay beside the information of
-  the same kind, where the player already looks for the time.
+  the same kind, where the player already looks for the time. While a window or a script's dialog is open it is left out,
+  as the HUD under it goes grey ([what an open window changes](pause-and-modal-ui.md#what-an-open-window-changes)): the
+  Game Menu's art is see-through, and the time stood in the middle of an Options page's title.
 - **The value.** `UI_UpdateGameTimers` (each `G_RunFrame`, after the clock) puts `level.framenum * FRAMETIME / 1000`
   into `UI_PLAYERSTAT_GAME_CLOCK` (`stats[31]`, 32-bit) for those players and 0 for the rest. Simulation frames,
   not wall time: the score screen's game length counts the same, so the timer follows game speed, stands still while
   the server is paused, and a loaded game shows the time it was saved at (`level.framenum` is in the save). The
   client's `UI_STAT_GAME_CLOCK_TEXT` binding draws the stat as `%u:%02u:%02u`, so the layout is sent once.
 
-Tests: `wc3_game_timer.*` (`games/warcraft-3/game/tests/t_game_timer.c`: turned off, the option, `/time`, a save, the
-in-game row), `client_layout.game_clock_text_is_h_mm_ss` and `client_userinfo.*` (`client/cl_userinfo.c`).
+Tests: `wc3_game_timer.*` (`games/warcraft-3/game/tests/t_game_timer.c`: turned off, the option, `/time`, a save, an open
+menu, the in-game checkbox), `client_layout.game_clock_text_is_h_mm_ss` and `client_userinfo.*` (`client/cl_userinfo.c`).
 
 ## DNC Lighting
 

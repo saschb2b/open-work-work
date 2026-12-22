@@ -2,7 +2,8 @@
 
 The [homepage](https://saschb2b.github.io/open-work-work/),
 [Map Editor](https://saschb2b.github.io/open-work-work/editor/),
-[parity report](https://saschb2b.github.io/open-work-work/parity/) and
+[parity report](https://saschb2b.github.io/open-work-work/parity/),
+[design system](https://saschb2b.github.io/open-work-work/design/) and
 [downloads](https://saschb2b.github.io/open-work-work/download/) are static files from `web/`.
 The Pages workflow publishes from `main` or a manual run. Merging into `dev` alone does not deploy.
 
@@ -17,7 +18,7 @@ SITE_DOCS=site/docs python3 tests/test_site.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open the server root, `/editor/`, `/parity/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
+Open the server root, `/editor/`, `/parity/`, `/design/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
 named `open-work-work`. MkDocs cleans its own destination. Pointing it at the root would erase the other pages.
 The assembler copies the screenshots listed in `IMAGES` from the wiki and writes redirects for the old wiki
 page paths, preserving query strings and headings. Reserve only `editor/index.html` for the product tour.
@@ -45,7 +46,37 @@ The homepage pairs the direct download with the README's
 [dark RecompLauncher badge](https://recomplauncher.com/assets/press/launcher/badge-dark.svg).
 Keep the SVG in `web/assets/recomplauncher.svg` so loading a page makes no request to the launcher.
 The link counts as an `outbound` event with `from=hero` and `to=recomplauncher`. The top bar on all
-four pages links directly to the Map Editor and browser play and groups homepage sections under Explore.
+five pages links directly to the Map Editor, the design system and browser play and groups homepage sections
+under Explore. It turns into a menu at 1140 pixels. One more link needs a wider breakpoint: at 1141 there are
+22 pixels left on both sides of the links.
+
+## The design pages
+
+[`/design/`](https://saschb2b.github.io/open-work-work/design/) shows the [design system](design/index.md) with its
+examples drawn beside the rules. A page is written once, in `docs/design/`. The site is made from it.
+
+| File | What it does |
+| --- | --- |
+| `docs/design/` | the pages, their examples and the examples' `styles/` |
+| `tools/site_design.py` | writes the list and the pages into the frame and puts the Markdown beside it, for agents: `/design/components/checkbox.md` |
+| `web/design/index.html` | the frame, with a mark for the list and one for the pages |
+| `web/assets/design.css`, `design.js` | what is around the examples, the choice of a page and the search |
+
+The address picks the page and the heading, as in `/design/#components/checkbox/states`. Below 860 pixels a select takes
+the place of the list. Without the script all pages stand below each other.
+
+`site_design.py` knows the Markdown the pages use and stops at anything else with the file and the line, so that no
+rule is missing on the site. A picture needs its line in `IMAGES`, like every other.
+
+To look at a change, make the site without the wiki and open `build/site/design/index.html`. Links to the wiki lead
+nowhere there.
+
+```sh
+python3 tools/build_site.py build/site
+```
+
+`tests/test_site_design.py` has a small bundle for the writer and checks that every page, example and value of the real
+one is on the site. `tests/test_site_design.cjs` is about the script.
 
 ## Product screenshots
 
@@ -190,7 +221,7 @@ Keep the data requirement aligned with [first-run setup](first-run-setup.md), co
 
 ## Umami events
 
-The homepage, editor tour, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
+The homepage, editor tour, parity page, design pages, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
 Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
 are separate builds. The product pages count links to them without adding tracking inside the game. The launcher and
 the game report to a second website ID, only with the player's permission ([usage statistics](usage-statistics.md)).
@@ -201,7 +232,7 @@ the game report to a second website ID, only with the player's permission ([usag
 | `download` | A file click, with `platform`, release `version`, `file` and `slot` (`best` or `list`). The browser cannot confirm installation or completion. |
 | `thanks-open` | The dialog appeared after a click or on return. Filter `on=download` to exclude restored dialogs. |
 | `outbound` | External destination and placement. Filter `to=coffee` and `from=thanks` for the support prompt. |
-| `navigate`, `go-wiki`, `go-play` | Section navigation, documentation visits from product links and browser port clicks |
+| `navigate`, `go-wiki`, `go-play` | Section navigation, documentation visits from product links and browser port clicks. On the design pages `to` is the page a link opened |
 | `feature`, `screenshot` | Feature tab changes and screenshot opens |
 | `requirements`, `install-guide` | Expanded prerequisites and platform instructions |
 

@@ -23,13 +23,14 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | What allies see of each other's plans | `wc3_ally_plans.*` (engine), `net_peers.*` (core), `make test-lan-pair`, then `tools/lan_pair.py --ally-plans`, and with `--coop-campaign` for two machines of one player | every check `ok`; `Host-*.jpg` and from the second half on `Guest1-*.jpg` show each plan as the ally sees it ([Ally Plans](games/warcraft-3/ally-plans.md#tests)) |
 | Saves | the save/load suites in `make test-wc3-engine` | save version bumped if the format changed |
 | Client UI, FDF, menus, canvas | `make test-menu test-ui-canvas`, then `tools/oww.py shot menu_<scene>` | the picture against retail |
+| A setting, a color, a control or a page of the [design system](design/index.md) | `tools/oww.py design`, for a setting also the [Options tests](options-pages.md#verification) | both Options screens at 1280x720; the changed page on the [design site](website.md#the-design-pages) |
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
 | Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
 | Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
 | What sessions leave behind: `tools/oww.py clean`, the test programs' temp folders, the shared pr-media and baseline checkouts | `make test-oww-clean test-oww-media`, `tools/oww.py test core 'test_temp_sweep.*'`, then `tools/oww.py clean` without `--yes` | the report lists only finished worktrees, ended runs' folders and idle scratch ([what sessions leave behind](running-the-game.md#what-sessions-leave-behind)) |
-| Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint` | no warnings, including those only emitted with optimization |
+| Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint`; for a changed make rule also `tools/oww.py build test`, all suites at once as CI runs them | no warnings, including those only emitted with optimization; no suite that fails only beside others ([what one rule did to the rest](test-performance.md#execution-contract)) |
 | Buffers, parsers, byte streams, pointer lifetimes; a `sanitizers` CI finding | `tools/oww.py test SUITE PATTERN --asan` ([sanitizers](sanitizers.md)) | no `sanitizer:` line; the fixed finding deleted from `tests/lint/sanitizers.txt` |
 | A source moved, renamed or given a new shared helper | `make -j check-standalone` ([parallel unity shards](build-and-renderer-platforms.md#parallel-unity-shards)) | every source compiles on its own |
 | A new in-engine test file (`t_*.c`) | `tools/oww.py build check-game-wc3-test` (CI runs it beside `check-standalone`) | no `redefinition` of another test file's static or macro |
@@ -65,7 +66,8 @@ Don't add to a baseline to get a change through. Split the function, include wha
 
 Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; `.claude/rules/` files (their
 `paths:`, 8,192 UTF-8 bytes per guide or rule, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
-frontmatter and `.agents/skills.json`; `AGENTS.md` over its size budget; and `game-layout`, a new top-level source in
+frontmatter and `.agents/skills.json`; `AGENTS.md` over its size budget; `design-system`, everything `tools/oww.py design`
+checks ([how it is kept](design/index.md#how-it-is-kept)); and `game-layout`, a new top-level source in
 `games/warcraft-3/game/` or one moved into a folder other than its row in the
 [layout map](games/warcraft-3/game-module-layout.md). A finding prints what to do about it. For `file-size` and `function-size` that is never
 packing lines: put the new code in a new file, or split the function.

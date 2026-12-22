@@ -1,12 +1,10 @@
 /* The window owns the controls and their text frames. Resolve two device-specific readouts locally, just as
- * CL_WindowApplyCvarBindings resolves slider positions. No display information goes to the server. */
+ * CL_WindowApplyCvarBindings resolves slider positions. No display information goes to the server.
+ * "Show the saved values" shows what Cancel on this page brings back. */
 static float CL_WindowDisplayValue(cstring_t name, float fallback) {
-    if (cl_cvar_transaction.active && (!strcmp(name, "r_hdr_peak") || !strcmp(name, "r_hdr_white")) &&
-        Cvar_Integer("r_hdr_compare", 0)) {
-        FOR_LOOP(i, cl_cvar_transaction.count)
-            if (!strcmp(name, cl_cvar_transaction.saved[i].name)) return (float)atof(cl_cvar_transaction.saved[i].value);
-    }
-    return Cvar_Value(name, fallback);
+    bool const compared = (!strcmp(name, "r_hdr_peak") || !strcmp(name, "r_hdr_white")) && Cvar_Integer("r_hdr_compare", 0);
+    cstring_t const before = compared ? CL_WindowCvarBefore(name) : NULL;
+    return before ? (float)atof(before) : Cvar_Value(name, fallback);
 }
 
 /* Restrict calibration to an authored controls window. An ordinary text frame cannot activate a test patch. */

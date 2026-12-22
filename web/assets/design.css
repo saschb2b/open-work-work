@@ -1,0 +1,526 @@
+/* The design pages: the list of pages beside one page (tools/site_design.py writes both from docs/design/). What an
+ * example looks like is not here but in the design system itself, design/styles/. */
+.design {
+  padding-block: clamp(32px, 5vw, 60px) 96px;
+}
+
+.design-intro {
+  max-width: 720px;
+  margin-bottom: clamp(26px, 4vw, 44px);
+}
+
+.design-intro .section-title {
+  font: 700 clamp(2rem, 4vw, 3rem)/1.15 var(--font-display);
+  letter-spacing: 0;
+}
+
+.design-links {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: .92rem;
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: clamp(28px, 4.5vw, 60px);
+  align-items: start;
+}
+
+.guide [hidden] {
+  display: none !important;
+}
+
+/* ---- The list of pages ---- */
+
+/* The 5px are room for the ring around what has the focus, which a scrolling box would cut off. */
+.guide-nav {
+  position: sticky;
+  top: calc(var(--header-h) + 13px);
+  max-height: calc(100vh - var(--header-h) - 26px);
+  margin: -5px;
+  padding: 5px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.picker input,
+.picker select {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--control);
+  color: var(--text);
+  font: 400 .92rem/1.4 var(--font-sans);
+}
+
+.picker input::placeholder {
+  color: var(--text-muted);
+}
+
+.picker select {
+  display: none;
+}
+
+.picker p {
+  margin: 14px 10px;
+  color: var(--text-muted);
+  font-size: .88rem;
+}
+
+.topics {
+  padding: 12px 0 8px;
+}
+
+/* Close together, so that the whole list fits a window of 950 pixels. */
+.topics h2 {
+  margin: 14px 10px 4px;
+  color: var(--text-muted);
+  font: 600 .74rem/1.4 var(--font-sans);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.topics a {
+  display: block;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-body);
+  font-size: .92rem;
+  line-height: 1.4;
+}
+
+.topics a:hover {
+  background: rgb(255 255 255 / 5%);
+  color: var(--text);
+}
+
+.topics a[aria-current] {
+  background: rgb(255 255 255 / 9%);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---- A page ---- */
+
+/* Without the script all pages stand below each other. */
+.articles > article:not([hidden]) ~ article {
+  margin-top: 96px;
+}
+
+.articles h2 {
+  margin: 0;
+  font: 600 clamp(1.6rem, 3vw, 2.05rem)/1.2 var(--font-sans);
+  letter-spacing: -.02em;
+}
+
+.articles h2:focus {
+  outline: none;
+}
+
+.articles h2 + p:not(.lead) {
+  margin-top: 12px;
+}
+
+.articles h3 {
+  margin: 42px 0 12px;
+  font: 600 1.2rem/1.35 var(--font-sans);
+}
+
+/* The text's rules end at an example, which has a look of its own. `:where` keeps them as weak as they read. */
+.articles :is(p, ul, ol):where(:not(.specimen *)) {
+  max-width: 74ch;
+  margin: 0 0 14px;
+  color: var(--text-body);
+}
+
+.articles :is(ul, ol):where(:not(.specimen *)) {
+  padding-left: 22px;
+}
+
+.articles li:where(:not(.specimen *)) {
+  margin-bottom: 6px;
+}
+
+.articles li::marker {
+  color: var(--text-muted);
+}
+
+.articles :is(p, li, td) a {
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 28%);
+  text-underline-offset: 3px;
+}
+
+.articles strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.articles .group {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: .88rem;
+}
+
+.articles .lead {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 1.1rem;
+}
+
+.articles .surfaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+}
+
+.surfaces li {
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: var(--control);
+  font-size: .78rem;
+}
+
+.articles pre {
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--well);
+}
+
+.articles pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: .82rem;
+  line-height: 1.6;
+}
+
+/* A name in code may be longer than its cell on a phone. */
+.articles :is(li, dd, p) code {
+  overflow-wrap: anywhere;
+}
+
+.table {
+  margin: 0 0 20px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .92rem;
+  line-height: 1.5;
+}
+
+.table :is(th, td) {
+  padding: 9px 14px;
+  color: var(--text-body);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: rgb(255 255 255 / 4%);
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table tr + tr td,
+.table tbody tr:first-child td {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.table td:first-child {
+  color: var(--text);
+}
+
+/* ---- Examples ---- */
+
+.example {
+  container-type: inline-size;
+  margin: 0 0 26px;
+}
+
+/* An example shrinks with its place, so a phone shows the whole dialog. */
+.example .specimen {
+  --unit: min(1200px, 300cqw);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.example figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  margin-top: 7px;
+  color: var(--text-muted);
+  font-size: .84rem;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 42px;
+}
+
+.rules > div {
+  padding: 18px 20px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.rules h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+}
+
+/* A sign as well as a color, as the rules themselves ask for. */
+.rules h3::before {
+  color: var(--green);
+  font: 700 1.05rem/1 var(--font-sans);
+  content: "✓" / "";
+}
+
+.rules .dont h3::before {
+  color: #ff958d;
+  content: "✕" / "";
+}
+
+.rules > div > ul {
+  padding-left: 18px;
+  font-size: .95rem;
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+  margin: 4px 0 22px;
+}
+
+.shots figure {
+  max-width: 640px;
+  margin: 0;
+}
+
+.shots img {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.shots figcaption {
+  margin-top: 7px;
+  color: var(--text-muted);
+  font-size: .84rem;
+}
+
+/* ---- Named values ---- */
+
+.token {
+  white-space: nowrap;
+}
+
+.token code,
+.values code {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.token i,
+.values i {
+  display: inline-block;
+  flex: none;
+  width: .95em;
+  height: .95em;
+  margin-right: 6px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-radius: 3px;
+  vertical-align: -.12em;
+}
+
+.articles .values {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 1px;
+  max-width: none;
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.values li {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 9px 12px;
+  background: var(--bg-elevated);
+  font-size: .86rem;
+}
+
+.values i {
+  width: 22px;
+  height: 22px;
+}
+
+.articles .values b {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-muted);
+  font: 500 .8rem/1.4 var(--font-mono);
+  white-space: nowrap;
+}
+
+/* ---- Where a page comes from ---- */
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 22px;
+  margin: 48px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: .86rem;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.facts code {
+  font-size: .8rem;
+}
+
+/* ---- The cards of the overview ---- */
+
+.articles .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 14px;
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 14px 16px 15px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.tiles > li:hover {
+  border-color: var(--border);
+}
+
+.articles .tiles a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The whole card is the link's. */
+.tiles a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.tiles > li > span {
+  margin-top: 3px;
+  color: var(--text-body);
+  font-size: .89rem;
+  line-height: 1.5;
+}
+
+.small {
+  height: 148px;
+  margin: -14px -16px 13px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #0b0d11;
+}
+
+.small .specimen {
+  --unit: 860px;
+  display: grid;
+  justify-content: center;
+  padding: 18px 0;
+}
+
+/* In small one drawing is enough, and a control stands for itself without the names of its states. */
+.small .wc3-states {
+  grid-template-columns: auto;
+}
+
+.small .wc3-caption,
+.small .wc3-dialog + .wc3-dialog {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .guide-nav {
+    position: static;
+    max-height: none;
+  }
+
+  .picker select {
+    display: block;
+  }
+
+  .picker input,
+  .picker:not([hidden]) + .topics {
+    display: none;
+  }
+
+  /* A page opens with the select over it. */
+  .articles > article {
+    scroll-margin-top: 64px;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .facts dd {
+    margin-bottom: 10px;
+  }
+}

@@ -5,6 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
+import site_design
 from update_manifest import ROOT, latest_tag
 from site_parity import fragments
 
@@ -39,7 +40,7 @@ def redirect_bookmarks(site):
         # Only the editor landing page is a product page. Its children are still wiki bookmarks.
         if path.as_posix() == "editor/index.html":
             continue
-        if path.parts[0] in ("index.html", "docs", "download", "parity", "play", "assets", "images"):
+        if path.parts[0] in ("index.html", "docs", "design", "download", "parity", "play", "assets", "images"):
             continue
         target = "../" * (len(path.parts) - 1) + "docs/" + path.parent.as_posix() + "/"
         old = site / path
@@ -70,8 +71,9 @@ def build(site, issues=None):
         target = site / source.relative_to(web)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html, encoding="utf-8", newline="\n")
+    site_design.build(site, BASE, IMAGES)
     redirect_bookmarks(site)
-    paths = ["", "download/", "editor/", "parity/", "docs/"]
+    paths = ["", "download/", "editor/", "parity/", "design/", "docs/"]
     if (site / "play/index.wasm").is_file():
         paths.append("play/")
     elif not (site / "play/index.html").exists():

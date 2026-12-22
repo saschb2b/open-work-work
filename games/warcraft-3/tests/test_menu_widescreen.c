@@ -89,7 +89,7 @@ TEST(menu_widescreen, options_keeps_controls_on_their_panels_through_resize) {
         captured_command[0] = 0;
         M_MouseEvent(MENU_MOUSE_DOWN, x, y, 1, 0);
         M_MouseEvent(MENU_MOUSE_UP, x, y, 1, 0);
-        T_STREQ(captured_command, "menu_video");
+        T_STREQ(captured_command, "menu_options_video");
     }
     Cmd_ExecuteString("menu_ingame");
     mi = saved;

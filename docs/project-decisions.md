@@ -22,6 +22,15 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
   [Deny Indicator](games/warcraft-3/deny-indicator.md). Who played before gets them too
   ([changed defaults](architecture/runtime.md#changed-defaults)). The decision does not name Quick Cast, the Modern HUD
   and Reforged's player colours. They change what a key does or how the whole game looks, and are still off at first.
+  The rule for the next one: [Additions are opt-out](design/guidelines/additions-are-opt-out.md).
+
+## Interface
+
+- **2026-12-22** — One [design system](design/index.md) says how every screen looks and behaves. It is in one place,
+  in the [Open Design System Format](https://github.com/saschb2b/Open-Design-System-Format), for people on the
+  [website](https://saschb2b.github.io/open-work-work/design/) and for agents as the reference before they change a
+  screen. A setting with two states is a checkbox, never a list of On and Off
+  ([choosing a control](design/guidelines/choosing-a-control.md)).
 
 ## Launcher and editor
 

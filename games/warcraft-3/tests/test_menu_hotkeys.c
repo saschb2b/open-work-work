@@ -88,7 +88,7 @@ static void mhk_open(cstring_t file, cstring_t option) {
 /* The Peasant's command card: Human, Units, then the Peasant in the Unit popup (the fixture names no unit, so the
  * popup shows rawcodes). */
 static void mhk_peasant(void) {
-    frameDef_t const *units = UI_FindFrame("HotkeysParticlesPopupMenuMenu");
+    frameDef_t const *units = UI_FindFrame("HotkeysUnitPopupMenuMenu");
     char command[64];
     Cmd_ExecuteString("menu_hotkeys race 0");
     Cmd_ExecuteString("menu_hotkeys kind 1");
@@ -133,12 +133,34 @@ TEST(menu_hotkeys, gameplay_row_opens_the_page_and_ok_returns) {
     test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
     T_ASSERT(UI_FindFrame("HotkeysPanel")->hidden && !UI_FindFrame("GameplayPanel")->hidden);
     T_STREQ(UI_FindFrame("OKButton")->OnClick, "menu_options_apply");
-    T_STREQ(UI_FindFrame("CancelButton")->OnClick, "menu_main");
+    T_STREQ(UI_FindFrame("CancelButton")->OnClick, "menu_options_cancel");
     T_ASSERT(button && button->Parent == UI_FindFrame("GameplayPanel") && !button->hidden);
     UI_DrawFrame(UI_FindFrame("OptionsMenu"));
     T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CustomKeysCheckBox"), &row) &&
              UI_FrameLaidOutRect(UI_FindFrame("CustomKeysLabel"), &label) && button && UI_FrameLaidOutRect(button, &rect));
     T_ASSERT(rect.x >= label.x + label.w && fabsf((rect.y + rect.h / 2) - (row.y + row.h / 2)) < 0.0001f); /* on the row */
+    mhk_close(&saved);
+}
+
+static void mhk_run(cstring_t text) { if (strcmp(text, "\n")) Cmd_ExecuteString(text); }
+
+/* The page writes the player's file at once, so the option it turns on with it is not Cancel's to put back: the Gameplay
+ * page's checkbox shows it, and it is still on when the visit is cancelled. Escape is each page's Cancel: from here back
+ * to Gameplay, from there out of Options. */
+TEST(menu_hotkeys, the_option_it_turns_on_outlives_cancel) {
+    menuImport_t const saved = mi;
+    mhk_open(NULL, "0");
+    mi.Cmd_ExecuteText = mhk_run;
+    T_ASSERT(!(UI_FindFrame("CustomKeysCheckBox")->ui_flags & UIFLAG_CHECKED));
+    Cmd_ExecuteString("menu_hotkeys layout 1");
+    optionsMenuScreen.key_event(27, true);
+    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
+    T_ASSERT(UI_FindFrame("HotkeysPanel")->hidden && !UI_FindFrame("GameplayPanel")->hidden);
+    T_ASSERT(UI_FindFrame("CustomKeysCheckBox")->ui_flags & UIFLAG_CHECKED);
+    optionsMenuScreen.key_event(27, true);
+    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
+    T_STREQ(mhk_custom_keys, "1");
     mhk_close(&saved);
 }
 

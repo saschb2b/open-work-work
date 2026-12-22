@@ -109,7 +109,6 @@ typedef struct {
     char log_text[WC3_MESSAGE_LOG_TEXT_SIZE]; /* the Log's text, or the Messaging dialog's history (hud_log.c) */
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
-    float options_sound_grow; /* FDF units the Sound page's Mono and Background rows add below retail's dialog */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
     transmissionSubtitles_t subtitles[MAX_CLIENTS];
     /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
@@ -342,33 +341,27 @@ void UI_AlliesTrade(edict_t *ent, uint32_t target, bool is_lumber, bool large);
 void UI_AlliesAccept(edict_t *ent);
 void UI_AlliesCancel(edict_t *ent);
 void UI_ShowMainMenu(edict_t *ent);
-/* In-game Options pages: the category list, then the pages it opens. */
+/* In-game Options: the list, its pages in the order of options_pages[] (common/options_pages.h), and the page the Video
+ * page's Calibrate opens. hud_menu_options.h has the rest. */
 typedef enum {
     MENU_OPTIONS_CATEGORIES,
     MENU_OPTIONS_GAMEPLAY,
-    MENU_OPTIONS_VIDEO,
-    MENU_OPTIONS_GRAPHICS,
-    MENU_OPTIONS_SOUND,
     MENU_OPTIONS_INTERFACE,
     MENU_OPTIONS_MULTIPLAYER,
+    MENU_OPTIONS_VIDEO,
+    MENU_OPTIONS_QUALITY,
+    MENU_OPTIONS_SOUND,
     MENU_OPTIONS_HDR,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
-/* hud_menu_video.c: Video, Graphics, Interface and Multiplayer pages */
-void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options);
+struct optionsControl_s; /* common/options_controls.h */
+/* hud_menu_options.c: a control's action, naming the cvar it sets on the client, and a pop-up's list. */
+void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s const *control);
 /* hud_menu_gameplay.c: the Gameplay page's sliders, checkboxes and read-only rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *options, gameClient_t const *client);
 void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuGameSpeed(EscMenuOptionsPanel_t *options); /* hud_menu_speed.c: the Game Speed slider */
-struct optionsControl_s; /* common/options_controls.h */
-/* hud_menu_gameplay.c: a checkbox's or scroll slider's action naming the cvar it sets on the client. */
-void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s const *row);
-struct optionsRow_s; /* common/video_options.h */
-/* hud_menu_video.c: an Options popup row's label, items and the cvar its popup sets on the client. */
-void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);
-frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *options, cstring_t name); /* hud_menu_video.c */
-void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 
 /* Game result dialog (hud_game_result.c) */
 void UI_ShowGameResult(edict_t *ent, uint32_t result);

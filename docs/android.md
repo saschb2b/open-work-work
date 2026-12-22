@@ -375,11 +375,10 @@ Adreno hardware and 16 KB runtime remain untested.
 
 ### Remaining validation and limits
 
-The Android main-menu Video resolution popup now selects 3D render scale (100%, 75%, 67%)
-instead of SDL desktop modes. Popup callbacks pass a row index, not the stored item value:
-`menu_render_scale 0/1/2` maps to 100/75/67 and archives
-`r_render_scale`; the existing OK/writeconfig path saves it. Changes apply on the next
-3D view. Android startup forces `vid_native=1` and `vid_fullscreen=1` so previously saved
+Android's Video page has no Display row, since the game always fills the screen
+([how the pages are built](options-pages.md#in-the-main-menu)). Render Scale is on Image Quality there as on every
+platform, with the same choices, and sets `r_render_scale`. Changes apply on the next
+3D view and OK saves them. Android startup forces `vid_native=1` and `vid_fullscreen=1` so previously saved
 desktop mode selections cannot leave a smaller windowed SDL surface on the tablet.
 Android OK writes config without `vid_apply`, avoiding an unnecessary surface resize.
 The shared renderer draws large views into a reusable RGBA8 /
@@ -389,7 +388,8 @@ UI, touch coordinates and small portraits remain native. Targets are recreated a
 and released at 100% and shutdown. Invalid scale values and multisampled drawables use native
 rendering; Android currently requests zero MSAA. This does not reduce simulation or animation
 work, and FPS improvement requires a same-scene device comparison.
-Honor validation: the user selected the popup rows; the fixed build logged 75% as
+Honor validation, when Render Scale still stood in Resolution's place on Video: the user selected
+the popup rows; the fixed build logged 75% as
 1440x900 and a subsequent 67% selection as 1286x804, with UI at 1920x1200. Main-menu
 text/buttons remained sharp and the 3D background rendered.
 The API35 emulator also created a 960x600 view at 75% of its 1280x800 drawable.
@@ -485,7 +485,7 @@ leaving a render pass matters. Actual savings still require a same-device measur
 
 `r_particles` thins rate emitters (0 keeps a quarter, 1 half, 2 all); it no longer turns particles
 off. The retail Model Detail, Animation Quality, Texture Quality, Lights and Occlusion rows are gone
-from Options: they had no renderer consumer ([options rows](video-and-graphics-options.md#options-rows)).
+from Options: they had no renderer consumer ([removed rows](video-and-graphics-options.md#removed-retail-rows)).
 `r_entities 0` skips `R_DrawEntities`, including solid models and blob shadows, but the
 WC3 alpha-model loop in `R_DrawAlphaSurfaces` still runs. Treat it as a partial diagnostic.
 `r_fogofwar 0` does not stop server fog simulation or the initial client data update.
@@ -496,8 +496,7 @@ Use the same map/save, camera and simulation interval for each comparison. Recor
 temperature/elapsed run time, `[R_STATS]` draws/vertices/triangles and frame time; repeat
 runs so changing campaign content or thermal drift cannot masquerade as an optimization.
 Request `com_maxfps 0`, `r_vsync 0` and `r_stats 1` for measurement. Compare
-`set r_render_scale 100`, `67` and `50` separately (50 is accepted by the renderer but
-is not a popup choice). Restore each setting before testing the next variable.
+`set r_render_scale 100`, `67` and `50` separately. Restore each setting before testing the next variable.
 `r_unit_shadows 0` and `r_particles 0` (a quarter of the emissions) can isolate parts of the rendering work briefly.
 `r_norefresh 1` with `r_stats 1` prints `[R_NOREFRESH] loops=...` while simulation/client
 processing continues; this is a main-loop throughput diagnostic, not rendered FPS.

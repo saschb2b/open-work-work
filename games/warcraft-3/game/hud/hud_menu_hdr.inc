@@ -1,5 +1,5 @@
-/* The Esc options dialog's original VideoPanel has exactly the controls calibration needs. Keep its slider,
- * four popups and five readouts, including the FDF's anchors, artwork, font, OK and Cancel transaction. */
+/* HDR Calibration: the page about the one setting HDR, which the button at the end of its row on the Video page opens
+ * (docs/video-and-graphics-options.md#hdr-calibration). A copy of Video's Gamma row carries the display's peak. */
 static optionsMenuItem_t const esc_hdr_white[] = {
     { "80 nits", 80 }, { "100 nits", 100 }, { "120 nits", 120 }, { "140 nits", 140 },
     { "160 nits", 160 }, { "180 nits", 180 }, { "203 nits", 203 }, { "250 nits", 250 },
@@ -7,63 +7,71 @@ static optionsMenuItem_t const esc_hdr_white[] = {
 static optionsMenuItem_t const esc_hdr_pattern[] = {
     { "Scene", 0 }, { "1. White", 1 }, { "2. Highlights", 2 }, { "3. Shadows", 3 },
 };
-static optionsMenuItem_t const esc_hdr_compare[] = { { "Adjusted", 0 }, { "Saved", 1 } };
-static optionsRow_t const esc_hdr_rows[] = {
-    { "HDR:", "r_hdr", opt_hdr, 2, 0 },
-    { "White level:", "r_hdr_white", esc_hdr_white, 8, 4 },
-    { "Preview:", "r_hdr_calibrate", esc_hdr_pattern, 4, 0 },
-    { "Compare:", "r_hdr_compare", esc_hdr_compare, 2, 0 },
+/* The client keeps r_hdr_calibrate and r_hdr_compare to this page: neither is a setting (client/cl_window.c). */
+static optionsControl_t const esc_hdr_controls[] = {
+    OPT_POPUP("r_hdr_white", 160, "White level:", esc_hdr_white),
+    OPT_POPUP("r_hdr_calibrate", 0, "Preview:", esc_hdr_pattern),
+    { "r_hdr_compare", OPT_CHECK, 0, "Show the saved values" },
 };
-
-static void EscHDRLabel(frameDef_t *panel, cstring_t name, cstring_t text) {
-    frameDef_t *label = UI_FindChildFrame(panel, name);
-    if (label) UI_SetText(label, "%s", text);
-}
+static optionsLine_t const esc_hdr_lines[] = {
+    { OPTL_CONTROL, NULL, &esc_hdr_controls[0] },
+    { OPTL_CONTROL, NULL, &esc_hdr_controls[1] },
+    { OPTL_CONTROL, NULL, &esc_hdr_controls[2] },
+    { OPTL_NOTE, UI_WINDOW_HDR_SIGNAL },
+    { OPTL_NOTE, "1. Match white to the room." },
+    { OPTL_NOTE, "2. Keep checks just visible." },
+    { OPTL_NOTE, "If they stay clear, use Auto." },
+    { OPTL_NOTE, "3. Look for steps out of black." },
+};
+/* What a note says instead while the picture is not in HDR; the client shows it (cl_hdr_window.inc). */
+static cstring_t const esc_hdr_inactive[sizeof(esc_hdr_lines) / sizeof(*esc_hdr_lines)] = {
+    [4] = UI_WINDOW_HDR_INACTIVE "1. Enable display HDR.",
+    [5] = UI_WINDOW_HDR_INACTIVE "2. Tick HDR on the Video page.",
+    [6] = UI_WINDOW_HDR_INACTIVE "3. Click OK and restart.",
+    [7] = UI_WINDOW_HDR_INACTIVE "Needs Wayland, MSAA off.",
+};
+static optionsPage_t const esc_hdr_page = OPT_PAGE("HDR", "video hdr", "HDR Calibration", NULL, esc_hdr_lines);
 
 /* Put the common range in the first two thirds of the slider. The left edge returns to the display's peak. */
-static frameDef_t *EscHDRPage(EscMenuOptionsPanel_t *o) {
-    static struct { cstring_t active, inactive; } const guide[] = {
-        { UI_WINDOW_HDR_SIGNAL, NULL },
-        { "1. Match white to the room.", UI_WINDOW_HDR_INACTIVE "1. Enable display HDR." },
-        { "2. Keep checks just visible.", UI_WINDOW_HDR_INACTIVE "2. Set HDR to On above." },
-        { "If they stay clear, use Auto.", UI_WINDOW_HDR_INACTIVE "3. Click OK and restart." },
-        { "3. Look for steps out of black.", UI_WINDOW_HDR_INACTIVE "Needs Wayland, MSAA off." },
+static void EscHDRPage(EscMenuOptionsPanel_t const *o, optionsArt_t const *art) {
+    static struct { cstring_t name, text; } const gamma[] = {
+        { "GammaLabel", UI_WINDOW_HDR_PEAK },
+        { "GammaDarkLabel", "Auto" },
+        { "GammaBrightLabel", "Peak" },
     };
-    frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent);
-    frameDef_t *slider = panel ? UI_FindChildFrame(panel, "GammaSlider") : NULL;
-    if (!slider) {
-        fprintf(stderr, "Options: no VideoPanel slider for HDR calibration\n");
-        return NULL;
+    frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent), *frame;
+    if (!panel || !EscPage(art, &(optionsBuild_t){
+            .panel = panel, .page = &esc_hdr_page, .title = OptionsPage_Find(panel, o->VideoTitleText->Name, ""),
+            .first = { o->ParticlesLabel, o->GammaLabel, OptionsPage_Find(panel, "GammaLabel", "") } })) return;
+    FOR_LOOP(i, sizeof(gamma) / sizeof(*gamma))
+        if ((frame = OptionsPage_Find(panel, gamma[i].name, ""))) UI_SetText(frame, "%s", gamma[i].text);
+    UI_SetHidden(OptionsPage_Find(panel, "GammaNotch", ""), true);
+    if ((frame = OptionsPage_Find(panel, "GammaSlider", ""))) {
+        UI_SetEnabled(frame, true);
+        UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "r_hdr_peak 0:0 .08:300 .4:1000 .65:1800 .9:4000 1:10000");
     }
-    snprintf(panel->Name, sizeof(panel->Name), "HDRPanel");
-    EscRows(panel, esc_hdr_rows, ESC_SLOTS);
-    EscHDRLabel(panel, "VideoTitleText", "HDR Calibration");
-    EscHDRLabel(panel, "GammaLabel", UI_WINDOW_HDR_PEAK);
-    EscHDRLabel(panel, "GammaDarkLabel", "Auto");
-    EscHDRLabel(panel, "GammaBrightLabel", "Peak");
-    UI_SetHidden(UI_FindChildFrame(panel, "GammaNotch"), true);
-    UI_SetEnabled(slider, true);
-    UI_SetOnClick(slider, UI_WINDOW_CVAR_SLIDER_PREFIX "r_hdr_peak 0:0 .08:300 .4:1000 .65:1800 .9:4000 1:10000");
-    FOR_LOOP(i, sizeof(guide) / sizeof(*guide)) {
-        frameDef_t *label = EscFind(panel, "", esc_text_rows[i], "Label");
-        frameDef_t *value = EscFind(panel, "", esc_text_rows[i], "Value");
-        if (label) {
-            UI_SetText(label, "%s", guide[i].active);
-            label->Tip = guide[i].inactive;
-            /* The client resolves the status after layout. Reserve the slider's width for the longest status. */
-            if (!i) UI_SetSize(label, slider->Width, label->Height);
-        }
-        if (value) UI_SetHidden(value, true);
+    FOR_LOOP(i, esc_hdr_page.count) {
+        char part[16];
+        snprintf(part, sizeof(part), "Line%u", (unsigned)i);
+        if (esc_hdr_inactive[i] && (frame = OptionsPage_Find(panel, esc_hdr_page.name, part))) frame->Tip = esc_hdr_inactive[i];
     }
-    UI_SetHidden(panel, true);
-    return panel;
 }
 
-/* The last category is retail's unused Network button. It is cloned while adding Graphics and Interface. */
-static void EscHDRButton(frameDef_t *button) {
-    if (!button) return;
-    EscHDRLabel(button, "NetworkButtonText", "|CffffffffH|RDR Calibration");
-    snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
+/* The button at the end of the Video page's HDR row, as tall as a pop-up and in line with them. Its letters are the page's
+ * own, which retail centres too: those of a full button sat on the lower edge of this one. The row's words wrap before
+ * it. The page was one more button of the list, beside the pages it is a part of. */
+static void EscHDRButton(EscMenuOptionsPanel_t const *o, optionsArt_t const *art) {
+    cstring_t const hdr = options_controls[OPTC_HDR].cvar;
+    frameDef_t *box = OptionsPage_Find(o->VideoPanel, hdr, "CheckBox"), *words = OptionsPage_Find(o->VideoPanel, hdr, "Label");
+    frameDef_t *button = box && words ? OptionsPage_Copy(o->VideoPanel, o->OptionsOKButton, "HDR", "Button") : NULL;
+    frameDef_t *text = button ? UI_FindChildFrame(button, button->TextStorage) : NULL;
+    if (!text) return;
+    text->Font = art->heading->Font;
+    UI_SetSize(button, 0.07f, art->popup->Height);
+    button->AnyPointsSet = false;
+    UI_SetPoint(button, FRAMEPOINT_RIGHT, box, FRAMEPOINT_LEFT, art->line, 0);
+    UI_SetSize(words, words->Width - button->Width, 0);
+    OptionsPage_Hotkey(button, o->EscMenuOptionsPanel, "Cali|Cffffffffb|Rrate");
     UI_SetEnabled(button, true);
-    UI_SetOnClick(button, MENU_OPTIONS_PAGE_COMMAND "video hdr");
+    UI_SetOnClick(button, MENU_OPTIONS_STEP_COMMAND "%s", esc_hdr_page.command);
 }

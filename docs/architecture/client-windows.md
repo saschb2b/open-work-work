@@ -96,7 +96,8 @@ retained arena; it does not duplicate strings.
 - Drag capture continues through motion and mouse-up outside the window.
 - Keyboard hotkeys are searched only in the focused window, or the topmost modal window.
 - While an edit box has focus, printable key-downs are consumed before button hotkeys are considered. The corresponding SDL text-input event owns character insertion, so letters such as A/S/D can be entered in save filenames without activating dialog buttons. After the edit loses focus, normal button hotkeys resume.
-- Escape closes the active window unless it has `UI_WINDOW_NO_ESCAPE`; a no-Escape modal consumes the key and stays open.
+- Escape first closes an open pop-up's list and does nothing else then, as in 1.29.2 (`net.window_command_popup_escape_closes_the_rows_first`).
+  Otherwise it closes the active window unless it has `UI_WINDOW_NO_ESCAPE`; a no-Escape modal consumes the key and stays open.
 - Clicking outside all non-modal windows clears focus.
 - A modal window blocks world hit testing, control groups, bindings, minimap actions, and manual camera movement.
 - A focused non-modal edit box yields `LEFTARROW` and `RIGHTARROW` to gameplay bindings, matching the existing Up/Down
@@ -150,7 +151,7 @@ Options-style pages are authored by the game module but edit preferences that li
 | Piece | Owner | Role |
 |-------|-------|------|
 | `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_volume`/`s_mastervolume` in `common/cvar.c`, `s_musicvolume` in `CL_MusicInit`. |
-| Control table | the authoring game module | One `{ cvar, checkbox\|inverted checkbox\|slider }` row per control. WC3 Gameplay and Sound pages: `options_controls[]` in `games/warcraft-3/common/options_controls.h`, shared with the main menu; `UI_SetGameMenuOptionsControl` (`games/warcraft-3/game/hud/hud_menu_gameplay.c`) makes each row the control's `onclick`. The Video and Graphics pages' gamma slider and popups are set up by `games/warcraft-3/game/hud/hud_menu_video.c` from the rows both Options screens share (`games/warcraft-3/common/video_options.h`). |
+| Control table | the authoring game module | One row per control: its cvar, its kind (checkbox, inverted checkbox, slider or popup) and a popup's choices. WC3's Options pages: `options_controls[]` in `games/warcraft-3/common/options_controls.h`, shared with the main menu; `UI_SetGameMenuOptionsControl` (`games/warcraft-3/game/hud/hud_menu_options.c`) makes each row the control's `onclick` ([how the Options pages are built](../options-pages.md)). |
 | Binding + transaction | `client/cl_window.c` | Decodes the action, checks the flag, applies the edit live, and logs previous values for Cancel. |
 
 **Actions** (all defined in `common/shared.h`, all consumed locally):
@@ -163,6 +164,8 @@ Options-style pages are authored by the game module but edit preferences that li
 | `local_cvar_begin_command <cmd>` | Opens an edit transaction, then forwards `<cmd>` to the server. |
 | `local_cvar_accept_command <cmd>` | Ends the transaction keeping the edits, then forwards `<cmd>`. |
 | `local_cvar_cancel_command <cmd>` | Restores every cvar edited since Begin, ends the transaction, then forwards `<cmd>`. |
+| `local_cvar_step_command <cmd>` | Opens a step inside the transaction, for a page opened from a page, then forwards `<cmd>`. |
+| `local_cvar_step_accept_command <cmd>`, `local_cvar_step_cancel_command <cmd>` | End the step alone, keeping its edits or restoring them, then forward `<cmd>`. With no step open they only forward. |
 
 **Trust boundary.** A binding is honored only when the named cvar is already registered *and* carries `CVAR_UI`
 (`Cvar_Flags(name) & CVAR_UI`). A server therefore cannot edit renderer, network, or filesystem cvars, and cannot create new
@@ -200,9 +203,16 @@ transaction like checkboxes, so Cancel and Escape restore them.
 - A second Begin inside an unfinished transaction keeps the existing log. Leaving the page through a plain navigation
   button and re-entering therefore still lets Cancel restore the values from before the first Begin.
 - Accept and Cancel end the transaction. Edits made while no transaction is open are immediate and not restorable.
-- **Escape is Cancel.** When Escape dismisses a window that carries any `local_cvar_*` action while a transaction is
-  open, the client restores the logged values before closing it. Escape on an unrelated window leaves the transaction
-  untouched. Escape sends no server command, exactly as for other windows.
+- A step marks a place in the log (`cl_cvar_transaction.step`). Its Cancel restores what was edited since the mark. Its
+  Accept leaves that in the log, so the Cancel of the transaction around it restores both. A cvar edited before and in
+  the step has two entries, and the older one wins. Steps have buttons of their own because a page stays until the
+  server's next one is here: the second press of a double click must not end the transaction around the step. There is
+  one step at a time. Begin ends one left open, and a step without a transaction begins one. The in-game HDR
+  Calibration, opened from Video, is the first user
+  ([what a visit is](../design/behaviors/changes-and-undo.md#what-a-visit-is)). Tests: `tests/test_net_window_step.c`.
+- **Escape is Cancel**, of the step while one is open. When Escape dismisses a window that carries any `local_cvar_*`
+  action while a transaction is open, the client restores the logged values before closing it, or before asking the game
+  where a window with `UI_WINDOW_ESCAPE_BACK` leads. Escape on an unrelated window leaves the transaction untouched.
 - A full `CL_WindowClear()` ends an unfinished transaction without restoring it, preventing an old log from crossing a
   client-state/session reset.
 
@@ -231,7 +241,7 @@ nothing and is dropped like a refused cvar binding. The in-game Game Speed slide
 The [HDR calibration page](../video-and-graphics-options.md#hdr-calibration) sends ordinary text and control frames.
 `client/cl_hdr_window.inc` resolves `UI_WINDOW_HDR_PEAK` and `UI_WINDOW_HDR_SIGNAL` on a window with the bound peak slider.
 A `UI_WINDOW_HDR_INACTIVE` tooltip supplies alternate setup instructions on SDR. The renderer receives a preview
-for that frame only. Saved reads the original values from the same Options transaction
+for that frame only. Show the saved values reads the original values from the same Options transaction
 that Cancel restores. The compositor state, test selection and brightness never travel to the server.
 
 ### Client-owned button actions

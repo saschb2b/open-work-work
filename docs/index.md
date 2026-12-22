@@ -18,6 +18,8 @@ installation, and project-overview information.
   and the migration plan for axis-aware rendering.
 - [Warcraft III](games/warcraft-3/readme.md): target status, formats, renderer, UI,
   cinematics, sounds, and gameplay coverage.
+- [Design System](design/index.md): the rules every screen follows, from colors and controls to what a page of
+  Options may hold. The website [shows it with pictures](https://saschb2b.github.io/open-work-work/design/).
 - [Diagnostic Tools](diagnostic-tools.md): bounded renderer and asset-inspection workflows.
 - [Docker Sandbox Dependencies](docker-sandbox-dependencies.md): APT packages installed for building, debugging, and radare2 inspection.
 - [Build And Renderer Platforms](build-and-renderer-platforms.md): release builds, MSAA, GLES3, video modes, and low-end diagnostics.

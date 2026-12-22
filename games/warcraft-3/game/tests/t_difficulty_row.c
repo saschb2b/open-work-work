@@ -7,8 +7,7 @@ bool opt_gameplay_load(EscMenuOptionsPanel_t *o); /* t_options_gameplay.c */
 
 /* Esc, Options, Gameplay's Difficulty row (issue #706). 1.29.2 shows none in a melee game (a -loadfile Booty Bay,
  * docs/gameplay-and-sound-options.md#in-game-options); a mission started from the Campaign screen shows the difficulty
- * it plays at (measured 2026-12-13: Rise of the Naga at Hard, `Difficulty: Hard`). Nothing hangs below it: the client's
- * popup rows are the Interface page's (issue #1214). */
+ * it plays at (measured 2026-12-13: Rise of the Naga at Hard, `Difficulty: Hard`). t_options_gameplay.c has its place. */
 
 #define DR_HARD "Fixture Hard" /* the test's own HARD, deliberately not retail's "Hard" */
 
@@ -31,7 +30,6 @@ TEST(wc3_difficulty_row, shows_only_in_a_campaign_mission) {
     T_ASSERT(opt_gameplay_load(o));
     dr_string(DR_HARD);
     UI_ConfigureGameMenuGameplay(o);
-    T_ASSERT(!UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label"));
 
     strlcpy(level.map_path, "Maps\\FrozenThrone\\(4)FixtureMelee.w3x", sizeof(level.map_path));
     level.setup.campaign_session = false;

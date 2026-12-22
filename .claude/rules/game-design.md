@@ -15,7 +15,8 @@ paths:
 
 Match 1.29.2 where it defines behavior, numbers, layout or AI. For decisions beyond retail, load the
 [game-design skill](../skills/game-design/SKILL.md) before deciding. Use its relevant references for
-design rationale and path rules for implementation.
+design rationale and path rules for implementation. What we have decided about the interface is in the
+[design system](../../docs/design/index.md): follow it, or change its page in the same PR.
 
 - Modern editor, [launcher](../../docs/first-run-setup.md), onboarding, new menus, accessibility and
   settings beyond retail use interface, teach and the accessibility floor.

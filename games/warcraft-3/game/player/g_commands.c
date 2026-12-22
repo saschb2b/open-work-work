@@ -2579,35 +2579,6 @@ CLIENTCOMMAND(Menu) {
     UI_ShowMainMenu(clent);
 }
 
-CLIENTCOMMAND(MenuOptions) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptions(clent);
-}
-
-CLIENTCOMMAND(MenuOptionsGameplay) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptionsGameplay(clent);
-}
-
-CLIENTCOMMAND(MenuOptionsVideo) {
-    UI_ShowGameMenuOptionsVideo(clent, argc == 2 && !strcmp(argv[1], "hdr"));
-}
-
-CLIENTCOMMAND(MenuOptionsGraphics) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptionsGraphics(clent);
-}
-
-CLIENTCOMMAND(MenuOptionsInterface) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptionsInterface(clent);
-}
-
-CLIENTCOMMAND(MenuOptionsSound) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptionsSound(clent);
-}
-
 CLIENTCOMMAND(MenuEndGame) {
     (void)argc; (void)argv;
     UI_ShowGameMenuEndGame(clent);
@@ -3754,13 +3725,13 @@ clientCommand_t clientCommands[] = {
     { "sound_event", CMD_SoundEvent },
     { "camera", CMD_Camera },
     { "menu", CMD_Menu },
-    { "wc3_menu_options", CMD_MenuOptions },
-    { "wc3_menu_options_gameplay", CMD_MenuOptionsGameplay },
-    { "wc3_menu_options_video", CMD_MenuOptionsVideo },
-    { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
-    { "wc3_menu_options_interface", CMD_MenuOptionsInterface },
-    { "wc3_menu_options_multiplayer", UI_GameMenuMultiplayerCommand },
-    { "wc3_menu_options_sound", CMD_MenuOptionsSound },
+    { "wc3_menu_options", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_gameplay", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_interface", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_multiplayer", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_video", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_quality", UI_GameMenuOptionsCommand },
+    { "wc3_menu_options_sound", UI_GameMenuOptionsCommand },
     { "wc3_game_speed", CMD_GameSpeed },
     { "menu_endgame", CMD_MenuEndGame },
     { "menu_restart", CMD_MenuRestart },

@@ -29,6 +29,8 @@ paths:
 - [Bind original MPQ layouts](../../docs/ui-authoring.md) via UI_EnsureFDF. Fill textures, text,
   handlers and visibility at runtime. Fix anchor resolution generically. Never patch panel geometry,
   duplicate layouts in C or ship replacement FDFs.
+- What 1.29.2 has no frame for is a copy of the nearest retail one, placed at retail's own distances
+  ([Options pages](../../docs/options-pages.md), [menu screens](../../docs/design/patterns/menu-screens.md)).
 - Only for native frames without MPQ definitions use static frameDef_t, UI_InitFrame, UI_SetSize
   and UI_SetPoint with inline floats (no named position constants). FDF Y increases upward.
   UI_CopyFrameBase preserves Y and client decode negates it. Below TOPLEFT takes negative Y.

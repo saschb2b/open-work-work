@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-for (const page of ['index.html', 'download/index.html', 'editor/index.html', 'parity/index.html']) {
-  test(`${page} groups homepage sections in Explore and offers Map Editor and browser play directly`, () => {
+for (const page of ['index.html', 'download/index.html', 'editor/index.html', 'parity/index.html', 'design/index.html']) {
+  test(`${page} groups homepage sections in Explore and offers Map Editor, Design and browser play directly`, () => {
     const html = fs.readFileSync(path.join(__dirname, '../web', page), 'utf8');
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)[1];
     assert.doesNotMatch(header, /data-set-edition/);
@@ -12,8 +12,10 @@ for (const page of ['index.html', 'download/index.html', 'editor/index.html', 'p
     for (const id of ['features', 'performance', 'compare', 'gallery']) {
       assert.ok(sections.includes('#' + id));
     }
-    const editor = page === 'editor/index.html' ? './' : page === 'index.html' ? 'editor/' : '../editor/';
-    assert.ok(header.split('</details>')[1].includes(`href="${editor}"`));
+    for (const folder of ['editor', 'design']) {
+      const link = page === `${folder}/index.html` ? './' : page === 'index.html' ? `${folder}/` : `../${folder}/`;
+      assert.ok(header.split('</details>')[1].includes(`href="${link}"`), folder);
+    }
     assert.match(header, /href="(?:\.\.\/)?play\/"/);
   });
 }

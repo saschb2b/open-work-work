@@ -10,7 +10,7 @@
 #define MAX_WINDOW_SCROLL_VALUES 32 // entries; bounds retained scroll state; used per transient window
 #define MAX_WINDOW_EDIT_VALUES 8 // entries; bounds retained edit state; used per transient window
 #define MAX_WINDOW_LIST_VALUES 16 // entries; bounds retained list state; used per transient window
-#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Video and Graphics pages have nine
+#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Image Quality page has five
 #define MAX_WINDOW_CVAR_STOPS 8 // authored values per cvar control; the Esc FPS Limit popup has eight rows
 
 typedef struct {
@@ -88,10 +88,11 @@ static uintptr_t CL_WindowNewCameraNamespace(void) {
 
 #define CVAR_TX_MAX 32
 
-/* Cvars edited since transaction Begin, with the value each held on first edit. */
+/* Cvars edited since transaction Begin, with the value each held on first edit. A page opened from a page is a step: the
+ * entries from `step` on are its own (0 with none open), so it can end alone. */
 static struct {
-    bool active;
-    uint32_t count;
+    bool active, stepping;
+    uint32_t count, step;
     struct { char name[64]; char value[32]; } saved[CVAR_TX_MAX];
 } cl_cvar_transaction;
 
@@ -118,6 +119,18 @@ static struct { cstring_t prefix; windowCvarKind_t kind; } const window_cvar_pre
     { UI_WINDOW_CVAR_SLIDER_PREFIX, WINDOW_CVAR_SLIDER },
     { UI_WINDOW_CVAR_POPUP_PREFIX, WINDOW_CVAR_POPUP },
     { UI_WINDOW_COMMAND_SLIDER_PREFIX, WINDOW_COMMAND_SLIDER },
+};
+
+/* What a page's button does to the edit of its settings, all of it or a step; the action's rest is the server's command. */
+typedef enum { CVAR_TRANSACTION_BEGIN, CVAR_TRANSACTION_ACCEPT, CVAR_TRANSACTION_CANCEL } cvarTransactionAction_t;
+typedef struct { cstring_t prefix; cvarTransactionAction_t action; bool step; } cvarTransactionPrefix_t;
+static cvarTransactionPrefix_t const cvar_transaction_prefixes[] = {
+    { UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, CVAR_TRANSACTION_BEGIN, false },
+    { UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX, CVAR_TRANSACTION_ACCEPT, false },
+    { UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, CVAR_TRANSACTION_CANCEL, false },
+    { UI_WINDOW_CVAR_TX_STEP_COMMAND_PREFIX, CVAR_TRANSACTION_BEGIN, true },
+    { UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX, CVAR_TRANSACTION_ACCEPT, true },
+    { UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX, CVAR_TRANSACTION_CANCEL, true },
 };
 
 /* Decode "<prefix><cvar>[ <stop>...]" from a control's action; a stop is "<value>" (the next row's) or
@@ -184,19 +197,22 @@ static float CL_WindowCvarPosOf(windowCvar_t const *binding, float value) {
     return fabsf(value - stop->y) <= fabsf(value - last->y) ? stop->x : last->x;
 }
 
+/* The transaction prefix an action begins with; NULL for any other action. */
+static cvarTransactionPrefix_t const *CL_WindowCvarTransactionPrefix(cstring_t action) {
+    if (!action) return NULL;
+    FOR_LOOP(i, sizeof(cvar_transaction_prefixes) / sizeof(*cvar_transaction_prefixes))
+        if (!strncmp(action, cvar_transaction_prefixes[i].prefix, strlen(cvar_transaction_prefixes[i].prefix)))
+            return &cvar_transaction_prefixes[i];
+    return NULL;
+}
+
 /* Any action the client consumes as a cvar edit or transaction step, whether or not the binding is permitted; a
  * command slider's too, whose command goes only with a stop. */
 static bool CL_WindowIsCvarAction(cstring_t action) {
-    static cstring_t const prefixes[] = {
-        UI_WINDOW_CVAR_CHECKBOX_PREFIX, UI_WINDOW_CVAR_SLIDER_PREFIX, UI_WINDOW_CVAR_POPUP_PREFIX,
-        UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX,
-        UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, UI_WINDOW_COMMAND_SLIDER_PREFIX,
-    };
-
     if (!action) return false;
-    FOR_LOOP(i, sizeof(prefixes) / sizeof(*prefixes))
-        if (!strncmp(action, prefixes[i], strlen(prefixes[i]))) return true;
-    return false;
+    FOR_LOOP(i, sizeof(window_cvar_prefixes) / sizeof(*window_cvar_prefixes))
+        if (!strncmp(action, window_cvar_prefixes[i].prefix, strlen(window_cvar_prefixes[i].prefix))) return true;
+    return CL_WindowCvarTransactionPrefix(action) != NULL;
 }
 
 /* A slider the player drags: one bound to a cvar or a command slider. */
@@ -206,16 +222,20 @@ static bool CL_WindowCvarIsSlider(uiFrame_t const *frame) {
            (binding.kind == WINDOW_CVAR_SLIDER || binding.kind == WINDOW_COMMAND_SLIDER);
 }
 
-/* Remember a cvar's value the first time an open transaction edits it. */
+/* What a cvar held before the open page edited it; NULL while it has not. */
+static cstring_t CL_WindowCvarBefore(cstring_t name) {
+    for (uint32_t i = cl_cvar_transaction.step; i < cl_cvar_transaction.count; i++)
+        if (!strcmp(cl_cvar_transaction.saved[i].name, name)) return cl_cvar_transaction.saved[i].value;
+    return NULL;
+}
+
+/* Remember a cvar's value the first time an open transaction edits it, and once more the first time a step does. */
 static void CL_WindowCvarRemember(cstring_t name) {
-    if (!cl_cvar_transaction.active) return;
-    FOR_LOOP(i, cl_cvar_transaction.count)
-        if (!strcmp(cl_cvar_transaction.saved[i].name, name)) return;
-    if (cl_cvar_transaction.count >= CVAR_TX_MAX) return;
-    snprintf(cl_cvar_transaction.saved[cl_cvar_transaction.count].name,
-             sizeof(cl_cvar_transaction.saved[0].name), "%s", name);
-    snprintf(cl_cvar_transaction.saved[cl_cvar_transaction.count].value,
-             sizeof(cl_cvar_transaction.saved[0].value), "%s", Cvar_String(name, ""));
+    uint32_t const at = cl_cvar_transaction.count;
+
+    if (!cl_cvar_transaction.active || at >= CVAR_TX_MAX || CL_WindowCvarBefore(name)) return;
+    snprintf(cl_cvar_transaction.saved[at].name, sizeof(cl_cvar_transaction.saved[at].name), "%s", name);
+    snprintf(cl_cvar_transaction.saved[at].value, sizeof(cl_cvar_transaction.saved[at].value), "%s", Cvar_String(name, ""));
     cl_cvar_transaction.count++;
 }
 
@@ -722,66 +742,42 @@ static bool CL_WindowFormatCommand(clientWindow_t *window, cstring_t src, window
     return true;
 }
 
-typedef enum {
-    CVAR_TRANSACTION_NONE,
-    CVAR_TRANSACTION_BEGIN,
-    CVAR_TRANSACTION_ACCEPT,
-    CVAR_TRANSACTION_CANCEL,
-} cvarTransactionAction_t;
-
-/* Decode transaction prefixes while keeping their server-command suffix opaque to local preference logic. */
-static cvarTransactionAction_t CL_WindowCvarTransactionAction(cstring_t action,
-                                                                           cstring_t *command) {
-    if (!action || !command) return CVAR_TRANSACTION_NONE;
-    if (!strncmp(action, UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX,
-                 sizeof(UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX) - 1)) {
-        *command = action + sizeof(UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX) - 1;
-        return CVAR_TRANSACTION_BEGIN;
-    }
-    if (!strncmp(action, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX,
-                 sizeof(UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX) - 1)) {
-        *command = action + sizeof(UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX) - 1;
-        return CVAR_TRANSACTION_ACCEPT;
-    }
-    if (!strncmp(action, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX,
-                 sizeof(UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX) - 1)) {
-        *command = action + sizeof(UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX) - 1;
-        return CVAR_TRANSACTION_CANCEL;
-    }
-    return CVAR_TRANSACTION_NONE;
-}
-
 /* Begin an empty edit log; cvars are captured as the page first touches them. A Begin inside an unfinished
- * transaction keeps its log, so Cancel still restores the values from before the first Begin. */
-static void CL_WindowBeginCvarTransaction(void) {
-    if (cl_cvar_transaction.active) return;
-    cl_cvar_transaction.count = 0;
+ * transaction keeps its log, so Cancel still restores the values from before the first Begin. A step marks where its own
+ * entries start, and a Begin ends one that another window's arrival left open. */
+static void CL_WindowBeginCvarTransaction(bool step) {
+    if (!cl_cvar_transaction.active) cl_cvar_transaction.count = 0;
     cl_cvar_transaction.active = true;
+    cl_cvar_transaction.stepping = step;
+    cl_cvar_transaction.step = step ? cl_cvar_transaction.count : 0;
 }
 
-/* Accept keeps the live values; Cancel restores every cvar edited since Begin. */
-static void CL_WindowFinishCvarTransaction(bool cancel) {
-    if (!cl_cvar_transaction.active) return;
-    if (cancel)
-        FOR_LOOP(i, cl_cvar_transaction.count)
-            Cvar_Set(cl_cvar_transaction.saved[i].name, cl_cvar_transaction.saved[i].value);
-    cl_cvar_transaction.active = false;
-    cl_cvar_transaction.count = 0;
+/* Accept keeps the live values; Cancel restores every cvar edited since Begin, or since the step began. The newest go
+ * back first, since a cvar the page before had edited too has its older value further down. What an accepted step edited
+ * stays in the log for that page's Cancel. OK pressed twice finds its step ended and must not end that page's edit. */
+static void CL_WindowFinishCvarTransaction(bool cancel, bool step) {
+    if (!cl_cvar_transaction.active || (step && !cl_cvar_transaction.stepping)) return;
+    while (cancel && cl_cvar_transaction.count > (step ? cl_cvar_transaction.step : 0)) {
+        uint32_t const i = --cl_cvar_transaction.count;
+        Cvar_Set(cl_cvar_transaction.saved[i].name, cl_cvar_transaction.saved[i].value);
+    }
+    if (!step) cl_cvar_transaction.active = false, cl_cvar_transaction.count = 0;
+    cl_cvar_transaction.stepping = false;
+    cl_cvar_transaction.step = 0;
     Cvar_Set("r_hdr_compare", "0");
     Cvar_Set("r_hdr_calibrate", "0");
 }
 
 /* Apply the local transaction action, then forward only its authored server-command suffix. */
 static bool CL_WindowRunCvarTransactionCommand(clientWindow_t *window, cstring_t action) {
-    cstring_t source = NULL;
-    cvarTransactionAction_t transaction = CL_WindowCvarTransactionAction(action, &source);
+    cvarTransactionPrefix_t const *does = CL_WindowCvarTransactionPrefix(action);
     char command[CMDARG_LEN * 4];
 
-    if (transaction == CVAR_TRANSACTION_NONE) return false;
-    if (!CL_WindowFormatCommand(window, source, &MAKE(windowTextOut_t, .data = command, .size = sizeof(command))))
-        return true;
-    if (transaction == CVAR_TRANSACTION_BEGIN) CL_WindowBeginCvarTransaction();
-    else CL_WindowFinishCvarTransaction(transaction == CVAR_TRANSACTION_CANCEL);
+    if (!does) return false;
+    if (!CL_WindowFormatCommand(window, action + strlen(does->prefix),
+                                &MAKE(windowTextOut_t, .data = command, .size = sizeof(command)))) return true;
+    if (does->action == CVAR_TRANSACTION_BEGIN) CL_WindowBeginCvarTransaction(does->step);
+    else CL_WindowFinishCvarTransaction(does->action == CVAR_TRANSACTION_CANCEL, does->step);
     Cmd_ForwardToServer(command);
     return true;
 }
@@ -1317,7 +1313,7 @@ void CL_WindowClear(void) {
     while (cl_windows.first) CL_WindowClose(cl_windows.first->id);
     memset(&cl_windows, 0, sizeof(cl_windows));
     /* A full client-state clear ends this edit session without restoring stale preferences. */
-    cl_cvar_transaction.active = false;
+    memset(&cl_cvar_transaction, 0, sizeof(cl_cvar_transaction));
 }
 
 bool CL_WindowModalActive(void) { return CL_WindowModal() != NULL; }
@@ -1702,10 +1698,12 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
      * release only the server-side pause owner associated with this window. */
     if (key == K_ESCAPE) {
         char command[64];
+        /* An open list closes and nothing else happens, as in 1.29.2; the press took the whole page back. */
+        if (window->open_popup) { window->open_popup = 0; return true; }
         if (window->flags & UI_WINDOW_NO_ESCAPE)
             return (window->flags & UI_WINDOW_MODAL) != 0;
         /* Dismissing an options page is a Cancel: live edits must not survive as a silent Accept. */
-        if (CL_WindowOwnsCvarTransaction(window)) CL_WindowFinishCvarTransaction(true);
+        if (CL_WindowOwnsCvarTransaction(window)) CL_WindowFinishCvarTransaction(true, cl_cvar_transaction.stepping);
         /* A page the game takes back itself stays until the game writes where it goes (#966); closing it here sent
          * 1.29.2's Game Menu pages out of the menu instead of back to its main panel. */
         if (CL_WindowEscapeCommand(window, command, sizeof(command))) Cmd_ForwardToServer(command);

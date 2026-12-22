@@ -358,12 +358,12 @@ static uint32_t UI_ScrollBarThemeImage(cstring_t key, cstring_t fallback) {
 
 static uiScrollBar_t MakeScrollBar(frameDef_t const *frame) {
     uiScrollBar_t result = { 0 };
-    uint32_t track = UI_ScrollBarThemeImage(
-        "EscMenuSliderBackground", "UI\\Widgets\\EscMenu\\Human\\slider-background.blp");
-    uint32_t border = UI_ScrollBarThemeImage(
-        "EscMenuSliderBorder", "UI\\Widgets\\EscMenu\\Human\\slider-border.blp");
-    uint32_t thumb = UI_ScrollBarThemeImage(
-        "EscMenuSliderThumbButton", "UI\\Widgets\\EscMenu\\Human\\slider-knob.blp");
+    /* Retail's grey border and knob on a slider that cannot be moved, as Game Speed in a LAN game. It had the live ones
+     * and looked as if it worked. */
+    bool const off = frame && frame->disabled;
+    uint32_t track = UI_ScrollBarThemeImage("EscMenuSliderBackground", "UI\\Widgets\\EscMenu\\Human\\slider-background.blp");
+    uint32_t border = UI_ScrollBarThemeImage(off ? "EscMenuSliderDisabledBorder" : "EscMenuSliderBorder", "UI\\Widgets\\EscMenu\\Human\\slider-border.blp");
+    uint32_t thumb = UI_ScrollBarThemeImage(off ? "EscMenuSliderDisabledThumbButton" : "EscMenuSliderThumbButton", "UI\\Widgets\\EscMenu\\Human\\slider-knob.blp");
     uint32_t up = GI_ImageIndex(&gi, UI_ResolveTextureAlias(
         "UI\\Widgets\\Glues\\GlueScreen-Scrollbar-UpArrow.blp"));
     uint32_t down = GI_ImageIndex(&gi, UI_ResolveTextureAlias(

@@ -2,7 +2,7 @@
 
 Ally Plans is beyond 1.29.2: you see what your allies are about to do while it is still a plan. 1.29.2 shows an ally's
 order only once it is given, by what the units do. The four boxes are on the Multiplayer page of both Options screens
-([the page](../../gameplay-and-sound-options.md#multiplayer-page)), all of them ticked from the start:
+([the pages](../../design/patterns/options-pages.md)), all of them ticked from the start:
 
 | Box | Cvar | Ticked |
 |---|---|---|
@@ -169,7 +169,7 @@ for each race and colour in the game.
 - `tests/test_renderer_decals.inc` (`tools/oww.py test renderer-model 'renderer_decals.*'`) and
   `tests/test_decal_pixels.inc` (`tools/oww.py test renderer-shadow-pixels`, on a real driver): a spell's area in the
   player's colour, on the ground and on a bridge.
-- `t_options_multiplayer.c` (`tools/oww.py test wc3-engine 'wc3_options_multiplayer.*'`) and
+- `t_options_pages.c` (`tools/oww.py test wc3-engine 'wc3_options_pages.*'`) and
   `tools/oww.py test menu 'menu_options_layout.*'`: the page in both Options screens.
 - `python3 tools/lan_pair.py --ally-plans` (`tools/lan_ally_plans.py`): real clients over UDP on (4)LostTemple, two allies
   and an enemy. Guest1 makes one plan after another and the host watches, then they swap, since the host's own client is

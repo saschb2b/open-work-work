@@ -1,22 +1,88 @@
-/* The main menu's Options pages fit the left panel (issue #1214): no shown control of a page reaches below the lowest
- * row retail itself laid out on that page (Chat Support on Gameplay and on the Multiplayer page made of its rows,
- * Occlusion on the pages copied from Video). */
+/* test_menu_options_layout.c — the main menu's Options pages (docs/design/patterns/options-pages.md): each page holds its
+ * settings in the order of common/options_pages.h, every control in one column and clear of its words, and ends inside
+ * the left panel (issue #1214); a change on a control sets its cvar. */
+#include <string.h>
+
 #include "test.h"
 #include "../menu/menu_local.h"
 #include "../menu/menu_screen.h"
 #include "../menu/screens/options_local.h"
-#include "common/multiplayer_options.h"
 
 void test_glue_setup(void);
 void test_glue_tick(uint32_t msec);
 
-#define MOL_TREE 512 // frames; more than an Options page holds, its copied rows included
+#define MOL_TREE 512 // frames; more than an Options page holds
+#define MOL_LETTER 0.0075f // FDF units; a letter's width here, a little over what 1.29.2's font averages at 0.013
+
+/* One line of a page as it was drawn: its words, and its control where it is a setting. */
+typedef struct {
+    frameDef_t *words, *control;
+    rect_t text, box; /* a pop-up's box is the plate it stands on */
+} molLine_t;
+
+static refExport_t mol_renderer, *mol_base;
+static char mol_cvar[2][64]; /* the last cvar set and its value */
+
+/* The renderer here measures a text by its letters, colour codes left out, so a longer label is a wider one. */
+static vec2_t mol_text_size(drawText_t const *dt) {
+    uint32_t letters = 0;
+    for (cstring_t c = dt->text ? dt->text : ""; *c;) {
+        if (*c == '|' && (c[1] | 32) == 'c' && strlen(c) >= 10) c += 10;
+        else if (*c == '|' && (c[1] | 32) == 'r') c += 2;
+        else letters++, c++;
+    }
+    return MAKE(vec2_t, letters * MOL_LETTER, mol_base->GetTextSize(dt).y);
+}
+
+static refExport_t *mol_get_renderer(void) { return &mol_renderer; }
+
+static void mol_cvar_set(cstring_t name, cstring_t value) {
+    snprintf(mol_cvar[0], sizeof(mol_cvar[0]), "%s", name), snprintf(mol_cvar[1], sizeof(mol_cvar[1]), "%s", value);
+}
+
+/* The Options screen as the main menu opens it, on Gameplay. */
+static void mol_open(void) {
+    test_glue_setup();
+    mol_base = mi.GetRenderer(), mol_renderer = *mol_base;
+    mol_renderer.GetTextSize = mol_text_size;
+    mi.GetRenderer = mol_get_renderer, mi.Cvar_Set = mol_cvar_set;
+    Cmd_ExecuteString("menu_options");
+    test_glue_tick(1000);
+    UI_DrawFrame(UI_FindFrame("OptionsMenu"));
+}
+
+static frameDef_t *mol_panel(optionsPage_t const *page) {
+    return OptionsPage_Find(UI_FindFrame("OptionsControlLayer"), page->name, "Panel");
+}
+
+/* Another page, opened by its button's command and drawn when the panels have changed over; NULL when there is none. */
+static frameDef_t *mol_page(optionsPage_t const *page) {
+    char command[64];
+    snprintf(command, sizeof(command), "menu_options_%s", page->command);
+    Cmd_ExecuteString(command);
+    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
+    UI_DrawFrame(UI_FindFrame("OptionsMenu"));
+    return mol_panel(page);
+}
 
 /* True when the frame and every frame above it are shown. */
 static bool mol_shown(frameDef_t const *frame) {
     for (; frame; frame = frame->Parent)
         if (frame->hidden) return false;
     return true;
+}
+
+/* True when the page's line `i` was drawn, its words and its control. */
+static bool mol_line(frameDef_t *panel, optionsPage_t const *page, uint32_t i, molLine_t *out) {
+    optionsControl_t const *control = page->lines[i].control;
+    char part[16];
+    snprintf(part, sizeof(part), "Line%u", (unsigned)i);
+    *out = (molLine_t){ .words = control ? OptionsPage_Find(panel, control->cvar, "Label") : OptionsPage_Find(panel, page->name, part) };
+    if (!out->words || !mol_shown(out->words) || !UI_FrameLaidOutRect(out->words, &out->text)) return false;
+    if (!control) return true;
+    out->control = OptionsPage_Control(panel, control);
+    return out->control && mol_shown(out->control) &&
+           UI_FrameLaidOutRect(control->kind == OPT_CHOICE ? out->control->Parent : out->control, &out->box);
 }
 
 /* The page's frames laid out in the last draw: the bottom edge of the lowest one, and its name. */
@@ -33,9 +99,10 @@ static float mol_bottom(frameDef_t const *page, cstring_t *lowest) {
     return bottom;
 }
 
-/* The bottom of the lowest of a page's retail rows, `label` and `back`, shown for the measure if the page hides them:
- * retail laid each page out to end inside the panel. */
-static float mol_floor(frameDef_t *label, frameDef_t *back) {
+/* The bottom of the lowest row retail has in the left panel, Chat Support on its Gameplay page: the page hides it, so it
+ * is shown for the measure. */
+static float mol_floor(void) {
+    frameDef_t *label = UI_FindFrame("ChatSupportLabel"), *back = UI_FindFrame("ChatSupportBackdrop");
     bool const hid[2] = { label->hidden, back->hidden };
     rect_t a = { 0 }, b = { 0 };
     UI_SetHidden(label, false), UI_SetHidden(back, false);
@@ -46,167 +113,155 @@ static float mol_floor(frameDef_t *label, frameDef_t *back) {
     return MAX(a.y + a.h, b.y + b.h);
 }
 
+/* True when the page ends above the floor; says what does not. */
+static bool mol_ends_above(frameDef_t const *panel, float floor_y) {
+    cstring_t lowest = "";
+    float const bottom = mol_bottom(panel, &lowest);
+    if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
+    return bottom > 0 && bottom <= floor_y + 0.0001f;
+}
+
 /* Retail's Gameplay page ends with the Chat Support row below Game Port: rows copied below it ran off the panel. */
 TEST(menu_options_layout, gameplay_page_ends_above_the_retail_floor) {
     menuImport_t saved = mi;
-    cstring_t lowest = "";
-    float floor_y, bottom;
-    test_glue_setup();
-    Cmd_ExecuteString("menu_options");
-    test_glue_tick(1000);
-    OptionsMenu_ShowGameplay();
-    floor_y = mol_floor(UI_FindFrame("ChatSupportLabel"), UI_FindFrame("ChatSupportBackdrop"));
-    bottom = mol_bottom(UI_FindFrame("GameplayPanel"), &lowest);
-    if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
-    T_ASSERT(bottom > 0 && bottom <= floor_y + 0.0001f);
+    mol_open();
+    T_ASSERT(mol_ends_above(UI_FindFrame("GameplayPanel"), mol_floor()));
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
 
-/* True when one of the frame's vertical anchors is on `on`. */
-static bool mol_hangs(frameDef_t const *frame, frameDef_t const *on) {
-    FOR_LOOP(i, FPP_COUNT) if (frame && on && frame->Points.y[i].used && frame->Points.y[i].relativeTo == on) return true;
-    return false;
-}
-
-/* Every page tab (a shown text button in a backdrop of the control layer, OK and Cancel aside) lies on no other tab,
- * and its backdrop ends above OK's and begins on the screen: the retail column holds five, and a sixth landed on OK, so
- * the column starts one tab higher. Hotkeys opens from the Gameplay page instead (options_hotkeys.c). */
+/* The buttons stand in the order of the pages, none on another, the first on the screen and the last above OK's box: the
+ * retail column holds five, and a sixth landed on OK, so the column starts one button higher. Each opens its page, the
+ * keyboard goes down them to OK, and no two of the screen's buttons answer to the same key. Hotkeys opens from the
+ * Gameplay page instead (options_hotkeys.c). */
 TEST(menu_options_layout, every_tab_sits_above_ok) {
     menuImport_t saved = mi;
-    frameDef_t const *tree[MOL_TREE], *layer;
-    uint32_t count, ntabs = 0;
-    rect_t ok, back, rect[MOL_TREE];
-    test_glue_setup();
-    Cmd_ExecuteString("menu_options");
-    test_glue_tick(1000);
-    UI_DrawFrame(UI_FindFrame("OptionsMenu"));
+    frameDef_t const *tree[MOL_TREE], *keyed[MOL_TREE], *layer;
+    uint32_t count, ntabs = 0, nkeys = 0;
+    rect_t ok = { 0 }, back, rect, above = { 0 };
+    mol_open();
     layer = UI_FindFrame("OptionsControlLayer");
     T_ASSERT(layer && UI_FrameLaidOutRect(UI_FindFrame("OKBackdrop"), &ok));
     count = layer ? UI_CollectFrameTree(layer, tree, MOL_TREE) : 0;
     FOR_LOOP(i, count) {
         frameDef_t const *f = tree[i];
-        if (f->Type != FT_GLUETEXTBUTTON || !f->Parent || f->Parent->Type != FT_BACKDROP || f->Parent->Parent != layer ||
-            !strcmp(f->Name, "OKButton") || !strcmp(f->Name, "CancelButton") || !mol_shown(f) || ntabs >= MOL_TREE)
-            continue;
-        T_ASSERT(UI_FrameLaidOutRect(f, &rect[ntabs]) && UI_FrameLaidOutRect(f->Parent, &back));
-        if (back.y + back.h > ok.y + 0.0001f) fprintf(stderr, "menu_options_layout: %s reaches OK's box\n", f->Parent->Name);
-        T_ASSERT(back.y >= 0 && back.y + back.h <= ok.y + 0.0001f);
-        FOR_LOOP(j, ntabs) T_ASSERT(rect[ntabs].y >= rect[j].y + rect[j].h - 0.0001f || rect[j].y >= rect[ntabs].y + rect[ntabs].h - 0.0001f);
-        ntabs++;
+        if (f->Type != FT_GLUETEXTBUTTON || !mol_shown(f)) continue;
+        FOR_LOOP(k, nkeys) T_ASSERT(strcmp(keyed[k]->Control.ShortcutKey, f->Control.ShortcutKey));
+        if (f->Control.ShortcutKey[0]) keyed[nkeys++] = f;
+        ntabs += f->Parent->Type == FT_BACKDROP && f->Parent->Parent == layer;
     }
-    T_EQ(ntabs, 6u); /* Gameplay, Video, Graphics, Interface, Multiplayer, Sound */
+    T_EQ(ntabs, OPTP_COUNT + 2u); /* OK and Cancel */
+    FOR_LOOP(i, OPTP_COUNT) {
+        char command[64];
+        frameDef_t *tab = OptionsPage_Find((frameDef_t *)layer, options_pages[i].name, "Button");
+        T_ASSERT(tab && mol_shown(tab) && UI_FrameLaidOutRect(tab, &rect) && UI_FrameLaidOutRect(tab->Parent, &back));
+        if (!tab) continue;
+        if (back.y + back.h > ok.y + 0.0001f) fprintf(stderr, "menu_options_layout: %s reaches OK's box\n", tab->Name);
+        T_ASSERT(back.y >= 0 && back.y + back.h <= ok.y + 0.0001f && rect.y >= above.y + above.h - 0.0001f);
+        above = rect;
+        snprintf(command, sizeof(command), "menu_options_%s", options_pages[i].command);
+        T_STREQ(tab->OnClick, command);
+        if (i + 1 < OPTP_COUNT) snprintf(command, sizeof(command), "%sButton", options_pages[i + 1].name);
+        T_STREQ(tab->Control.TabFocusNext, i + 1 < OPTP_COUNT ? command : "OKButton");
+    }
+    T_STREQ(UI_FindFrame("MultiplayerButton")->Control.ShortcutKey, "M");
     T_ASSERT(!UI_FindFrame("HotkeysButton"));
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
 
-/* The client's Gameplay popups (gameplay_rows) are the Interface page's: a tab below Graphics, every row in its own slot
- * at the Video page's pitch, none below the floor and none on another. */
-TEST(menu_options_layout, interface_page_holds_every_gameplay_row) {
+/* Each page shows its settings and no other's, in the order of the list: each line below the one above it, or right of it
+ * where the list says so, its words clear of its control, and the lot left of the buttons and above the floor. The
+ * controls of every page start at one place, Display's included, so nothing jumps from page to page. A pop-up used to
+ * hang from the end of its page's first label. */
+TEST(menu_options_layout, pages_hold_their_settings_in_one_column) {
     menuImport_t saved = mi;
-    frameDef_t *panel, *button;
-    cstring_t lowest = "";
-    rect_t prev = { 0 }, rect;
-    float floor_y, bottom;
-    test_glue_setup();
-    Cmd_ExecuteString("menu_options");
-    test_glue_tick(1000);
-    panel = UI_FindFrame("InterfacePanel");
-    button = UI_FindFrame("InterfaceButton");
-    T_ASSERT(panel && button && UI_FindFrame("ChatSupportLabel")->hidden);
-    if (!panel || !button) {
-        mi = saved;
-        return;
+    rect_t tabs = { 0 }, display = { 0 }, rect;
+    float floor_y;
+    mol_open();
+    floor_y = mol_floor();
+    T_ASSERT(mol_page(&options_pages[OPTP_VIDEO]) && UI_FrameLaidOutRect(UI_FindFrame("ResolutionMenu"), &display));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("GameplayBackdrop"), &tabs));
+    for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) {
+        optionsPage_t const *page = &options_pages[p];
+        frameDef_t *panel = mol_page(page), *title = OptionsPage_Find(panel, page->name, "Title");
+        molLine_t line, above = { 0 };
+        T_ASSERT(panel && mol_shown(panel));
+        if (!panel) continue;
+        FOR_LOOP(other, OPTP_COUNT) T_ASSERT(mol_panel(&options_pages[other])->hidden == (other != p));
+        T_ASSERT(!page->title || (title && mol_shown(title) && !strcmp(title->Text, page->title)));
+        FOR_LOOP(i, page->count) {
+            optionsLine_t const *want = &page->lines[i];
+            bool const drawn = mol_line(panel, page, i, &line), beside = want->flags & OPTF_BESIDE;
+            if (!drawn) fprintf(stderr, "menu_options_layout: line %u of %s is not drawn\n", (unsigned)i, page->name);
+            T_ASSERT(drawn);
+            if (!drawn) continue;
+            T_STREQ(line.words->Text, UI_GetString(want->control ? want->control->label : want->text));
+            T_ASSERT(line.text.x + line.text.w <= tabs.x && line.box.x + line.box.w <= tabs.x);
+            if (beside) {
+                T_FEQ(line.box.y, above.box.y, 0.0001f);
+                T_ASSERT(line.box.x >= above.text.x + above.text.w);
+            } else {
+                T_ASSERT(line.text.y >= above.text.y + above.text.h - 0.0001f);
+            }
+            switch (OptionsPage_Shape(want)) {
+                case OPTS_CHECK: T_ASSERT(line.text.x >= line.box.x + line.box.w); break;
+                case OPTS_ROW:
+                    T_ASSERT(line.text.x + line.text.w <= line.box.x);
+                    T_ASSERT(UI_FrameLaidOutRect(line.control, &rect));
+                    T_FEQ(rect.x, display.x, 0.0001f);
+                    T_FEQ(rect.w, display.w, 0.0001f);
+                    T_FEQ(rect.y + rect.h * 0.5f, line.text.y + line.text.h * 0.5f, 0.0015f); /* the plate's own offset */
+                    break;
+                default: break;
+            }
+            if (!beside) above = line;
+        }
+        T_ASSERT(mol_ends_above(panel, floor_y));
     }
-    T_STREQ(button->OnClick, "menu_options_interface");
-    T_ASSERT(mol_hangs(UI_FindFrame("InterfaceBackdrop"), UI_FindFrame("GraphicsBackdrop")));
-    T_STREQ(UI_FindFrame("GraphicsButton")->Control.TabFocusNext, "InterfaceButton");
-    Cmd_ExecuteString("menu_options_interface");
-    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
-    T_ASSERT(!panel->hidden && UI_FindFrame("GameplayPanel")->hidden);
-    /* the Video panel's lowest row, Occlusion, is the floor of every page copied from it */
-    floor_y = mol_floor(OptionsGfx_Find(panel, "Interface", "Occlusion", "Label"), OptionsGfx_Find(panel, "Interface", "Occlusion", "Backdrop"));
-    FOR_LOOP(i, OPT_SLOTS) {
-        frameDef_t *label = OptionsGfx_Find(panel, "Interface", opt_slots[i], "Label");
-        frameDef_t *menu = OptionsGfx_Find(panel, "Interface", opt_slots[i], "PopupMenuMenu");
-        T_ASSERT(label && menu && label->hidden == (i >= GAMEPLAY_ROW_COUNT));
-        if (!label || !menu || i >= GAMEPLAY_ROW_COUNT) continue;
-        T_STREQ(label->Text, gameplay_rows[i].label);
-        T_EQ(menu->Menu.ItemCount, gameplay_rows[i].count);
-        T_ASSERT(UI_FrameLaidOutRect(label, &rect));
-        T_ASSERT(!i || (rect.y > prev.y && rect.y >= prev.y + prev.h - 0.0001f)); /* each label below the last */
-        prev = rect;
-    }
-    bottom = mol_bottom(panel, &lowest);
-    if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
-    T_ASSERT(bottom > prev.y && bottom <= floor_y + 0.0001f);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
 
-static char mol_cvar[2][64]; /* the last cvar set and its value */
-static void mol_cvar_set(cstring_t name, cstring_t value) {
-    snprintf(mol_cvar[0], sizeof(mol_cvar[0]), "%s", name), snprintf(mol_cvar[1], sizeof(mol_cvar[1]), "%s", value);
-}
-
-/* What allies see of each other has a page of its own between Interface and Sound: the shared list from the top, each
- * line below the last, a checkbox's words beside it, and each box its own cvar. Seeing and being seen are both on until
- * the player opts out (docs/games/warcraft-3/ally-plans.md). */
-TEST(menu_options_layout, multiplayer_page_says_who_sees_whose_plans) {
+/* What the player does on a control goes into its cvar; until then it shows what a new player has. So seeing and being
+ * seen on the Multiplayer page are both ticked until the player opts out (docs/games/warcraft-3/ally-plans.md). */
+TEST(menu_options_layout, a_change_on_a_control_sets_its_cvar) {
     menuImport_t saved = mi;
-    frameDef_t *panel, *button;
-    frameDef_t const *above;
-    cstring_t lowest = "";
-    float floor_y, bottom;
-    test_glue_setup();
-    mi.Cvar_Set = mol_cvar_set;
-    Cmd_ExecuteString("menu_options");
-    test_glue_tick(1000);
-    panel = UI_FindFrame("MultiplayerPanel"), button = UI_FindFrame("MultiplayerButton");
-    T_ASSERT(panel && button);
-    if (!panel || !button) {
-        mi = saved;
-        return;
-    }
-    T_STREQ(button->OnClick, "menu_options_multiplayer");
-    T_STREQ(button->Control.ShortcutKey, "M");
-    T_STREQ(UI_FindFrame("InterfaceButton")->Control.TabFocusNext, "MultiplayerButton");
-    T_STREQ(button->Control.TabFocusNext, "SoundButton");
-    T_ASSERT(mol_hangs(UI_FindFrame("MultiplayerBackdrop"), UI_FindFrame("InterfaceBackdrop")));
-    T_ASSERT(mol_hangs(UI_FindFrame("SoundBackdrop"), UI_FindFrame("MultiplayerBackdrop")));
-    T_ASSERT(panel->hidden);
-    floor_y = mol_floor(UI_FindFrame("ChatSupportLabel"), UI_FindFrame("ChatSupportBackdrop")); /* Gameplay is up */
-    Cmd_ExecuteString("menu_options_multiplayer");
-    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
-    T_ASSERT(!panel->hidden && UI_FindFrame("GameplayPanel")->hidden && UI_FindFrame("InterfacePanel")->hidden);
-    above = UI_FindChildFrame(panel, "MultiplayerTitle");
-    T_STREQ(above ? above->Text : "", "Multiplayer Options");
-    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
-        optionsLine_t const *line = &multiplayer_lines[i];
-        bool const check = line->kind == OPTL_CHECK;
-        optionsControl_t const *row = check ? &options_controls[line->control] : NULL;
-        frameDef_t *box = OptionsLine_CheckBox(panel, line), *at = check ? box : UI_FindChildFrame(panel, line->name);
-        frameDef_t *words = check ? OptionsGfx_Find(panel, "", line->name, "Label") : at;
-        T_ASSERT(at && words && mol_shown(at) && mol_shown(words) && mol_hangs(at, above));
-        if (!at || !words) continue;
-        T_STREQ(words->Text, check ? row->label : line->text);
-        above = at;
-        if (!check) continue;
-        T_ASSERT(words->Points.x[FPP_MIN].used && words->Points.x[FPP_MIN].relativeTo == box);
-        T_ASSERT(box->ui_flags & UIFLAG_CHECKED);
-        FOR_LOOP(click, 2) {
-            bool const on = !(box->ui_flags & UIFLAG_CHECKED);
-            box->ui_flags ^= UIFLAG_CHECKED;
-            mol_cvar[0][0] = '\0';
+    mol_open();
+    for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) FOR_LOOP(i, options_pages[p].count) {
+        optionsControl_t const *want = options_pages[p].lines[i].control;
+        frameDef_t *control = want ? OptionsPage_Control(mol_panel(&options_pages[p]), want) : NULL, *menu, *title;
+        char action[64];
+        T_ASSERT(!want || control);
+        if (!control || !strcmp(want->cvar, "s_device")) continue; /* a list of its own: test_menu_fdf.c */
+        mol_cvar[0][0] = mol_cvar[1][0] = '\0';
+        if (want->kind == OPT_CHOICE) {
+            menu = UI_PopupMenuFrame(control), title = UI_PopupTitleTextFrame(control);
+            snprintf(action, sizeof(action), "seta %s %%u", want->cvar);
+            T_ASSERT(menu && title && menu->Menu.ItemCount == want->count);
+            T_STREQ(menu ? menu->OnClick : "", action);
+            FOR_LOOP(k, menu ? MIN(menu->Menu.ItemCount, want->count) : 0) {
+                T_STREQ(menu->Menu.Items[k].text, UI_GetString(want->items[k].text));
+                T_EQ(menu->Menu.Items[k].value, want->items[k].value);
+                if (want->items[k].value == (int32_t)want->fallback) T_STREQ(title ? title->Text : "", menu->Menu.Items[k].text);
+            }
+        } else if (want->kind <= OPT_UNCHECK) {
+            T_ASSERT(!!(control->ui_flags & UIFLAG_CHECKED) == ((want->fallback != 0) == (want->kind == OPT_CHECK)));
+            FOR_LOOP(click, 2) {
+                bool const ticked = !(control->ui_flags & UIFLAG_CHECKED);
+                control->ui_flags ^= UIFLAG_CHECKED;
+                optionsMenuScreen.refresh(0);
+                T_STREQ(mol_cvar[0], want->cvar);
+                T_STREQ(mol_cvar[1], ticked == (want->kind == OPT_CHECK) ? "1" : "0");
+            }
+        } else {
+            T_FEQ(control->Slider.InitialValue, want->fallback * control->Slider.MaxValue, 0.001f);
+            control->Slider.InitialValue = control->Slider.MaxValue * 0.4f;
             optionsMenuScreen.refresh(0);
-            T_STREQ(mol_cvar[0], row->cvar);
-            T_STREQ(mol_cvar[1], on ? "1" : "0");
+            T_STREQ(mol_cvar[0], want->cvar);
+            T_STREQ(mol_cvar[1], "0.40");
         }
     }
-    bottom = mol_bottom(panel, &lowest);
-    if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
-    T_ASSERT(bottom > 0 && bottom <= floor_y + 0.0001f);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

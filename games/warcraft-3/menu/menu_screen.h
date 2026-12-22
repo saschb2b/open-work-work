@@ -49,7 +49,7 @@ uint32_t LAN_SelectedGameSpeed(void);
 
 void M_ShowMainMenu(void);
 void M_ShowSinglePlayerMenu(void);
-void M_ShowOptionsMenu(void);
+void M_ShowOptionsMenu(void); /* options_menu.c: every command that opens a page of Options */
 void M_ShowCreditsMenu(void);
 void M_ShowLanCreateMenu(void);
 void M_ShowLanBrowserMenu(void);
@@ -65,19 +65,10 @@ void MainMenu_ShowQuitConfirm(void);
 void MainMenu_ShowDisconnected(void);
 void MainMenu_RegisterCommands(void); /* its edition switch and the disconnect notice's Rejoin */
 
-void OptionsMenu_ShowGameplay(void);
-void OptionsMenu_ShowVideo(void);
-void OptionsMenu_ShowSound(void);
-void OptionsMenu_ShowGraphics(void);
-void OptionsMenu_ShowInterface(void); /* the client's Gameplay popups (options_graphics.c) */
-void M_ShowOptionsInterface(void); /* menu_options_interface: the route to it (options_menu.c) */
-void M_ShowOptionsMultiplayer(void); /* menu_options_multiplayer: what allies see of each other (options_menu.c) */
-void OptionsMenu_ShowHotkeys(void);
-void M_ShowOptionsHotkeys(void); /* menu_options_hotkeys: the route to it, from Gameplay's Hotkeys button (options_menu.c) */
 void OptionsMenu_Hotkeys(void); /* menu_hotkeys <row> <value>: the Hotkeys page's picks and clicks (options_hotkeys.c) */
-void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
-void OptionsMenu_ShowKeys(void);
-void OptionsMenu_Apply(void);
+void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_controls.c) */
+void OptionsMenu_Apply(void);  /* menu_options_apply: OK keeps the visit's changes (options_menu.c) */
+void OptionsMenu_Cancel(void); /* menu_options_cancel: Cancel and Escape put them back */
 
 void SinglePlayerMenu_ShowMain(void);
 glueDest_t SinglePlayerMenu_Glue(void);

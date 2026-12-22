@@ -1,4 +1,4 @@
-/* The Player Colors setting (r_player_colors, Options, Gameplay; issue #490): the game's renderer gives a team colour
+/* The Reforged Player Colors setting (r_player_colors, Options, Interface; #490): the game's renderer gives a team colour
  * index the RGB of the palette the player picked, read at every call so a change applies on the next frame. Classic is
  * 1.29.2's (its TeamColor00-27.blp) and the default. Runs in test-renderer-model, which compiles r_game.c
  * (test_renderer_game.c). */

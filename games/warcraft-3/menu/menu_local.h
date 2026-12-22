@@ -138,6 +138,7 @@ void UI_TextAreaDraw(frameDef_t const *frame, rect_t const *rect);
 void UI_TextAreaEventHandler(frameDef_t *frame, menuMouseEvent_t event, float fdf_x, float fdf_y, int32_t param);
 void UI_TextAreaScroll(frameDef_t *bar, int ticks);
 void UI_PopupCloseOnMiss(void);
+bool UI_PopupKey(int key);
 bool UI_PopupPointInside(float fdf_x, float fdf_y);
 void UI_PopupMenuScroll(bool scroll_up);
 void UI_PopupMenuHover(float fdf_x, float fdf_y);

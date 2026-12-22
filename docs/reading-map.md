@@ -51,8 +51,10 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Diagnostic tools (mpqtool, mdxtool, ability_audit, profiler) | [docs/diagnostic-tools.md](diagnostic-tools.md) |
 | Vendored third-party code and its licenses | [docs/vendored-dependencies.md](vendored-dependencies.md) |
 | UI screen authoring, FDF conventions, backdrop borders and tiles, ConsoleUI, stb_fdf.h, `uidump`/`click`/`type` console diagnostics | [docs/ui-authoring.md](ui-authoring.md) |
-| Options Video and Graphics pages (main menu and in-game Esc dialog), their cvars, FSR 1/FXAA/gamma post-processing, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
-| Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
+| The design system: colors, type, spacing and words, which control to use (checkbox, pop-up, slider), what a page of Options may hold, menus, marks over the battlefield, the launcher's, editor's and website's own looks. Read it before you add or change a screen, a setting or a color | [docs/design/index.md](design/index.md) |
+| How the Options pages are built (main menu and in-game Esc dialog): the two shared tables, the builder, the commands, OK and Cancel, the taller right box, what the wire allows | [docs/options-pages.md](options-pages.md) |
+| Options, Video and Image Quality: each setting and its cvar, the retail rows removed, FSR 1/FXAA/gamma post-processing, HDR, enhanced lighting, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
+| Options, Gameplay, Interface and Sound: each setting and its cvar (scroll speeds, subtitles, unit responses, Game Speed), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground shadows: how dark, building shadows and `war3map.shd` in one grid, the red mark of a shadow picture | [docs/games/warcraft-3/ground-shadows.md](games/warcraft-3/ground-shadows.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |

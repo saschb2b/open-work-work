@@ -42,6 +42,7 @@ Claude loads these by glob. Antigravity uses the matching `.agents/rules/` wrapp
 | All C and headers, including shared and sheet | [c-style](.claude/rules/c-style.md) |
 | client, server, common, renderer, sound, wc3/renderer | [engine](.claude/rules/engine.md) |
 | wc3/game and wc3/jass | [game-module](.claude/rules/game-module.md) |
+| Anything a player sees: menu, HUD, options, launcher, editor, web, docs/design | [design](.claude/rules/design.md) |
 | wc3/menu, game/hud and game/generated | [ui](.claude/rules/ui.md) |
 | editor, wc3/editor, editor tests and docs | [editor](.claude/rules/editor.md) |
 | Editor, launcher, menu, options, custom map design or analysis beyond retail | [game-design](.claude/rules/game-design.md) |
