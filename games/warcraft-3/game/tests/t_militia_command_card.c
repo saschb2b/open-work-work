@@ -32,7 +32,8 @@ static void mcc_check(edict_t *unit, bool militia) {
         form = true;
         T_EQ(button->x, militia ? 2 : 1);
         T_EQ(button->y, 2);
-        T_EQ(button->engaged, militia);
+        T_EQ(button->toggled, militia);
+        T_ASSERT(!button->engaged); /* plain in 1.29.2 (#2430) */
         T_ASSERT(!button->disabled);
     }
     T_ASSERT(form);

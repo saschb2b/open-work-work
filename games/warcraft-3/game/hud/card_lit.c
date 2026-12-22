@@ -1,0 +1,38 @@
+/*
+ * card_lit.c — the green frame of a command card: 1.29.2 lays it round the button of what the unit does now.
+ *
+ * Ours laid it round every ability that was switched on, every form's way back and every autocast, and round Move or
+ * Stop for a unit that walked up to its spell or channelled it (#3310). Measured with
+ * tools/parity/probes/input-lit-buttons.j; docs/games/warcraft-3/command-card-layout.md, "The lit button".
+ */
+
+#include "hud/card_lit.h"
+#include "../skills/s_skills.h"
+
+/* Has the unit Move on its card? If not, 1.29.2 never lights its Stop either, though a tower's or a Burrow's cancels an
+ * attack (#3307): ours lit it on all of them but the Arcane Tower (#2424). */
+bool G_CardUnitMoves(edict_t const *ent) {
+    return ent->data.UnitBalance->speed > 0 && !(ent->aiflags & AI_IMMOBILE);
+}
+
+/* Sets the button's engaged, and its active where the client must not light it. What runs by a move of its own, as Move,
+ * Attack, Patrol and Repair do, the client lights by itself: that button's active is the running move's ability. */
+void G_LightCommandButton(edict_t *ent, uint32_t code, ability_t const *ability, gameCommandButton_t *button) {
+    uint32_t const spell = S_UnitOrderedSpell(ent);
+    bool const holds = ent->orders && ent->orders->holding_position, hides = S_ShadowMeldHideOrdered(ent);
+    button->active = (uint8_t)GetAbilityIndex(ability ? ability->proc : NULL);
+    button->engaged = 0;
+    if (!ability || button->research) return;
+    /* Hold Position and Hide outlast their orders, Hold after combat has returned the unit to idle as well. */
+    if (ability->proc == CAbilityHoldPosition)
+        button->engaged = holds;
+    else if (ability->proc == CAbilityShadowMeld || ability->proc == CAbilityShadowMeldAkama)
+        button->engaged = hides;
+    /* Stop stands for the idle unit, which a channel's caster is not, though it stands. */
+    else if (ability->proc == CAbilityStop)
+        button->engaged = G_CardUnitMoves(ent) && !holds && !hides && !spell && ent->currentmove &&
+                          ent->currentmove->think == ai_stand;
+    else button->engaged = spell && spell == code;
+    /* The way to a spell's target is the spell's, though it runs by the move of Move. */
+    if (spell && ability->proc == CAbilityMove) button->active = UINT8_MAX;
+}

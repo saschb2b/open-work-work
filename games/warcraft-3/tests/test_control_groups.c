@@ -7,8 +7,8 @@ static bool button_glow;
 static float button_radial_shade;
 static void capture_button_glow(drawImage_t const *draw) { button_glow = draw->uActiveGlow; button_radial_shade = draw->uRadialShade; }
 
-/* Test the renderer submission, including the shared sentinel and independent autocast flag. */
-TEST(client_layout, command_glow_requires_an_ability_or_autocast) {
+/* Test the renderer submission, including the shared sentinel and the flags of what is done and of an autocast. */
+TEST(client_layout, command_glow_requires_the_current_action) {
     void (*saved_draw)(drawImage_t const *) = re.DrawImageEx;
     uint32_t saved_count = cl.num_entities;
     entityState_t saved_ent = cl.ents[0].current;
@@ -25,7 +25,11 @@ TEST(client_layout, command_glow_requires_an_ability_or_autocast) {
     frame.stat = 1;
     SCR_LayoutDrawCommandButton(&frame, &screen);
     T_ASSERT(!button_glow);
+    /* 1.29.2 shows an autocast that is on with its sprite and no green frame (input-lit-buttons.j, s17 and s19). */
     frame.flagsvalue = UIFLAG_ALTERNATE_ACTIVE;
+    SCR_LayoutDrawCommandButton(&frame, &screen);
+    T_ASSERT(!button_glow);
+    frame.flagsvalue |= UIFLAG_ABILITY_ENGAGED;
     SCR_LayoutDrawCommandButton(&frame, &screen);
     T_ASSERT(button_glow);
     cl.num_entities = 0;

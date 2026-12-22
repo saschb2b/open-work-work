@@ -611,6 +611,26 @@ TEST(wc3_shadowmeld, hide_state_changes_invalidate_command_card) {
     shadowmeld_done(&fix);
 }
 
+/* The Archer that Hides has Hide framed in green and Stop plain in 1.29.2 (input-lit-buttons.j, s7); ours framed both. */
+TEST(wc3_shadowmeld, hide_takes_the_green_frame_from_stop) {
+    static UnitBalance_t const walks = { .speed = 270 };
+    shadowmeldFix_t fix;
+    gameCommandButton_t hide, stop;
+    shadowmeld_setup(&fix);
+    fix.unit->data.UnitBalance = &walks;
+    G_SetTimeOfDay(game.constants.duskTimeGameHours);
+    G_UpdateTimeOfDay();
+    FOR_LOOP(i, 3) {
+        bool const hides = i == 1;
+        if (i) T_ASSERT(unit_issueimmediateorder(fix.unit, hides ? "ambush" : "stop"));
+        T_ASSERT(G_BuildCommandButton(fix.unit, "Ashm", false, 0, &hide));
+        T_ASSERT(G_BuildCommandButton(fix.unit, STR_CmdStop, false, 0, &stop));
+        T_EQ(hide.engaged, hides);
+        T_EQ(stop.engaged, !hides);
+    }
+    shadowmeld_done(&fix);
+}
+
 /* 1.29.2's hidden Archer ordered to Hide and then to stop stayed hidden (probe unit-shadowmeld.j, F, #1688). */
 TEST(wc3_shadowmeld, stop_retires_explicit_hide_and_keeps_the_meld) {
     shadowmeldFix_t fix;

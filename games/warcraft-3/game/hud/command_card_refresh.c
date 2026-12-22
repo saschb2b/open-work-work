@@ -25,7 +25,7 @@ void UI_TrackCommandAvailability(gameClient_t const *client, edict_t const *unit
         if (button->indicator || button->research) continue;
         if (strlen(button->command) == 4 && UI_CommandUsesNight(FS_SLKKey(button->command)))
             state.tracks_night = true;
-        if (button->disabled || button->engaged || button->manacost <= 0) continue;
+        if (button->disabled || button->toggled || button->manacost <= 0) continue;
         if (button->mana_dimmed) state.upper = MIN(state.upper, button->manacost);
         else state.lower = MAX(state.lower, button->manacost);
     }

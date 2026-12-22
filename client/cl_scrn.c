@@ -1689,16 +1689,19 @@ static float SCR_CommandButtonRadialShade(uiFrame_t const *frame) {
     return MIN(1.0f, (float)(uint32_t)(state->radialEndTime - cl.time) / (float)duration);
 }
 
+/* The green frame: what the server says the unit does, or the button whose ability runs the unit's move. An autocast that
+ * is on has its sprite alone, as in 1.29.2; ours framed it too (#3310). */
+static bool SCR_CommandButtonIsLit(uiFrame_t const *frame) {
+    if (frame->flagsvalue & UIFLAG_ABILITY_ENGAGED) return true;
+    entityState_t const *sel = frame->stat != UINT8_MAX ? SCR_LayoutSelectedEntity() : NULL;
+    return sel && sel->ability == frame->stat;
+}
+
 #include "cl_gamepad_badge.inc"
 
 void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
     /* The radial overlay replaces the square command-card grid while open. */
     if (gamepad_radial_open && !(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT)) return;
-    entityState_t const *sel = SCR_LayoutSelectedEntity();
-    bool const alternate_active = (frame->flagsvalue & UIFLAG_ALTERNATE_ACTIVE) != 0;
-    bool const ability_match = sel && frame->stat != UINT8_MAX && sel->ability == frame->stat;
-    bool const active_glow = alternate_active || ability_match ||
-                             (frame->flagsvalue & UIFLAG_ABILITY_ENGAGED) != 0;
     rect_t const uv = get_uvrect(frame->tex.coord);
     rect_t const suv = Rect_div(&uv, 0xff);
     rect_t scrn = scale_rect(screen, SCR_LayoutFrameIsHovered(frame) && layout_left_down ? 0.875f : 0.925f);
@@ -1708,7 +1711,7 @@ void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
         .uv          = suv,
         .color       = SCR_CommandButtonColor(frame),
         .shader      = SHADER_COMMANDBUTTON,
-        .uActiveGlow = active_glow,
+        .uActiveGlow = SCR_CommandButtonIsLit(frame),
         .uRadialShade = SCR_CommandButtonRadialShade(frame)));
     SCR_GamepadBadge(frame, screen);
 }
@@ -2363,9 +2366,7 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
     float const pixels_per_ui_x = canvas->scene.w > 0.0f ? window.width / canvas->scene.w : 0.0f;
     float const pixels_per_ui_y = canvas->scene.h > 0.0f ? window.height / canvas->scene.h : 0.0f;
     item->authored_icon_px = MIN(rect->w * pixels_per_ui_x, rect->h * pixels_per_ui_y);
-    entityState_t const *sel = SCR_LayoutSelectedEntity();
-    item->active_glow = (frame->flagsvalue & (UIFLAG_ALTERNATE_ACTIVE | UIFLAG_ABILITY_ENGAGED)) != 0 ||
-                        (sel && frame->stat != UINT8_MAX && sel->ability == frame->stat);
+    item->active_glow = SCR_CommandButtonIsLit(frame);
     strlcpy(item->command, command, sizeof(item->command));
     item->frame.onclick = item->command;
     item->frame.buffer.data = NULL;

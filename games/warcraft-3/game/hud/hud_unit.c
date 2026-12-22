@@ -8,6 +8,7 @@
 #include "hud/hud_hotkey.h"
 #include "hud/command_card_refresh.h"
 #include "hud/card_order.h"
+#include "hud/card_lit.h"
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../skills/s_cargo_query.h"
@@ -319,12 +320,6 @@ bool G_CommandButtonToggleOn(edict_t *ent, abilityitem_t const *item, bool resea
     return S_AbilityMessage(ent, A_TOGGLE_ON, &call);
 }
 
-/* Has the unit Move on its card? If not, 1.29.2 never lights its Stop either, though a tower's or a Burrow's cancels an
- * attack (#3307): ours lit it on all of them but the Arcane Tower (#2424). */
-static bool card_unit_moves(edict_t const *ent) {
-    return ent->data.UnitBalance->speed > 0 && !(ent->aiflags & AI_IMMOBILE);
-}
-
 static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool research, uint32_t level, int toggle_state, gameCommandButton_t *button) {
     char command_code[256];
     char art_level[256];
@@ -521,18 +516,9 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     button->y = y == UINT_MAX ? 255 : (uint8_t)MIN(y, 2);
     button->research = research ? 1 : 0;
     button->level = level;
-    button->active = (uint8_t)GetAbilityIndex(ability ? ability->proc : NULL);
-    button->engaged = !research && toggle_on ? 1 : 0;
+    button->toggled = !research && toggle_on;
     button->queueable = !research && ability && (ability->flags & AB_QUEUEABLE);
-    /* Stop represents the ordinary idle/default state. Hold owns the engaged
-     * state while its persistent no-chase policy is active, including after
-     * combat returns the unit to idle. */
-    if (!research && ability && ability->proc == CAbilityStop) {
-        button->engaged = card_unit_moves(ent) && !ent->orders->holding_position && ent->currentmove &&
-                          ent->currentmove->think == ai_stand;
-    } else if (!research && ability && ability->proc == CAbilityHoldPosition) {
-        button->engaged = ent->orders->holding_position ? 1 : 0;
-    }
+    G_LightCommandButton(ent, query_code, ability, button);
     if (query_code) {
         button->manacost = S_SpellUnitCost(ent, query_code, text_level);
         /* Low mana affects the icon. The input still reaches the spell's refusal path. */
@@ -1060,7 +1046,7 @@ static void G_AddPlainCommands(cardButtons_t const *card) {
         ((w->attack1.damageDice && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice && S_UnitAttackSlotEnabled(ent, 1)));
 
-    if (card_unit_moves(ent)) {
+    if (G_CardUnitMoves(ent)) {
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdMove, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdHoldPos, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdPatrol, false, 0);
@@ -1275,9 +1261,10 @@ uint8_t G_CollectCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint
     if (G_UnitHasRally(ent)) G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
     if (S_ManaFlareActive(ent)) {
         FOR_LOOP(i, count) {
-            /* Keep only the active Mana Flare toggle usable until Bmfl ends. */
+            /* Keep only the active Mana Flare toggle usable until Bmfl ends. Fix (#3310): the picture of a passive
+             * goes dark with the rest, as Spell Immunity's does in 1.29.2; a picture goes by indicator_dimmed. */
             if (strncmp(buttons[i].command, "Amfl", 4) != 0)
-                buttons[i].disabled = 1;
+                buttons[i].disabled = buttons[i].indicator_dimmed = 1;
         }
     }
     return count;
