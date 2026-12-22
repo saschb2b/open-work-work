@@ -3462,8 +3462,6 @@ void G_BotShutdown(void);
 void G_BotPause(uint32_t, bool);
 void G_BotRunFrame(void);
 bot_t *G_BotState(uint32_t player);
-bool G_BotWorkerStart(edict_t *worker, vec2_t *from);
-bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point);
 /* api/api_ai.h: an AI script's DisplayText format with its %d arguments substituted */
 void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count);
 void G_BotTrace(uint32_t player, jass_t *vm, cstring_t event, cstring_t format, ...);

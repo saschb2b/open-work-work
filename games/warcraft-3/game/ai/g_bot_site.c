@@ -13,9 +13,16 @@ typedef struct { int8_t x, y; } botSiteCell_t;
 /* Exclusion rectangle of a live structure, including its AI placement margin. */
 typedef struct { vec2_t at, half; } botSiteBlock_t;
 
+/* A worker who could go, and the walkable region its way begins in. */
+typedef struct {
+    edict_t *worker;
+    uint32_t region;
+} botSiteHand_t;
+
 /* One SetProduce search. Only the walk order is shared across requests. */
 typedef struct {
     ARRAY(botSiteBlock_t, blocks);
+    ARRAY(botSiteHand_t, hands);
     uint32_t width, height, deferred;
     bool seen[BOT_SITE_SIDE][BOT_SITE_SIDE];
     vec2_t later[BOT_SITE_COUNT];
@@ -52,6 +59,32 @@ static vec2_t bsite_half(edict_t const *ent, bool buffer) {
     return Vector2_scale(&half, WC3_BUILD_CELL);
 }
 
+/* The walkable region a worker's way to a site begins in, 0 for none. A site is one the worker can walk to, round
+ * buildings too (#1414), so one in the same region. The way began at the worker itself. A Wisp gathering lumber stands
+ * at its tree's centre (ai_wisp_walktree), inside the tree's pathing, so no way began there: once all its Wisps were at
+ * work, at minute 3 of a Lost Temple game, a Night Elf computer found no site for any building again (#583). A worker
+ * inside a footprint walks out to its nearest free point first (move_egress_begin), so its way begins there. */
+uint32_t G_BotWorkerRegion(edict_t const *worker) {
+    vec2_t const *at = &worker->s.origin2;
+    vec2_t from = *at;
+    if (!CM_PointIsPathableForRadius(at, worker->collision) &&
+        !CM_ClosestPathablePointForRadius(at, worker->collision, &from)) return 0;
+    return CM_StaticRegionForRadius(&from, worker->collision);
+}
+
+/* The workers who can go at all. Each one's region was looked up at every site, and for a worker inside a footprint that
+ * takes a copy of the path map with every unit in it: a crew that no way led out for held the game up for seconds.
+ * Nothing moves during a search, so one look is enough, and one copy for the whole crew. */
+static void bsite_crew(botSiteSearch_t *s, botSiteQuery_t const *q) {
+    s->hands = gi.MemAlloc(ARRAY_COUNT(q->crew) * sizeof(*s->hands));
+    CM_BeginPathingBatch();
+    FOR_LOOP(i, ARRAY_COUNT(q->crew)) {
+        uint32_t const region = G_BotWorkerRegion(q->crew[i]);
+        if (region) s->hands[ARRAY_COUNT(s->hands)++] = MAKE(botSiteHand_t, q->crew[i], region);
+    }
+    CM_EndPathingBatch();
+}
+
 /* Build clearance includes unbuildable borders. Routes use only the solid core. */
 static void bsite_init(botSiteSearch_t *s, botSiteQuery_t const *q) {
     UnitData_t const *data = G_UnitData(q->class_id);
@@ -86,12 +119,13 @@ static bool bsite_clear(botSiteSearch_t *s, vec2_t p, vec2_t center) {
 }
 
 /* Test the actual worker from its own position after the town has picked a candidate. */
-static botBuild_t bsite_try(botSiteQuery_t const *q, vec2_t const *at) {
-    uint32_t const id = q->class_id;
-    FOR_LOOP(i, ARRAY_COUNT(q->crew)) {
-        edict_t *worker = q->crew[i];
-        vec2_t from;
-        if (!G_BotWorkerStart(worker, &from) || !G_BotBuildSiteReachable(worker, &from, at)) continue;
+static botBuild_t bsite_try(botSiteSearch_t const *s, uint32_t id, vec2_t const *at) {
+    float size = -1.0f; /* of the workers `region` is the site's for */
+    uint32_t region = 0;
+    FOR_EACH_ARRAY(botSiteHand_t const, hand, s->hands) {
+        edict_t *worker = hand->worker;
+        if (worker->collision != size) size = worker->collision, region = CM_StaticRegionForRadius(at, size);
+        if (region != hand->region) continue;
         if (G_EvaluateBotSitePlacement(worker, id, at) != PLACE_OK) break;
         if (G_IssueBuildOrder(worker, id, at)) return BOT_BUILD_STARTED;
         /* #1512, #1522. Own units that cannot be shoved hold the site. Retail reports each
@@ -112,6 +146,7 @@ botBuild_t G_BotOrderBuilding(botSiteQuery_t const *q) {
     botBuild_t result = BOT_BUILD_NONE;
     memset(s, 0, sizeof(*s));
     bsite_init(s, q);
+    bsite_crew(s, q);
     FOR_LOOP(i, BOT_SITE_COUNT) {
         botSiteCell_t const cell = bsite_cells[i];
         vec2_t p = {q->center.x + cell.x * WC3_BUILD_CELL, q->center.y + cell.y * WC3_BUILD_CELL};
@@ -121,11 +156,12 @@ botBuild_t G_BotOrderBuilding(botSiteQuery_t const *q) {
             s->later[s->deferred++] = p;
             continue;
         }
-        result = bsite_try(q, &p);
+        result = bsite_try(s, q->class_id, &p);
         if (result != BOT_BUILD_NONE) break;
     }
     for (uint32_t i = 0; i < s->deferred && result == BOT_BUILD_NONE; i++)
-        result = bsite_try(q, &s->later[i]);
+        result = bsite_try(s, q->class_id, &s->later[i]);
+    gi.MemFree(s->hands);
     gi.MemFree(s->blocks);
     gi.MemFree(routes);
     gi.MemFree(s);

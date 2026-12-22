@@ -263,14 +263,16 @@ and one worker still holds a `build_project` it never carries out.
 - **The second cause: a Wisp at its tree.** With that fixed the same Night Elf built until minute 3, then stopped
   again with nothing pending and ten Wisps free to build: every one was gathering lumber. A Wisp at work stands at
   its tree's centre (`ai_wisp_walktree` in `skills/s_harvest_lumber.c` sets its origin to the tree's), inside the
-  tree's pathing, and `G_BotBuildSiteReachable` takes a site only on a walkable line from the builder, so every line
-  failed on its first cell. The line now starts at `G_BotWorkerStart`: where the worker stands, or for one inside a
-  footprint the nearest pathable point, the one its own move walks out to first (`move_egress_begin` in `s_move.c`).
+  tree's pathing, and a site was taken only on a walkable line from the builder, so every line failed on its first
+  cell. A site is now one in the walkable region the worker's way begins in (`G_BotWorkerRegion` in `g_bot_site.c`):
+  where the worker stands, or for one inside a footprint the nearest pathable point, the one its own move walks out
+  to first (`move_egress_begin` in `s_move.c`). The region is looked up [once a search](server-tick.md#hotspots).
 - **Test.** `python3 tools/oww.py test wc3-engine 'wc3_bot_elf_food.*'` (`games/warcraft-3/game/tests/t_bot_elf_food.c`):
   a Tree of Life at 30 food with four Wisps boarded in its Entangled Mine and a fifth outside; the Moon Well goes to
   the fifth, and with none outside nothing is left pending, so the next request takes the first Wisp that comes out.
   A third test sends the only Wisp to gather at a tree (its origin inside the baked tree footprint) and gives it the
-  Moon Well. `wc3_bot.build_site_requires_direct_static_route` covers `G_BotWorkerStart` on open ground and in a wall.
+  Moon Well. `wc3_bot.build_site_requires_direct_static_route` covers `G_BotWorkerRegion` on open ground and in a
+  wall.
 - **How to see it.** The trace build's `production_shortfall ... stop=no_worker_or_build_site` for every building
   while `players` shows money. A temporary `fprintf` in `G_BotBuildNearTown` that lists, every 20 s, each of the
   player's workers with its `orders->build_project`, `RF_HIDDEN`, `S_GoldMineWorkerIsInside`, its move's animation

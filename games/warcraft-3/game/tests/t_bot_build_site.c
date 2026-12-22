@@ -394,4 +394,25 @@ TEST(wc3_bot_build_site, the_newest_free_peasant_builds) {
     }
     bbs_restore(f);
 }
+
+/* Five Peasants on the inner edge of a thick fence can walk to the yard inside and to none of the town's sites. Where
+ * each of them would start from was looked up again at every site, every time in a new copy of the path map with all
+ * units in it: twelve computers on Emerald Gardens stood still for up to eight seconds at a time. */
+TEST(wc3_bot_build_site, a_crew_without_a_way_is_looked_up_once) {
+    static uint8_t cells[BBS_CELLS][BBS_CELLS];
+    bbsFix_t f = bbs_install();
+    uint32_t row = 0;
+    memset(cells, 0, sizeof(cells));
+    FOR_LOOP(y, 16) FOR_LOOP(x, 16) /* the map's corner, the yard in its middle */
+        if (x < 6 || x > 9 || y < 6 || y > 9) cells[y][x] = CM_PATHING_UNWALKABLE;
+    CM_SetupTestPathmap(BBS_CELLS, BBS_CELLS, &cells[0][0]);
+    bbs_town(512, 576);
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == BBS_PEASANT)
+        ent->s.origin2 = MAKE(vec2_t, -BBS_HALF + 5.5f * WC3_BUILD_CELL, -BBS_HALF + (6 + 0.8f * row++) * WC3_BUILD_CELL);
+    T_EQ(row, (uint32_t)BBS_PEASANTS);
+    CM_ResetTestPathPerfStats();
+    T_ASSERT(!G_BotProduce(f.player, 1, BBS_FARM, -1));
+    T_EQ(CM_GetTestPathPerfStats().unit_stamps, 1u);
+    bbs_restore(f);
+}
 #endif
