@@ -237,8 +237,6 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     fprintf(stderr, "WC3_MINING issue-build accepted builder=%ld building=%.4s point=(%.1f,%.1f)\n",
             (long)(builder - globals.edicts), (cstring_t)&building_id, snapped.x, snapped.y);
 #endif
-    /* Build orders used to strand selected miners hidden inside the mine, permanently consuming its worker capacity. */
-    S_GoldMineReleaseWorker(builder);
     G_InitUnitOrders(builder);
     G_ClearBuildPreview(builder); /* a build order replacing a pending one gives the first one's cost back */
     builder->orders->build_preview = G_CreateBuildPreview(builder, building_id, &snapped);
@@ -268,10 +266,47 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     return true;
 }
 
+/* Queues a site behind the builder's other orders and takes its cost at once, as 1.29.2 does at a Shift-click (#1704):
+ * the second Farm's 80/20 went while the Peasant still walked to the first. CAbilityBuild gives it back when the entry
+ * starts or is cancelled, and fires the issued-order event as it starts (#1988). With `unpaid` a site the player has no
+ * money for is queued as well: its entry has no indicator, which tells CAbilityBuild that nothing was paid. */
+static bool build_queue_site(edict_t *builder, uint32_t building_id, vec2_t const *site, uint32_t issuer, bool unpaid) {
+    gameClient_t *client = G_GetPlayerClientByNumber(builder->s.player);
+    edict_t *preview;
+
+    if (G_UnitQueuedOrderCount(builder) >= MAX_UNIT_ORDER_QUEUE) return false;
+    if (!G_ChargeBuilding(client, building_id))
+        return unpaid && G_QueueUnitOrder(builder, "build", UNIT_ORDER_TARGET_BUILD, site, NULL, issuer, 0.0f, building_id);
+    preview = G_CreateBuildPreview(builder, building_id, site);
+    if (preview && G_QueueUnitOrder(builder, "build", UNIT_ORDER_TARGET_BUILD, site, preview, issuer, 0.0f, building_id))
+        return true;
+    if (preview) G_FreeEdict(preview);
+    G_RefundBuilding(client, building_id);
+    return false;
+}
+
+/* Fix (#3328): a building ordered while the worker is inside a Gold Mine. Ours refused a player's click, and a script's
+ * order pulled the worker out at once, without its gold. 1.29.2 takes the cost at once, lets the worker finish its
+ * second and issues the order as it comes out; a later order inside gives the cost back. It takes a script's order
+ * without the money too, which comes to nothing outside (build-from-mine.j, input-mine-select.j stage 24). */
+static bool build_order_in_mine(edict_t *builder, uint32_t building_id, vec2_t const *location, bool queue,
+                                uint32_t issuer, bool script) {
+    gameClient_t *client = G_GetPlayerClientByNumber(builder->s.player);
+    buildCommandState_t const state = G_GetBuildCommandState(client, builder, building_id, NULL, 0);
+    vec2_t site;
+
+    if (state != BUILD_COMMAND_AVAILABLE && !(script && state == BUILD_COMMAND_UNAFFORDABLE)) return false;
+    if (G_EvaluateBuildPlacement(builder, building_id, location, &site) != PLACE_OK) return false;
+    if (!queue) G_ClearUnitOrderQueue(builder);
+    return build_queue_site(builder, building_id, &site, issuer, script);
+}
+
 bool G_IssueBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location) {
     vec2_t snapped;
 
     if (!S_AncientCanReceiveOrder(builder)) return false;
+    if (location && S_GoldMineWorkerIsInside(builder))
+        return build_order_in_mine(builder, building_id, location, false, builder->s.player, true);
     if (!G_ExecuteBuildOrder(builder, building_id, location)) return false;
     snapped = *location;
     G_SnapBuildingPoint(building_id, &snapped);
@@ -294,7 +329,7 @@ bool G_IssuePointBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const
 
 static bool build_can_receive_order(edict_t const *builder) {
     return builder && !M_IsDead(builder) && S_AncientCanReceiveOrder(builder) &&
-        !G_BuildingUpgradeActive(builder) && !S_GoldMineWorkerIsInside(builder);
+        !G_BuildingUpgradeActive(builder);
 }
 
 bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location,
@@ -303,25 +338,13 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
 
     if (!building_id || !location || !build_can_receive_order(builder) ||
         (!queue && G_UnitIsBuildingInside(builder))) return false;
+    if (S_GoldMineWorkerIsInside(builder))
+        return build_order_in_mine(builder, building_id, location, queue, issuer_player, false);
     snapped = *location;
     G_SnapBuildingPoint(building_id, &snapped);
 
-    if (queue && G_UnitHasActiveOrder(builder)) {
-        gameClient_t *client = G_GetPlayerClientByNumber(builder->s.player);
-        edict_t *preview;
-        if (G_UnitQueuedOrderCount(builder) >= MAX_UNIT_ORDER_QUEUE) return false;
-        /* 1.29.2 takes a Shift-queued site's cost at the click too (#1704): the second Farm's 80/20 went while the
-         * Peasant still walked to the first. CAbilityBuild gives it back when the entry starts or is cancelled. */
-        if (!G_ChargeBuilding(client, building_id)) return false;
-        preview = G_CreateBuildPreview(builder, building_id, &snapped);
-        if (!preview || !G_QueueUnitOrder(builder, "build", UNIT_ORDER_TARGET_BUILD, &snapped,
-                                          preview, issuer_player, 0.0f, building_id)) {
-            if (preview) G_FreeEdict(preview);
-            G_RefundBuilding(client, building_id);
-            return false;
-        }
-        return true; /* its issued-order event fires as the entry starts (CAbilityBuild, #1988) */
-    }
+    if (queue && G_UnitHasActiveOrder(builder))
+        return build_queue_site(builder, building_id, &snapped, issuer_player, false);
     if (!queue) G_ClearUnitOrderQueue(builder);
     if (!G_ExecuteBuildOrder(builder, building_id, &snapped)) return false;
     G_PublishIssuedPointOrder(builder, building_id, &snapped, issuer_player, "build");
@@ -849,11 +872,22 @@ BZ_ABILITY_PROC(CAbilityBuild) {
     if ((msg == A_QUEUE_ORDER_START || msg == A_QUEUE_ORDER_CANCEL) && queued &&
         queued->target_type == UNIT_ORDER_TARGET_BUILD) {
         /* The entry was paid at the click. Cancelled, the cost comes back; started, G_ExecuteBuildOrder takes it
-         * again in this frame, so a start that is refused there ends refunded. */
+         * again in this frame, so a start that is refused there ends refunded. An entry without an indicator was not
+         * paid (build_queue_site). */
+        bool const paid = queued->target_number != 0;
         build_clear_queued_indicator(queued);
-        G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
+        if (paid) G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
         if (msg == A_QUEUE_ORDER_CANCEL) return true;
-        if (!call->item || !call->item->code || !G_ExecuteBuildOrder(ent, call->item->code, &queued->point)) return false;
+        if (!call->item || !call->item->code) return false;
+        if (!G_ExecuteBuildOrder(ent, call->item->code, &queued->point)) {
+            if (paid) return false;
+            /* 1.29.2 raised the event of a Farm nobody could pay as the Peasant left the mine, which then stood there
+             * without an order (build-from-mine.j, #3328). */
+            order_stop_queued(ent);
+            G_EndCurrentOrder(ent);
+            G_PublishPointOrderEvents(ent, queued->order_id, &queued->point);
+            return true;
+        }
         /* 1.29.2 fired a Shift-queued build's point-order event as the entry started, not at the click (#1988). */
         G_PublishIssuedPointOrder(ent, queued->order_id, &queued->point, queued->issuer_player, "build");
         return true;
