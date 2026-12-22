@@ -91,8 +91,8 @@ authored cells; a row with no positive `Cast` keeps a one-second interval.
 Execution starts with one wave at cast time and schedules further waves at
 `Cast` intervals using an absolute `freetime` deadline (until December 2026
 it divided `Dur` by `DataA`: six waves 0.5 s apart). `resources`
-holds remaining waves, `variation` the cast rank, `damage` the wave damage,
-`velocity` the cap, and `wait` the interval. The last wave retains its
+holds remaining waves, `variation` the cast rank, by which each wave reads its
+damage from the data, `velocity` the cap, and `wait` the interval. The last wave retains its
 channel for one more interval, so the channel lasts `DataA` x `Cast`. Cancellation, stun, death or
 a different cast retires the wave thinker; a retired thinker cannot stop a
 new channel because the shared serial guard remains authoritative.
@@ -103,14 +103,15 @@ friend/enemy relationship part of the ordinary target mask, but continues
 to honor its authored target *types*. This can damage the caster, allied
 units and enemies alike. After counting eligible targets, `DataF` scales the
 per-target damage down if needed; `DataD` is applied to structures **after**
-this cap. Integer hit amounts are truncated rather than rounded up above
-the cap. Spell immunity and the central spell-damage boundary still apply.
+this cap. The amounts keep their fractions
+([damage is a real number](attack-damage.md#damage-is-a-real-number)). Spell immunity
+and the central spell-damage boundary still apply.
 
 A successful hit on a surviving non-structure with a positive `DataE`
 creates one independent, save-safe burn thinker. Each landed wave can
 therefore contribute its own three one-second damage ticks, including when
-an earlier cast is interrupted. The burn thinker stores fixed DPS, target
-and caster incarnations via `S_SpellIdentityThinker`; each tick revalidates
+an earlier cast is interrupted. The burn thinker stores its cast's rank (`variation`), which
+gives its DPS, and the target and caster incarnations via `S_SpellIdentityThinker`; each tick revalidates
 the target, and a recycled caster slot cannot claim the original burn.
 These thinkers do not follow the caster's current channel or hero level.
 

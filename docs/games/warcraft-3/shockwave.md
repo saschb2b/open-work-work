@@ -36,7 +36,7 @@ start with it.
 each frame, the stretch the wave travelled by time since it set out (`wave->spawn_time`), so the missile mover's own
 step does not move the damage. A unit is hit once (hit markers), when its distance to the swept stretch is within the
 width plus its collision. When a frame's victims would take more than the cap has left, each takes an equal share
-of what is left, rounded down to whole hit points (1.29.2 deals fractions); later victims take nothing.
+of what is left, fractions kept (#3182); later victims take nothing.
 
 The wave ends when its caster is gone, as Carrion Swarm's does; 1.29.2 has not been measured there.
 

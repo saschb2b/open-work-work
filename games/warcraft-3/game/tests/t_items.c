@@ -2343,10 +2343,12 @@ TEST(wc3_items, inventory_item_carries_ability_cooldown_window) {
     T_EQ(items[0].cooldown_start_time, G_Time() - 10000);
     T_EQ(items[0].cooldown_end_time, G_Time() + 10000);
 
-    S_SpellEndCooldown(unit, MAKEFOURCC('A','a','m','i'));
+    uint32_t const group = G_ItemCooldownCode(item, MAKEFOURCC('A','H','t','c'));
+    T_ASSERT(!S_SpellCooldownReady(unit, group));
+    S_SpellEndCooldown(unit, group);
     item_data.ignoreCD = true;
     G_StartItemCooldown(unit, item, MAKEFOURCC('A','H','t','c'), 1);
-    T_ASSERT(S_SpellCooldownReady(unit, MAKEFOURCC('A','a','m','i')));
+    T_ASSERT(S_SpellCooldownReady(unit, group));
     count = G_GetInventory(unit, items, MAX_INVENTORY);
     T_EQ(count, 1);
     T_FEQ(items[0].cooldown, 0.0f, 0.001f);

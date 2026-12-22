@@ -35,7 +35,7 @@ void brewmaster_burn_think(edict_t *burn) {
         return;
     }
     if (S_HoldPausedBurn(victim, 1000, &burn->freetime, &burn->damage) || now < burn->freetime) return;
-    if (source) S_SpellTickDamage(victim, source, (int)MAX(0.0f, burn->velocity), TICK_PLAIN);
+    if (source) S_SpellTickDamage(victim, source, MAX(0.0f, burn->velocity), TICK_PLAIN);
     burn->freetime = now + 1000;
 }
 

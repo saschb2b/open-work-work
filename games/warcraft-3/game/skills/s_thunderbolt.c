@@ -30,6 +30,7 @@ static float bolt_missile_speed(uint32_t code) {
 static void thunderbolt_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile);
     edict_t *caster = S_SpellProjectileOwner(missile);
+    float const damage = S_SpellData(missile->class_id, missile->resources, 1);
 
     if (caster && S_SpellIsAliveTarget(target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
@@ -38,10 +39,10 @@ static void thunderbolt_projectile_hit(edict_t *missile) {
              * stock Storm Bolt did here (#3103, a Warlock's Fire Bolt in buff-events.j). */
             if (!S_UnitSpellImmune(target) && !S_UnitInvulnerable(target) && S_SpellTouch(target, caster)) {
                 S_DisableSource(S_SpellApplyStun(target, missile->wait), caster, missile->class_id);
-                S_SpellDamage(target, caster, missile->damage);
+                S_SpellDamage(target, caster, damage);
             }
         } else if (S_SpellTouch(target, caster)) {
-            S_SpellDamage(target, caster, missile->damage);
+            S_SpellDamage(target, caster, damage);
         }
     }
     if (target) {
@@ -63,7 +64,7 @@ static void thunderbolt_execute(edict_t *caster, spellTarget_t st, abilityitem_t
 
     missile = S_SpawnUnitTargetSpellMissile(caster, code, target, speed, move);
     if (!missile) return;
-    missile->damage = (uint32_t)S_SpellData(code, level, 1);
+    missile->resources = level; /* the hit reads DataA; edict_t.damage cut its fraction off (#3182) */
     missile->wait = duration;
 }
 
@@ -83,7 +84,7 @@ void S_StormBoltCampaignLaunch(edict_t *caster, spellTarget_t st, abilityitem_t 
     missile = S_SpawnUnitTargetSpellMissile(caster, spell->code, target, speed,
                                             &stormbolt_campaign_projectile_move);
     if (!missile) return;
-    missile->damage = (uint32_t)S_SpellData(spell->code, level, 1);
+    missile->resources = level;
     missile->wait = duration;
 }
 

@@ -443,7 +443,7 @@ static bool inferno_hits(edict_t *caster, edict_t *target, float radius, vec2_t 
 /* DataA damage and the shared stun begin when the meteor lands. */
 static void inferno_blast(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point) {
     float area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
-    int damage = (int)S_SpellData(code, level, 1);
+    float const damage = S_SpellData(code, level, 1);
 
     FILTER_EDICTS(target, inferno_hits(caster, target, area, point)) {
         uint32_t const victim = target->serial, source = caster->serial;

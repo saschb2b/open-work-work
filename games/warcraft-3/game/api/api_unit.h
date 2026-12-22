@@ -911,7 +911,7 @@ uint32_t UnitPauseTimedLife(jass_t *j) {
 }
 uint32_t UnitResetCooldown(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    S_SpellResetCooldowns(whichUnit);
+    S_SpellScriptResetCooldowns(whichUnit);
     return 0;
 }
 

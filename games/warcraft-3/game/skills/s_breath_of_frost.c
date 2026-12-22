@@ -32,7 +32,7 @@ static void breath_of_frost_tick(edict_t *target, heroabilitystatus_t *slot) {
         return;
     }
     while (unit_status_take_due_tick(slot, BREATH_OF_FROST_TICK_MS, G_Time())) {
-        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }

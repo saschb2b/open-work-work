@@ -697,6 +697,12 @@ that remain: a weapon hit deals at least 1 after armor; the damage taken factor 
 `min(amount, 1)`, as script damage. Two rules that read as rounding are gone: Berserk's damage taken was rounded up
 (`ceilf`) and a script's `BlzSetEventDamage` was rounded to the nearest point.
 
+A spell passes its own amount with the fraction too (#3182). Three dozen handlers cut the data's number to a whole one
+before they called `S_SpellDamage` or healed: a map's Fan of Knives of 12.5 a second dealt 12, a jump of Chain Lightning
+that a stock Far Seer deals at 76.5 dealt 76 (`buff-splash.j`), and seven Footmen under Blizzard's cap of 150 took 21 for
+21.4. A missile whose amount comes from the ability's row carries the cast's rank (`edict_t.resources`) and reads the row
+as it lands. `games/warcraft-3/game/tests/t_spell_damage_fractions.c` holds 19 spells to it.
+
 A queued `EVENT_UNIT_DAMAGED` carries the amount in `gameEvent_t.amount` and the JASS context's `eventAmount`
 (saved, [save/load](save-load.md)); `GetEventDamage` reads it, or the live damage event's `damage` while the
 synchronous damage events run. `value` still holds the whole number for the integer event natives.

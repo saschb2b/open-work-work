@@ -86,26 +86,24 @@ TEST(wc3_hit_clock, instant_shot_lands_at_the_damage_point) {
     hc_check("checkShot");
 }
 
-static void hc_bolt(void) {
+/* Throws a bolt of 20 at one unit a millisecond and runs `check` once it is there. */
+static void hc_bolt(cstring_t early, cstring_t check) {
     edict_t *source = NULL, *target = NULL;
+    slkTestData_t *rows = parse_slk_string("ID;PWXL;N;E\nB;X3;Y2;D0\nC;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"DataA1\"\n"
+                                           "C;Y2;X1;K\"AHtb\"\nC;X2;K\"AHtb\"\nC;X3;K20\nE\n");
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     hc_pair(&source, &target);
     abilityitem_t item = S_AbilityItem(FS_SLKKey("AHtb"));
     spellTarget_t st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     T_ASSERT(S_AbilityMessage(source, A_EXECUTE, &MAKE(abilityCall_t, .item = &item, .target = &st)));
-    FILTER_EDICTS(m, m->inuse && m->movetype == MOVETYPE_FLYMISSILE) {
-        m->damage = 20;
-        m->velocity = 1.0f;
-    }
+    FILTER_EDICTS(m, m->inuse && m->movetype == MOVETYPE_FLYMISSILE) m->velocity = 1.0f;
+    if (early) jass_callbyname(level.vm, early, false);
+    hc_check(check);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
 }
 
-TEST(wc3_hit_clock, bolt_arrives_between_timer_expiries) {
-    hc_bolt();
-    hc_check("checkBolt");
-}
+TEST(wc3_hit_clock, bolt_arrives_between_timer_expiries) { hc_bolt(NULL, "checkBolt"); }
 
-TEST(wc3_hit_clock, earlier_timer_removes_the_bolt_target) {
-    hc_bolt();
-    jass_callbyname(level.vm, "cancelEarly", false);
-    hc_check("checkCancel");
-}
+TEST(wc3_hit_clock, earlier_timer_removes_the_bolt_target) { hc_bolt("cancelEarly", "checkCancel"); }
 #endif

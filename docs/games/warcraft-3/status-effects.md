@@ -80,6 +80,10 @@ without its effect, and a channel with its order. Tests: `games/warcraft-3/game/
 A net, Entangling Roots and Purge raise it by `S_SpellHoldTouch`, without the answer. That comes from `S_SpellHoldAnswer`
 once the hold lies, as [a held unit answers](bound-units.md#whom-it-fights).
 
+Howl of Terror and Earthquake raise nothing and are answered all the same: a victim and its friend outside the area go
+for the caster as the buff comes (`buff-events.j`, [#3178](https://github.com/saschb2b/open-work-work/issues/3178)).
+A silenced unit stands.
+
 ## Source identity and application
 
 `unit_applystatus(unit, &app)` accepts a `status_application_t` and returns the

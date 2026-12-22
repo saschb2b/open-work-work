@@ -2,7 +2,7 @@
  * A save-serialized identity thinker owns exactly one victim. It is independent
  * of ordinary Cargo Hold and of spell channels: the caster may fight and move
  * while digestion continues. */
-#include "s_skills.h"
+#include "s_cargo_query.h"
 
 #define DEVOUR_TICK_MS 1000 // milliseconds; Devour Cargo's (Advc) Dev2 is authored in hit points per second
 #define ID_DEVOUR MAKEFOURCC('A','d','e','v')
@@ -93,7 +93,10 @@ void S_DevourUnitExit(edict_t *unit) {
 /* Damage is a universal digestion drain, not an attack or another cast. The
  * ordinary attack/ability damage path intentionally cannot reach off-world
  * victims; apply Dev2 directly and issue normal unit death attribution when
- * their life reaches zero. */
+ * their life reaches zero.
+ * Fix (#3181): the drain took the life unheard. 1.29.2 raises the victim's damage
+ * event each second, 5.0 by the Kodo (buff-splash.j), and a trigger on it can
+ * end the digestion or change the amount. */
 void devour_think(edict_t *thinker) {
     edict_t *caster, *victim;
     float damage;
@@ -112,6 +115,9 @@ void devour_think(edict_t *thinker) {
     thinker->freetime = now + DEVOUR_TICK_MS;
     damage = MAX(0.0f, thinker->wait); /* Advc Dev2, stored on thinker for save/load */
     if (damage <= 0.0f) return;
+    uint32_t const serial = thinker->serial;
+    damage = G_DispatchDamageEvent(&MAKE(jassDamageEvent_t, .target = victim, .source = caster, .damage = damage), false, false);
+    if (damage <= 0.0f || thinker->serial != serial || !devour_link(thinker) || G_IsDeferredFree(victim)) return;
     if (victim->health.value > damage) {
         G_AddHealth(victim, -damage);
         return;
@@ -146,7 +152,8 @@ static bool devour_level_counts(edict_t const *victim) {
  * no room for. 1.29.2 refuses level 6 creeps, naga and demons of any owner and takes a level 6 Mountain Giant of any
  * owner (devour-levels.j), and refuses every order of a Paladin given Devour alone (spell-order-targets.j). Its side
  * is the list's, `enemy,neutral`: a Neutral Passive Footman was refused and is swallowed there (spell-order-rest.j).
- * A unit a script has paused is taken like any other (load-events.j). */
+ * A unit a script has paused is taken like any other (load-events.j).
+ * Fix (#3181): a Kodo given a cargo hold as well (Abun) still ate, and 1.29.2's refuses every order (buff-splash.j). */
 static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
     float max_level;
     uint32_t level;
@@ -158,7 +165,7 @@ static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
         (victim->s.renderfx & RF_HIDDEN) ||
         (victim->aiflags & (AI_DEVOURED | AI_SOUL_TRAPPED)) ||
         S_CargoTransportForUnit(victim) ||
-        S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) || !devour_cargo(caster) ||
+        S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) || !devour_cargo(caster) || S_CargoHoldAlias(caster) ||
         G_UnitAbilityLevel(victim, ID_DEVOUR) || G_UnitAbilityLevel(victim, ID_CREEP_DEVOUR) ||
         !S_SpellAllowsTarget(code, caster, victim)) return false;
     level = S_SpellLevel(caster, code);

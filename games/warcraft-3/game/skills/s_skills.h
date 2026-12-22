@@ -944,6 +944,7 @@ void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float seconds)
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellEndCooldown(edict_t *caster, uint32_t code);
 void S_SpellResetCooldowns(edict_t *caster);
+void S_SpellScriptResetCooldowns(edict_t *caster); /* UnitResetCooldown: ready from the next moment on */
 bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level);
 bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level);
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code);

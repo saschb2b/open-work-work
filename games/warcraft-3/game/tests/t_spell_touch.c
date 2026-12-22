@@ -14,7 +14,7 @@
 bool check_jass(cstring_t func);
 
 static char const spt_rows[] =
-    "ID;PWXL;N;E\nB;X12;Y21;D0\n"
+    "ID;PWXL;N;E\nB;X12;Y24;D0\n"
     "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Dur1\"\nC;X5;K\"HeroDur1\"\nC;X6;K\"Rng1\"\nC;X7;K\"Area1\"\n"
     "C;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"BuffID1\"\nC;X11;K\"levels\"\nC;X12;K\"DataC1\"\n"
 #define SPT_ROW(Y, CODE, AREA, A, B, BUFF) \
@@ -39,7 +39,10 @@ static char const spt_rows[] =
     SPT_ROW(18, "ACcy", 0, 1, 0, "Bcyc")
     SPT_ROW(19, "ACbn", 0, 0, 0, "BHbn")
     SPT_ROW(20, "ACtb", 0, 50, 0, "BPSE")
-    SPT_ROW(21, "ACdc", 0, 100, 0, "") "E\n";
+    SPT_ROW(21, "ACdc", 0, 100, 0, "")
+    SPT_ROW(22, "Acht", 610, 0, 0, "BNht") /* around the caster, as far as the victim and not its friend */
+    SPT_ROW(23, "AOeq", 100, 0, 0, "BOeq")
+    SPT_ROW(24, "ANsi", 100, 8, 0, "BNsi") "E\n";
 
 /* The victim's events: how many, the zeros among them, the ones with the buff on, the first one's amount. */
 static char const spt_script[] =
@@ -100,7 +103,7 @@ typedef struct {
 static edict_t *spt_unit(int data) {
     static UnitAbilities_t const skills = {
         .abilList = "Aslo,AHbn,Acri,Acrs,Afae,ANpa,Auhf,Aprg,AEer,Aens,ANdh,ANfd,AOcl,ANcl,ACfn,"
-                    "ACsl,ACcy,ACbn,ACtb,ACdc" };
+                    "ACsl,ACcy,ACbn,ACtb,ACdc,Acht,AOeq,ANsi" };
     FILTER_EDICTS(ent, ent->inuse && ent->user_data == data) {
         ent->data.UnitAbilities = &skills;
         ent->mana.value = ent->mana.max_value = 1000;
@@ -187,6 +190,32 @@ TEST(wc3_spell_touch, a_foes_spell_alerts_raises_a_zero_first_and_is_answered) {
             if (!check_jass(spt_spells[i].events)) T_STREQ(spt_spells[i].spell, spt_spells[i].events);
             if (*spt_spells[i].buff) T_ASSERT(S_UnitHasStatus(fix.victim, FS_SLKKey(spt_spells[i].buff)));
             if (spt_pings != 1 || !spt_fights(fix.mate, fix.caster)) T_STREQ(spt_spells[i].spell, "alerts and is answered");
+        }
+        spt_end(&fix);
+    }
+}
+
+/* An area spell without damage raises no event. A unit under Howl of Terror or Earthquake goes for the caster all the
+ * same, with its friend outside the area; one under Silence stands (buff-events.j, #3178). Here none of them moved. */
+TEST(wc3_spell_touch, howl_and_earthquake_are_answered_without_an_event) {
+    static struct { cstring_t spell, buff; bool answered; } const rows[] = {
+        { "Acht", "BNht", true }, { "AOeq", "BOeq", true }, { "ANsi", "BNsi", false },
+    };
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        sptFix_t fix;
+        if (spt_begin(&fix, SPT_FOE, rows[i].buff)) {
+            uint32_t const code = FS_SLKKey(rows[i].spell);
+            vec2_t const spot = { 0.0f, 0.0f };
+            fix.victim->s.origin2 = spot; /* the test world's edge had put all three on one spot */
+            fix.mate->s.origin2 = (vec2_t){ 0.0f, 200.0f };
+            fix.caster->s.origin2 = (vec2_t){ 600.0f, 0.0f };
+            T_ASSERT(i ? S_CastPointTargetSpell(fix.caster, code, &spot) : S_CastNoTargetSpell(fix.caster, code));
+            FILTER_EDICTS(ent, ent->inuse && ent->owner == fix.caster && ent->think == earthquake_think) ent->think(ent);
+            T_ASSERT(S_UnitHasStatus(fix.victim, FS_SLKKey(rows[i].buff)));
+            T_ASSERT(!S_UnitHasStatus(fix.mate, FS_SLKKey(rows[i].buff)));
+            T_ASSERT(check_jass("Silent"));
+            if (spt_fights(fix.victim, fix.caster) != rows[i].answered || spt_fights(fix.mate, fix.caster) != rows[i].answered)
+                T_STREQ(rows[i].spell, rows[i].answered ? "is answered" : "is not answered");
         }
         spt_end(&fix);
     }

@@ -705,8 +705,7 @@ void human_ability_think(edict_t *thinker) {
     }
     if (!thinker->freetime || now >= thinker->freetime) {
         uint32_t const rank = slot->rank ? slot->rank : slot->level;
-        uint32_t const damage = (uint32_t)S_SpellData(thinker->class_id, rank, 1);
-        S_SpellDamage(target, thinker->owner, damage); thinker->freetime = now + 1000;
+        S_SpellDamage(target, thinker->owner, S_SpellData(thinker->class_id, rank, 1)); thinker->freetime = now + 1000;
     }
 }
 
@@ -939,7 +938,7 @@ void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t co
         /* Retail dispel damages hostile summons, not friendly summons. */
         if (!S_SpellIsFriend(caster, target) && S_DispelIsSummoned(target) &&
             !S_SummonIsDispelImmune(target) && summon_dmg > 0.0f)
-            affected |= S_SpellDamage(target, caster, (int)summon_dmg);
+            affected |= S_SpellDamage(target, caster, summon_dmg);
         if (affected) G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     }
     /* Only Dispel Magic / Disenchant remove loose terrain Blight.  Devour Magic
@@ -996,7 +995,7 @@ BZ_ABILITY_PROC(CAbilityItemChainDispel) {
         }
         if (current->inuse && summon_damage > 0.0f && !S_SpellIsFriend(ent, current) &&
             S_DispelIsSummoned(current) && !S_SummonIsDispelImmune(current))
-            S_SpellDamage(current, ent, (int)summon_damage);
+            S_SpellDamage(current, ent, summon_damage);
         if (visited_count >= max_targets) break;
         FILTER_EDICTS(candidate, candidate != current && S_SpellIsAliveTarget(candidate) &&
                       S_SpellAllowsAreaTarget(code, ent, candidate) &&

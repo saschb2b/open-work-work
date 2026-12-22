@@ -27,7 +27,7 @@ and current order every 0.02 s (`PreloadGenEnd`), the method of
 | A stop or a new order in the cast point | No effect, no mana spent. |
 | A new order in the backswing | Cuts it: the unit moves at once. |
 | A channel | No backswing after the channel. |
-| A target out of range | The caster walks into range, then turns, waits its cast point and holds its backswing. |
+| A target out of range | The caster walks into [range](#how-far-a-spell-reaches), then turns, waits its cast point and holds its backswing. |
 
 The timings are the unit's `UnitWeapons.slk` columns (`castpt`, `castbsw`) in The Frozen Throne and its
 `UnitData.slk` columns in Reign of Chaos. Units without them in TFT's table (Sorceress, Dryad, Necromancer) fall
@@ -36,6 +36,24 @@ back to `UnitData.slk`.
 `GetUnitFacing` does not show the facing the cast waits for: it reports an eased, visual facing that trails the
 unit's own. A Priest's Heal fired `SPELL_CHANNEL` 0.15 s after the order while `GetUnitFacing` still read 46
 degrees off; the 11.7 degree tolerance holds for the facing the unit turns, not the one it reports.
+
+### How far a spell reaches
+
+**A spell at a unit counts its range from edge to edge, a spell at a point from the caster's centre.**
+`tools/parity/probes/spell-reach.j` ([#3176](https://github.com/saschb2b/open-work-work/issues/3176)) walked casters in and read
+the distance between the centres as the cast began, here less the spell's range:
+
+| At a unit | Past the range | At a point | Past the range |
+|---|---|---|---|
+| Holy Light at a Knight, Sleep, Slow at a Tauren | 57, 58, 57 | Blizzard | -2 |
+| Storm Bolt at a Footman, at a Kodo Beast | 63, 80 | Flame Strike | -3 |
+| Mana Burn, the Wand of Lightning Shield | 41, 59 | Silence | -2 |
+| Devour, a Kodo Beast at a Footman | 74 | | |
+
+The walk goes on until the step that brings the caster in, so each reads up to a step less than the two collision sizes.
+`S_SpellTargetInRange` (`skills/s_spell.c`) adds both to the range; it used to take the centres for every spell but
+those a computer player's caster aimed. A drain's leash still counts the centres. Test:
+`games/warcraft-3/game/tests/t_spell_unit_reach.c`.
 
 ### Trigger events
 

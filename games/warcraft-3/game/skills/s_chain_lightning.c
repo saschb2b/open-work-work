@@ -101,7 +101,8 @@ void chain_lightning_think(edict_t *thinker) {
         S_BounceFinish(thinker);
         return;
     }
-    S_SpellDamage(next, caster, (int)MAX(1.0f, thinker->wait));
+    /* Fix (#3182): the second bolt of rank 1 deals 85 less a tenth, 76.5 in 1.29.2; every spell cut such a rest off. */
+    S_SpellDamage(next, caster, MAX(1.0f, thinker->wait));
     G_SpawnAbilityEffectTarget(thinker->class_id, WC3_EFFECT_TARGET, 0, next, NULL, true);
     if (!--thinker->resources || !S_BounceMarkVisited(thinker, next)) {
         S_BounceFinish(thinker);
