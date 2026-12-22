@@ -1259,7 +1259,7 @@ typedef struct uiFrame_s {
     struct { float width, height; } size;
     struct {
         uint16_t index;
-        uint16_t index2;
+        uint16_t index2; // a second image, by frame type; FT_COMMANDBUTTON: added over the icon while the button is lit
         uint8_t coord[4];  // also used as animation start timestamp
     } tex;
     union {

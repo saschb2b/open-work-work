@@ -3,7 +3,8 @@
 Part of [Building construction](../building-construction.md).
 
 The green frame marks what the unit does now. [The lit button](../command-card-layout.md#the-lit-button) lists what
-1.29.2 frames. The client draws it for two reasons (`SCR_CommandButtonIsLit`, `client/cl_scrn.c`):
+1.29.2 frames, and [The look of the frame](../command-card-layout.md#the-look-of-the-frame) the picture. The client draws
+it for two reasons (`SCR_CommandButtonIsLit`, `client/cl_scrn.c`):
 
 - the server says so with `UIFLAG_ABILITY_ENGAGED`, for Stop, Hold Position, Hide and a spell the unit was ordered to cast
 - the command frame's `stat` is the ability of the selected unit's running move, `entityState_t.ability`, as for Move,

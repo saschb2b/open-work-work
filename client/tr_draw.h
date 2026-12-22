@@ -42,7 +42,6 @@ typedef struct drawImage_s {
     rect_t uv;
     color32_t color;
     float angle;
-    float uActiveGlow;
     float uRadialShade; /* generic clockwise remaining-fraction shade, 0 disables it */
     uint8_t flags;
     rect_t clip;
