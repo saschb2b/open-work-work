@@ -144,6 +144,16 @@ for each race and colour in the game.
   broken rings.
 - `t_options_multiplayer.c` (`tools/oww.py test wc3-engine 'wc3_options_multiplayer.*'`) and
   `tools/oww.py test menu 'menu_options_layout.*'`: the page in both Options screens.
+- `python3 tools/lan_pair.py --ally-plans` (`tools/lan_ally_plans.py`): real clients over UDP on (4)LostTemple, two allies
+  and an enemy. Guest1 makes one plan after another and the host watches, then they swap, since the host's own client is
+  on loopback. After each plan the run compares what the watching client was sent with what the other did, and keeps a
+  picture, in which the other's pointer, its ring round a structure and its cross on the minimap must be in its colour
+  (that takes Pillow). The one who plans has the options off and the enemy has them on: neither is ever sent a section,
+  and for the enemy the host's replay, the server's record of all it sent outside a pause, says so for the whole game.
+  Then the watcher turns the options off and on again, all of them and one by one, and the one who plans opts out of
+  being seen and in again while it watches too. With `--coop-campaign` the two machines of one player watch each other.
+  In any game with `OWW_UI_TEST=1` the console command `peers` prints what a client was sent last
+  ([diagnostic tools](../../diagnostic-tools.md)).
 
 ## Not covered
 

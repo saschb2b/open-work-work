@@ -334,6 +334,7 @@ test-lint:
 .PHONY: test-lan-pair
 test-lan-pair:
 	python3 tests/test_lan_pair.py
+	python3 tests/test_lan_ally_plans.py
 	python3 tests/test_lan_pair_rejoin_button.py
 	python3 tests/test_broadcast.py
 

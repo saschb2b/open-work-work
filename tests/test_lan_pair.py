@@ -1,6 +1,8 @@
 """tools/lan_pair.py's control of a local game: command files and how a native instance starts (no game is run)."""
 import argparse
+import itertools
 import os
+import socket
 import struct
 import sys
 import tempfile
@@ -13,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import lan_ally_plans  # noqa: E402
 import lan_pair  # noqa: E402
 import oww  # noqa: E402
 
@@ -341,6 +344,39 @@ class NativeStart(unittest.TestCase):
                 popen.call_args.kwargs["stdout"].close()
                 found = cmd[cmd.index("com_exit_with_parent") + 1] if "com_exit_with_parent" in cmd else None
                 self.assertEqual(found, wanted)
+
+    def test_hidden_windows_and_a_port_of_its_own(self):
+        """--ally-plans: a client tells its pointer only while its window has the input focus, which hidden ones do not
+        take from each other, and a port of its own keeps the guests out of another run's game on the same network."""
+        def options(**wanted: str) -> list[str]:
+            return [word for cvar, value in wanted.items() for word in ("+set", cvar, value)]
+        args = argparse.Namespace(keep=False, hidden=True, port=20123, ally_plans=True, coop_campaign=False)
+        for name, shown in (("Host", lan_ally_plans.EVERYTHING), ("Guest1", lan_ally_plans.NOTHING)):
+            self.assertEqual(lan_pair.engine_options(args, name), options(vid_hidden="1", game_port="20123", **shown))
+        # A hidden game ends with its parent unless told otherwise, and --keep's outlives the run.
+        args = argparse.Namespace(keep=True, hidden=True, port=0, ally_plans=False)
+        self.assertEqual(lan_pair.engine_options(args, "Host"), options(vid_hidden="1", com_exit_with_parent="0"))
+        self.assertEqual(lan_pair.engine_options(argparse.Namespace(keep=True), "Host"), [])
+
+    def test_a_port_that_is_held_is_passed_over(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+            other.bind(("", 0))
+            held = other.getsockname()[1]
+            with mock.patch.object(lan_pair.random, "randrange", side_effect=itertools.chain([held], range(20000, 32000))):
+                self.assertIn(lan_pair.free_port(), set(range(20000, 32000)) - {held})
+
+
+class ClosedReplay(unittest.TestCase):
+    def test_the_host_leaves_the_game_first(self):
+        """The game writes LastReplay.owr.part and closes it as LastReplay.owr only when it ends."""
+        for closes in (True, False):
+            with self.subTest(closes=closes), tempfile.TemporaryDirectory() as tmp:
+                host, results = instance(Path(tmp)), []
+                replay = host.dir / "home" / "warcraft-3" / "replays" / "LastReplay.owr"
+                replay.parent.mkdir(parents=True)
+                with mock.patch.object(host, "stop", side_effect=replay.touch if closes else None):
+                    found = lan_pair.closed_replay(host, lambda label, ok: results.append(ok) or ok)
+                self.assertEqual((found, results), (replay if closes else None, [closes]))
 
 
 class ReplayEvents(unittest.TestCase):
