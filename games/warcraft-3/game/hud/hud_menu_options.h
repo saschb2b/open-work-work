@@ -8,5 +8,7 @@
 #define MENU_OPTIONS_PAGE_COMMAND UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options_"
 
 void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *options);
+void UI_GameMenuMultiplayerCommand(edict_t *ent, uint32_t argc, cstring_t argv[]); /* wc3_menu_options_multiplayer */
+float UI_GameMenuPageListGrow(EscMenuOptionsPanel_t const *options); /* hud_menu_video.c: FDF units */
 
 #endif

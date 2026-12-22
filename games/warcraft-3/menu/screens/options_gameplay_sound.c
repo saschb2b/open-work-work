@@ -1,17 +1,17 @@
 /*
- * menu/screens/options_gameplay_sound.c — the Gameplay and Sound pages' checkboxes and scroll sliders
+ * menu/screens/options_gameplay_sound.c — the Gameplay, Sound and Multiplayer pages' checkboxes and scroll sliders
  * (docs/gameplay-and-sound-options.md).
  *
  * Each live control sets one archived cvar the client reads every frame, so it applies at once. Retail rows that set
  * nothing the engine has are hidden, and the rows below them take their FDF slots (UI_TakePlace), so the
  * pages close up with the FDF's own spacing. The Game Port box stays in options_menu.c; the Sound page's sliders,
- * popups and placement are options_sound.c's.
+ * popups and placement are options_sound.c's, the Multiplayer page itself options_graphics.c's.
  */
 #include <stddef.h>
 
 #include "../menu_screen.h"
 #include "options_local.h"
-#include "common/options_controls.h"
+#include "common/multiplayer_options.h"
 
 /* One control on this screen: its frame and its row of options_controls. */
 typedef struct {
@@ -56,7 +56,13 @@ static size_t const option_dead[] = {
     offsetof(OptionsMenu_t, MusicVolumeHighLabel),
 };
 
-static float option_shown[OPT_CONTROLS]; /* each control's value when last read from or written to its cvar */
+/* The controls on the screen, listed anew at each visit: option_controls' and the Multiplayer page's boxes. */
+static struct {
+    frameDef_t *frame;
+    optionsControl_t const *row;
+    float shown; /* its value when last read from or written to its cvar */
+} option_live[OPT_CONTROLS + MULTIPLAYER_LINE_COUNT];
+static uint32_t option_lives;
 
 static frameDef_t *OptionsPage_Frame(OptionsMenu_t const *m, size_t member) {
     return *(frameDef_t *const *)((char const *)m + member);
@@ -92,41 +98,45 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
     mi.Cvar_Set(row->cvar, text);
 }
 
+/* The control shows its cvar and is watched from now on. */
+static void OptionsPage_Add(frameDef_t *frame, optionsControl_t const *row) {
+    if (!frame) {
+        mi.Printf("Options: no control for %s\n", row->cvar);
+        return;
+    }
+    if (row->kind == OPT_SPEED && frame->Slider.MaxValue <= frame->Slider.MinValue) {
+        mi.Printf("Options: %s's slider has no range\n", row->cvar);
+        return;
+    }
+    OptionsPage_Show(frame, row);
+    option_live[option_lives].frame = frame, option_live[option_lives].row = row;
+    option_live[option_lives++].shown = OptionsPage_ControlValue(frame, row->kind);
+}
+
 /* Each live control shows its cvar; dead rows are hidden. Every Gameplay row from Enhanced Tooltips down is live, so
  * each keeps its FDF place; the Sound page places its own rows (options_sound.c). Placing again on a later visit
  * changes nothing. */
 void OptionsMenu_InitPages(OptionsMenu_t const *m) {
+    frameDef_t *multiplayer = UI_FindFrame("MultiplayerPanel");
     FOR_LOOP(i, sizeof(option_dead) / sizeof(*option_dead)) {
         frameDef_t *frame = OptionsPage_Frame(m, option_dead[i]);
         if (frame) UI_SetHidden(frame, true);
     }
-    FOR_LOOP(i, OPT_CONTROLS) {
-        optionsControl_t const *row = option_controls[i].row;
-        frameDef_t *frame = OptionsPage_Frame(m, option_controls[i].control);
-        if (!frame) {
-            mi.Printf("Options: no control for %s\n", row->cvar);
-            continue;
-        }
-        if (row->kind == OPT_SPEED && frame->Slider.MaxValue <= frame->Slider.MinValue) {
-            mi.Printf("Options: %s's slider has no range\n", row->cvar);
-            continue;
-        }
-        OptionsPage_Show(frame, row);
-        option_shown[i] = OptionsPage_ControlValue(frame, row->kind);
+    option_lives = 0;
+    FOR_LOOP(i, OPT_CONTROLS) OptionsPage_Add(OptionsPage_Frame(m, option_controls[i].control), option_controls[i].row);
+    if (!multiplayer) return; /* OptionsMenu_InitRows said why */
+    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
+        optionsLine_t const *line = &multiplayer_lines[i];
+        if (line->kind == OPTL_CHECK) OptionsPage_Add(OptionsLine_CheckBox(multiplayer, line), &options_controls[line->control]);
     }
 }
 
 /* Every frame the options screen is up: a control the player changed sets its cvar. */
-void OptionsMenu_RefreshPages(OptionsMenu_t const *m) {
-    FOR_LOOP(i, OPT_CONTROLS) {
-        optionsControl_t const *row = option_controls[i].row;
-        frameDef_t const *frame = OptionsPage_Frame(m, option_controls[i].control);
-        bool const flat = row->kind == OPT_SPEED && frame && frame->Slider.MaxValue <= frame->Slider.MinValue;
-        float value;
-        if (!frame || flat) continue;
-        value = OptionsPage_ControlValue(frame, row->kind);
-        if (value == option_shown[i]) continue;
-        option_shown[i] = value;
-        OptionsPage_Write(frame, row, value);
+void OptionsMenu_RefreshPages(void) {
+    FOR_LOOP(i, option_lives) {
+        float const value = OptionsPage_ControlValue(option_live[i].frame, option_live[i].row->kind);
+        if (value == option_live[i].shown) continue;
+        option_live[i].shown = value;
+        OptionsPage_Write(option_live[i].frame, option_live[i].row, value);
     }
 }

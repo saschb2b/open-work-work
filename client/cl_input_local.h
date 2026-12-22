@@ -2,6 +2,7 @@
 #define cl_input_local_h
 
 #include "client.h"
+#include "ui_layout.h"
 
 #include <SDL2/SDL.h>
 
@@ -20,7 +21,22 @@ bool CL_PadCursorStick(padCursor_t *cursor, vec2_t stick, float dt);
 bool CL_PadCursorTouch(padCursor_t *cursor, SDL_ControllerTouchpadEvent const *event);
 #endif
 
+/* Commands share a typed controller contract; each game decides how its player can move. One goes out with the next
+ * packet and is lost with it. */
+static inline void CL_SendInput(inputCmd_t const *cmd) {
+    MSG_WriteByte(&cls.netchan.message, clc_input);
+    MSG_WriteInput(&cls.netchan.message, cmd);
+}
+
 bool CL_InputFocused(void);
+
+/* The world and its HUD are there to be pointed at: the window has the focus, and no dialog, cinematic or loading screen
+ * is up. An order needs the keyboard as well (CL_GameplayInputReady). */
+static inline bool CL_PointerInGame(void) {
+    return CL_InputFocused() && cls.state == ca_active && cl.playerstate.client_ui_state == CLIENT_UI_GAME &&
+           !SCR_LayoutModalActive() && !CL_WindowModalActive();
+}
+
 cstring_t CL_HeldOrderWords(void);
 void CL_UpdateCursorGrab(void);
 void CL_SetCameraPosition(vec2_t position);

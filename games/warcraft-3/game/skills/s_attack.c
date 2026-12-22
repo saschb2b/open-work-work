@@ -1260,6 +1260,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     if (damage_is_lethal(target, damage)) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
+        G_DenyEvent(target, attacker); /* Deny Indicator: a kill by the unit's own side (hud_deny_text.c) */
         target->die(target, attacker);
         /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
         if (!attacker || !attack_holds_backswing(attacker))

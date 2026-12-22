@@ -2,10 +2,10 @@
  * hud_mine_workers.c — the Gold Mine Workers option (issue #565), as Reforged 2.0 added it: over each mine the number
  * of workers its harvesting player has on it (docs/games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers).
  *
- * Each player's own choice, off by default: the Options row's cl_mine_workers, which the client tells the game as
- * "userinfo cl_mine_workers <0|1>" before begin and at each change (CVAR_USERINFO, G_UserinfoCommand). The game counts
- * (S_GoldMineOfWorker) and sends a player who has it on a text tag of its own above every mine that player's workers
- * harvest; nobody else is told. The tags take game-owned ids above the script's MAX_TEXTTAGS.
+ * Each player's own choice, on until they turn it off: the Options row's cl_mine_workers, which the client tells the
+ * game as "userinfo cl_mine_workers <0|1>" before begin and at each change (CVAR_USERINFO, G_UserinfoCommand). The game
+ * counts (S_GoldMineOfWorker) and sends a player who has it on a text tag of its own above every mine that player's
+ * workers harvest; nobody else is told. The tags take game-owned ids above the script's MAX_TEXTTAGS.
  */
 #include "hud_local.h"
 
@@ -58,12 +58,14 @@ static void MineLabel_Send(mineLabel_t const *l) {
 }
 
 /* Every frame: count the workers of each player who has the option on, per mine, and tell that player what changed. A
- * player who turns it off counts none, so the labels it has are taken away. */
+ * player who turns it off counts none, so the labels it has are taken away, and so are one's in a cutscene, which hides
+ * the rest of the interface: on from the start, they stood over every mine its camera passed. */
 void G_UpdateMineWorkerLabels(void) {
     uint32_t players = 0;
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
-        uint32_t const number = game.clients[i].ps.number;
-        if ((mine_workers_clients & (1u << i)) && number < 32) players |= 1u << number;
+        player_t const *ps = &game.clients[i].ps;
+        if ((mine_workers_clients & (1u << i)) && ps->client_ui_state == CLIENT_UI_GAME && ps->number < 32)
+            players |= 1u << ps->number;
     }
     FOR_LOOP(i, MINE_LABEL_SLOTS) mine_labels[i].count = 0;
     FOR_LOOP(i, globals.num_edicts) {

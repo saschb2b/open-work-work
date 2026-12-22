@@ -272,6 +272,11 @@ runtime.
 
 `renderer/r_ents.c` uses the same flags for both hover and full selected circles (`R_RingColor`). The colours are retail's: `games/warcraft-3/renderer/r_game.c` reads `[SelectionCircle] ColorFriend`, `ColorNeutral` and `ColorEnemy` from `UI\MiscData.txt` (A,R,G,B; green, yellow and red at alpha 255 in ROC and TFT alike) once in `R_LoadAssets` into `tr.ring_color`. The selected ring takes the data's alpha; the hover (preselect) ring takes the same colour with its alpha forced to `0x80` (`WC3_HOVER_RING_ALPHA`, retail's preselect circle at `0x665000`; the selected one is `0x6654d0`). `games/warcraft-3/common/selection_circle.h` parses the palette for both the renderer and the game's target flash, so the two cannot drift. A missing `MiscData.txt` is logged and the rings take the stock colours. The cursor follows the same flags: green over a unit that carries neither flag (own or shared control), yellow over `EF_NEUTRAL`, red over `EF_HOSTILE` ([cursor rendering](cursor-rendering.md)); the client never compares owners. The name tooltip under the pointer keeps one colour for every relation, as retail does. Smart/right-click target acknowledgement is separate: it reads the exact `SelectionCircle` palette from `UI\MiscData.txt` (the relationship colour from `G_SelectionRelation` for a unit target, `ColorNeutral` for a tree or item) and sends that colour through the generic transient widget-indicator path; a targeted tree also takes `[TargetingColors] SelTargetColor` as a per-recipient model tint while the ring is lit. Retail lights a harvest or other order target only for that 1.1 s flash; selecting a worker does not light its target. See [Command feedback](command-feedback.md).
 
+What an ally has selected is a broken ring in the ally's colour outside these, one for each ally, for a player who turned
+that on ([Ally Plans](ally-plans.md)). `renderer/r_marks.c` draws them from `viewDef_t.marks` after all the viewer's own
+rings and at their height (`R_RenderRing`). A program works the dashes out for each pixel, so they have one size in the
+world around a Footman and a Town Hall.
+
 ## Control Boundary
 
 Never use `FOR_SELECTED_UNITS` for a player-issued multi-unit order. Use:
@@ -339,7 +344,10 @@ Measured in 1.29.2 with `tools/parity/probes/input-mine-select.j`
 - The key of a control group selects a builder inside its building, but no miner. Ctrl-click on a worker leaves out one
   of its type that is in the mine.
 - A miner takes orders. It comes out with its gold and walks where a right-click sent it; after Stop or Hold Position
-  it stands there instead of going back to the hall.
+  it stands there instead of going back to the hall. Its order stays `harvest` inside, and the new order's event comes
+  as it leaves the mine. A building is
+  [paid at the click](building-construction/build-cost-at-order.md#ordered-inside-a-gold-mine) and begun outside
+  (`wc3_mine_orders.*`).
 
 A Blademaster stays in its player's selection while Mirror Image hides it, and another player's leaves it: see
 [While it is hidden](illusions.md#while-it-is-hidden).

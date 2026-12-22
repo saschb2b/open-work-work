@@ -79,13 +79,17 @@ void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
     SV_SendSignonPage(cl, next);
 }
 
-/* The lowest view number no other spawned connection of this player holds: the first machine to begin is view 0. */
+/* The lowest view number no other connection of this player holds. View 0 is the host's machine's, kept free while that
+ * still loads: the game leaves to it what is the host's alone, the player's name and the end of a scene. The first
+ * machine to begin took it, so a guest that had loaded sooner went by the host's name and could skip the host's scene.
+ * On a player the host does not play, the first machine to begin is view 0. */
 static uint32_t SV_FreeView(client_t const *cl) {
     uint32_t used = 0;
     FOR_LOOP(i, svs.num_clients) {
         client_t const *other = &svs.clients[i];
-        if (other != cl && other->state == cs_spawned && other->playernum == cl->playernum && other->view < 32)
-            used |= 1u << other->view;
+        if (other == cl || other->playernum != cl->playernum) continue;
+        if (other->state == cs_connected && other->netchan.remote_address.type == NA_LOOPBACK) used |= 1;
+        if (other->state == cs_spawned && other->view < 32) used |= 1u << other->view;
     }
     uint32_t view = 0;
     while (used & (1u << view)) view++;
@@ -308,6 +312,9 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     }
     /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
     if (!client->edict) return;
+    /* The player's preferences come before "begin", in one message with it, and are the view's that begin will give this
+     * connection. It had none yet, so a co-op guest's went to view 0, the host's. */
+    if (client->state != cs_spawned) client->view = SV_FreeView(client);
     SV_ClientView(client, CLIENT_VIEW_ENTER); /* a select or an order acts in this machine's selection */
     sv.command_client = client;
     ge->ClientCommand(client->edict, argc, argv);

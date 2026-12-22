@@ -28,6 +28,7 @@ typedef enum {
     OPTIONS_PANEL_SOUND,
     OPTIONS_PANEL_INTERFACE,
     OPTIONS_PANEL_HOTKEYS,
+    OPTIONS_PANEL_MULTIPLAYER,
 } optionsPanel_t;
 
 static cstring_t const opts_lft[] = {
@@ -37,6 +38,7 @@ static cstring_t const opts_lft[] = {
     "GraphicsPanel",
     "InterfacePanel",
     "HotkeysPanel",
+    "MultiplayerPanel",
     NULL,
 };
 
@@ -270,6 +272,7 @@ static void OptionsMenu_SetPanel(optionsPanel_t panel) {
     OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
     OptionsMenu_SetHidden(UI_FindFrame("InterfacePanel"), panel != OPTIONS_PANEL_INTERFACE);
     OptionsMenu_SetHidden(UI_FindFrame("HotkeysPanel"), panel != OPTIONS_PANEL_HOTKEYS);
+    OptionsMenu_SetHidden(UI_FindFrame("MultiplayerPanel"), panel != OPTIONS_PANEL_MULTIPLAYER);
 }
 
 static void OptionsMenu_Init(void) {
@@ -292,7 +295,7 @@ static void OptionsMenu_Shutdown(void) {
 
 static void OptionsMenu_Refresh(int msec) {
     (void)msec;
-    OptionsMenu_RefreshPages(&options_menu);
+    OptionsMenu_RefreshPages();
     OptionsMenu_RefreshSound(&options_menu);
     OptionsMenu_RefreshGamma(&options_menu);
 }
@@ -339,6 +342,13 @@ void OptionsMenu_ShowInterface(void) {
  * its own transition, as page 3 does Graphics and 5 Hotkeys. It lives here because menu_main.c is at its size limit. */
 void M_ShowOptionsInterface(void) {
     UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 4, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
+}
+
+static void OptionsMenu_ShowMultiplayer(void) { OptionsMenu_SetPanel(OPTIONS_PANEL_MULTIPLAYER); }
+
+/* menu_options_multiplayer: what allies see of each other's plans (common/multiplayer_options.h), glue page 6. */
+void M_ShowOptionsMultiplayer(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 6, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowMultiplayer);
 }
 
 void OptionsMenu_ShowHotkeys(void) {

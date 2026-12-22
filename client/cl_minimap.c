@@ -1,6 +1,7 @@
 #include "client.h"
 #include "cl_clock.h"
 #include "cl_input_local.h"
+#include "cl_peers.h"
 
 #define CL_MINIMAP_PING_COUNT 16 // markers; bounds simultaneous transient minimap attention effects
 #define CL_MINIMAP_RECENT_COUNT 8 // positions; bounds Warcraft-style recent-alert Space recall
@@ -136,14 +137,16 @@ static void CL_DrawMinimapPings(void) {
     }
 }
 
-/* Draw the server-authored minimap frame and all transient attention markers. */
+/* Draw the server-authored minimap frame, all transient attention markers and the other players' pointers. */
 void CL_LayoutDrawMinimap(uiFrame_t const *frame, rect_t const *screen) {
     /* bool is a byte and truncated bit 15 to zero, selecting the unloaded gameplay texture. */
     bool preview = frame->flagsvalue & UIFLAG_MINIMAP_PREVIEW;
     texture_t const *terrain = !preview && frame->tex.index && frame->tex.index < MAX_IMAGES
                              ? cl.pics[frame->tex.index] : NULL;
     re.DrawMinimap(screen, preview ? frame->text : NULL, terrain);
-    if (!preview) CL_DrawMinimapPings();
+    if (preview) return;
+    CL_DrawMinimapPings();
+    CL_DrawPeersMinimap();
 }
 
 /* Left-click (or click-drag) on the minimap recenters the camera there, or gives a waiting command its point. The

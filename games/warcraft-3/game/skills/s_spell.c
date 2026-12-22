@@ -3,6 +3,7 @@
 #include "s_channel_end.h"
 #include "s_form_autocast.h"
 #include "s_hit_clock.h"
+#include "player/ally_plans.h"
 #include "units/script_order.h"
 #include "hud/command_card_refresh.h"
 #ifdef BZ_TESTS
@@ -112,9 +113,6 @@ BZ_ABILITY_PROC(CAbilitySimpleSpell) {
     case A_COMMAND:
         if (!call->entity) return false;
         spell_cmd(call->entity);
-        return true;
-    case A_TARGET_MODE_EXIT:
-        S_SpellCursorSplat(call->entity, 0.0f);
         return true;
     case A_VALIDATE: return true;
     /* A toggle whose procedure keeps no other state is on while it holds its own status (Magic Defense, Poison
@@ -920,6 +918,7 @@ void S_SpellCursorSplat(edict_t *clent, float radius) {
         radius = 0.0f;
     }
     G_QuickCastArea(clent, radius);
+    G_PlanArea(clent, image, radius);
     gi.Write(PF_BYTE, &(int32_t){ svc_cursor_splat });
     gi.Write(PF_SHORT, &image);
     gi.Write(PF_FLOAT, &radius);
@@ -2838,19 +2837,17 @@ bool S_SpellEntityTarget(edict_t *clent, edict_t *target) {
              spell_ability_entity_target_selected(clent, target));
 }
 
-static void spell_target_mode_exit(edict_t *clent) {
-    abilityitem_t item = S_AbilityItem(S_SpellCurrentCode(clent, 0));
-    abilityCall_t call = MAKE(abilityCall_t, .item = &item, .entity = clent);
-    if (item.ability) S_AbilityMessage(G_GetMainSelectedUnit(clent->client), A_TARGET_MODE_EXIT, &call);
-}
-
-/* The generic command/HUD paths can clear target selection without knowing
- * which ability owns its cursor presentation. Dispatch cleanup through the
- * active ability while its target callback is still available. */
+/* The open target mode, whosever it is, is over: the circle and the building it left under the cursor go, and no click
+ * is its any more. Only a spell was told to take its circle back before, so Attack Ground's stayed when another unit was
+ * selected, and a spell's or a Tiny item's stayed under an item picked up or aimed over it, for the player and its
+ * allies. */
 void S_AbilityTargetModeExit(edict_t *clent) {
-    if (!clent || !clent->client ||
-        (!clent->client->menu.on_entity_selected && !clent->client->menu.on_location_selected)) return;
-    spell_target_mode_exit(clent);
+    menu_t *menu = clent && clent->client ? &clent->client->menu : NULL;
+    if (!menu || (!menu->on_entity_selected && !menu->on_location_selected)) return;
+    S_SpellCursorSplat(clent, 0.0f);
+    spell_tiny_cursor_clear(clent);
+    menu->on_entity_selected = NULL, menu->on_location_selected = NULL;
+    menu->supports_order_queue = menu->order_queue_chained = false;
 }
 
 bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target) {
@@ -3802,10 +3799,12 @@ static void spell_cursor_area(edict_t *clent, edict_t *caster, abilityitem_t con
     S_SpellCursorSplat(clent, area);
 }
 
-/* Resolve the point cursor before opening target mode so a missing Tiny Structure has no dead Cancel button. */
+/* Resolve the point cursor before opening target mode so a missing Tiny Structure has no dead Cancel button. A mode still
+ * open ends before that, as the Cancel button would take the new building away with whatever that one left. */
 static void spell_arm_point_command(edict_t *clent, edict_t *caster, abilityitem_t *item) {
     ability_t const *spell = item->ability;
     uint32_t const code = item->code;
+    S_AbilityTargetModeExit(clent);
     if (spell_is_tiny_structure(spell) && !spell_tiny_cursor_show(clent, caster, code)) {
         fprintf(stderr, "spell_cmd: Tiny Structure '%.4s' has no buildable UnitID\n", (cstring_t)&code);
         return;

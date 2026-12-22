@@ -25,6 +25,36 @@ Not measured: `RemoveUnit` on the worker (treated like death here), and a queued
 (refunded here, like a refused arrival). In the first runs the Barracks orders were refused because their sites
 touched unexplored ground, "Must explore there first." (#1972); the probes now turn fog and black mask off.
 
+## Ordered inside a Gold Mine
+
+Measured in 1.29.2 with `tools/parity/probes/build-from-mine.j`
+([#3328](https://github.com/saschb2b/open-work-work/issues/3328)): a script orders a Peasant with 1000 gold and lumber
+0.3 s after it went into a Gold Mine. In every case it stays its full 1.0 s inside, keeps `harvest` as its order until
+then and comes out with its gold.
+
+| Order inside | Answer | Purse | As the Peasant comes out |
+|---|---|---|---|
+| a Farm | yes | 920/980 at once | the issued-order event, then it walks to the site and builds |
+| a Farm, 0.2 s later another | yes, yes | 920/980 both times: the first is paid back | the second Farm's event alone, and that Farm is built |
+| a Farm, 0.2 s later `stop` or `move` | yes, yes | 1000/1000 again at once | the later order's event alone; it stands, or walks |
+| `move`, 0.2 s later a Farm | yes, yes | 920/980 at once | the Farm's event alone |
+| a Farm with 10 gold in hand | **yes** | unchanged | the Farm's event; it stands there without an order |
+| a Farm on the mine | no | unchanged | nothing, the harvest goes on |
+
+A player's click on a site is taken the same way (`input-mine-select.j`, stage 24), and so are a right-click, Stop and
+Hold Position: each raises its event as the worker comes out, not at the click
+([orders inside](../selection-and-control.md#inside-a-mine-or-a-transport)).
+
+Ours refused the player's click, pulled the worker out at once for a script's build order, without its gold, and
+raised the events of the other orders at once.
+
+Outside a mine 1.29.2 raises the event of a script's build order first and takes the cost after it (1000/1000 inside the
+trigger, 920/980 as the native returns). Ours takes the cost first
+([#3360](https://github.com/saschb2b/open-work-work/issues/3360)).
+
+Not measured: a site that somebody takes while the Peasant is still inside. The cost comes back there and the harvest
+goes on.
+
 ## How it works
 
 - `G_ExecuteBuildOrder` (`skills/s_build.c`) charges through `G_ChargeBuilding` once the order is accepted and sets
@@ -37,9 +67,12 @@ touched unexplored ground, "Must explore there first." (#1972); the probes now t
 - At arrival `build_build` also clears the indicator, which refunds; it then revalidates placement and command state
   and takes the cost again with `G_ChargeBuilding`, all in one frame. A refused arrival therefore ends refunded with
   no extra code, and the purse never shows the round trip.
-- A Shift-queued site is charged at the click in `G_IssueUnitBuildOrder`, and refused there if it cannot be paid.
+- A Shift-queued site is charged at the click by `build_queue_site`, and refused there if it cannot be paid.
   `CAbilityBuild` gives the cost back on `A_QUEUE_ORDER_CANCEL` (Stop, any unqueued order, death, removal) and on
   `A_QUEUE_ORDER_START`, where `G_ExecuteBuildOrder` takes it again in the same frame.
+- A worker inside a Gold Mine gets its site as a queued entry too (`build_order_in_mine`), after the entries it had
+  unless Shift is held. The entry of a script's order without the money has no indicator, so nothing is paid back.
 - `build_paid` is saved with the raw orders record (save version 248, browser 108).
 
-Tests: `tools/oww.py test wc3-engine 'wc3_build_cost.*'` (`games/warcraft-3/game/tests/t_build_cost_at_order.c`).
+Tests: `tools/oww.py test wc3-engine 'wc3_build_cost.*'` (`games/warcraft-3/game/tests/t_build_cost_at_order.c`) and
+`'wc3_mine_orders.*'` (`games/warcraft-3/game/tests/t_mine_orders.c`).

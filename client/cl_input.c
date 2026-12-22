@@ -1,5 +1,6 @@
 #include "cl_input_local.h"
 #include "cl_control_groups.h"
+#include "cl_peers.h"
 #include "cl_replay.h"
 #include "ui_layout.h"
 #include "client/cl_editor.h"
@@ -492,6 +493,7 @@ static void CL_AddUITestCommands(void) {
     Cmd_AddCommand("click_at", CL_ClickAt_f);
     Cmd_AddCommand("mouse_at", CL_MouseAt_f);
     Cmd_AddCommand("key_press", CL_KeyPress_f);
+    Cmd_AddCommand("peers", CL_Peers_f);
     CL_EditorInputInit(); /* ed_move, ed_click, ed_key, ed_type, ...: tools/oww_input.py's verbs (cl_editor_input.c) */
 }
 
@@ -1498,12 +1500,6 @@ static void CL_GamepadFrame(float dt) {
     }
 }
 
-/* Commands share a typed controller contract; each game decides how its player can move. */
-static void CL_SendInput(inputCmd_t const *cmd) {
-    MSG_WriteByte(&cls.netchan.message, clc_input);
-    MSG_WriteInput(&cls.netchan.message, cmd);
-}
-
 /* A game may publish player-local camera preferences without teaching the
  * universal client its cvar names. Send them before `begin` so the game can
  * apply them to the initial server-authored camera sample. */
@@ -2466,14 +2462,7 @@ bool CL_PlacementPointer(vec2_t *at) {
     return true;
 }
 
-bool CL_GameplayInputReady(void) {
-    if (!input.focus || cls.key_dest != key_game || cls.state != ca_active ||
-        cl.playerstate.client_ui_state != CLIENT_UI_GAME) {
-        return false;
-    }
-    if (SCR_LayoutModalActive() || CL_WindowModalActive()) return false;
-    return true;
-}
+bool CL_GameplayInputReady(void) { return cls.key_dest == key_game && CL_PointerInGame(); }
 
 /* A drag or a directional navigation mode keeps ownership until it ends. */
 static bool CL_GamepadPointerReady(void) {
@@ -2766,6 +2755,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     CL_FlushPinch();
     if (hover_update_pending && !gamepad.cursor.active) CL_UpdateHover((float)hover_motion.x, (float)hover_motion.y);
     CL_InputFrame();
+    CL_ReportPointer();
 }
 
 void CL_Input(void) {

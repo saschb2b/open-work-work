@@ -13,6 +13,7 @@
 #include <zlib.h>
 
 #include "../../client/client.h"
+#include "../../client/cl_peers.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #endif
@@ -109,8 +110,17 @@ void CON_printf(cstring_t fmt, ...) {
     va_end(args);
 }
 bool CL_GameplayInputReady(void) { return cls.state == ca_active && cls.key_dest == key_game; }
-bool CL_MouseOverGameplayUI(void) { return false; }
+bool test_input_focused, test_mouse_over_ui; /* the window has the keyboard; the pointer is over the HUD */
+bool CL_InputFocused(void) { return test_input_focused; }
+bool CL_MouseOverGameplayUI(void) { return test_mouse_over_ui; }
 bool CL_PlacementPointer(vec2_t *at) { (void)at; return cl.cursorEntity != NULL; }
+bool CL_PlacementPoint(float x, float y, vec3_t *point) { return re.TraceLocation(&cl.viewDef, x, y, point); }
+/* What other players show goes into the scene lists of client/cl_view.c, which is not linked: counted, the last kept. */
+uint32_t test_scene_entities, test_scene_decals;
+renderEntity_t test_scene_entity;
+renderDecal_t test_scene_decal;
+void V_AddEntity(renderEntity_t *ent) { test_scene_entity = *ent; test_scene_entities++; }
+void V_AddDecal(renderDecal_t *decal) { test_scene_decal = *decal; test_scene_decals++; }
 cstring_t CL_HeldOrderWords(void) { return ""; } /* no key is held here; cl_input.c, which reads them, is not linked */
 vec2_t CL_MouseScroll(void) { return (vec2_t){0}; }
 bool CL_MovieKeyEvent(keyCode_t key, bool down) { (void)key; (void)down; return false; }
@@ -264,7 +274,10 @@ void test_client_stubs_init(void) {
     memset(&mouse, 0, sizeof(mouse));
     test_fow_upload_calls = 0;
     test_cursor_draw_calls = 0;
-    test_mouse_captured = false;
+    test_mouse_captured = test_mouse_over_ui = false;
+    test_input_focused = true;
+    test_scene_entities = test_scene_decals = 0;
+    CL_ClearPeers();
     test_client_realtime = test_cursor_time = 0;
     test_cursor_tint = COLOR32_WHITE;
     test_forwarded_command[0] = '\0';

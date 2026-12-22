@@ -182,7 +182,8 @@ therefore remains render-only; generic passive-frame hover handling owns the sta
 ## Game timer
 
 An optional elapsed-game timer, h:mm:ss, centred under the clock dial (issue #564). 1.29.2 has none; Reforged 2.0
-added one, toggled in Options or with `/time`. It is off by default, so the HUD stays retail's, and each player's own:
+added one, toggled in Options or with `/time`. It is each player's own, on until they turn it off, as the
+[owner decided](../../project-decisions.md#beyond-retail) for such additions:
 
 - **The choice.** Options, Interface, Game Timer sets the client's `cl_game_timer` (`gameplay_rows`, both Options
   screens). The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
@@ -201,8 +202,8 @@ added one, toggled in Options or with `/time`. It is off by default, so the HUD 
   the server is paused, and a loaded game shows the time it was saved at (`level.framenum` is in the save). The
   client's `UI_STAT_GAME_CLOCK_TEXT` binding draws the stat as `%u:%02u:%02u`, so the layout is sent once.
 
-Tests: `wc3_game_timer.*` (`games/warcraft-3/game/tests/t_game_timer.c`: off by default, the option, `/time`, a save,
-the in-game row), `client_layout.game_clock_text_is_h_mm_ss` and `client_userinfo.*` (`client/cl_userinfo.c`).
+Tests: `wc3_game_timer.*` (`games/warcraft-3/game/tests/t_game_timer.c`: turned off, the option, `/time`, a save, the
+in-game row), `client_layout.game_clock_text_is_h_mm_ss` and `client_userinfo.*` (`client/cl_userinfo.c`).
 
 ## DNC Lighting
 

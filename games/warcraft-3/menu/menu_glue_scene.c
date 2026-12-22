@@ -113,9 +113,9 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
     } },
     [UI_GLUE_OPTIONS] = { .name = "Options", .tabs = {
         [1] = { "Options Stand Alternate", "Options Morph", "Options Morph Alternate" },
-        /* Right only: Options' own box holds Gameplay, Video and Sound; with Graphics there are four, and
-         * MainMenu's pose of the same box is the tallest that fits them, with room for one more. */
-        [UI_GLUE_OPTIONS_TALL] = { "MainMenu Stand", "MainMenu Birth", "MainMenu Death" },
+        /* Right only: Options' own box holds Gameplay, Video and Sound, MainMenu's pose of it two more. The six pages
+         * need the pre-game chat's, which begins a tab higher above the same OK and Cancel box. */
+        [UI_GLUE_OPTIONS_TALL] = { "MultiplayerPreGameChat Stand", "MultiplayerPreGameChat Birth", "MultiplayerPreGameChat Death" },
     } },
     [UI_GLUE_MULTIPLAYER_PRE_GAME_CHAT] = { .name = "MultiplayerPreGameChat", .tabs = {
         [1] = { "MultiplayerSubmenu Morph@1.0000", "MultiplayerSubmenu Morph", "MultiplayerSubmenu Morph Alternate" },
@@ -135,7 +135,7 @@ static glueMotion_t const *const motion[UI_GLUE_PANEL_COUNT][UI_GLUE_SIDE_COUNT]
     [UI_GLUE_REALM_SELECTION] = {{&motion_realm}, {&motion_main}},
     [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main, &motion_realm},
                                {&motion_main, &motion_chatnav, NULL, &motion_main}},
-    [UI_GLUE_OPTIONS] = {{&motion_opts, &motion_tab}, {&motion_opts, NULL, &motion_main}},
+    [UI_GLUE_OPTIONS] = {{&motion_opts, &motion_tab}, {&motion_opts, NULL, &motion_chatnav}},
     [UI_GLUE_MULTIPLAYER_PRE_GAME_CHAT] = {{&motion_chat, &motion_chat}, {&motion_chatnav}},
     [UI_GLUE_BATTLENET_CUSTOM] = {{&motion_lan, &motion_create, &motion_lan}, {&motion_lannav}},
 };

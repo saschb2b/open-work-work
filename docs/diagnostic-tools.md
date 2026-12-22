@@ -210,6 +210,7 @@ echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= 
 | `click_at <x> <y>` | Clicks window pixels, e.g. a map's dialog buttons (needs `OWW_UI_TEST=1`) |
 | `mouse_at <x> <y>` | Moves the pointer to window pixels without a click, e.g. to aim a spell's preview (needs `OWW_UI_TEST=1`) |
 | `key_press <key> <1\|0>` | Presses (1) or lets go (0) of a letter or digit key through the real key path: hotkeys, Quick Cast's release (needs `OWW_UI_TEST=1`) |
+| `peers` | What the server showed this client of other players' screens ([Ally Plans](games/warcraft-3/ally-plans.md)): `PEERS frames= reports= own=<on>,<x>,<y> pointers= ghosts= marks=` counts the frames that had any and the reports of its own pointer, then a `PEER`, `PEER_GHOST` or `PEER_MARK` line per record of the newest (to stderr; needs `OWW_UI_TEST=1`) |
 
 A plain `+map` keeps every user slot of the map as a human player, so a map that removes the units of empty slots
 keeps them all. To start as the single-player Custom Game screen does, run its lobby commands

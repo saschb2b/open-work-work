@@ -2571,17 +2571,17 @@ static void Com_Test_f(void) {
  * config.cfg, autoexec.cfg. */
 void Com_ExecConfigs(void) {
     PATHSTR cfg;
-    Key_BeginConfigs();
+    Key_BeginConfigs(), Cvar_BeginConfigs();
     /* Shipped game defaults (bindings, per-game cvars): share/<game>/config.cfg. */
     if (snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME) < (int)sizeof(cfg)) Cvar_LoadConfig(cfg);
     Cbuf_Execute();
     /* Writable user config (~/.local/share/<game>/config.cfg, or the
      * share/<game>/ copy when no writable home is available: that one is written whole, its defaults are not kept). */
     bool const own = strcmp(cfg, Cvar_String("config", "")) != 0;
-    if (own) Key_KeepDefaults();
+    if (own) Key_KeepDefaults(), Cvar_KeepDefaults();
     Cvar_LoadConfig(Cvar_String("config", ""));
     Cbuf_Execute();
-    if (own) Key_DropRetired();
+    if (own) Key_DropRetired(), Cvar_DropOldDefaults();
     FS_UserPath("autoexec.cfg", cfg, sizeof(cfg));
     Cvar_LoadConfig(cfg);
     Cbuf_Execute();

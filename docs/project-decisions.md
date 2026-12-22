@@ -12,6 +12,17 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
   Dependabot, target dev. [Releases](releasing.md) fast-forward main from dev and tag it with an annotated
   vX.Y.Z. Versions use 0.MINOR.PATCH with minor for features and patch for fixes.
 
+## Beyond retail
+
+- **2026-12-22** — Quality-of-life features that 1.29.2 does not have are opt-out, because they enrich the game so
+  much: on from the start, and each player can turn them off in Options. They are
+  [Ally Plans](games/warcraft-3/ally-plans.md), the count of
+  [workers over a gold mine](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers), the
+  [game timer](games/warcraft-3/time-of-day.md#game-timer) and the
+  [Deny Indicator](games/warcraft-3/deny-indicator.md). Who played before gets them too
+  ([changed defaults](architecture/runtime.md#changed-defaults)). The decision does not name Quick Cast, the Modern HUD
+  and Reforged's player colours. They change what a key does or how the whole game looks, and are still off at first.
+
 ## Launcher and editor
 
 - **2026-12-02** — A single [launcher](first-run-setup.md) opens at every start and owns updates.

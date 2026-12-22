@@ -142,5 +142,30 @@ class GameLayoutTest(unittest.TestCase):
                          [f"{lint.GAME_DIR}core/g_bot.c: the domain map puts g_bot.c in ai/"])
 
 
+class FunctionSizeTest(unittest.TestCase):
+    LONG = lint.FUNCTION_LIMIT + 1
+
+    def findings(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a.c").write_text(text, encoding="utf-8", newline="\n")
+            old_root, lint.ROOT = lint.ROOT, Path(tmp)
+            lint.read_text.cache_clear()
+            try:
+                return list(lint.check_function_size(["a.c"]))
+            finally:
+                lint.ROOT = old_root
+                lint.read_text.cache_clear()
+
+    def test_a_long_body_is_reported(self):
+        body, finding = "    x++;\n" * self.LONG, f"a.c: f() over {lint.FUNCTION_LIMIT} lines"
+        self.assertEqual(self.findings(f"void f(void) {{\n{body}}}\n"), [finding])
+        self.assertEqual(self.findings(f"void f(int a,\n       int b) {{\n{body}}}\n"), [finding])
+
+    def test_a_table_is_not_the_body_of_the_one_line_function_above_it(self):
+        rows = '    { "f", f },\n' * self.LONG
+        self.assertEqual(self.findings(f"void f(void) {{ x++; }}\n\ncommand_t table[] = {{\n{rows}}};\n"), [])
+        self.assertEqual(self.findings(f"void f(int a,\n       int b) {{ x++; }}\n\ncommand_t table[] = {{\n{rows}}};\n"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

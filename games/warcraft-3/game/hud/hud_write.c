@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "hud_local.h"
+#include "player/ally_plans.h"
 #include "player/smart_tree.h"
 #include "skills/rally_click.h"
 #include "hud_utils.h"
@@ -719,11 +720,11 @@ void UI_CloseWindow(edict_t *ent, uint32_t id) {
     gi.unicast(ent);
 }
 
-void UI_UpdateCursorPresentation(gameClient_t *client) {
+/* The pointer the client's own command state calls for: its model, how it is used now and what a click means. */
+static void WriteCursorStats(gameClient_t *client) {
     cstring_t path;
     edict_t *item;
     gameInventoryItem_t icon;
-    if (!client) return;
     G_UpdateItemDrag(client);
     path = Theme_PlayerString(client, "Cursor", NULL);
     client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL] = path && *path ? GI_ModelIndex(&gi, path) : 0;
@@ -766,4 +767,10 @@ void UI_UpdateCursorPresentation(gameClient_t *client) {
         if (!places)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_MINIMAP_POINT;
     }
+}
+
+void UI_UpdateCursorPresentation(gameClient_t *client) {
+    if (!client) return;
+    WriteCursorStats(client);
+    G_PlanCursor(client); /* allies are shown the same pointer (player/g_ally_plans.c) */
 }

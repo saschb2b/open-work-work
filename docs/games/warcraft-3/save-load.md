@@ -254,6 +254,17 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 324 (browser 184) saves what holds each handle number, the free numbers and those that wait for their step
+([when a number is used again](handle-numbers.md#when-a-number-is-used-again), #2897). They come last, after the AI
+scripts (`G_JassNumberSnapshot`). Each hashtable entry keeps its handle's number, also where the object is gone. JSVM
+snapshot version 20 saves with each number which of its owners the value means, and the numbers a sleeping thread holds.
+Regression: `wc3_handle_reuse.a_save_keeps_the_free_and_the_waiting_numbers`.
+
+Version 323 (browser 183) has queued build orders without an indicator, which are not paid and give nothing back, and
+keeps the id of a Stop or Hold Position that waits for the exit from a Gold Mine
+([ordered inside a Gold Mine](building-construction/build-cost-at-order.md#ordered-inside-a-gold-mine), #3328).
+The layout is that of version 322. Regression: `wc3_mine_orders.a_save_keeps_what_was_paid_inside`.
+
 Version 322 (browser 182) adds `unitState_t.form_type` and `form_autocast`, the type a unit turned from last and the
 autocast it had on then ([each form keeps its own switch](form-autocast.md#each-form-keeps-its-own-switch), #3324).
 Regression: `wc3_form_autocast.a_save_keeps_the_other_forms_switch`.
@@ -925,13 +936,14 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 17, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 20, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
 - a separate tag for unassigned local values, so a restored coroutine distinguishes them from explicitly assigned nulls;
 - shared-handle identity by stable native-domain ID;
-- public IDs for timers, groups, locations, triggers, forces and rects, including typed retired identities;
+- each handle's [number](handle-numbers.md) with which of its owners the value means, also for a retired one, and a separate tag where its living object goes by another number now;
+- the numbers a sleeping coroutine holds of its destroyed trigger and removed trigger unit;
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, and converted value objects;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;
 - sleeping coroutine frames as function names, body and statement token ordinals, locals, loop counters, wake delay, and event context, including scalar and optional point spell response data.
@@ -1107,7 +1119,7 @@ Do not replace JASS VM `HANDLE` / `LPCJASSFUNC` / `LPEDICT` fields with integers
 - Host-owned natives (`unit`, `widget`, `item`, `player`, `quest`, `trigger`, `group`, `timer`, `timerdialog`, `event`, `weathereffect`) snapshot as stable ordinals through `G_SaveJassHandle` / `G_LoadJassHandle`.
 - Stale host-owned handles are normalized to null at the save boundary, including handles retained by yielded coroutine/event contexts. Removed units can outlive their edict only as stale JASS pointers; they must not make an otherwise valid save fail. A missing host codec or snapshot I/O failure remains fatal.
 - A pointer alone cannot tell a removed unit from the unit `G_Spawn` later put in its slot. `jassref_t.serial` holds the edict's `serial` from when the handle was pushed; a handle whose serial no longer matches its slot is stale, `jass_checkhandle` gives null for it and the snapshot writes it as null, even though `G_SaveJassHandle` would find a live edict there.
-- Hashtable `HT_HANDLE` entries follow the same rule through `hashtableEntry_t.serial`, recorded by `Save*Handle`: `WriteHashtableEntry` writes an entry whose serial no longer matches its slot as null (id `-1`), and `ReadHashtableEntry` sets the serial from the restored edict. The serial itself is not written, so the entry's layout and the save version are unchanged; before, such an entry was written with the id of the unit that took the slot.
+- Hashtable `HT_HANDLE` entries follow the same rule through `hashtableEntry_t.serial`, recorded by `Save*Handle`: `WriteHashtableEntry` writes an entry whose serial no longer matches its slot as null (id `-1`), and `ReadHashtableEntry` sets the serial from the restored edict. The serial itself is not written; before, such an entry was written with the id of the unit that took the slot. Since version 324 every entry keeps its handle's number, the null ones too, because it holds that number until it is removed.
 - VM-owned payloads (sounds, rects, locations, forces, game caches) snapshot identity plus bytes.
 - `code` / trigger actions snapshot as function names, the analog of Q2 `F_FUNCTION` without a relocated code segment.
 

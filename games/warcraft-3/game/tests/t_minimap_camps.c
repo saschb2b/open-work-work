@@ -10,6 +10,7 @@
 #include "../g_minimap_markers.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/game_datagram.h"
+#include "common/peers.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);

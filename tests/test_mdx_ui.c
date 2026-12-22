@@ -7,6 +7,7 @@ refImport_t ri;
 mat4_t node_matrices[MDX_MAX_NODES];
 static viewDef_t drawn;
 static uint32_t drawn_frame, drawn_skin_slot;
+static float drawn_scale;
 static texture_t const *drawn_skin;
 static particlePerf_t particle_perf;
 void R_ProfileParticles(particlePerf_t const *stats) { particle_perf = *stats; }
@@ -100,7 +101,7 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 #include "games/warcraft-3/renderer/r_weather_cells.c"
 #include "games/warcraft-3/renderer/r_lightning.c"
 
-void R_RenderView(void) { drawn = tr.viewDef; drawn_frame = tr.viewDef.entities[0].frame; drawn_skin = tr.viewDef.entities[0].skin; drawn_skin_slot = tr.viewDef.entities[0].skin_slot; R_UpdateParticles(); }
+void R_RenderView(void) { drawn = tr.viewDef; drawn_frame = tr.viewDef.entities[0].frame; drawn_scale = tr.viewDef.entities[0].scale; drawn_skin = tr.viewDef.entities[0].skin; drawn_skin_slot = tr.viewDef.entities[0].skin_slot; R_UpdateParticles(); }
 
 mdlx_state_t mdlx;
 rect_t R_UISceneRect(void) { return (rect_t){0, 0, 0.8f, 0.6f}; }
@@ -656,6 +657,19 @@ TEST(mdx_ui, sprite_animation_epoch) {
     MDLX_DrawSpriteInstance(&sprite, COLOR32_WHITE);
     T_EQ(drawn_frame, 4883);
     T_EQ(tr.viewDef.time, 1484);
+}
+
+/* Another player's cursor is the race's own, only smaller (r_peer_cursor.c); every other sprite leaves its scale at 0. */
+TEST(mdx_ui, sprite_scale_is_the_models_size_unless_set) {
+    mdxSequence_t seq = { .name = "Normal", .interval = {333, 533} };
+    mdxModel_t mdx = { .sequences = &seq, .num_sequences = 1 };
+    model_t model = { .mdx = &mdx };
+    drawSprite_t sprite = { .model = &model, .anim = "Normal" };
+    MDLX_DrawSpriteInstance(&sprite, COLOR32_WHITE);
+    T_FEQ(drawn_scale, 1, 0.0001f);
+    sprite.scale = 0.75f;
+    MDLX_DrawSpriteInstance(&sprite, COLOR32_WHITE);
+    T_FEQ(drawn_scale, 0.75f, 0.0001f);
 }
 
 /* Maiev's authored portrait has numbered idle/talk variants, never exact names. */

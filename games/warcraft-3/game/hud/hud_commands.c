@@ -10,6 +10,7 @@
 #include "hud_window_state.h"
 #include "hud/command_card_refresh.h"
 #include "common/ui_command_grid.h"
+#include "player/ally_plans.h"
 #include "../skills/s_skills.h"
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
@@ -519,8 +520,13 @@ void UI_AddCommandButton(cstring_t code) {
     UI_AddCommandButtonExtended(code, false, 0);
 }
 
+/* Every order that waits for its target opens with this card, and sets its callbacks after it. A key that is faster than
+ * the card, or an item, opens one over another: what that one left under the cursor stayed there, and a click the new
+ * one has no use for still went to it. */
 void UI_AddCancelButton(edict_t *ent) {
     if (!ent || G_ClientMenuUISuppressed(ent)) return;
+    S_AbilityTargetModeExit(ent);
+    G_PlanArmed(ent); /* allies are shown what waits for its target (player/g_ally_plans.c) */
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);
     UI_AddCommandButton(STR_CmdCancel);

@@ -269,6 +269,7 @@ command of the page's own back button, and `UI_GameMenuEscape` runs it:
 | Save Game, Load Game | Cancel: `menu` | yes |
 | Options categories | Previous Menu: `menu` | yes |
 | Gameplay, Video, Sound | Cancel: `wc3_menu_options`, after the client cancelled its cvar transaction | yes |
+| Graphics, Interface, Multiplayer, HDR Calibration | the same | 1.29.2 has no such page |
 | Confirm Quit | Cancel: `menu_endgame` | yes |
 
 F10 does the same on every page and closes the main panel

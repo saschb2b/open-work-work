@@ -743,15 +743,18 @@ void MSG_WriteInput(sizeBuf_t *buf, inputCmd_t const *cmd) {
         MSG_WriteFloat(buf, cmd->camera_preference.default_distance);
         MSG_WriteFloat(buf, cmd->camera_preference.maximum_distance);
         break;
+    case BZ_INPUT_POINTER:
+        MSG_WriteByte(buf, cmd->pointer.on); MSG_WriteShort(buf, cmd->pointer.x); MSG_WriteShort(buf, cmd->pointer.y);
+        break;
     }
 }
 
 /* Validate the complete operation before the server passes it to an authoritative player edict. */
 bool MSG_ReadInput(sizeBuf_t *buf, inputCmd_t *cmd) {
-    static uint32_t const sizes[] = { 8, 16, 3, 8 };
+    static uint32_t const sizes[] = { 8, 16, 3, 8, 5 };
     if (buf->readcount >= buf->cursize) return false;
     *cmd = (inputCmd_t){ .action = MSG_ReadByte(buf) };
-    if (cmd->action > BZ_INPUT_CAMERA_PREFERENCE || sizes[cmd->action] > buf->cursize - buf->readcount) return false;
+    if (cmd->action > BZ_INPUT_POINTER || sizes[cmd->action] > buf->cursize - buf->readcount) return false;
     switch (cmd->action) {
     case BZ_INPUT_FOCUS:
         cmd->focus = (vec2_t){ MSG_ReadFloat(buf), MSG_ReadFloat(buf) };
@@ -768,6 +771,12 @@ bool MSG_ReadInput(sizeBuf_t *buf, inputCmd_t *cmd) {
         cmd->camera_preference.maximum_distance = MSG_ReadFloat(buf);
         return isfinite(cmd->camera_preference.default_distance) && cmd->camera_preference.default_distance >= 0.0f &&
             isfinite(cmd->camera_preference.maximum_distance) && cmd->camera_preference.maximum_distance >= 0.0f;
+    case BZ_INPUT_POINTER: {
+        uint8_t const on = MSG_ReadByte(buf);
+        int16_t const x = (int16_t)MSG_ReadShort(buf), y = (int16_t)MSG_ReadShort(buf);
+        cmd->pointer.on = on != 0, cmd->pointer.x = x, cmd->pointer.y = y;
+        return on <= 1;
+    }
     }
     return false;
 }

@@ -548,6 +548,18 @@ line3_t R_LineForScreenPoint(viewDef_t const *viewdef, float x, float y);
 uint32_t R_EntitiesInRect(viewDef_t const *viewdef, rect_t const *rect, uint32_t max, uint32_t *array);
 void R_DrawEntities(void);
 float R_GetHeightAtPoint(float x, float y);
+typedef struct {
+    float radius; /* world units; half the side of the square the ring is drawn in */
+    texture_t const *texture;
+    splat_shader_t *shader;
+    color32_t color;
+} ringDraw_t;
+void R_RenderRing(renderEntity_t const *entity, ringDraw_t const *ring);
+
+// r_marks.c
+void R_DrawMarks(void);
+splat_shader_t *R_DecalShader(renderDecal_t const *decal);
+void R_ShutdownMarks(void);
 
 // r_model.c
 /* Canonical game renderer hooks are declared here so unity-ordered game sources can call them directly. */

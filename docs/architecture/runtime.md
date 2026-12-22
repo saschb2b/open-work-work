@@ -28,8 +28,9 @@ Cvars are stored in a singly-linked list. `Cvar_Get(name, value, flags)` finds o
 `CVAR_ARCHIVE` makes `writeconfig` save a cvar for the next launch. Session-only cvars like `map` and `connect`
 omit this flag. `CVAR_UI` lets game-authored controls such as the in-game Video dialog change a client setting.
 `CVAR_USERINFO` marks a preference the game is told, as Quake 2's userinfo cvars: `client/cl_userinfo.c` sends
-`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes.
-The game's `userinfo` command decides what each name means and logs a name it does not use; the client names none.
+`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes,
+both on the [reliable stream](lossy-start.md#what-carries-it-now). The game's `userinfo` command decides what each
+name means and logs a name it does not use; the client names none.
 `CVAR_CMDLINE` marks a value the command line set for this run only; `writeconfig` writes the value it replaced
 (`cvar_t.saved`), see [`writeconfig` output](#writeconfig-output).
 
@@ -114,6 +115,20 @@ After step 6, `map` and `connect` cvars are explicitly cleared, then re-populate
 ### Config File Execution
 
 `Cvar_LoadConfig(path)` tries `FS_ReadFileIntoString` first (MPQ/loose filesystem), then falls back to raw `fopen` for local files. It queues the text; startup calls `Cbuf_Execute()` after each config load before consuming the resulting cvars.
+
+### Changed defaults
+
+A write puts every archived cvar into the player's `config.cfg`, chosen or not, so an old default reads like a choice
+there and a new one reaches first starts only. A default that changes therefore gets a line in the shipped file:
+`cvarretired NAME "OLD"`, beside the default itself in `Cvar_InitOptions`. At a start `Com_ExecConfigs`
+(`common/common.c`) keeps today's values after the shipped file, and once the player's has run, a cvar that still holds
+its old default takes today's, which the log says.
+
+That happens once. The player's file gets the same `cvarretired` lines, and a value beside its line is the player's own:
+who turns the thing off afterwards keeps it off. An old value the player had chosen on purpose gives way that one time
+too, since the file never told the two apart. The first are the count over the gold mines, the game timer and the Deny
+Indicator, off up to 0.21.1. A new cvar needs no line, and `commands.the_shipped_config_*` checks those that are there.
+Tests: `oww test wc3-engine 'changed_defaults.*'`.
 
 ## Key Bindings
 
@@ -296,10 +311,15 @@ All cvars registered in `Cvar_Init()`:
 | `r_fxaa` | `"0"` | CVAR_ARCHIVE | FXAA on the 3D view |
 | `r_gamma` | `"1"` | CVAR_ARCHIVE | Display gamma over the whole frame, UI included; above 1 brighter (clamped to 0.5..3) |
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
-| `r_player_colors` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
-| `cl_game_timer` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
+| `r_player_colors` | `"0"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
+| `cl_game_timer` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
 | `cl_quick_cast` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes a targeted spell's hotkey cast at the cursor, for every spell without its own `QuickCast` in CustomKeys.txt; the client reports the cursor with every command hotkey and the game decides ([Quick Cast](../games/warcraft-3/quick-cast.md)) |
-| `cl_mine_workers` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| `cl_ally_cursors` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the pointers of allies whose `cl_share_plans` is on ([Ally Plans](../games/warcraft-3/ally-plans.md)) |
+| `cl_ally_orders` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them is about to order or to build, and where |
+| `cl_ally_selections` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them has selected |
+| `cl_share_plans` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `0` shows allies none of this player's, and the client then reports its pointer to no server; at `1` it does while the game asks for it |
+| `cl_mine_workers` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| `cl_deny_indicator` | `"1"` | CVAR_ARCHIVE, CVAR_UI | `1` draws the "Denied" the game sends over a unit its own side killed ([Deny Indicator](../games/warcraft-3/deny-indicator.md)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |
 | `s_responses` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Play unit responses; `0` makes the mixer refuse sounds flagged `SOUND_RESPONSE` ([Gameplay and Sound options](../gameplay-and-sound-options.md)) |

@@ -1,6 +1,8 @@
 """tools/lan_pair.py's control of a local game: command files and how a native instance starts (no game is run)."""
 import argparse
+import itertools
 import os
+import socket
 import struct
 import sys
 import tempfile
@@ -13,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import lan_ally_plans  # noqa: E402
 import lan_pair  # noqa: E402
 import oww  # noqa: E402
 
@@ -342,24 +345,70 @@ class NativeStart(unittest.TestCase):
                 found = cmd[cmd.index("com_exit_with_parent") + 1] if "com_exit_with_parent" in cmd else None
                 self.assertEqual(found, wanted)
 
+    def test_hidden_windows_and_a_port_of_its_own(self):
+        """--ally-plans: a client tells its pointer only while its window has the input focus, which hidden ones do not
+        take from each other, and a port of its own keeps the guests out of another run's game on the same network."""
+        def options(**wanted: str) -> list[str]:
+            return [word for cvar, value in wanted.items() for word in ("+set", cvar, value)]
+        args = argparse.Namespace(keep=False, hidden=True, port=20123, ally_plans=True, coop_campaign=False)
+        for name, shown in (("Host", {}), ("Guest1", lan_ally_plans.NOTHING)):
+            self.assertEqual(lan_pair.engine_options(args, name), options(vid_hidden="1", game_port="20123", **shown))
+        # A hidden game ends with its parent unless told otherwise, and --keep's outlives the run.
+        args = argparse.Namespace(keep=True, hidden=True, port=0, ally_plans=False)
+        self.assertEqual(lan_pair.engine_options(args, "Host"), options(vid_hidden="1", com_exit_with_parent="0"))
+        self.assertEqual(lan_pair.engine_options(argparse.Namespace(keep=True), "Host"), [])
+
+    def test_a_port_that_is_held_is_passed_over(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+            other.bind(("", 0))
+            held = other.getsockname()[1]
+            with mock.patch.object(lan_pair.random, "randrange", side_effect=itertools.chain([held], range(20000, 32000))):
+                self.assertIn(lan_pair.free_port(), set(range(20000, 32000)) - {held})
+
+
+class ClosedReplay(unittest.TestCase):
+    def test_the_host_leaves_the_game_first(self):
+        """The game writes LastReplay.owr.part and closes it as LastReplay.owr only when it ends."""
+        for closes in (True, False):
+            with self.subTest(closes=closes), tempfile.TemporaryDirectory() as tmp:
+                host, results = instance(Path(tmp)), []
+                replay = host.dir / "home" / "warcraft-3" / "replays" / "LastReplay.owr"
+                replay.parent.mkdir(parents=True)
+                with mock.patch.object(host, "stop", side_effect=replay.touch if closes else None):
+                    found = lan_pair.closed_replay(host, lambda label, ok: results.append(ok) or ok)
+                self.assertEqual((found, results), (replay if closes else None, [closes]))
+
 
 class ReplayEvents(unittest.TestCase):
-    def test_sorts_each_records_bytes_to_its_perspectives_player(self):
-        """--chat checks the wire through the host's replay: header (common/replay.c), then raw deflate records."""
+    RECORDS = ((lan_pair.REPLAY_EVENTS, 1, 0, b"to-guest"), (5, 0, 1, b"snapshot"), (lan_pair.REPLAY_EVENTS, 0, 0, b"to-host"),
+               (lan_pair.REPLAY_EVENTS, 1, 0, b"+more"))  # kind, perspective, view, payload
+
+    def replay(self, tmp: str, version: int) -> Path:
+        """A replay as the game writes it (common/replay.c): the header, then raw deflate records."""
         def text(s: str) -> bytes:
             return s.encode() + b"\0"
-        head = struct.pack("<9i", 0x52574F, 1, 48, 0, 0, 0, 0, 0, 0) + text("Maps\\A.w3m") + text("A")
+        head = b"OWRP" + struct.pack("<8i", version, 82, 1, 0, 0, 0, 0, 0) + text("Maps\\A.w3m") + text("A")
         head += struct.pack("<i", 1) + struct.pack("<5i", 1, 2, 0, 0, 0) + text("Host")
-        head += struct.pack("<i", 2) + struct.pack("<i", 0) + text("Host") + struct.pack("<i", 2) + text("Guest2")
-        records = b""
-        for kind, persp, data in ((lan_pair.REPLAY_EVENTS, 1, b"to-guest"), (5, 0, b"snapshot"),
-                                  (lan_pair.REPLAY_EVENTS, 0, b"to-host"), (lan_pair.REPLAY_EVENTS, 1, b"+more")):
-            records += struct.pack("<BBBBI", kind, persp, 0, 0, len(data)) + data
-        deflate = zlib.compressobj(wbits=-15)
+        head += struct.pack("<i", 2) + struct.pack("<2i", 0, 0) + text("Host") + struct.pack("<2i", 2, 1) + text("Guest2")
+        records = b"".join(struct.pack("<BBBBI", kind, persp, view, 0, len(data)) + data
+                           for kind, persp, view, data in self.RECORDS)
+        deflate, path = zlib.compressobj(wbits=-15), Path(tmp) / "LastReplay.owr"
+        path.write_bytes(head.ljust(lan_pair.REPLAY_HEADER, b"\0") + deflate.compress(records) + deflate.flush())
+        return path
+
+    def test_sorts_each_records_bytes_to_its_perspectives_player(self):
+        """--chat checks the wire through the host's replay. A perspective's flags stand before its name since format 3:
+        read as the name, they left --chat and --projector with records of nobody they knew."""
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "LastReplay.owr"
-            path.write_bytes(head.ljust(lan_pair.REPLAY_HEADER, b"\0") + deflate.compress(records) + deflate.flush())
+            path = self.replay(tmp, 4)
             self.assertEqual(lan_pair.replay_events(path), {"Host": b"to-host", "Guest2": b"to-guest+more"})
+            self.assertEqual([record for record in lan_pair.replay_records(path) if record[1] == 5], [("Host", 5, 1, b"snapshot")])
+
+    def test_refuses_a_format_it_does_not_know(self):
+        """Another format's header would be read wrong and its records as nobody's, as the game itself refuses one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "LastReplay.owr is replay format 5, this tool reads 4"):
+                lan_pair.replay_records(self.replay(tmp, 5))
 
 
 class CoopUnits(unittest.TestCase):

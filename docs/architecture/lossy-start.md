@@ -40,6 +40,7 @@ the message to go out once and logs it.
 | loading screen, configstring and baseline pages | host | `SV_New_f`, `SV_SendSignonPage` |
 | the HUD of the begin, the rejoin token | host | `SV_StartBurst` |
 | a save's or replay's offer | host | `SV_SendStorage` |
+| an option the game follows, changed in a game | guest | `CL_SendUserinfo` |
 
 `NETCHAN_RELIABLE_MAX` is 144 KiB because a begin holds the player's `CustomKeys.txt` (up to 128 KiB). It was 16 KiB.
 

@@ -41,6 +41,21 @@ static bool cvar_concurrent;
 static ARRAY(string_t, cvar_retired);
 static uint32_t cvar_retired_capacity;
 
+/* A default that this version changed ("cvarretired" in the shipped config.cfg). Every version writes all archived
+ * cvars into the player's config.cfg, so an old default reads like the player's choice there and a changed one reached
+ * nobody who had played before. The player's file names those it was written after: each gives way once, and what the
+ * player chooses from then on stays (docs/architecture/runtime.md#changed-defaults). */
+typedef struct {
+    UINAME name, value; /* the cvar, and what its default was */
+    string_t now;       /* what it is, read after the shipped config.cfg; NULL for a cvar nobody registered */
+    bool known;         /* the player's file names it: the value there is the player's */
+} oldDefault_t;
+
+#define CVAR_MAX_OLD_DEFAULTS 16 // defaults; the shipped config.cfg names 3
+static oldDefault_t cvar_old[CVAR_MAX_OLD_DEFAULTS];
+static uint32_t num_cvar_old;
+static bool cvar_shipped; /* the shipped config.cfg has run: a "cvarretired" is now the player's file's */
+
 static bool Cvar_NameMatches(cstring_t name, cstring_t partial) {
     size_t len;
 
@@ -479,6 +494,66 @@ static bool Cvar_IsSessionOnly(cstring_t name) {
                     !strcmp(name, "r_hdr_compare"));
 }
 
+/* The value config.cfg keeps for a cvar: not the command line's, which holds for this run alone. NULL when no config
+ * had set it. */
+static cstring_t Cvar_KeptValue(cvar_t const *var) { return var->flags & CVAR_CMDLINE ? var->saved : var->string; }
+
+/* cvarretired <name> <old default>: in the shipped config.cfg, a default that this version changed; in the player's,
+ * that the file was written after the change, so the value in it is the player's own. */
+static void Cvar_Retired_f(void) {
+    if (Cmd_Argc() != 3) {
+        fprintf(stderr, "usage: cvarretired <name> <old default>\n");
+        return;
+    }
+    FOR_LOOP(i, num_cvar_old) {
+        if (strcmp(cvar_old[i].name, Cmd_Argv(1)) || strcmp(cvar_old[i].value, Cmd_Argv(2))) continue;
+        cvar_old[i].known = cvar_shipped;
+        return;
+    }
+    if (cvar_shipped) return; /* the file of another version, whose changed default is still today's here */
+    if (num_cvar_old >= CVAR_MAX_OLD_DEFAULTS) {
+        fprintf(stderr, "cvarretired: \"%s\" left out\n", Cmd_ArgsFrom(1));
+        return;
+    }
+    oldDefault_t *old = &cvar_old[num_cvar_old++];
+    snprintf(old->name, sizeof(old->name), "%s", Cmd_Argv(1));
+    snprintf(old->value, sizeof(old->value), "%s", Cmd_Argv(2));
+}
+
+/* Before the shipped config.cfg. */
+void Cvar_BeginConfigs(void) {
+    FOR_LOOP(i, num_cvar_old) MemFree(cvar_old[i].now);
+    memset(cvar_old, 0, sizeof(cvar_old));
+    num_cvar_old = 0, cvar_shipped = false;
+}
+
+/* After the shipped config.cfg, before the player's. */
+void Cvar_KeepDefaults(void) {
+    Sys_MutexLock(&cvar_lock);
+    FOR_LOOP(i, num_cvar_old) {
+        cvar_t const *var = Cvar_FindVar(cvar_old[i].name);
+        cstring_t const now = var ? Cvar_KeptValue(var) : NULL;
+        if (now) cvar_old[i].now = Cvar_CopyString(now);
+        else fprintf(stderr, "cvarretired: %s has no default today\n", cvar_old[i].name);
+    }
+    Sys_MutexUnlock(&cvar_lock);
+    cvar_shipped = true;
+}
+
+/* After the player's config.cfg: a default that changed since that file was written gives way to today's. */
+void Cvar_DropOldDefaults(void) {
+    Sys_MutexLock(&cvar_lock);
+    FOR_LOOP(i, num_cvar_old) {
+        oldDefault_t const *old = &cvar_old[i];
+        cvar_t const *var = old->known || !old->now ? NULL : Cvar_FindVar(old->name);
+        cstring_t const kept = var ? Cvar_KeptValue(var) : NULL;
+        if (!kept || strcmp(kept, old->value)) continue;
+        Cvar_SetLocked(old->name, old->now);
+        fprintf(stderr, "%s: an earlier version's default \"%s\" is now \"%s\"\n", old->name, old->value, old->now);
+    }
+    Sys_MutexUnlock(&cvar_lock);
+}
+
 /* The launcher or the game it started may have written the config (now) since this program saw it (seen): those
  * changes go into the file just written (Config_Merge). cvar_config_seen stays this program's own text, not the merged
  * one: its cvars still hold the old values, and the next write would take them for changes made here. */
@@ -511,15 +586,19 @@ void Cvar_WriteConfig(cstring_t filename) {
     fprintf(file, "// Loaded after the shipped game defaults and before autoexec.cfg. Lists the changed key bindings only.\n\n");
     Key_WriteBindings(file);
     fprintf(file, "\n");
+    FOR_LOOP(i, num_cvar_old) {
+        fprintf(file, "cvarretired %s \"", cvar_old[i].name);
+        Cvar_WriteEscaped(file, cvar_old[i].value);
+        fprintf(file, "\"\n");
+    }
     Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
-        bool const cmdline = var->flags & CVAR_CMDLINE;
         if (!(var->flags & CVAR_ARCHIVE) || Cvar_IsSessionOnly(var->name) || Cvar_IsObsolete(var->name) ||
-            (cmdline && !var->saved)) {
+            !Cvar_KeptValue(var)) {
             continue;
         }
         fprintf(file, "seta %s \"", var->name);
-        Cvar_WriteEscaped(file, cmdline ? var->saved : var->string);
+        Cvar_WriteEscaped(file, Cvar_KeptValue(var));
         fprintf(file, "\"\n");
         count++;
     }
@@ -670,6 +749,7 @@ static void Cvar_InitOptions(void);
 void Cvar_Init(void) {
     aliases_open = true;
     Cmd_AddCommand("cvar_alias", Cvar_Alias_f);
+    Cmd_AddCommand("cvarretired", Cvar_Retired_f);
     Cmd_AddCommand("set", Cvar_Set_f);
     Cmd_AddCommand("seta", Cvar_SetA_f);
     Cmd_AddCommand("cvarlist", Cvar_List_f);
@@ -784,7 +864,7 @@ static void Cvar_InitOptions(void) {
               "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
     Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
-    Cvar_GetD("cl_deny_indicator", "0",                CVAR_ARCHIVE | CVAR_UI,
+    Cvar_GetD("cl_deny_indicator", "1",                CVAR_ARCHIVE | CVAR_UI,
               "1=draw the game's floating texts marked with this option (UI_TEXT_OPTION), a unit's own side's kill");
     Cvar_GetD("cl_enhanced_tooltips", "1",             CVAR_ARCHIVE | CVAR_UI,
               "0=tooltips without their detail: no description, no resource-bar tooltip (UI_TOOLTIP_DETAIL_BEGIN)");
@@ -799,8 +879,16 @@ static void Cvar_InitOptions(void) {
               "a spell's own QuickCast in CustomKeys.txt (the Hotkeys page) comes first");
     Cvar_GetD("r_player_colors",  "0",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
-    Cvar_GetD("cl_game_timer",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+    Cvar_GetD("cl_game_timer",    "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
-    Cvar_GetD("cl_mine_workers",  "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+    Cvar_GetD("cl_mine_workers",  "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the number of your workers on each mine they harvest, over the mine (Reforged 2.0's counter)");
+    Cvar_GetD("cl_ally_cursors",  "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see where your allies point; of every ally whose cl_share_plans is on");
+    Cvar_GetD("cl_ally_orders",   "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see what each ally is about to order or to build, and where");
+    Cvar_GetD("cl_ally_selections", "1",               CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see what each ally has selected");
+    Cvar_GetD("cl_share_plans",   "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "0=your allies see none of your pointer, next orders and selection, whatever they turned on");
 }

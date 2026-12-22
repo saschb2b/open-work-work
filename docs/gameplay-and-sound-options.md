@@ -19,10 +19,14 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Interface | HUD Layout | `ui_hud_mode` | Classic (0, the default) or Modern (1) |
 | Interface | Player Colors | `r_player_colors` | Classic (0, the default, 1.29.2's colours) or Reforged (1); below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
-| Interface | Game Timer | `cl_game_timer` | OFF (0, the default, 1.29.2's HUD) or ON (1): the elapsed game time under the day/night clock, as Reforged 2.0 added; below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
-| Interface | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
-| Interface | Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| Interface | Game Timer | `cl_game_timer` | OFF (0, 1.29.2's HUD) or ON (1, the default): the elapsed game time under the day/night clock, as Reforged 2.0 added; below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
+| Interface | Deny Indicator | `cl_deny_indicator` | OFF (0) or ON (1, the default): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
+| Interface | Mine Workers | `cl_mine_workers` | OFF (0, 1.29.2's HUD) or ON (1, the default): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | Interface | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Mine Workers. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
+| Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, on by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides ([Multiplayer page](#multiplayer-page)) |
+| Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, on by default: what each ally is about to order or to build, and where |
+| Multiplayer | What they have selected | `cl_ally_selections` | checkbox, on by default: a broken ring around what each ally has selected |
+| Multiplayer | My cursor, orders and selections | `cl_share_plans` | checkbox, on by default: off shows allies none of this player's |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |
@@ -46,7 +50,8 @@ Options screens; the Sound page's layout is `options_sound.c` (main menu) and `h
 keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
 gone: a slider at zero is the off switch. The Interface rows are `gameplay_rows` in
 `games/warcraft-3/common/video_options.h`, on a page of their own in both Options screens
-([The Interface page](#the-interface-page)), so a new one is one row there.
+([The Interface page](#the-interface-page)), so a new one is one row there. The Multiplayer page is one list too
+([Multiplayer page](#multiplayer-page)).
 
 ## The Interface page
 
@@ -65,12 +70,13 @@ Support's row is hidden with the other dead rows.
 
 Limits a new row must keep:
 
-- **Seven rows.** `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it
-  needs a page of its own, and the right box has no room for a sixth tab: it holds five (Gameplay, Video, Graphics,
-  Interface, Sound), and a sixth sits on OK's box. That is why the [hotkey editor](games/warcraft-3/hotkey-editor.md)
-  opens from a Hotkeys button on Gameplay's Custom Keyboard Shortcuts row instead of a tab (owner decision on
-  [PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)). Glue pages: Gameplay 0, Video 1, Sound 2,
-  Graphics 3, Interface 4, Hotkeys 5.
+- **Seven rows**, six of them taken ([#2962](https://github.com/saschb2b/open-work-work/issues/2962)).
+  `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it needs another
+  page. The tab column is full with six (Gameplay, Video, Graphics, Interface, Multiplayer, Sound), in the
+  [tallest box](video-and-graphics-options.md#the-taller-right-box) there is above OK's. While it held five, the owner
+  kept the [hotkey editor](games/warcraft-3/hotkey-editor.md) off it: that opens from a Hotkeys button on Gameplay's
+  Custom Keyboard Shortcuts row (decision on [PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)). Glue
+  pages: Gameplay 0, Video 1, Sound 2, Graphics 3, Interface 4, Hotkeys 5, Multiplayer 6.
 - **Short labels.** The popup column hangs from the hidden Display label's right edge, so a label longer than "Deny
   Indicator:" runs into its popup. "Gold Mine Workers:" did; the row says "Mine Workers:".
 
@@ -80,10 +86,34 @@ needs the rest. With one checkbox's 0.024 alone, Difficulty sat on OK (Human02 f
 
 Tests: `games/warcraft-3/tests/test_menu_options_layout.c` (`tools/oww.py test menu 'menu_options_layout*'`) lays the
 main menu out and checks that no shown control of the Gameplay page lies below its last retail row (Chat Support) and
-that every Interface row has its slot above the Video panel's last (Occlusion), and that the five tabs lie on no other
+that every Interface row has its slot above the Video panel's last (Occlusion), and that the six tabs lie on no other
 tab and above OK's box (`every_tab_sits_above_ok`); `test_menu_hotkeys.c` opens the Hotkeys page from the Gameplay
 button; `t_options_video.c` checks the in-game
 page, its tab and that its anchors resolve on the wire.
+
+## Multiplayer page
+
+What a player is shown of its allies and shows them ([Ally Plans](games/warcraft-3/ally-plans.md)): three checkboxes
+under "Show me what my allies are planning:", one under "Show my allies what I am planning:" and below it a note,
+"Enemies and observers see none of it."
+
+Decision (the `game-design` skill, `references/interface/menus-and-screens.md`, "chunk by frequency and depth" and
+"settings are an accessibility surface"): one popup on the Interface page (OFF, Cursors, All) made a player take the
+cursors with the orders and had no place for an opt-out. It also stood among things that concern one's own screen only.
+Two groups with a sentence each say what one sees and what the others see. Later settings about other players belong
+here.
+
+- **One list for both screens.** `multiplayer_lines` in `games/warcraft-3/common/multiplayer_options.h`: a line is words
+  over a group, a checkbox (a row of `options_controls`) or a note. A new setting is a row there, a line here and
+  `CVAR_UI` where its cvar is registered. In a game a line ends at about 36 letters, and the panel has room for one more
+  group.
+- **No FDF has the page.** `OptionsLine_BuildPage` copies the Gameplay page's title, words and checkboxes and spaces them
+  as that page spaces its own (`UI_TakePlace`). The main menu's is `OptionsGfx_BuildLines` (`options_graphics.c`, route
+  `menu_options_multiplayer`), the in-game one `EscBuildLines` (`hud_menu_video.c`, `wc3_menu_options_multiplayer`). The
+  tab's key is M in both.
+
+Tests: `t_options_multiplayer.c` (`tools/oww.py test wc3-engine 'wc3_options_multiplayer.*'`) checks the page's words,
+boxes and tab in a game, `multiplayer_page_says_who_sees_whose_plans` in `test_menu_options_layout.c` the main menu's.
 
 ## The mix
 
