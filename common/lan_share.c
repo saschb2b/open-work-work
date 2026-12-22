@@ -3,7 +3,7 @@
  *
  * The protocol, text lines ending in '\n' (LS_PROTOCOL 1):
  *   search, UDP to LS_PORT:  "owwshare? 1"
- *   answer, UDP back:        "owwshare 1 <bytes shared> <host id>\n<computer name>\n<install description>"
+ *   answer, UDP back:        "owwshare 1 <bytes shared> <shown id>\n<computer name>\n<install description>"
  *   TCP, receiver first:     "hello 1 <receiver id>\n<computer name>"
  *   host:                    "declined", or "allowed" and, once its files are hashed, "manifest <count>", then one
  *                            "<size> <sha256 hex> <path>" per file and "end"
@@ -93,11 +93,22 @@ static void ls_clean(string_t out, size_t size, cstring_t in) {
     out[size ? n : 0] = '\0';
 }
 
+/* The id a host's answers carry: made from its own, which "Always allow this computer" trusts and which only the hosts
+ * it asks for a copy get to know. Everyone on the network hears the answers. */
+static void ls_shown_id(cstring_t id, char out[LS_ID_SIZE]) {
+    updSha256_t s;
+    uint8_t sha[32];
+    UPD_Sha256Init(&s);
+    UPD_Sha256Update(&s, id, strlen(id));
+    UPD_Sha256Final(&s, sha);
+    FOR_LOOP(i, (LS_ID_SIZE - 1) / 2) snprintf(out + i * 2, 3, "%02x", sha[i]);
+}
+
 uint32_t LS_FormatAnswer(lanShareSelf_t const *self, cstring_t desc, uint64_t size, string_t out, size_t size_out) {
-    char name[LS_NAME_SIZE], line[LS_DESC_SIZE];
-    ls_clean(name, sizeof(name), self->name), ls_clean(line, sizeof(line), desc);
+    char name[LS_NAME_SIZE], line[LS_DESC_SIZE], id[LS_ID_SIZE];
+    ls_clean(name, sizeof(name), self->name), ls_clean(line, sizeof(line), desc), ls_shown_id(self->id, id);
     int const n = snprintf(out, size_out, "owwshare %d %llu %s\n%s\n%s", LS_PROTOCOL, (unsigned long long)size,
-                           self->id, name, line);
+                           id, name, line);
     return n > 0 && (size_t)n < size_out ? (uint32_t)n : 0;
 }
 
@@ -473,14 +484,16 @@ bool LS_HostPending(lanShareRequest_t *out) {
     return pending;
 }
 
-void LS_HostAnswer(bool allow, bool always) {
+bool LS_HostAnswer(lanShareRequest_t const *request, bool allow, bool always) {
     size_t const used = strlen(ls_host.allowed);
-    if (!ls_host.lock) return;
+    if (!ls_host.lock) return false;
     SDL_LockMutex(ls_host.lock);
-    if (ls_host.pending) ls_host.answer = allow;
-    if (ls_host.pending && allow && always && used + LS_ID_SIZE + 1 < sizeof(ls_host.allowed))
+    bool const same = ls_host.pending && ls_host.request.addr == request->addr && !strcmp(ls_host.request.id, request->id);
+    if (same) ls_host.answer = allow;
+    if (same && allow && always && used + LS_ID_SIZE + 1 < sizeof(ls_host.allowed))
         snprintf(ls_host.allowed + used, sizeof(ls_host.allowed) - used, "%s%s", used ? " " : "", ls_host.request.id);
     SDL_UnlockMutex(ls_host.lock);
+    return same;
 }
 
 void LS_ComputerName(string_t out, size_t size) {
@@ -525,7 +538,9 @@ void LS_Search(lanShareSelf_t const *self, uint16_t port, uint32_t now) {
     struct sockaddr_in from, to = { .sin_family = AF_INET, .sin_port = htons(port) };
     socklen_t len = sizeof(from);
     uint32_t targets[NET_MAX_INTERFACES + 1];
+    char own[LS_ID_SIZE];
     int n;
+    ls_shown_id(self->id, own);
     /* The system's folder picker stops the launcher's frames, and the hosts found before it had no search to answer:
      * the time it was open does not count against them. */
     if (now - ls_search.now > LS_SEARCH_MS)
@@ -545,7 +560,7 @@ void LS_Search(lanShareSelf_t const *self, uint16_t port, uint32_t now) {
     while ((n = (int)recvfrom(ls_search.udp, packet, sizeof(packet) - 1, 0, (struct sockaddr *)&from, &len)) > 0) {
         lanSharePeer_t peer;
         packet[n] = '\0';
-        if (LS_LocalAddress(from.sin_addr.s_addr) && LS_ParseAnswer(packet, &peer) && strcmp(peer.id, self->id)) {
+        if (LS_LocalAddress(from.sin_addr.s_addr) && LS_ParseAnswer(packet, &peer) && strcmp(peer.id, own)) {
             peer.addr = from.sin_addr.s_addr, peer.port = port, peer.seen = now;
             ls_search_keep(&peer);
         }

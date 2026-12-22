@@ -8,6 +8,7 @@
 #include "core/g_state_hash.h"
 #include "script/group_members.h"
 #include "units/hero_training_tier.h"
+#include "units/leave_orders.h"
 #include "core/map_control.h"
 
 typedef struct {
@@ -238,6 +239,13 @@ void G_RunDeferredFrees(void) {
         }
         if (level.vm && pending.script_removal && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
             G_RemoveInventoryNow(pending.ent)) continue;
+        /* Defend's and Immolation's off orders run while the unit still answers its type and user data (#3199). */
+        if (level.vm && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
+            G_RemoveLeaveToggles(pending.ent)) {
+            G_RunEvents();
+            jass_runevents(level.vm);
+            continue;
+        }
         /* G_FreeEdict retires the matching queue entry. A replaced edict must remain untouched. */
         if (pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time) G_FreeEdict(pending.ent);
         else memmove(deferred_frees, deferred_frees + 1, --deferred_free_count * sizeof(*deferred_frees));

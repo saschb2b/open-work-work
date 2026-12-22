@@ -5,6 +5,7 @@
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
+#include "units/leave_orders.h"
 #include "units/script_clip.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
@@ -372,6 +373,10 @@ uint32_t SetUnitOwner(jass_t *j) {
     if (whichUnit && whichPlayer) {
         uint32_t const previous_player = whichUnit->s.player;
         uint32_t const previous_color = G_GetUnitTeamColor(whichUnit);
+        /* Fix (#3199): 1.29.2 stopped every unit given to another player, its "stop" triggers running for the old owner
+         * inside the call, and then issued its Defend's or Immolation's off order for the new one (owner-pause-events.j,
+         * undefend-events.j). A walking Knight stood. Ours walked on and raised neither. */
+        if (previous_player != PLAYER_NUM(whichPlayer)) unit_issueimmediateorder(whichUnit, "stop"), G_RunEventsNow();
         if (G_UnitIsHero(whichUnit) && previous_player != PLAYER_NUM(whichPlayer))
             BZ_WC3_SCORE_LOG("score hero lifecycle event=owner_change rawcode=%08x entity=%u from=%u to=%u level=%u xp=%u",
                 whichUnit->class_id, whichUnit->s.number, previous_player,
@@ -384,7 +389,7 @@ uint32_t SetUnitOwner(jass_t *j) {
             G_SetUnitColorOverride(whichUnit, previous_color);
         }
         /* #2020: delaying change-owner callbacks until the frame hid the transfer from the calling script. */
-        if (previous_player != PLAYER_NUM(whichPlayer)) G_RunEventsNow();
+        if (previous_player != PLAYER_NUM(whichPlayer)) G_PublishLeaveOrders(whichUnit), G_RunEventsNow();
     }
     return 0;
 }
@@ -736,12 +741,15 @@ uint32_t GetUnitLevel(jass_t *j) {
 #define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
 /* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
  * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
- * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause. */
+ * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause.
+ * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
+ * (held-orders.j, buff-events.j). It read its old order or 0. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
+    bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
@@ -952,6 +960,7 @@ uint32_t BlzStartUnitAbilityCooldown(jass_t *j) {
 static bool api_revive_hero(edict_t *hero, float x, float y) {
     vec2_t const fell = hero ? hero->s.origin2 : (vec2_t){ 0 };
     if (!G_ReviveHero(hero, x, y)) return false;
+    G_PublishLeaveOrders(hero); /* a revived Paladin's Defend issued "undefend" inside the call (#3199) */
     G_UnitCrossed(hero, &fell);
     G_PublishEvent(hero, EVENT_PLAYER_HERO_REVIVE_FINISH);
     G_RunEventsNow();
@@ -990,7 +999,18 @@ uint32_t SetUnitInvulnerable(jass_t *j) {
 uint32_t PauseUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_PauseUnit(whichUnit, flag);
+    bool const was = whichUnit && G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED);
+    if (!whichUnit) return 0;
+    G_PauseUnit(whichUnit, flag);
+    if (was == flag) return 0;
+    /* Fix (#3199): 1.29.2 raised a point order 851973 at (0, 0) for every unit it paused, then Defend's or Immolation's
+     * off order, their triggers inside the call; a second pause raised nothing. The unpause issued the off order
+     * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
+     * pause took the off order's place at the unpause (#3218, held-orders.j case 0). */
+    if (flag) G_PublishPointOrderEvents(whichUnit, ORDER_ID_PAUSED, &(vec2_t){ 0.0f, 0.0f });
+    if (flag || !G_GetHeldOrder(whichUnit)) G_PublishLeaveOrders(whichUnit);
+    if (flag) G_RunEventsNow();
+    else G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
     return 0;
 }
 uint32_t IsUnitPaused(jass_t *j) {
@@ -1520,6 +1540,8 @@ uint32_t UnitRemoveAbility(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t abilityId = jass_checkinteger(j, 2);
     heroabilitystatus_t *status;
+    /* Defend or Immolation issues its off order twice inside the call, the level reading 0 (#3199). */
+    if (G_RemoveLeaveToggle(whichUnit, abilityId)) return G_RunEventsNow(), jass_pushboolean(j, true);
     if (G_DeleteHeroAbility(whichUnit, abilityId)) return jass_pushboolean(j, true);
     /* Retail also removes a buff by its rawcode. */
     status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;

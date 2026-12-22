@@ -206,6 +206,7 @@ void monster_think(edict_t *self) {
         /* A blocked return can leave no active Move. Still run the guard policy
          * so its retry timer can recover when movement becomes available. */
         G_CreepGuardTick(self);
+        G_RunHeldOrder(self); /* a stunned or paused unit's script order, once it is free (#3218) */
     }
     if (!self->currentmove)
         return;

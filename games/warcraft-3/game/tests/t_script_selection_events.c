@@ -1,6 +1,6 @@
 #ifdef BZ_TESTS
-/* SelectUnit and ClearSelection raise the selection events in 1.29.2, as a click does. silent-events.j (on the
- * fix/undefend-events branch) ran SelectUnit(u, true) twice, SelectUnit(u, false), SelectUnit(u, true) and
+/* SelectUnit and ClearSelection raise the selection events in 1.29.2, as a click does. silent-events.j
+ * (tools/parity/probes/) ran SelectUnit(u, true) twice, SelectUnit(u, false), SelectUnit(u, true) and
  * ClearSelection() in one script and got selected, selected, deselected, selected, deselected after it; the second
  * SelectUnit raised its event although the unit was selected already. Ours raised them for clicks alone (#3200). Only
  * a player with a machine selects: a slot nobody plays raises nothing.

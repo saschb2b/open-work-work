@@ -45,7 +45,7 @@ static void lts_begin(ltStep_t step) {
 
 static void lts_end(void) {
     T_ASSERT(!LS_HostRunning()); /* the launcher closing ends sharing */
-    Cvar_Set("cl_share", "0"), Cvar_Set("cl_share_allow", ""), Cvar_Set("cl_share_port", BZ_XSTR(LS_PORT));
+    Cvar_Set("cl_share", "0"), Cvar_Set("cl_share_allow", ""), Cvar_Set("cl_share_port", "9");
 }
 
 /* The computer without the files: another launcher's row, the copy view, a decline there, then the files and Play. */

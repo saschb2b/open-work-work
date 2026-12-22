@@ -30,7 +30,7 @@ typedef struct {
     uint16_t port;
     uint64_t size;           /* bytes of the files it shares */
     uint32_t seen;           /* ms (LS_Search's clock) of its last answer */
-    char id[LS_ID_SIZE];
+    char id[LS_ID_SIZE];     /* the id its answers show, not its own (ls_shown_id) */
     char name[LS_NAME_SIZE];
     char desc[LS_DESC_SIZE];
 } lanSharePeer_t;
@@ -83,7 +83,9 @@ void LS_HostStop(void);
 bool LS_HostRunning(void);
 void LS_HostFrame(void);                        /* each frame: answers searches */
 bool LS_HostPending(lanShareRequest_t *out);    /* a request its player has to answer */
-void LS_HostAnswer(bool allow, bool always);     /* always: the requester's id joins `allowed` while the host runs */
+/* Its player's answer to `request`, the one they saw: false, and nothing answered, when another waits by now. always:
+ * the requester's id joins `allowed` while the host runs. */
+bool LS_HostAnswer(lanShareRequest_t const *request, bool allow, bool always);
 void LS_HostStatus(lanShareHostStatus_t *out);
 void LS_ComputerName(string_t out, size_t size); /* this computer's network name, as the other launchers show it */
 

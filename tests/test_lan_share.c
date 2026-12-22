@@ -65,7 +65,8 @@ TEST(lan_share, a_search_answer_names_the_computer_and_its_install) {
     char text[LS_MAX_LINE];
     T_ASSERT(LS_FormatAnswer(&self, "Reign of Chaos + The Frozen Throne (1.29.2)", 1350000000ull, text, sizeof(text)));
     T_ASSERT(LS_ParseAnswer(text, &peer));
-    T_STREQ(peer.id, "0123456789abcdef");
+    T_EQ((int)strlen(peer.id), LS_ID_SIZE - 1);
+    T_ASSERT(!strstr(text, "0123456789abcdef")); /* whoever hears the answer could ask as an always allowed computer */
     T_STREQ(peer.name, "DESK TOP"); /* a newline in a name would split the answer */
     T_STREQ(peer.desc, "Reign of Chaos + The Frozen Throne (1.29.2)");
     T_EQ(peer.size, 1350000000ull);
@@ -163,7 +164,7 @@ static lanShareCopyState_t lst_copy(lstFix_t *fix, lanSharePeer_t const *peer, b
             was_asked = true;
             T_STREQ(request.name, "RECEIVER");
             T_STREQ(request.id, "bbbbbbbbbbbbbbbb");
-            LS_HostAnswer(allow, false);
+            T_ASSERT(LS_HostAnswer(&request, allow, false));
         }
         LS_CopyStatus(&status);
         if (status.state >= LSC_DONE) break;
@@ -264,7 +265,7 @@ TEST(lan_share, always_allow_spares_the_next_request) {
     T_ASSERT(lst_find(&fix, &peer));
     T_ASSERT(LS_CopyStart(&fix.receiver, &peer, fix.dest));
     for (uint32_t start = SDL_GetTicks(); SDL_GetTicks() - start < LST_WAIT_MS && status.state < LSC_DONE; SDL_Delay(5)) {
-        if (LS_HostPending(&request)) LS_HostAnswer(true, true);
+        if (LS_HostPending(&request)) LS_HostAnswer(&request, true, true);
         LS_CopyStatus(&status);
     }
     T_EQ(status.state, LSC_DONE);
@@ -348,6 +349,32 @@ TEST(lan_share, a_request_taken_back_is_not_asked_any_longer) {
     lst_until(LSC_DONE, false);
     for (uint32_t start = SDL_GetTicks(); LS_HostPending(&request) && SDL_GetTicks() - start < 3000; SDL_Delay(5)) {}
     T_ASSERT(!LS_HostPending(&request));
+    lst_done(&fix);
+}
+
+/* One computer asks and hangs up while another waits behind it: an Allow meant for the first does not reach the
+ * second, whose own question comes. */
+TEST(lan_share, an_answer_reaches_only_the_computer_it_was_for) {
+    lstFix_t fix;
+    lanShareRequest_t one = { 0 }, two = { 0 };
+    char got[64] = "";
+    lst_setup(&fix);
+    T_ASSERT(LS_HostStart(&fix.host, fix.install, "Reign of Chaos", "", fix.port));
+    int const first = lst_connect(&fix, "hello 1 cccccccccccccccc\nONE\n");
+    lst_until(LSC_WAITING, true);
+    T_ASSERT(LS_HostPending(&one));
+    T_STREQ(one.name, "ONE");
+    int const second = lst_connect(&fix, "hello 1 dddddddddddddddd\nTWO\n");
+    lst_close(first);
+    for (uint32_t start = SDL_GetTicks(); strcmp(two.name, "TWO") && SDL_GetTicks() - start < LST_WAIT_MS; SDL_Delay(5))
+        LS_HostPending(&two);
+    T_STREQ(two.name, "TWO");
+    T_ASSERT(!LS_HostAnswer(&one, true, true));
+    T_ASSERT(LS_HostPending(&two));
+    T_ASSERT(LS_HostAnswer(&two, false, false));
+    T_EQ((int)recv(second, got, sizeof(got) - 1, 0), 9);
+    T_STREQ(got, "declined\n");
+    lst_close(second);
     lst_done(&fix);
 }
 

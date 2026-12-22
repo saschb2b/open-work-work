@@ -2259,6 +2259,7 @@ TEST(wc3_api, world_bounds_enables_full_map_group_transfer) {
     unit = alloc_test_unit(MAKEFOURCC('h', 'b', 'l', 'a'), 128.0f, 128.0f);
     unit->svflags |= SVF_MONSTER;
     unit->s.player = 8;
+    unit->stand = unit_stand; /* SetUnitOwner stops the unit given away (#3199) */
     T_ASSERT(run_test_jass(
         "function transfer_action takes nothing returns nothing\n"
         "  call SetUnitOwner(GetEnumUnit(), Player(1), true)\n"

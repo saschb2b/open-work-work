@@ -90,10 +90,12 @@ void CL_ShareFrame(wc3Data_t const *install, bool chooser) {
                                      CL_SharePort());
     }
     LS_HostFrame();
-    if (!share.asking && LS_HostPending(&request))
+    bool const waits = LS_HostPending(&request);
+    /* A new question starts over, also one that took the place of another within a frame: the name shown is the one
+     * answered. */
+    if (waits && (!share.asking || request.addr != share.request.addr || strcmp(request.id, share.request.id)))
         share.request = request, share.asking = true, share.always = false, share.afocus = SA_DECLINE, share.ahover = -1;
-    else if (share.asking && !LS_HostPending(&request))
-        share.asking = false; /* LS_ASK_MS went by: the host declined by itself */
+    else if (!waits) share.asking = false; /* LS_ASK_MS went by, or the other computer cancelled */
     if (!chooser && share.view) LS_CopyCancel(), share.view = false; /* a folder dropped or picked over a copy */
     if (!chooser) LS_SearchStop();
     LS_CopyStatus(&status);
@@ -140,14 +142,13 @@ cstring_t CL_ShareSettingHint(void) {
 bool CL_ShareAsking(void) { return share.asking; }
 
 static void CL_ShareAnswer(bool allow) {
-    if (allow && share.always) {
+    if (LS_HostAnswer(&share.request, allow, share.always) && allow && share.always) {
         cstring_t const allowed = Cvar_String("cl_share_allow", "");
         char list[1024];
         snprintf(list, sizeof(list), "%s%s%s", allowed, *allowed ? " " : "", share.request.id);
         Cvar_Set("cl_share_allow", list);
         Cmd_ExecuteString("writeconfig");
     }
-    LS_HostAnswer(allow, share.always);
     share.asking = false;
 }
 
@@ -353,7 +354,7 @@ bool CL_ShareCopyDraw(float W) {
     CL_ShareRate(&status);
     snprintf(title, sizeof(title), "Copy from %s", share.peer.name);
     snprintf(subtitle, sizeof(subtitle), "%s, %.2f GB", share.peer.desc, share.peer.size / 1e9);
-    rect_t const dialog = CL_SetupDialog(title, subtitle, SETUP_GREY, &y);
+    rect_t const dialog = CL_SetupDialog(&(setupDialog_t){ title, subtitle, SETUP_GREY }, &y);
     float const by = dialog.y + dialog.h - pad - bh;
     rect_t const box = { dialog.x + pad, y, dialog.w - 2 * pad, by - 0.03f - y };
     float const tx = box.x + 0.02f, tw = box.w - 0.04f;
