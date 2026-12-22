@@ -237,6 +237,7 @@ TEST(wc3_api, hashtable_save_load_unit_survives_cleared_edicts) {
     remove(path);
 }
 
+/* Saved in the frame that removed the unit, whose entry loads as null from the next timer on. */
 TEST(wc3_api, hashtable_save_load_stale_unit_becomes_null) {
     cstring_t path = Test_TempPath("wc3-hashtable-stale-unit-save-test.bin");
     remove(path);
@@ -255,8 +256,10 @@ TEST(wc3_api, hashtable_save_load_stale_unit_becomes_null) {
         "  call BJassAssert(HaveSavedHandle(ht, 1, 1), \"slot kept\")\n"
         "  call BJassAssert(LoadUnitHandle(ht, 1, 1) == null, \"stale unit\")\n"
         "endfunction\n"));
+    G_RunDeferredFrees();
     T_ASSERT(WriteGame(path));
     T_ASSERT(ReadGame(path));
+    level.time += FRAMETIME;
     jass_callbyname(level.vm, "verify", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
     remove(path);

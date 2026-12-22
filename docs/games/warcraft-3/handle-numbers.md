@@ -64,14 +64,17 @@ set to it. At 0 it is free, and the next object made gets the number that came f
 | `DestroyEffect` | the same, 5 s later |
 | The last variable of a living object is set to null | the object keeps its own 1, so nothing gets the number |
 
-What several calls ended at one step comes free in the order of the calls. Removed units come after everything else, and
-the items that one carried just before it.
+What several calls ended at one step comes free in the order of the calls. Removed units come after that, each just after
+the items it carried, and the events and conditions of destroyed triggers come last (`hashtable-ended.j`).
+
+A flush can free many numbers at once. Its order is [that of the table's chains](hashtables.md#in-which-order-a-flush-lets-go).
+An entry can also outlive the object it names, and [the load gives null](hashtables.md#when-an-entry-loads-as-null) then.
 
 These end more or less than the object they are given:
 
 | Call | Whose numbers come back |
 |---|---|
-| `DestroyTrigger` | the trigger's, its events' and its conditions', in that order. Not its actions' |
+| `DestroyTrigger` | the trigger's, then its events' and its conditions'. Not its actions' |
 | `TriggerRemoveAction`, `TriggerRemoveCondition`, `TriggerClearConditions` | the actions' and conditions'. `TriggerClearActions` gives none back |
 | `DialogClear`, `DialogDestroy` | the buttons', then the dialog's |
 | `DestroyQuest` | its items', never the quest's own |
@@ -118,7 +121,8 @@ so a value that names a number's former object does not count for the next one.
   [return-bug table](custom-map-script-contracts.md) is ours, so it counts nothing.
 - `script/handle_reuse.c` keeps the counts, the free numbers and the destroyed objects that wait for their step.
   `G_AllocJassObjectId` gives a number. Every destroy native calls `G_EndJassNumber`, or `jass_destroyownedhandle` for an
-  object that the VM owns. `G_JassNumberSlot` (`handle_ids.c`) says where an object keeps its number.
+  object that the VM owns. That also sets from when on hashtables give null for the object (`gone_at`).
+  `G_JassNumberSlot` (`handle_ids.c`) says where an object keeps its number.
 - `jass_holdthreads` gives a sleeping thread its hold when its trigger or unit goes.
 
 ## Still different
@@ -133,7 +137,7 @@ so a value that names a number's former object does not count for the next one.
 ## Saves
 
 `level.player_script_ids` keeps the players' numbers since version 294 of the [save](save-load.md). The counts, the free
-numbers and the ones that wait for their step are in it since version 324.
+numbers and the ones that wait for their step are in it since version 324, and `gone_at` since version 325.
 
 ## Tests
 

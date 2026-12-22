@@ -16,6 +16,7 @@ void G_ReturnNewestJassObjectId(uint32_t *script_id);
 /* The object with this number was destroyed, which gives up its own count. Once per object: a slot keeps the number of
  * what it held, and that may be another object's by the time a script destroys the same handle again. */
 void G_EndJassNumber(uint32_t id);
+void G_SpendJassNumber(uint32_t id); /* an item's last charge: 1.29.2's hashtables go on giving the item */
 void G_EndJassEffectNumber(uint32_t id);
 void G_EndJassUnitNumber(edict_t *unit); /* and of what it carries */
 /* A trigger's registrations end with it, also those whose unit, region or item went first. */

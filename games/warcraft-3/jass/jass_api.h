@@ -71,6 +71,8 @@ typedef struct {
     void (*Hold)(jassNumber_t number);
     void (*Drop)(jassNumber_t number, handle_t value, cstring_t type); /* `value` was one that held it */
     void (*End)(jassNumber_t number);                  /* its object was destroyed */
+    /* Hashtables give null for its object by now. `ended` is what the handle says, for a number without a count. */
+    bool (*Gone)(jassNumber_t number, bool ended);
 } jassNumbers_t;
 
 typedef struct {
@@ -232,11 +234,6 @@ uint32_t  jass_pushboolean(jass_t *j, bool value);
 uint32_t  jass_pushstring(jass_t *j, cstring_t value);
 uint32_t  jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
-/* A host object's handle as it was at lifetime `serial` (jassHost_t.HandleSerial when the host stored it, as a
- * hashtable entry does), with the public number it had then: once the object's storage holds another lifetime it names
- * the removed object, like a handle held in a variable since then. jass_pushlighthandle is this with the object's
- * current serial and number. */
-uint32_t  jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, jassNumber_t number);
 uint32_t  jass_pushboolexpr(jass_t *j, struct jass_function const *func, cstring_t type);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
