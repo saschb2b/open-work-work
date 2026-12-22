@@ -38,10 +38,10 @@ vertex_t *R_AddQuad(vertex_t *buffer, rect_t const *screen, rect_t const *uv, co
     return buffer;
 }
 void R_DrawImageEx(drawImage_t const *drawImage) { (void)drawImage; }
-void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uActiveGlow,
+void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode,
                       float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices,
                       uint32_t num_vertices, bool repeat) {
-    (void)texture, (void)shaderType, (void)alphamode, (void)uActiveGlow, (void)uRadialShade, (void)hasClip;
+    (void)texture, (void)shaderType, (void)alphamode, (void)uRadialShade, (void)hasClip;
     (void)clip, (void)vertices, (void)num_vertices, (void)repeat;
 }
 

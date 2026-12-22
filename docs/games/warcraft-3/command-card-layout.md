@@ -223,9 +223,24 @@ trip runs by moves of the mine's ability, so Gather gets its frame from the orde
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 
-Known gap seen with the same probe: the look of the frame itself
-([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). Not measured: two abilities of one unit that share an
-order, and an item that is walked to its target. Ours frames the ability asked first, and Move.
+Not measured: two abilities of one unit that share an order, and an item that is walked to its target. Ours frames the
+ability asked first, and Move.
+
+### The look of the frame
+
+The frame is the skin's `CommandButtonActiveHighlight` (`war3skins.txt`, in ROC and TFT the same
+`UI\Widgets\Console\Human\CommandButton\human-activebutton.blp` for every race): 64×64, a green rim that is black in the
+middle and opaque throughout. 1.29.2 adds it, once and without a pulse, over the whole icon. Taking the Stop and the Move
+button lit and plain from two captures at 1024×768, plain plus texture gives the lit button to 1.7 and 1.4 of 255 levels
+on average ([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). So the icon's own white border shines
+through. On a darkened button the frame keeps its full light. A cooldown's sweep darkens both to 0.4 (Mana Flare, stage 14
+of the probe).
+
+`UI_WriteCommandButtonFrame` names the picture in the button's second image (`uiFrame_t.tex.index2`), and the client adds
+it while the button is lit (`SCR_DrawCommandButtonArt`), on the card and in the gamepad's radial menu. A map's
+`war3mapSkin.txt` can replace it, and a skin without the key has no frame. Before, an effect of the button's shader drew a
+flat, pale green that covered the border. Tests: `wc3_lit_button_frame.*` and
+`client_layout.command_glow_requires_the_current_action`.
 
 ## A spell that is still on
 

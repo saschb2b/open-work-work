@@ -380,7 +380,7 @@ typedef struct {
     uiCommandButton_t command_state;
     float authored_icon_px;
     uint32_t sparkle_layer;
-    bool active_glow, present, sparkle_present;
+    bool lit, present, sparkle_present;
 } gamepadRadialItem_t;
 /* Keep the exact WC3 tooltip presenter (backdrop, font, wrapping) associated
  * with the command bar so radial focus can render the same authored tooltip. */
@@ -1699,20 +1699,35 @@ static bool SCR_CommandButtonIsLit(uiFrame_t const *frame) {
 
 #include "cl_gamepad_badge.inc"
 
+/* A button's icon and, while it is lit, the picture the game names for that in tex.index2, added over the whole icon.
+ * Fix (#3316): the frame was an effect of the button's shader, a pale green that covered the icon's own border, where
+ * 1.29.2 adds a texture of its skin and lets the border shine through. A cooldown sweeps over both. */
+static void SCR_DrawCommandButtonArt(uiFrame_t const *frame, rect_t const *screen, bool lit) {
+    rect_t const uv = get_uvrect(frame->tex.coord);
+    float const shade = SCR_CommandButtonRadialShade(frame);
+    re.DrawImageEx(&MAKE(drawImage_t,
+        .texture      = cl.pics[frame->tex.index],
+        .screen       = *screen,
+        .uv           = Rect_div(&uv, 0xff),
+        .color        = SCR_CommandButtonColor(frame),
+        .shader       = SHADER_COMMANDBUTTON,
+        .uRadialShade = shade));
+    if (!lit || !frame->tex.index2 || frame->tex.index2 >= MAX_IMAGES) return;
+    re.DrawImageEx(&MAKE(drawImage_t,
+        .texture      = cl.pics[frame->tex.index2],
+        .screen       = *screen,
+        .uv           = { 0, 0, 1, 1 },
+        .color        = COLOR32_WHITE,
+        .shader       = SHADER_COMMANDBUTTON,
+        .alphamode    = BLEND_MODE_ADD,
+        .uRadialShade = shade));
+}
+
 void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
     /* The radial overlay replaces the square command-card grid while open. */
     if (gamepad_radial_open && !(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT)) return;
-    rect_t const uv = get_uvrect(frame->tex.coord);
-    rect_t const suv = Rect_div(&uv, 0xff);
-    rect_t scrn = scale_rect(screen, SCR_LayoutFrameIsHovered(frame) && layout_left_down ? 0.875f : 0.925f);
-    re.DrawImageEx(&MAKE(drawImage_t,
-        .texture     = cl.pics[frame->tex.index],
-        .screen      = scrn,
-        .uv          = suv,
-        .color       = SCR_CommandButtonColor(frame),
-        .shader      = SHADER_COMMANDBUTTON,
-        .uActiveGlow = SCR_CommandButtonIsLit(frame),
-        .uRadialShade = SCR_CommandButtonRadialShade(frame)));
+    rect_t const scrn = scale_rect(screen, SCR_LayoutFrameIsHovered(frame) && layout_left_down ? 0.875f : 0.925f);
+    SCR_DrawCommandButtonArt(frame, &scrn, SCR_CommandButtonIsLit(frame));
     SCR_GamepadBadge(frame, screen);
 }
 
@@ -2366,7 +2381,7 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
     float const pixels_per_ui_x = canvas->scene.w > 0.0f ? window.width / canvas->scene.w : 0.0f;
     float const pixels_per_ui_y = canvas->scene.h > 0.0f ? window.height / canvas->scene.h : 0.0f;
     item->authored_icon_px = MIN(rect->w * pixels_per_ui_x, rect->h * pixels_per_ui_y);
-    item->active_glow = SCR_CommandButtonIsLit(frame);
+    item->lit = SCR_CommandButtonIsLit(frame);
     strlcpy(item->command, command, sizeof(item->command));
     item->frame.onclick = item->command;
     item->frame.buffer.data = NULL;
@@ -2491,7 +2506,7 @@ static void SCR_GamepadRadialDraw(void) {
             missing_texture++;
             continue;
         }
-        /* Match the command card's real texture coordinates, tint, active glow,
+        /* Match the command card's real texture coordinates, tint, lit picture,
          * and cooldown shader, instead of drawing a generic full-UV picture. */
         rect_t const authored_uv = get_uvrect(entry->frame.tex.coord);
         rect_t const uv = Rect_div(&authored_uv, 0xff);
@@ -2501,14 +2516,7 @@ static void SCR_GamepadRadialDraw(void) {
             image.w * ui_scale_x,
             image.h * ui_scale_y,
         };
-        re.DrawImageEx(&MAKE(drawImage_t,
-            .texture = cl.pics[entry->frame.tex.index],
-            .screen = ui_image,
-            .uv = uv,
-            .color = SCR_CommandButtonColor(&entry->frame),
-            .shader = SHADER_COMMANDBUTTON,
-            .uActiveGlow = entry->active_glow,
-            .uRadialShade = SCR_CommandButtonRadialShade(&entry->frame)));
+        SCR_DrawCommandButtonArt(&entry->frame, &ui_image, entry->lit);
         if (entry->sparkle_present) {
             rect_t sparkle_screen = ui_image;
             /* The authored sprite is anchored to the command button's top
@@ -2523,7 +2531,7 @@ static void SCR_GamepadRadialDraw(void) {
                     page + 1, slot, entry->frame.number, entry->frame.tex.index,
                     (void *)cl.pics[entry->frame.tex.index], image.x, image.y, image.w, image.h,
                     ui_image.x, ui_image.y, ui_image.w, ui_image.h,
-                    uv.x, uv.y, uv.w, uv.h, entry->active_glow, entry->command);
+                    uv.x, uv.y, uv.w, uv.h, entry->lit, entry->command);
     }
     if (report_draws) {
         gamepad_radial_diag.last_report_ms = now;

@@ -365,6 +365,11 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     frame.hotkey = button->disabled ? 0 : (uint8_t)button->hotkey;
     if (button->alternate_active) frame.flagsvalue |= UIFLAG_ALTERNATE_ACTIVE;
     if (button->engaged) frame.flagsvalue |= UIFLAG_ABILITY_ENGAGED;
+    /* #3316: the green frame is the skin's picture, as in 1.29.2, and the client adds it while the button is lit. A
+     * button with an ability of its own (active) lights by the unit's running move, so it names the picture always. */
+    cstring_t const lit = button->engaged || button->active != UINT8_MAX
+        ? Theme_String("CommandButtonActiveHighlight", NULL) : NULL;
+    if (lit) frame.tex.index2 = GI_ImageIndex(&gi, lit);
     if (button->queueable) frame.flagsvalue |= UIFLAG_ORDER_QUEUEABLE;
     UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
     frame.tooltip = tooltip;

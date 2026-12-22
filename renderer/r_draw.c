@@ -80,7 +80,7 @@ void R_DrawFill(rect_t const *rect, color32_t color) {
     /* Solid fills share the UI canvas and reset model transforms just like images. */
     R_AddQuad(vertices, rect, &(rect_t){0, 0, 1, 1}, color, 0);
     R_DrawImageBatch(tr.texture[TEX_WHITE], SHADER_UI, BLEND_MODE_BLEND,
-                    0, 0, false, NULL, vertices, 6, false);
+                    0, false, NULL, vertices, 6, false);
 }
 
 void R_SetBlending(BLEND_MODE mode) {
@@ -156,7 +156,6 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
 
     shader->state.viewProjection = ui_matrix;
     shader->state.model = model_matrix;
-    shader->state.activeGlow = params->activeGlow;
     shader->state.radialShade = params->radialShade;
     uint32_t first_vertex = 0;
     /* WebGL cannot map unsynchronized ranges. Use the direct upload below. */
@@ -229,7 +228,6 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
 void R_DrawImageBatch(texture_t const *texture,
                       SHADERTYPE shaderType,
                       BLEND_MODE alphamode,
-                      float uActiveGlow,
                       float uRadialShade,
                       bool hasClip,
                       rect_t const *clip,
@@ -241,7 +239,6 @@ void R_DrawImageBatch(texture_t const *texture,
         .texture = texture,
         .shader = shaderType,
         .alphamode = alphamode,
-        .activeGlow = uActiveGlow,
         .radialShade = uRadialShade,
         .hasClip = hasClip,
         .clip = clip,
@@ -292,7 +289,6 @@ void R_DrawImageEx(drawImage_t const *drawImage) {
     R_DrawImageBatch(drawImage->texture,
                      drawImage->shader,
                      drawImage->alphamode,
-                     drawImage->uActiveGlow,
                      drawImage->uRadialShade,
                      drawImage->flags & DRAW_CLIP,
                      &drawImage->clip,
