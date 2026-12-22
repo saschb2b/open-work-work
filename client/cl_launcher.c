@@ -23,7 +23,7 @@ typedef enum {
     LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_MUTE, LN_NEWS, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
-typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_STATS, LS_DONE, NUM_LS } launcherSetting_t;
+typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_STATS, LS_SHARE, LS_DONE, NUM_LS } launcherSetting_t;
 
 /* Where the D-pad and arrow keys go from each control: up, down, left, right, as the page places them: the art
  * column's foot top to bottom (the editions, Play with its settings beside it, the updater's button), the pills and
@@ -61,6 +61,7 @@ static cstring_t const launcher_setting_names[NUM_LS] = {
     "Music",
     "Check for updates",
     "Usage statistics",
+    "Share files on my network",
     "Done",
 };
 
@@ -195,7 +196,10 @@ static void CL_LauncherToggleAudio(void) {
 /* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
  * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
-    static cstring_t const vars[LS_DONE] = { "cl_launcher", "cl_launcher_music", "cl_update_check" };
+    static cstring_t const vars[LS_DONE] = {
+        [LS_DIRECT] = "cl_launcher", [LS_MUSIC] = "cl_launcher_music", [LS_UPDATES] = "cl_update_check",
+        [LS_SHARE] = "cl_share",
+    };
     (void)dir; /* on/off rows: either way flips them */
     if (row == LS_MUSIC) {
         CL_LauncherToggleAudio();
@@ -210,7 +214,7 @@ static void CL_LauncherChangeSetting(int row, int dir) {
         ln.settings = false;
         return;
     }
-    bool const next = !Cvar_Integer(vars[row], 1);
+    bool const next = !Cvar_Integer(vars[row], row != LS_SHARE); /* sharing is the one off by default */
     Cvar_Set(vars[row], next ? "1" : "0");
     ln.dirty = true;
     if (row == LS_UPDATES && next) {
@@ -224,6 +228,7 @@ static bool CL_LauncherSettingOn(int row) {
     if (row == LS_STATS) return CL_StatsEnabled();
     if (row == LS_DIRECT) return !Cvar_Integer("cl_launcher", 1);
     if (row == LS_MUSIC) return Cvar_Integer("cl_launcher_music", 1) != 0;
+    if (row == LS_SHARE) return Cvar_Integer("cl_share", 0) != 0;
     return Cvar_Integer("cl_update_check", 1) != 0;
 }
 
@@ -365,23 +370,26 @@ static void CL_LauncherDrawFooter(float x, float y, float w, updateStatus_t cons
     updVersion_t ver;
     bool const is_rel = UPD_ParseVersion(status->current, &ver);
 
+    bool sending = false; /* another computer copies the files: the line says how much */
     if (starting) strlcpy(label, ln.start.editor ? "Starting the editor..." : "Starting Warcraft III...", sizeof(label));
+    else if (CL_ShareHostLine(label, sizeof(label))) sending = true;
     else if (running && !view->banner)
         strlcpy(label, run_game && run_ed ? "Game and editor running"
                      : run_ed ? "The editor is running" : "Warcraft III is running", sizeof(label));
     else if (view->banner) snprintf(label, sizeof(label), is_rel ? "v%s" : "Dev build", status->current);
     else strlcpy(label, view->text, sizeof(label));
 
-    bool const busy = starting || (!view->banner && status->looking);
+    bool const busy = starting || sending || (!view->banner && status->looking);
     bool const show_pip = !busy && (running || (!view->banner && strcmp(label, "Development build")));
-    color32_t const pcol = starting ? CL_SkinLiveAccent()
+    color32_t const pcol = starting || sending ? CL_SkinLiveAccent()
                          : running || (!view->banner && status->answered && !status->skipped[0] && is_rel)
                              ? LN_OK_DOT : SETUP_GREY;
     uint32_t bst = SB_ON | SB_GHOST;
     if (ln.page && ln.focus == LN_UPDATE && (ln.keys || look.have_controller)) bst |= SB_FOCUS;
     if (ln.page && ln.hover == LN_UPDATE) bst |= SB_HOVER;
     CL_SetupFooter(&(launcherFooter_t){
-        .x = x, .y = y, .w = w, .text = label, .text_color = starting || (running && !view->banner) ? SETUP_WHITE : SETUP_GREY,
+        .x = x, .y = y, .w = w, .text = label,
+        .text_color = starting || sending || (running && !view->banner) ? SETUP_WHITE : SETUP_GREY,
         .pip_color = pcol, .busy = busy, .show_pip = show_pip, .time_ms = SDL_GetTicks(),
         .has_button = footer_btn, .button_hover_tip = footer_btn && ln.page && ln.hover == LN_UPDATE,
         .button_rect = view->banner ? NULL : &ln.rects[LN_UPDATE], .button_label = view->button, .button_state = bst,
@@ -544,8 +552,10 @@ static void CL_LauncherDrawSettings(float W) {
     CL_SetupSettingsModal(&(launcherSettingsDraw_t){
         .w = W, .num_rows = LS_DONE, .names = launcher_setting_names, .values = values, .on = on,
         .anim = ln.sanim, .focus = ln.sfocus, .hover = ln.shover, .done_label = launcher_setting_names[LS_DONE],
-        .hint = "With Start the game directly on, the next start opens the main menu at once and keeps this launcher "
-                "minimized beside it. The game's display (window or borderless) is in its Options, Video.",
+        .hint = ln.sfocus == LS_SHARE ? CL_ShareSettingHint()
+                                      : "With Start the game directly on, the next start opens the main menu at once "
+                                        "and keeps this launcher minimized beside it. The game's display (window or "
+                                        "borderless) is in its Options, Video.",
         .dialog = &ln.sdialog, .rects = ln.srects,
     });
 }
@@ -556,7 +566,7 @@ static void CL_LauncherDraw(void) {
     float W;
     if (!CL_SetupLayout(re.GetWindowSize())) return;
     W = look.wf;
-    ln.page = !ln.chooser && !ln.settings && !CL_StatsVisible();
+    ln.page = !ln.chooser && !ln.settings && !CL_StatsVisible() && !CL_ShareAsking();
     CL_UpdateStatus(&status);
     CL_LauncherUpdateView(&status, &view);
     ln.banner = view.banner;
@@ -576,6 +586,7 @@ static void CL_LauncherDraw(void) {
     if (ln.modal_a > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, (uint8_t)(175 * ln.modal_a) });
     if (CL_StatsVisible()) CL_StatsDraw(W);
     else if (!CL_SetupDrawPage(W, &status, &view) && ln.settings) CL_LauncherDrawSettings(W);
+    if (CL_ShareAsking()) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, 120 }), CL_ShareAskDraw(W); /* over all */
     CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
     CL_SkinCursor(ln.mx, ln.my, ln.inside, ln.idle); /* fallback when hardware OS cursor is unavailable */
 }
@@ -791,6 +802,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
     default:
         break;
     }
+    if (CL_ShareAskEvent(event)) return; /* another computer's request answers first, over any dialog */
     if (CL_StatsVisible()) {
         CL_StatsInput(event);
         return;
@@ -808,27 +820,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
 static void CL_LauncherPick_f(void) { if (launcher_active) CL_LauncherUseFolder(Cmd_ArgsFrom(1)); }
 static void CL_LauncherRescan_f(void) { if (launcher_active) CL_SetupRescan(); }
 static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(); }
-static void CL_LauncherButton_f(void) {
-    static struct { cstring_t name; SDL_GameControllerButton button; } const names[] = {
-        { "a", SDL_CONTROLLER_BUTTON_A },
-        { "b", SDL_CONTROLLER_BUTTON_B },
-        { "x", SDL_CONTROLLER_BUTTON_X },
-        { "y", SDL_CONTROLLER_BUTTON_Y },
-        { "start", SDL_CONTROLLER_BUTTON_START },
-        { "up", SDL_CONTROLLER_BUTTON_DPAD_UP },
-        { "down", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
-        { "left", SDL_CONTROLLER_BUTTON_DPAD_LEFT },
-        { "right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
-    };
-    if (!launcher_active) return;
-    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-        if (strcasecmp(Cmd_Argv(1), names[i].name)) continue;
-        SDL_PushEvent(&(SDL_Event){ .cbutton = { .type = SDL_CONTROLLERBUTTONDOWN, .button = (uint8_t)names[i].button,
-                                                 .state = SDL_PRESSED } });
-        return;
-    }
-    fprintf(stderr, "launcher_button: a, b, x, y, start, up, down, left or right\n");
-}
+static void CL_LauncherButton_f(void) { if (launcher_active) CL_LauncherPressButton(Cmd_Argv(1)); }
 
 /* The edition of this start: its own -tft or -roc, else the one the launcher remembers. */
 static bool CL_LauncherWantsTFT(launcherArgs_t const *args) {
@@ -872,7 +864,7 @@ static void CL_LauncherCursor(void) {
     if (!want) {
         bool const over = ln.whover >= 0 || (CL_StatsVisible() ? CL_StatsHover() :
             (ln.page && (ln.hover == LN_NEWS ? CL_NewsHovering() : ln.hover >= 0 && CL_LauncherEnabled(ln.hover))) ||
-            (ln.settings && ln.shover >= 0) || CL_SetupHovering());
+            (ln.settings && ln.shover >= 0) || CL_SetupHovering() || CL_ShareHovering());
         if (over && !ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
         want = over && ln.hand ? ln.hand : SDL_GetDefaultCursor();
     }
@@ -903,6 +895,7 @@ static void CL_LauncherFrame(void) {
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
     if (state == SETUP_QUIT) CL_LauncherFinish();
     if (was_chooser && !ln.chooser) ln.page = !ln.settings, CL_LauncherRefreshHover();
+    CL_ShareFrame(&ln.install, ln.chooser); /* drawn or not: a request or a search answer never waits on the window */
     if (Com_ParentGone(SDL_GetTicks())) CL_LauncherFinish(); /* a hidden run that stopped here (sys_parent.c) */
     CL_LauncherCursor();
     /* Pause launcher music immediately after clicking Play so it never overlaps the starting game's audio. */
@@ -929,6 +922,7 @@ static launchResult_t CL_LauncherEnd(void) {
     ln.cursor = NULL;
     if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;
     CL_SetupClose();
+    CL_ShareShutdown();
     CL_SkinUnload();
     if (ln.install.roc) Cvar_Set("data", ln.install.path);
     CL_UpdateShutdown();
@@ -964,6 +958,7 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
                                                           : "Your Warcraft III files are no longer in %s. Choose the "
                                                             "folder again.", dir);
     memset(&ln, 0, sizeof(ln));
+    ln.dirty = CL_ShareInit(); /* a new sharing id is written with the other choices */
     ln.editor = CL_LauncherFindEditor();
     bool const editor = args.editor && ln.editor; /* -editor goes past it like -play, to the editor */
     bool const past = usable && !args.launcher && !args.setup && !args.editor;

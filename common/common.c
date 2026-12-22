@@ -19,6 +19,7 @@
 #include <time.h>
 #include <ctype.h>
 #ifdef _WIN32
+#include <winsock2.h> /* winsock2.h before windows.h, as everywhere in this unity build */
 #include <windows.h>
 #endif
 

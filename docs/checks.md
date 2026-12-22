@@ -37,6 +37,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
 | CI workflows | `make test-pr-merge test-test-build`, `actionlint` | PR routing, build and release checks pass |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
+| Launcher, install chooser, copying the game files between launchers | `make test-commands test-lan-share`; a changed page or dialog gets a picture ([the launcher](first-run-setup.md#testing-it), [two launchers on one computer](launcher-lan-share.md#tests)) | the picture; `LAN share:` log lines say what is shared |
 | Updater, release packaging | `make test-update test-update-manifest test-changelog test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md)) | |
 

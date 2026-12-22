@@ -11,6 +11,7 @@
 #include "client/client.h"
 #include "client/cl_process.h"
 #include "client/cl_update.h"
+#include "common/lan_share.h"
 #include "common/wc3data.h"
 
 /* The window's measures and fonts, set from the window each frame by CL_SetupLayout. Sizes are FDF units (screen
@@ -263,6 +264,14 @@ void CL_SetupShadeH(rect_t const *r, color32_t color, float a0, float a1);
 void CL_SetupFrame(rect_t const *r, float t, color32_t color);
 bool CL_SetupGameMode(void);
 
+/* A dialog of the chooser's (the install list, the folder browser, the copy view): its title, the line under it, and
+ * how much taller than the list's own it is (the update strip). */
+typedef struct {
+    cstring_t title, subtitle;
+    color32_t subtitle_color;
+    float extra;
+} setupDialog_t;
+
 /* cl_setup.c: the install chooser */
 void CL_SetupOpen(cstring_t problem, bool can_back);
 void CL_SetupClose(void);
@@ -274,6 +283,25 @@ void CL_SetupUseFolder(cstring_t path);
 void CL_SetupRescan(void);
 bool CL_SetupHovering(void);
 void CL_SetupClearHover(void);
+rect_t CL_SetupDialog(setupDialog_t const *d, float *y);
+void CL_SetupPickDest(void); /* the copy view's Change Folder: the system's picker, or the game's browser */
+
+/* cl_launcher_share.c: copying the game files between the player's computers (docs/launcher-lan-share.md) */
+bool CL_ShareInit(void);
+void CL_ShareFrame(wc3Data_t const *install, bool chooser);
+void CL_ShareShutdown(void);
+uint32_t CL_ShareSearch(lanSharePeer_t *out, uint32_t max);
+bool CL_ShareHostLine(string_t out, size_t size);
+cstring_t CL_ShareSettingHint(void);
+bool CL_ShareAsking(void);
+bool CL_ShareAskDraw(float W);
+bool CL_ShareAskEvent(SDL_Event const *event);
+void CL_ShareCopyOpen(lanSharePeer_t const *peer);
+bool CL_ShareCopyDraw(float W);
+bool CL_ShareCopyEvent(SDL_Event const *event);
+void CL_ShareSetDest(cstring_t folder);
+bool CL_ShareHovering(void);
+void CL_ShareClearHover(void);
 
 /* cl_launcher_statistics.c */
 bool CL_StatsVisible(void);
@@ -337,6 +365,7 @@ int CL_LauncherClampHz(int hz);
 uint32_t CL_LauncherPaceDelayMs(clLauncherPace_t *pace, clLauncherPaceSample_t const *sample);
 void CL_LauncherPaceBegin(clLauncherPace_t *pace);
 void CL_LauncherPaceEnd(clLauncherPace_t *pace, uint32_t idle_target_ms);
+void CL_LauncherPressButton(cstring_t name);
 void CL_LauncherOpenController(int index);
 void CL_LauncherPostInitStep(launcherPostInit_t *stage);
 void CL_LauncherStickReset(clLauncherStick_t *stick);

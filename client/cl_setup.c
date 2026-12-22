@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
 #define COBJMACROS
+#include <winsock2.h> /* winsock2.h before windows.h, as everywhere in this unity build */
 #include <windows.h>
 #include <shobjidl.h>
 #undef DrawText /* windows.h names DrawTextA so; the renderer's re.DrawText is meant */
@@ -30,18 +31,12 @@
  * (focus rows + BUTTON_UPDATE), there only while the updater offers something (setup.update). */
 enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS, BUTTON_UPDATE = NUM_BUTTONS };
 
-/* A dialog of the chooser's (the install list, the folder browser): its title, the line under it, and how much taller
- * than the list's own it is (the update strip). */
-typedef struct {
-    cstring_t title, subtitle;
-    color32_t subtitle_color;
-    float extra;
-} setupDialog_t;
-
 static struct {
     wc3Data_t found[WC3DATA_MAX_FOUND];
     uint32_t count;
-    int row;              /* selected install (-1: none) */
+    lanSharePeer_t peers[SETUP_MAX_ROWS]; /* launchers sharing their files on the network: rows after the installs */
+    uint32_t npeers;
+    int row;              /* selected install or network row (-1: none) */
     int focus;            /* 0..rows-1: an install row, rows+n: button n */
     char notice[512];
     bool notice_error;
@@ -70,7 +65,7 @@ launcherLook_t look;
 
 #ifndef _WIN32
 static bool CL_BrowseDraw(float W);
-static void CL_BrowseOpen(cstring_t dir);
+static void CL_BrowseFor(bool dest);
 #endif
 
 /* Layout is in FDF units over the whole window (height 0.6, width look.wf). Shapes are drawn in that scene, as the
@@ -185,16 +180,37 @@ bool CL_SetupInside(rect_t const *r, float x, float y) {
     return x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h;
 }
 
+/* The installs, then the launchers on the network, as many as the list shows. */
 static int CL_SetupRows(void) {
-    return (int)MIN(setup.count, SETUP_MAX_ROWS);
+    return (int)MIN(setup.count + setup.npeers, SETUP_MAX_ROWS);
+}
+
+/* The network launcher of row `row`, or NULL for an install's row. */
+static lanSharePeer_t const *CL_SetupPeer(int row) {
+    return row >= (int)setup.count && row < CL_SetupRows() ? &setup.peers[row - setup.count] : NULL;
 }
 
 static bool CL_SetupCanPlay(void) {
-    return setup.row >= 0 && setup.row < (int)setup.count && setup.found[setup.row].roc;
+    return (setup.row >= 0 && setup.row < (int)setup.count && setup.found[setup.row].roc) || CL_SetupPeer(setup.row);
 }
 
-/* The dialog shared by the install list and the folder browser; returns the frame. */
-static rect_t CL_SetupDialog(setupDialog_t const *d, float *y) {
+/* The launchers sharing on the network, searched while the chooser is open. One that comes or goes moves the buttons'
+ * focus with them, so the button in focus stays the same. With no install to play, the first one is the row chosen: the
+ * first button offers the copy instead of a grey Select, and the focus stays where the player has it. */
+static void CL_SetupPeers(void) {
+    int const before = CL_SetupRows();
+    setup.npeers = CL_ShareSearch(setup.peers, SETUP_MAX_ROWS);
+    int const after = CL_SetupRows();
+    if (after == before) return;
+    setup.hover = -1;
+    if (setup.focus >= before) setup.focus += after - before;
+    else if (setup.focus >= after) setup.focus = after ? after - 1 : after + BUTTON_BROWSE;
+    if (setup.row >= after) setup.row = -1;
+    if (setup.row < 0 && after > (int)setup.count) setup.row = (int)setup.count;
+}
+
+/* The dialog shared by the install list, the folder browser and the copy view; returns the frame. */
+rect_t CL_SetupDialog(setupDialog_t const *d, float *y) {
     rect_t const dialog = { CL_FX(0.07f), 0.03f, 0.66f, 0.515f + d->extra };
     CL_SetupPanel(&dialog, PANEL_DIALOG);
     *y = dialog.y + 0.042f;
@@ -212,9 +228,8 @@ static void CL_SetupDrawRows(rect_t const *box) {
     float const row_h = 0.05f;
     char line[256];
     for (int i = 0; i < CL_SetupRows(); i++) {
-        wc3Data_t const *data = &setup.found[i];
+        lanSharePeer_t const *peer = CL_SetupPeer(i);
         rect_t const rect = { box->x + 0.008f, box->y + 0.01f + i * row_h, box->w - 0.016f, row_h - 0.004f };
-        bool const bad = !data->roc, warn = data->roc && data->problem[0];
         setup.row_rects[i] = rect;
         if (setup.row == i) {
             color32_t const acc = CL_SkinLiveAccent();
@@ -223,6 +238,19 @@ static void CL_SetupDrawRows(rect_t const *box) {
         }
         if (setup.hover == i) CL_SetupHighlight(&rect, false);
         if (setup.focus == i) CL_SetupHighlight(&rect, true);
+        if (peer) { /* another computer's launcher: whose, what it has, and where it is */
+            snprintf(line, sizeof(line), "Copy from %s", peer->name);
+            CL_SetupText(&(setupText_t){ look.body, line, rect.x + 0.016f, rect.y + 0.007f, rect.w - 0.15f,
+                                         setup.row == i ? SETUP_YELLOW : SETUP_WHITE, FONT_JUSTIFYLEFT });
+            snprintf(line, sizeof(line), "%s, %.2f GB", peer->desc, peer->size / 1e9);
+            CL_SetupText(&(setupText_t){ look.small, line, rect.x + 0.016f, rect.y + 0.027f, rect.w - 0.028f,
+                                         SETUP_GREY, FONT_JUSTIFYLEFT });
+            CL_SetupText(&(setupText_t){ look.small, "On your network", rect.x, rect.y + 0.008f, rect.w - 0.012f,
+                                         CL_SkinLiveAccent(), FONT_JUSTIFYRIGHT });
+            continue;
+        }
+        wc3Data_t const *data = &setup.found[i];
+        bool const bad = !data->roc, warn = data->roc && data->problem[0];
         WC3Data_Describe(data, line, sizeof(line));
         CL_SetupText(&(setupText_t){ look.body, line, rect.x + 0.016f, rect.y + 0.007f, rect.w - 0.15f,
                                      bad ? SETUP_OFF : setup.row == i ? SETUP_YELLOW : SETUP_WHITE, FONT_JUSTIFYLEFT });
@@ -234,19 +262,22 @@ static void CL_SetupDrawRows(rect_t const *box) {
                                      rect.y + 0.008f, rect.w - 0.012f, bad ? SETUP_RED : warn ? SETUP_YELLOW : SETUP_GREY,
                                      FONT_JUSTIFYRIGHT });
     }
-    if (setup.count > SETUP_MAX_ROWS) {
-        snprintf(line, sizeof(line), "and %u more", (unsigned)(setup.count - SETUP_MAX_ROWS));
+    if (setup.count + setup.npeers > SETUP_MAX_ROWS) {
+        snprintf(line, sizeof(line), "and %u more", (unsigned)(setup.count + setup.npeers - SETUP_MAX_ROWS));
         CL_SetupText(&(setupText_t){ look.small, line, box->x, box->y + box->h - 0.022f, box->w - 0.012f, SETUP_GREY,
                                      FONT_JUSTIFYRIGHT });
     }
 }
 
 /* Nothing found: which folder is needed and where Battle.net, other-computer and Steam Deck players find it. The
- * discs' own versions are older than 1.29 and refused (issue #460), so the CD row of before no longer applies. */
+ * discs' own versions are older than 1.29 and refused (issue #460), so the CD row of before no longer applies. The
+ * network row is where a player learns that a launcher at home can share its files (docs/launcher-lan-share.md). */
 static void CL_SetupDrawEmpty(rect_t const *box) {
     static cstring_t const steps[][2] = {
         { "Battle.net", "Install Warcraft III and choose the classic version (1.29.2). Its folder is usually "
                         "\"Warcraft III (Legacy)\"." },
+        { "Network", "Set up on another computer at home? Switch on sharing in its launcher's Settings and it shows "
+                     "here." },
         { "Copy", "Copy an installed 1.29.2 folder to this computer. Older patches and the original discs do not "
                   "play." },
         { "Steam Deck", "Put that folder on the SD card or in Games in your home folder, then choose Search Again." },
@@ -293,14 +324,16 @@ bool CL_SetupDrawPage(float W, updateStatus_t const *status, launcherUpdateView_
     rect_t dialog, box;
 
     if (!setup.active) return false;
+    CL_SetupPeers();
     setup.update = update->banner && update->action != LU_NONE;
     if (!setup.update) setup.update_rect = (rect_t){ 0 };
     if (!setup.update && setup.focus == CL_SetupRows() + BUTTON_UPDATE) setup.focus = CL_SetupBelowUpdate();
 #ifndef _WIN32
     if (CL_BrowseDraw(W)) return true;
 #endif
+    if (CL_ShareCopyDraw(W)) return true;
     /* Nothing found is the first start's normal state, not an error: the title says what to do, as the list's does. */
-    dialog = setup.dialog = CL_SetupDialog(&(setupDialog_t){ setup.count ? "Select Warcraft III" : "Find Warcraft III",
+    dialog = setup.dialog = CL_SetupDialog(&(setupDialog_t){ CL_SetupRows() ? "Select Warcraft III" : "Find Warcraft III",
                                            "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, strip },
                                            &y);
     if (update->banner) {
@@ -310,14 +343,14 @@ bool CL_SetupDrawPage(float W, updateStatus_t const *status, launcherUpdateView_
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.05f - y };
     CL_SetupPanel(&box, PANEL_BOX);
-    if (setup.count) CL_SetupDrawRows(&box);
+    if (CL_SetupRows()) CL_SetupDrawRows(&box);
     else CL_SetupDrawEmpty(&box);
 
     /* Under the list: a message, or what is wrong with the focused install. */
     {
         cstring_t text = setup.notice[0] ? setup.notice : NULL;
         color32_t color = setup.notice_error ? SETUP_RED : SETUP_WHITE;
-        if (!text && setup.focus >= 0 && setup.focus < CL_SetupRows()) {
+        if (!text && setup.focus >= 0 && setup.focus < (int)MIN(setup.count, SETUP_MAX_ROWS)) {
             wc3Data_t const *data = &setup.found[setup.focus];
             text = data->problem[0] ? data->problem
                  : data->reforged   ? "This is Warcraft III: Reforged. Open Work Work needs the classic files: in "
@@ -333,7 +366,8 @@ bool CL_SetupDrawPage(float W, updateStatus_t const *status, launcherUpdateView_
     for (int b = 0; b < NUM_BUTTONS; b++) {
         rect_t const rect = { box.x + b * (bw + gap), by, bw, bh };
         setup.button_rects[b] = rect;
-        CL_SetupButton(&rect, b == BUTTON_QUIT && setup.can_back ? "Back" : labels[b],
+        CL_SetupButton(&rect, b == BUTTON_QUIT && setup.can_back ? "Back" : b == BUTTON_PLAY && CL_SetupPeer(setup.row) ?
+                                                                            "Copy..." : labels[b],
                        (b != BUTTON_PLAY || CL_SetupCanPlay() ? SB_ON : 0) | (b == BUTTON_PLAY ? SB_ACCENT : 0) |
                        (setup.focus == CL_SetupRows() + b ? SB_FOCUS : 0) |
                        (setup.hover == CL_SetupRows() + b ? SB_HOVER : 0));
@@ -432,6 +466,7 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
     static wchar_t const *const titles[PICK_COUNT] = {
         [PICK_FOLDER] = L"Choose your Warcraft III folder (the one with War3.mpq)",
         [PICK_MAP] = L"Choose a map file (.w3m or .w3x)",
+        [PICK_DEST] = L"Choose where to copy Warcraft III",
     };
     /* A named array: a compound literal's comma split the SetFileTypes macro's arguments in MinGW's shobjidl.h. */
     static COMDLG_FILTERSPEC const map_types[] = { { L"Maps", L"*.w3m;*.w3x" } };
@@ -444,7 +479,7 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
 
     if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_ALL, &IID_IFileOpenDialog, (void **)&dialog))) {
         IFileOpenDialog_GetOptions(dialog, &options);
-        IFileOpenDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM | (pick == PICK_FOLDER ? FOS_PICKFOLDERS : 0));
+        IFileOpenDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM | (pick != PICK_MAP ? FOS_PICKFOLDERS : 0));
         if (pick == PICK_MAP) IFileOpenDialog_SetFileTypes(dialog, 1, map_types);
         IFileOpenDialog_SetTitle(dialog, titles[pick]);
         if (SUCCEEDED(IFileOpenDialog_Show(dialog, NULL)) && SUCCEEDED(IFileOpenDialog_GetResult(dialog, &item)) &&
@@ -479,6 +514,13 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
             "kdialog --title 'Choose a map file (.w3m or .w3x)' --getopenfilename \"$HOME\" '*.w3m *.w3x *.W3M *.W3X|Maps' 2>/dev/null",
             "zenity --file-selection --title='Choose a map file (.w3m or .w3x)' --file-filter='Maps | *.w3m *.w3x *.W3M *.W3X' 2>/dev/null",
         },
+        [PICK_DEST] = {
+#ifdef __APPLE__
+            "osascript -e 'POSIX path of (choose folder with prompt \"Choose where to copy Warcraft III\")' 2>/dev/null",
+#endif
+            "kdialog --title 'Choose where to copy Warcraft III' --getexistingdirectory \"$HOME\" 2>/dev/null",
+            "zenity --file-selection --directory --title='Choose where to copy Warcraft III' 2>/dev/null",
+        },
     };
     for (cstring_t const *picker = pickers[pick]; *picker; picker++) {
         char probe[64];
@@ -496,7 +538,7 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
         return out[0] != '\0';
     }
     /* No system picker installed: the game's own browser does a folder's job; the editor says so for a map's */
-    if (pick == PICK_FOLDER) CL_BrowseOpen(getenv("HOME"));
+    if (pick != PICK_MAP) CL_BrowseFor(pick == PICK_DEST);
     else fprintf(stderr, "editor: no file picker (kdialog or zenity) is installed; drop the map onto the window\n");
     return false;
 }
@@ -532,6 +574,7 @@ static struct {
     int focus;   /* 0: "up one folder", 1..count: folders, count+1+n: button n */
     int scroll;
     bool here_ok;
+    bool dest;   /* choosing where a copy goes (the copy view's Change Folder): any folder will do */
     int visible; /* rows that fit, set when drawn */
     int hover;   /* hovered row (0..visible-1) or button (visible+b); -1: none */
     rect_t dialog, rows[BROWSE_ROWS], buttons[NUM_BROWSE_BUTTONS];
@@ -570,11 +613,17 @@ static void CL_BrowseOpen(cstring_t dir) {
         browse.bad[i] = !full[0] || browse.war3[i] ? NULL : probe.reforged ? "Reforged: cannot play"
                       : probe.too_old ? "Too old: cannot play" : NULL;
     }
-    browse.here_ok = WC3Data_Probe(browse.dir, &probe);
-    browse.focus = browse.here_ok ? (int)browse.count + 1 + BROWSE_USE : (browse.count ? 1 : 0);
+    browse.here_ok = WC3Data_Probe(browse.dir, &probe) || browse.dest;
+    browse.focus = browse.here_ok && !browse.dest ? (int)browse.count + 1 + BROWSE_USE : (browse.count ? 1 : 0);
     browse.scroll = 0;
     browse.hover = -1;
     browse.active = true;
+}
+
+/* The browser from the home folder, for an install to play or for where a copy goes. */
+static void CL_BrowseFor(bool dest) {
+    browse.dest = dest;
+    CL_BrowseOpen(getenv("HOME"));
 }
 
 static void CL_BrowseUp(void) {
@@ -600,7 +649,8 @@ static void CL_BrowseActivate(int target) {
     case BROWSE_USE:
         if (browse.here_ok) {
             browse.active = false;
-            CL_SetupUseFolder(browse.dir);
+            if (browse.dest) CL_ShareSetDest(browse.dir);
+            else CL_SetupUseFolder(browse.dir);
         }
         break;
     case BROWSE_HOME:
@@ -646,9 +696,10 @@ static bool CL_BrowseDraw(float W) {
     char shown[MAX_PATHLEN];
 
     if (!browse.active) return false;
-    dialog = browse.dialog = CL_SetupDialog(&(setupDialog_t){ "Choose Warcraft III Folder",
+    dialog = browse.dialog = CL_SetupDialog(&(setupDialog_t){
+                                            browse.dest ? "Copy Warcraft III To" : "Choose Warcraft III Folder",
                                             CL_SetupFit(look.small, browse.dir, 0.58f, shown, sizeof(shown)),
-                                            browse.here_ok ? SETUP_YELLOW : SETUP_GREY }, &y);
+                                            browse.here_ok && !browse.dest ? SETUP_YELLOW : SETUP_GREY }, &y);
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.04f - y };
     CL_SetupPanel(&box, PANEL_BOX);
@@ -677,18 +728,21 @@ static bool CL_BrowseDraw(float W) {
                                          rect.y + 0.007f, rect.w - 0.012f, war3 ? SETUP_YELLOW : SETUP_RED,
                                          FONT_JUSTIFYRIGHT });
     }
-    CL_SetupText(&(setupText_t){ look.small, browse.here_ok ? "Warcraft III is in this folder: choose Use This Folder "
-                                                              "to play it."
-                                                            : "Open the folder that contains War3.mpq. Folders that "
-                                                              "have it are marked Warcraft III.",
-                                 box.x, box.y + box.h + 0.009f, box.w, browse.here_ok ? SETUP_YELLOW : SETUP_GREY,
-                                 FONT_JUSTIFYLEFT });
+    CL_SetupText(&(setupText_t){ look.small, browse.dest     ? "Open the folder to copy into, then choose Copy Here: the "
+                                                               "files go into a Warcraft III folder in it."
+                                             : browse.here_ok ? "Warcraft III is in this folder: choose Use This Folder "
+                                                               "to play it."
+                                                             : "Open the folder that contains War3.mpq. Folders that "
+                                                               "have it are marked Warcraft III.",
+                                 box.x, box.y + box.h + 0.009f, box.w,
+                                 browse.here_ok && !browse.dest ? SETUP_YELLOW : SETUP_GREY, FONT_JUSTIFYLEFT });
     {
         float const gap = 0.008f, bw = (box.w - gap * (NUM_BROWSE_BUTTONS - 1)) / NUM_BROWSE_BUTTONS;
         for (int b = 0; b < NUM_BROWSE_BUTTONS; b++) {
             rect_t const rect = { box.x + b * (bw + gap), by, bw, bh };
             browse.buttons[b] = rect;
-            CL_SetupButton(&rect, browse_labels[b], (b != BROWSE_USE || browse.here_ok ? SB_ON : 0) |
+            CL_SetupButton(&rect, b == BROWSE_USE && browse.dest ? "Copy Here" : browse_labels[b],
+                           (b != BROWSE_USE || browse.here_ok ? SB_ON : 0) |
                                                     (b == BROWSE_USE ? SB_ACCENT : 0) |
                                                     (browse.focus == buttons + b ? SB_FOCUS : 0) |
                                                     (browse.hover == browse.visible + b ? SB_HOVER : 0));
@@ -763,17 +817,19 @@ static void CL_SetupActivate(int target) {
 
     if (target >= 0 && target < rows) {
         setup.row = target;
-        CL_SetupUseFolder(setup.found[target].path); /* explains a Reforged folder */
+        if (CL_SetupPeer(target)) CL_ShareCopyOpen(CL_SetupPeer(target));
+        else CL_SetupUseFolder(setup.found[target].path); /* explains a Reforged folder */
         return;
     }
     switch (target - rows) {
     case BUTTON_PLAY:
-        if (CL_SetupCanPlay()) CL_SetupUseFolder(setup.found[setup.row].path);
+        if (CL_SetupPeer(setup.row)) CL_ShareCopyOpen(CL_SetupPeer(setup.row));
+        else if (CL_SetupCanPlay()) CL_SetupUseFolder(setup.found[setup.row].path);
         break;
     case BUTTON_BROWSE:
 #ifndef _WIN32
         if (CL_SetupGameMode()) {
-            CL_BrowseOpen(getenv("HOME"));
+            CL_BrowseFor(false);
             break;
         }
 #endif
@@ -791,6 +847,18 @@ static void CL_SetupActivate(int target) {
         if (setup.update) CL_LauncherUpdateAction();
         break;
     }
+}
+
+/* The copy view's Change Folder: Game Mode gets the game's browser, as Choose Folder does. */
+void CL_SetupPickDest(void) {
+    PATHSTR picked;
+#ifndef _WIN32
+    if (CL_SetupGameMode()) {
+        CL_BrowseFor(true);
+        return;
+    }
+#endif
+    if (CL_PickPath(PICK_DEST, picked, sizeof(picked))) CL_ShareSetDest(picked);
 }
 
 /* launcher_rescan: Search Again, as if pressed. */
@@ -836,11 +904,13 @@ bool CL_SetupHovering(void) {
     if (browse.active)
         return browse.hover >= 0 && (browse.hover != browse.visible + BROWSE_USE || browse.here_ok);
 #endif
+    if (CL_ShareHovering()) return true;
     return setup.hover >= 0 && (setup.hover != CL_SetupRows() + BUTTON_PLAY || CL_SetupCanPlay());
 }
 
 void CL_SetupClearHover(void) {
     setup.hover = -1;
+    CL_ShareClearHover();
 #ifndef _WIN32
     browse.hover = -1;
 #endif
@@ -853,6 +923,7 @@ bool CL_SetupEvent(SDL_Event const *event) {
 #ifndef _WIN32
     if (CL_BrowseEvent(event)) return true;
 #endif
+    if (CL_ShareCopyEvent(event)) return true;
     switch (event->type) {
     case SDL_MOUSEMOTION:
         setup.hover = CL_SetupHit(event->motion.x * look.px, event->motion.y * look.px);

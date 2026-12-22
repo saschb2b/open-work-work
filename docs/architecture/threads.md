@@ -14,6 +14,7 @@ runs where, what threads share, how that state is protected and how to check a c
 | Audio (SDL) | the mixer callback, as before |
 | Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end ([sound architecture](sound.md)) |
 | Asset decoding (`asset-decode`, `renderer/r_async.c`) | Up to four background workers read MPQ/loose files, decode BLP1/STB/PCX textures, and parse/pack MDX geometry off the main thread; the main thread uploads completed payloads to GL within a 2 ms per-frame budget ([async asset loading](async-asset-loading.md)) |
+| Game file copies between launchers (`lan-share-host`, `lan-share-copy`, `common/lan_share.c`) | Launcher only. The host's thread waits for a request, hashes and sends files; the receiver's connects, writes and checks them. The launcher's frames read their state through a mutex and atomics ([copying from another launcher](../launcher-lan-share.md)) |
 
 `com_server_worker` (archived; default 1 on Linux, Windows and macOS, 0 in the browser, on Android and on iPad)
 switches the server thread on. With 0, or for a dedicated server, the loop is the old serial one: `SV_Frame`, then

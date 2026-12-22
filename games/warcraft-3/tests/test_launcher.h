@@ -81,6 +81,7 @@ extern cstring_t const lt_plain[];
 void LT_Begin(ltStep_t step);
 launchResult_t LT_Run(int argc, cstring_t *argv);
 void LT_Install(cstring_t name, bool tft, string_t out);
+void LT_ShareReset(void); /* test_launcher_share.c, for LT_Begin: sharing off, and the chooser's search off the network */
 void LT_Feed(cstring_t tag, cstring_t title); /* update.json in the feed: a release, its title and two entries */
 ltText_t const *LT_Find(cstring_t text);
 bool LT_DrawnPart(cstring_t part);

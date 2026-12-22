@@ -12,7 +12,8 @@ COMMAND_SRCS := tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests
 	client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_news.c client/cl_launcher_pad.c \
 	client/cl_launcher_size.c client/cl_launcher_minimized.c common/config_merge.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c \
 	common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) \
-	client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c \
+	client/cl_setup.c client/cl_launcher_share.c common/lan_share.c \
+	client/cl_update.c common/update.c common/update_apply.c common/common.c \
 	common/cmd.c common/cvar.c common/msg.c common/net.c common/net_interfaces.c common/mpq.c
 COMMAND_BIN := $(BIN_DIR)/test_commands$(EXE_EXT)
 COMMAND_DIR := $(dir $(BIN_DIR))obj/commands

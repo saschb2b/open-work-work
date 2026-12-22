@@ -12,6 +12,28 @@
 #define LN_MIN_HZ 30            // Hz; lower clamp so malformed display modes never stall the launcher loop
 #define LN_MAX_HZ 360           // Hz; upper clamp covering 60/120/144/165/240/360 Hz high-refresh panels
 
+/* launcher_button's press, through SDL's own event queue, so a scripted run takes a real controller's path. */
+void CL_LauncherPressButton(cstring_t name) {
+    static struct { cstring_t name; SDL_GameControllerButton button; } const names[] = {
+        { "a", SDL_CONTROLLER_BUTTON_A },
+        { "b", SDL_CONTROLLER_BUTTON_B },
+        { "x", SDL_CONTROLLER_BUTTON_X },
+        { "y", SDL_CONTROLLER_BUTTON_Y },
+        { "start", SDL_CONTROLLER_BUTTON_START },
+        { "up", SDL_CONTROLLER_BUTTON_DPAD_UP },
+        { "down", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
+        { "left", SDL_CONTROLLER_BUTTON_DPAD_LEFT },
+        { "right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
+        if (strcasecmp(name, names[i].name)) continue;
+        SDL_PushEvent(&(SDL_Event){ .cbutton = { .type = SDL_CONTROLLERBUTTONDOWN, .button = (uint8_t)names[i].button,
+                                                 .state = SDL_PRESSED } });
+        return;
+    }
+    fprintf(stderr, "launcher_button: a, b, x, y, start, up, down, left or right\n");
+}
+
 bool CL_LauncherShouldSkipDraw(bool hidden, bool idle, bool game_mode, bool child_running) {
     return hidden || (idle && game_mode && child_running);
 }

@@ -28,6 +28,10 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
   Keep data-driven strings, schemas, brushes and icons. The platform owns Obsidian Dark and Studio Light,
   dockable presets, Ctrl+K Command Palette, Live Selection Inspector, Scene Outliner, Console drawer,
   multi-tab maps, polymorphic undo history and the anti-aliased 32-bit-index GL backend.
+- **2026-12-22** — A launcher [copies the game files](launcher-lan-share.md) from another open launcher on the
+  local network. Sharing is off by default and each request asks the sender, with "Always allow this computer".
+  TCP with a worker thread on the launcher's own port 27912 (UDP discovery, TCP transfer) copies the archives,
+  `.build.info`, `Maps` and `Movies`. The game's protocol does not change.
 
 ## Scripts
 
