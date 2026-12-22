@@ -1,9 +1,9 @@
 #ifndef OPTIONS_CONTROLS_H
 #define OPTIONS_CONTROLS_H
 
-/* The Gameplay and Sound pages' checkboxes and scroll sliders both Options screens offer: the main menu's
- * (menu/screens/options_gameplay_sound.c) and the in-game Esc dialog's (game/hud/hud_menu_gameplay.c,
- * hud_menu_sound.c). One table, so the two set the same cvars the same way (docs/gameplay-and-sound-options.md). */
+/* The Gameplay, Sound and Multiplayer pages' checkboxes and scroll sliders both Options screens offer: the main menu's
+ * (menu/screens/options_gameplay_sound.c) and the in-game Esc dialog's (game/hud/hud_menu_gameplay.c, hud_menu_sound.c,
+ * hud_menu_video.c). One table, so the two set the same cvars the same way (docs/gameplay-and-sound-options.md). */
 
 #include "common/shared.h"
 
@@ -41,6 +41,10 @@ typedef enum {
     OPTC_RESPONSES,
     OPTC_MONO,
     OPTC_BACKGROUND,
+    OPTC_ALLY_CURSORS,
+    OPTC_ALLY_ORDERS,
+    OPTC_ALLY_SELECTIONS,
+    OPTC_SHARE_PLANS,
     OPTC_COUNT
 } optionsControlId_t;
 
@@ -58,6 +62,11 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
     [OPTC_RESPONSES] = { "s_responses", OPT_CHECK, 1, NULL },
     [OPTC_MONO] = { "s_mono", OPT_CHECK, 0, "Mono Audio" },                    /* on retail's Environmental Effects box */
     [OPTC_BACKGROUND] = { "s_background", OPT_CHECK, 1, "Sound in Background" }, /* on 3D Positional Audio's */
+    /* The Multiplayer page's (common/multiplayer_options.h, docs/games/warcraft-3/ally-plans.md) */
+    [OPTC_ALLY_CURSORS] = { "cl_ally_cursors", OPT_CHECK, 0, "Their cursors" },
+    [OPTC_ALLY_ORDERS] = { "cl_ally_orders", OPT_CHECK, 0, "Their next orders and buildings" },
+    [OPTC_ALLY_SELECTIONS] = { "cl_ally_selections", OPT_CHECK, 0, "What they have selected" },
+    [OPTC_SHARE_PLANS] = { "cl_share_plans", OPT_CHECK, 1, "My cursor, orders and selections" },
 };
 
 #endif

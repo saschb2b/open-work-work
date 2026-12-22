@@ -1,34 +1,39 @@
 /*
- * hud_menu_video.c — the in-game Options dialog's Video, Graphics and Interface pages (Esc, Options), with the main
- * menu's rows (docs/video-and-graphics-options.md#in-game-options).
+ * hud_menu_video.c — the in-game Options dialog's Video page and the pages retail does not have (Esc, Options): Graphics,
+ * Interface and Multiplayer, with the main menu's rows (docs/video-and-graphics-options.md#in-game-options).
  *
  * EscMenuOptionsPanel.fdf's VideoPanel has the Gamma slider, four popup rows (Particles to Occlusion) and five
  * read-only text rows. Video keeps Gamma; Graphics and Interface are copies of VideoPanel. Each page extends the popup
- * column with copies of Occlusion, each one step below the last.
- * Each copied page's tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the
+ * column with copies of Occlusion, each one step below the last. Multiplayer, which has checkboxes, is made of the
+ * Gameplay page's frames (common/multiplayer_options.h).
+ * Each of these pages' tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the
  * FDF's anchors (UI_TakePlace).
- * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
+ * The client sets each cvar (local_cvar_popup / local_cvar_slider / local_cvar_checkbox,
+ * docs/architecture/client-windows.md).
  */
 #include "hud_menu_options.h"
+#include "common/multiplayer_options.h"
 #include "common/video_options.h"
 
 #define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and three copies below them, as many as the main menu's
 
 typedef struct { frameDef_t *label, *popup; } escRow_t; /* one popup row: its label and POPUPMENU */
 
-/* A page made of a copy of VideoPanel, named <name>Panel, behind a copy of VideoButton named <name>Button placed where
- * Sound was: its title, the tab's text (the hotkey letter in white, as retail writes one), hotkey, command and rows. */
+/* A page named <name>Panel behind a copy of VideoButton named <name>Button placed where Sound was: its title, the tab's
+ * text (the hotkey letter in white, as retail writes one), hotkey, command and rows. One with popup rows is a copy of
+ * VideoPanel; without, its lines are multiplayer_lines. */
 typedef struct {
     cstring_t name, title, text, key, command;
-    optionsRow_t const *rows;
+    optionsRow_t const *rows; /* NULL on the Multiplayer page */
     uint32_t count;
 } escPage_t;
 
-/* The copied pages, their tabs in this order between Video and Sound. Interface carries the client's Gameplay popups
+/* The pages, their tabs in this order between Video and Sound. Interface carries the client's Gameplay popups
  * (gameplay_rows): below Difficulty they grew the dialog past a 720-line screen (issue #1214). */
 static escPage_t const esc_pages[] = {
     { "Graphics", "Graphics Options", "G|Cffffffffr|Raphics", "R", MENU_OPTIONS_PAGE_COMMAND "graphics", graphics_rows, GRAPHICS_ROW_COUNT },
     { "Interface", "Interface Options", "|CffffffffI|Rnterface", "I", MENU_OPTIONS_PAGE_COMMAND "interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
+    { "Multiplayer", "Multiplayer Options", "|CffffffffM|Rultiplayer", "M", MENU_OPTIONS_PAGE_COMMAND "multiplayer", NULL, 0 },
 };
 
 /* VideoPanel's popup rows from the top: <slot>Label and EscOptions<slot>Menu. */
@@ -95,11 +100,37 @@ static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
     UI_SetOnClick(o->GammaSlider, UI_WINDOW_CVAR_SLIDER_PREFIX "r_gamma 0:%g %g:1 1:%g", OPTIONS_GAMMA_DARK, OptionsGammaNotch(o->GammaNotch, o->GammaSlider), OPTIONS_GAMMA_BRIGHT);
 }
 
+/* The Multiplayer page: the Gameplay page's title, words and checkboxes, a box below the last as Subgroup order is below
+ * Enhanced Tooltips, a group below the last as Difficulty is below Custom Keyboard Shortcuts. */
+static frameDef_t *EscBuildLines(EscMenuOptionsPanel_t *o, escPage_t const *page) {
+    optionsLineArt_t const art = {
+        .title = o->GameplayTitleText, .label = o->TooltipsLabel,
+        .kind = {
+            [OPTL_HEADING] = { o->GameSpeedLabel, o->DifficultyLabel, o->CustomKeysLabel },
+            [OPTL_CHECK] = { o->TooltipsCheckBox, o->SubgroupCheckBox, o->TooltipsCheckBox },
+            [OPTL_NOTE] = { o->MouseScrollSlowLabel, o->DifficultyLabel, o->CustomKeysLabel },
+        },
+    };
+    frameDef_t *panel = UI_Spawn(FT_FRAME, (frameDef_t *)o->VideoPanel->Parent);
+    if (!panel || !OptionsLine_BuildPage(panel, &art, page->title)) {
+        fprintf(stderr, "WC3 menu: could not make the %s page of the Gameplay page's frames\n", page->name);
+        if (panel) UI_FreeFrameTree(panel);
+        return NULL;
+    }
+    snprintf(panel->Name, sizeof(panel->Name), "%sPanel", page->name);
+    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
+        optionsLine_t const *line = &multiplayer_lines[i];
+        if (line->kind == OPTL_CHECK) UI_SetGameMenuOptionsControl(OptionsLine_CheckBox(panel, line), &options_controls[line->control]);
+    }
+    return panel;
+}
+
 /* A copied page: VideoPanel without Gamma or the text rows, its rows where the Video page has them and more rows,
  * each copied from Occlusion and placed below the one before as Occlusion is below Shadows. The first row stays in
  * its FDF place, not Gamma's: there its popup touched the title, and the rows of the pages line up. Copied before
  * the Video page's own rows are configured, so each copy starts from retail's four. */
 static frameDef_t *EscBuildPage(EscMenuOptionsPanel_t *o, escPage_t const *page) {
+    if (!page->rows) return EscBuildLines(o, page);
     frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent), *title;
     if (!panel) {
         fprintf(stderr, "WC3 menu: could not copy VideoPanel for the %s page\n", page->name);
@@ -144,7 +175,7 @@ static frameDef_t *EscBuildTab(EscMenuOptionsPanel_t *o, escPage_t const *page, 
 
 #include "hud_menu_hdr.inc"
 
-/* Once per load of the Esc FDF (UI_LoadHudMenu): the Video rows, the copied pages and their tabs, and the read-only
+/* Once per load of the Esc FDF (UI_LoadHudMenu): the Video rows, the added pages and their tabs, and the read-only
  * rows hidden. The Gameplay and Sound pages are hud_menu.c's. */
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *o) {
     frameDef_t *above;
@@ -163,7 +194,13 @@ void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *o) {
     EscConfigureVideo(o);
 }
 
-/* A copied page's panel by its name ("Graphics", "Interface"), which UI_SetGameMenuOptionsPage shows or hides. */
+/* An added page's panel by its name ("Graphics", "Multiplayer"), which UI_SetGameMenuOptionsPage shows or hides. */
 frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *o, cstring_t name) {
     return o->EscMenuOptionsPanel ? EscFind(o->EscMenuOptionsPanel, "", name, "Panel") : NULL;
+}
+
+/* How much the list of pages needs over retail's dialog: that has room for six buttons above Previous Menu, and the last
+ * tab makes seven, so one button and the gap above it. */
+float UI_GameMenuPageListGrow(EscMenuOptionsPanel_t const *o) {
+    return EscFind(o->OptionsPanel, "", "Multiplayer", "Button") ? o->VideoButton->Height - o->VideoButton->SetPoint.y : 0.0f;
 }

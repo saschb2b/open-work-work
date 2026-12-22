@@ -167,6 +167,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
     { "menu_options_interface", M_ShowOptionsInterface },
+    { "menu_options_multiplayer", M_ShowOptionsMultiplayer },
     { "menu_options_hotkeys", M_ShowOptionsHotkeys },
     { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },

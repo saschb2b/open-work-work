@@ -349,10 +349,11 @@ typedef enum {
     MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
     MENU_OPTIONS_INTERFACE,
+    MENU_OPTIONS_MULTIPLAYER,
     MENU_OPTIONS_HDR,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
-/* hud_menu_video.c: Video, Graphics and Interface pages */
+/* hud_menu_video.c: Video, Graphics, Interface and Multiplayer pages */
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options);
 /* hud_menu_gameplay.c: the Gameplay page's sliders, checkboxes and read-only rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);

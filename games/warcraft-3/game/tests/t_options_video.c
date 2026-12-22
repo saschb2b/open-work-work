@@ -6,24 +6,37 @@
 #include "common/video_options.h"
 void setup_test_world(void);
 
-/* The shape of EscMenuOptionsPanel.fdf's options list and VideoPanel (names and anchor chains; the retail file is not
- * in the fixture data): Video above Sound, Gamma with its notch, four labelled popup rows chained down from Gamma, and
- * a read-only text row. */
+/* The shape of EscMenuOptionsPanel.fdf's options list, VideoPanel and the frames of GameplayPanel other pages copy (names
+ * and anchor chains; the retail file is not in the fixture data): Video above Sound, Gamma with its notch, four labelled
+ * popup rows chained down from Gamma, and a read-only text row. */
 static char const opt_video_fdf[] =
     "Frame \"FRAME\" \"EscMenuOptionsPanel\" {\n"
     "  Width 0.5, Height 0.4,\n"
     "  Frame \"FRAME\" \"OptionsPanel\" {\n"
+    "    Frame \"GLUETEXTBUTTON\" \"GameplayButton\" {\n"
+    "      Width 0.2, Height 0.035, SetPoint TOP, \"EscMenuOptionsPanel\", TOP, 0.0, -0.067,\n"
+    "    }\n"
     "    Frame \"GLUETEXTBUTTON\" \"VideoButton\" {\n"
-    "      Width 0.2, Height 0.03, SetPoint TOP, \"EscMenuOptionsPanel\", TOP, 0.0, -0.1,\n"
+    "      Width 0.2, Height 0.035, SetPoint TOP, \"GameplayButton\", BOTTOM, 0.0, -0.002,\n"
     "      ButtonText \"VideoButtonText\",\n"
     "      Frame \"TEXT\" \"VideoButtonText\" { Text \"Video\", }\n"
     "    }\n"
     "    Frame \"GLUETEXTBUTTON\" \"SoundButton\" {\n"
-    "      Width 0.2, Height 0.03, SetPoint TOP, \"VideoButton\", BOTTOM, 0.0, -0.002,\n"
+    "      Width 0.2, Height 0.035, SetPoint TOP, \"VideoButton\", BOTTOM, 0.0, -0.002,\n"
     "    }\n"
     "    Frame \"GLUETEXTBUTTON\" \"NetworkButton\" {\n"
-    "      Width 0.2, Height 0.03, SetPoint TOP, \"SoundButton\", BOTTOM, 0.0, -0.002,\n"
+    "      Width 0.2, Height 0.035, SetPoint TOP, \"SoundButton\", BOTTOM, 0.0, -0.002,\n"
     "    }\n"
+    "  }\n"
+    "  Frame \"FRAME\" \"GameplayPanel\" {\n"
+    "    Frame \"TEXT\" \"GameplayTitleText\" { Text \"Gameplay Options\", SetPoint TOP, \"EscMenuOptionsPanel\", TOP, 0.0, -0.03, }\n"
+    "    Frame \"TEXT\" \"GameSpeedLabel\" { Text \"Game Speed\", SetPoint TOPLEFT, \"EscMenuOptionsPanel\", TOPLEFT, 0.035, -0.05, }\n"
+    "    Frame \"TEXT\" \"MouseScrollSlowLabel\" { Text \"Slow\", SetPoint TOPLEFT, \"GameSpeedLabel\", BOTTOMLEFT, 0.0, -0.05, }\n"
+    "    Frame \"GLUECHECKBOX\" \"TooltipsCheckBox\" { Width 0.024, Height 0.024, SetPoint TOPLEFT, \"GameSpeedLabel\", BOTTOMLEFT, 0.0, -0.1, }\n"
+    "    Frame \"TEXT\" \"TooltipsLabel\" { Text \"Enhanced Tooltips\", SetPoint LEFT, \"TooltipsCheckBox\", RIGHT, 0.003, 0.0, }\n"
+    "    Frame \"GLUECHECKBOX\" \"SubgroupCheckBox\" { Width 0.024, Height 0.024, SetPoint TOPLEFT, \"TooltipsCheckBox\", BOTTOMLEFT, 0.0, 0.0, }\n"
+    "    Frame \"TEXT\" \"CustomKeysLabel\" { SetPoint TOPLEFT, \"SubgroupCheckBox\", BOTTOMLEFT, 0.0, -0.01125, }\n"
+    "    Frame \"TEXT\" \"DifficultyLabel\" { SetPoint TOPLEFT, \"CustomKeysLabel\", BOTTOMLEFT, 0.0, -0.01125, }\n"
     "  }\n"
     "  Frame \"FRAME\" \"VideoPanel\" {\n"
     "    Frame \"TEXT\" \"VideoTitleText\" { Text \"Video Options\", }\n"
@@ -83,8 +96,9 @@ static frameDef_t *opt_shown(frameDef_t const *root, cstring_t name) {
 }
 
 /* A window carries only shown frames, in the order UI_CollectFrameTree gives, and an anchor resolves only to a frame
- * written before it (hud.c FindFrameNumber); any other falls back to the parent and the frame lands elsewhere. */
-static bool opt_anchors_resolve(frameDef_t const *root) {
+ * written before it (hud.c FindFrameNumber); any other falls back to the parent and the frame lands elsewhere. This and
+ * opt_below are shared with t_options_multiplayer.c. */
+bool opt_anchors_resolve(frameDef_t const *root) {
     frameDef_t const *tree[128];
     uint32_t const count = UI_CollectFrameTree(root, tree, 128);
     FOR_LOOP(i, count) {
@@ -104,13 +118,13 @@ static bool opt_anchors_resolve(frameDef_t const *root) {
 }
 
 /* True when frame hangs from above: one of its vertical anchors is on it. */
-static bool opt_below(frameDef_t const *frame, frameDef_t const *above) {
+bool opt_below(frameDef_t const *frame, frameDef_t const *above) {
     FOR_LOOP(i, FPP_COUNT) if (frame && frame->Points.y[i].used && frame->Points.y[i].relativeTo == above) return true;
     return false;
 }
 
 /* Loads the fixture into o (UI_ClearTemplates first; the caller clears again and restores hud.options): shared with the
- * tests of the rows on the copied pages (t_game_timer.c, t_player_color_palette.c). */
+ * tests of the rows on the copied pages (t_game_timer.c, t_player_color_palette.c, t_options_multiplayer.c). */
 bool opt_video_load(EscMenuOptionsPanel_t *o) {
     static char fdf[sizeof(opt_video_fdf)];
     UI_ClearTemplates();
@@ -118,8 +132,14 @@ bool opt_video_load(EscMenuOptionsPanel_t *o) {
     if (!UI_ParseFDF_Buffer("t_options_video.fdf", fdf)) return false;
     *o = (EscMenuOptionsPanel_t){
         .EscMenuOptionsPanel = UI_FindFrame("EscMenuOptionsPanel"), .OptionsPanel = UI_FindFrame("OptionsPanel"),
+        .GameplayButton = UI_FindFrame("GameplayButton"),
         .VideoButton = UI_FindFrame("VideoButton"), .SoundButton = UI_FindFrame("SoundButton"),
         .NetworkButton = UI_FindFrame("NetworkButton"),
+        .GameplayPanel = UI_FindFrame("GameplayPanel"), .GameplayTitleText = UI_FindFrame("GameplayTitleText"),
+        .GameSpeedLabel = UI_FindFrame("GameSpeedLabel"), .MouseScrollSlowLabel = UI_FindFrame("MouseScrollSlowLabel"),
+        .TooltipsCheckBox = UI_FindFrame("TooltipsCheckBox"), .TooltipsLabel = UI_FindFrame("TooltipsLabel"),
+        .SubgroupCheckBox = UI_FindFrame("SubgroupCheckBox"),
+        .CustomKeysLabel = UI_FindFrame("CustomKeysLabel"), .DifficultyLabel = UI_FindFrame("DifficultyLabel"),
         .VideoPanel = UI_FindFrame("VideoPanel"), .GammaSlider = UI_FindFrame("GammaSlider"),
         .GammaNotch = UI_FindFrame("GammaNotch"),
     };
@@ -206,19 +226,19 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
         T_ASSERT(opt_popup(gfx, "ui_hud_mode") == NULL && opt_popup(video, "ui_hud_mode") == NULL);
     }
 
-    /* Each tab sits where Sound was, Graphics below Video and Interface below Graphics, Sound and Network one step lower:
-     * copies made after the tab, the earlier ones hidden, so that on every page each shown frame hangs from one the
-     * window writes before it. */
+    /* Each tab sits where Sound was, Graphics below Video, Interface below Graphics and Multiplayer below Interface, Sound
+     * and Network one step lower: copies made after the tab, the earlier ones hidden, so that on every page each shown
+     * frame hangs from one the window writes before it. */
     tab = UI_FindChildFrame(o->OptionsPanel, "GraphicsButton");
     itab = UI_FindChildFrame(o->OptionsPanel, "InterfaceButton");
     T_NOT_NULL(tab);
     T_NOT_NULL(itab);
     T_STREQ(tab->OnClick, MENU_OPTIONS_PAGE_COMMAND "graphics");
     T_STREQ(itab->OnClick, MENU_OPTIONS_PAGE_COMMAND "interface");
-    T_ASSERT(opt_below(tab, o->VideoButton) && opt_below(itab, tab) && opt_below(o->SoundButton, itab));
-    T_ASSERT(opt_below(o->NetworkButton, o->SoundButton));
+    T_ASSERT(opt_below(tab, o->VideoButton) && opt_below(itab, tab));
+    T_ASSERT(opt_below(o->SoundButton, UI_FindChildFrame(o->OptionsPanel, "MultiplayerButton")) && opt_below(o->NetworkButton, o->SoundButton));
     T_STREQ(tab->Control.TabFocusNext, "InterfaceButton");
-    T_STREQ(itab->Control.TabFocusNext, "SoundButton");
+    T_STREQ(itab->Control.TabFocusNext, "MultiplayerButton");
     T_ASSERT(o->SoundButton != sound && sound->hidden && !o->SoundButton->hidden);
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_CATEGORIES);
     T_ASSERT(opt_anchors_resolve(o->EscMenuOptionsPanel));

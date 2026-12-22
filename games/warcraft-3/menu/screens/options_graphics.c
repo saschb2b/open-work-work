@@ -1,22 +1,25 @@
 /*
- * menu/screens/options_graphics.c — the Video page's rows below Display and the Graphics and Interface pages
- * (docs/video-and-graphics-options.md#options-rows).
+ * menu/screens/options_graphics.c — the Video page's rows below Display and the pages retail does not have: Graphics,
+ * Interface and Multiplayer (docs/video-and-graphics-options.md#options-rows).
  *
  * Retail Video's seven popup rows (Model Detail to Occlusion) set nothing a modern renderer has, so their frames
  * carry settings that do: Video holds the display settings (frame rate, VSync, render scale, upscaling), Graphics
  * the image settings (particles, shadows, anti-aliasing, texture filtering, sharpening), Interface the client's
- * Gameplay popups (gameplay_rows). OptionsMenu.fdf has neither page, so their parts are copies of retail frames: each
- * tab is SoundBackdrop placed where Sound was, with Sound moved one step down, and each page is VideoPanel with its
- * rows moved up into the Display row's slot. Every position and spacing still comes from the FDF.
+ * Gameplay popups (gameplay_rows). OptionsMenu.fdf has none of the pages, so their parts are copies of retail frames:
+ * each tab is SoundBackdrop placed where Sound was, with Sound moved one step down. Graphics and Interface are VideoPanel
+ * with its rows moved up into the Display row's slot; Multiplayer, which has checkboxes, is made of the Gameplay page's
+ * rows (common/multiplayer_options.h). Every position and spacing still comes from the FDF.
  */
 #include "../menu_screen.h"
 #include "options_local.h"
+#include "common/multiplayer_options.h"
 
-/* A page made of a copy of VideoPanel behind a copy of the Sound tab: its frames are <prefix><name>, its tab
- * <prefix>Backdrop and <prefix>Button. Owned by this file; OptionsMenu_InitRows builds and fills each. */
+/* A page behind a copy of the Sound tab: its panel is <prefix>Panel, its tab <prefix>Backdrop and <prefix>Button. One
+ * with popup rows is a copy of VideoPanel, its frames <prefix><name>; without, its lines are multiplayer_lines. Owned by
+ * this file; OptionsMenu_InitRows builds and fills each. */
 typedef struct {
     cstring_t prefix, title, tab, key, command;
-    optionsRow_t const *rows;
+    optionsRow_t const *rows; /* NULL on the Multiplayer page */
     uint32_t count;
 } optionsGfxPage_t;
 
@@ -30,6 +33,7 @@ cstring_t const opt_slots[OPT_SLOTS] = {
 static optionsGfxPage_t const opt_pages[] = {
     { "Graphics", "Graphics Options", "Graphics", "R", "menu_options_graphics", graphics_rows, GRAPHICS_ROW_COUNT },
     { "Interface", "Interface Options", "Interface", "I", "menu_options_interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
+    { "Multiplayer", "Multiplayer Options", "Multiplayer", "M", "menu_options_multiplayer", NULL, 0 },
 };
 
 _Static_assert(VIDEO_ROW_COUNT <= OPT_SLOTS, "the Video page has seven popup rows");
@@ -156,17 +160,49 @@ frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *m, cstring_t prefix, 
     return panel;
 }
 
+/* The Multiplayer page: the Gameplay page's title, words and checkboxes, a row below the last as Subgroup order is below
+ * Enhanced Tooltips, a group below the last as Game Port is below the checkboxes. */
+static frameDef_t *OptionsGfx_BuildLines(OptionsMenu_t const *m, optionsGfxPage_t const *page) {
+    optionsLineArt_t const art = {
+        .title = m->GameplayOptionsTitle, .label = m->TooltipsLabel,
+        .kind = {
+            [OPTL_HEADING] = { m->MouseScrollLabel, m->GamePortLabel, m->AutosaveReplayCheckBox },
+            [OPTL_CHECK] = { m->TooltipsCheckBox, m->SubgroupCheckBox, m->TooltipsCheckBox },
+            [OPTL_NOTE] = { m->MouseScrollSlowLabel, m->GamePortLabel, m->AutosaveReplayCheckBox },
+        },
+    };
+    frameDef_t *panel = UI_Spawn(FT_FRAME, (frameDef_t *)m->VideoPanel->Parent);
+    if (!panel) return NULL;
+    snprintf(panel->Name, sizeof(panel->Name), "%sPanel", page->prefix);
+    if (OptionsLine_BuildPage(panel, &art, page->title)) return panel;
+    UI_FreeFrameTree(panel);
+    return NULL;
+}
+
+/* The retail column of tabs starts too low for a sixth above OK, so it starts one tab higher, as the box behind it does
+ * (UI_GLUE_OPTIONS_TALL): Video takes Gameplay's place, and Gameplay hangs above Video as Video hung below it. */
+static void OptionsGfx_RaiseTabs(OptionsMenu_t const *m) {
+    float const x = m->VideoBackdrop->SetPoint.x, y = m->VideoBackdrop->SetPoint.y;
+    UI_TakePlace(m->VideoBackdrop, m->GameplayBackdrop, NULL, NULL);
+    m->GameplayBackdrop->AnyPointsSet = false;
+    UI_SetPoint(m->GameplayBackdrop, FRAMEPOINT_BOTTOMRIGHT, m->VideoBackdrop, FRAMEPOINT_TOPRIGHT, -x, -y);
+}
+
 /* A page's tab and panel, made once per load of the options FDF: a copy found by name means this load has them. */
 static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m, optionsGfxPage_t const *page, frameDef_t *above) {
     char name[sizeof(((frameDef_t *)0)->Name)];
     frameDef_t *panel, *title;
     snprintf(name, sizeof(name), "%sPanel", page->prefix);
     if ((panel = UI_FindFrame(name))) return panel;
-    if (!m->VideoPanel || !m->SoundBackdrop || !above ||
-        !(panel = OptionsGfx_CopyVideoPanel(m, page->prefix, (frameDef_t *)m->VideoPanel->Parent)) ||
-        !OptionsGfx_BuildTab(m, page, above)) {
+    if (m->VideoPanel && m->SoundBackdrop && above)
+        panel = page->rows ? OptionsGfx_CopyVideoPanel(m, page->prefix, (frameDef_t *)m->VideoPanel->Parent) : OptionsGfx_BuildLines(m, page);
+    if (!panel || !OptionsGfx_BuildTab(m, page, above)) {
         mi.Printf("Options: no VideoPanel and SoundBackdrop to make the %s page from\n", page->prefix);
         return NULL;
+    }
+    if (!page->rows) {
+        OptionsGfx_RaiseTabs(m);
+        return panel;
     }
     OptionsGfx_PlaceRows(panel, page->prefix);
     if ((title = OptionsGfx_Find(panel, page->prefix, "VideoOptionsTitle", ""))) UI_SetText(title, "%s", page->title);
@@ -207,7 +243,8 @@ void OptionsMenu_RefreshGamma(OptionsMenu_t const *m) {
     mi.Cvar_Set("r_gamma", text);
 }
 
-/* Video's gamma and rows below Display, the copied pages (built if this load has none), and each setting's value. */
+/* Video's gamma and rows below Display, the copied pages (built if this load has none), and each popup's value; the
+ * Multiplayer page's boxes are read with the other pages' (options_gameplay_sound.c). */
 void OptionsMenu_InitRows(OptionsMenu_t const *m) {
     char name[sizeof(((frameDef_t *)0)->Name)];
     frameDef_t *above = m->VideoBackdrop, *panel;
@@ -215,7 +252,7 @@ void OptionsMenu_InitRows(OptionsMenu_t const *m) {
     OptionsGfx_FillRows(m->VideoPanel, "", video_rows, VIDEO_ROW_COUNT);
     FOR_LOOP(i, sizeof(opt_pages) / sizeof(*opt_pages)) {
         if (!(panel = OptionsGfx_Build(m, &opt_pages[i], above))) return;
-        OptionsGfx_FillRows(panel, opt_pages[i].prefix, opt_pages[i].rows, opt_pages[i].count);
+        if (opt_pages[i].rows) OptionsGfx_FillRows(panel, opt_pages[i].prefix, opt_pages[i].rows, opt_pages[i].count);
         snprintf(name, sizeof(name), "%sBackdrop", opt_pages[i].prefix);
         above = UI_FindFrame(name);
     }

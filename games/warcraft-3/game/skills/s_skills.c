@@ -1766,6 +1766,7 @@ void S_AbilityCommand(edict_t *clent, ability_t const *ability) {
     call = MAKE(abilityCall_t, .item = &item, .entity = clent);
     G_PlanCommand(clent, ability);
     S_AbilityMessage(G_GetMainSelectedUnit(clent->client), A_COMMAND, &call);
+    G_PlanCommand(clent, NULL);
 }
 
 void InitAbilities(void) {

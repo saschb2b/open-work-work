@@ -4,7 +4,7 @@
  * The client names none of them: the flag on the cvar decides what is sent, the game what each means. */
 #include "client.h"
 
-#define CL_USERINFO_MAX 8 // cvars; CVAR_USERINFO preferences whose last sent value is kept (three are registered)
+#define CL_USERINFO_MAX 16 // cvars; CVAR_USERINFO preferences whose last sent value is kept (eight are registered)
 
 static struct {
     char name[64], value[64];
@@ -83,5 +83,21 @@ TEST(client_userinfo, preferences_go_before_begin_and_on_change) {
     T_EQ(cls.netchan.message.cursize, 0u);
     Cvar_Set("cl_game_timer", saved);
     cls.netchan.message = kept, cls.state = state;
+}
+
+static void cl_userinfo_count_flag(cstring_t name, void *count) { *(uint32_t *)count += (Cvar_Flags(name) & CVAR_USERINFO) != 0; }
+
+/* Every preference is kept, with room for more: one past the table never reached the game. */
+TEST(client_userinfo, no_preference_is_left_out) {
+    static uint8_t data[2048];
+    sizeBuf_t const kept = cls.netchan.message;
+    uint32_t flagged = 0;
+
+    Cvar_ForEachVariable(cl_userinfo_count_flag, &flagged);
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    CL_SendUserinfo(true);
+    T_ASSERT(flagged && flagged < CL_USERINFO_MAX);
+    T_EQ(cl_userinfo_count, flagged);
+    cls.netchan.message = kept;
 }
 #endif

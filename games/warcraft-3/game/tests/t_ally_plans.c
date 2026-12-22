@@ -1,21 +1,22 @@
 #ifdef BZ_TESTS
 /*
- * t_ally_plans.c — Ally Plans (docs/games/warcraft-3/ally-plans.md), an option beyond 1.29.2, which shows nothing of
- * another player's screen: who turns it on sees its allies' pointers, what each is about to order there and what each
- * has selected. The tests read what a machine is sent, the BZ_GAME_DATAGRAM_PEERS section of its game datagram; what
- * the client makes of it is tests/test_net_peers.c's.
+ * t_ally_plans.c — Ally Plans (docs/games/warcraft-3/ally-plans.md), beyond 1.29.2, which shows nothing of another
+ * player's screen: a player who chose to sees its allies' pointers, what each is about to order there and what each has
+ * selected, of every ally who has not opted out of being seen. The tests read what a machine is sent, the
+ * BZ_GAME_DATAGRAM_PEERS section of its game datagram; what the client makes of it is tests/test_net_peers.c's.
  */
 #include "t_quick_cast.h"
 #include "t_utils.h"
 #include "common/cursor.h"
 #include "common/game_datagram.h"
 #include "common/peers.h"
-#include "common/video_options.h"
 #include "player/ally_plans.h"
 #include "units/unit_model.h"
 
 #define APL_BARRACKS MAKEFOURCC('h','b','a','r')
 #define APL_ART "TestUI\\Textures\\solid_white.blp" // the fixture's icon of every command (CommandFunc.txt)
+#define APL_ITEM_ART "TestUI\\Textures\\checker_8x8.blp" // the icon of the item apl_pack's Hero carries
+#define APL_SPELL_ART "TestUI\\Textures\\alpha_ring_16x16.blp" // and of the spell that item casts
 
 void build_menu_selectlocation(edict_t *ent, uint32_t building_id);
 
@@ -59,8 +60,16 @@ static bool apl_named(peerPointer_t const *pointer, cstring_t name) {
 
 static cstring_t apl_image(uint16_t image) { return image ? gi.GetConfigstring(CS_IMAGES + image) : ""; }
 
-static void apl_choose(uint32_t player, cstring_t choice) {
-    G_ClientCommand(g_edicts + player, 3, (cstring_t[]){ "userinfo", "cl_ally_plans", choice });
+/* A box of the Options' Multiplayer page, as the client tells the game of it. */
+static void apl_choose(uint32_t player, cstring_t cvar, bool on) {
+    G_ClientCommand(g_edicts + player, 3, (cstring_t[]){ "userinfo", cvar, on ? "1" : "0" });
+}
+
+/* The three boxes of what one sees, all alike. */
+static void apl_see(uint32_t player, bool on) {
+    apl_choose(player, "cl_ally_cursors", on);
+    apl_choose(player, "cl_ally_orders", on);
+    apl_choose(player, "cl_ally_selections", on);
 }
 
 static void apl_point(uint32_t player, int16_t x, int16_t y) {
@@ -74,8 +83,8 @@ static void apl_leave(uint32_t player) {
 
 static void apl_run(uint32_t ticks) { FOR_LOOP(i, ticks) G_RunClients(); }
 
-/* Players 0 and 2 are allies who share their sight and 1 is their enemy. All three chose to see everything, which their
- * clients say before begin. */
+/* Players 0 and 2 are allies who share their sight and 1 is their enemy. All three chose to see everything and let
+ * their allies see them, which their clients say before begin. */
 static void apl_players(void) {
     static char names[][4] = { "Ann", "Bob", "Cem" };
     memset(level.alliances, 0, sizeof(level.alliances));
@@ -84,7 +93,7 @@ static void apl_players(void) {
         ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
         game.clients[i].ps.name = names[i], game.clients[i].ps.color = i, game.clients[i].connected = false;
         game.clients[i].ps.stats[PLAYERSTATE_OBSERVER] = 0, game.clients[i].jass.removed = false;
-        apl_choose(i, "2");
+        apl_see(i, true), apl_choose(i, "cl_share_plans", true);
         game.clients[i].connected = true;
     }
 }
@@ -112,19 +121,6 @@ static edict_t *apl_builder(void) {
     return worker;
 }
 
-/* Options, Interface, in the main menu and in a game: off until the player turns it on, since retail has none of it. */
-TEST(wc3_ally_plans, the_option_is_off_by_default) {
-    optionsRow_t const *row = NULL;
-    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) if (!strcmp(gameplay_rows[i].cvar, "cl_ally_plans")) row = &gameplay_rows[i];
-    T_NOT_NULL(row);
-    if (!row) return;
-    T_STREQ(row->label, "Ally Plans:");
-    T_EQ(row->count, 3);
-    T_EQ(row->items[row->fallback].value, ALLY_PLANS_OFF);
-    T_EQ(row->items[1].value, ALLY_PLANS_CURSORS);
-    T_EQ(row->items[2].value, ALLY_PLANS_ALL);
-}
-
 /* Through the game's own frame: each ally gets the other's pointer, with its player's name, colour and cursor. */
 TEST(wc3_ally_plans, two_allies_see_each_others_pointer) {
     aplSeen_t seen;
@@ -149,14 +145,33 @@ TEST(wc3_ally_plans, two_allies_see_each_others_pointer) {
     T_ASSERT(!apl_seen(1).shown);
 }
 
-/* The option is what its own player sees. An ally who keeps it off sees nothing and is seen all the same, pointer,
- * order and selection: whoever wants to see plans has nobody to talk into it first. */
+/* A map that counts kills in its players' names (SetPlayerName) renames them all game long. Each name an ally was shown
+ * took a place for good in the pool of 256 the items' names share, so a pointer keeps the name it was first shown with. */
+TEST(wc3_ally_plans, a_pointer_keeps_its_first_name) {
+    static char name[32];
+    uint16_t first;
+
+    apl_world(), apl_run(1), apl_point(2, 10, 10), apl_run(1);
+    first = apl_seen(0).pointers[0].name;
+    T_NE(first, 0);
+    FOR_LOOP(i, 300) {
+        snprintf(name, sizeof(name), "Cem [%u kills]", (unsigned)i);
+        game.clients[2].ps.name = name;
+        apl_point(2, (int16_t)i, 10), apl_run(1);
+        T_EQ(apl_seen(0).pointers[0].name, first);
+    }
+    T_ASSERT(apl_named(&(peerPointer_t){ .name = first }, "Cem"));
+    T_NE(G_NameConfigstring("Potion of Healing"), 0);
+}
+
+/* What one sees is one's own choice. An ally who left every box as it was sees nothing and is seen all the same,
+ * pointer, order and selection: whoever wants to see plans has nobody to talk into it first. */
 TEST(wc3_ally_plans, one_player_turning_it_on_is_enough) {
     FOR_LOOP(i, 2) {
         uint32_t const off = i * 2, on = 2 - off;
         aplSeen_t seen;
         apl_world();
-        apl_choose(off, "0");
+        apl_see(off, false);
         G_SelectEntity(game.clients + off, apl_unit(off, 0, 0));
         G_ClientCommand(g_edicts + off, 2, (cstring_t[]){ "button", "CmdAttack" });
         apl_point(off, 10, 10), apl_point(on, 20, 20), apl_run(1);
@@ -168,6 +183,76 @@ TEST(wc3_ally_plans, one_player_turning_it_on_is_enough) {
     }
 }
 
+static bool apl_asked(uint32_t player) {
+    return game.clients[player].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT;
+}
+
+/* Whoever opts out is not seen at all, neither the pointer nor a structure in hand, an ordered site or a selection, and
+ * its client is not even asked where the pointer is. It goes on seeing its allies. Opting out in the middle of all this
+ * takes effect in the same tick, and so does letting them see it again. */
+TEST(wc3_ally_plans, a_player_can_opt_out_of_being_seen) {
+    aplSeen_t seen;
+    apl_world();
+    apl_builder(), apl_point(0, 50, 50), apl_point(2, 300, 200);
+    G_ClientCommand(g_edicts + 2, 4, (cstring_t[]){ "point", "64", "64", "queue" });
+    apl_run(1);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, 1); T_EQ(seen.count.ghosts, 2); T_EQ(seen.count.marks, 1);
+    apl_choose(2, "cl_share_plans", false), apl_run(1);
+    T_ASSERT(!apl_seen(0).shown);
+    T_ASSERT(!apl_asked(2)); T_ASSERT(apl_asked(0));
+    T_EQ(apl_seen(2).count.pointers, 1);
+    apl_choose(2, "cl_share_plans", true), apl_run(1), apl_point(2, 300, 200), apl_run(1);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, 1); T_EQ(seen.count.ghosts, 2); T_EQ(seen.count.marks, 1);
+    T_ASSERT(apl_asked(2));
+
+    /* A client that has not said yet whether it shares is not shown, so one that opted out never blinks into view. */
+    apl_world(), G_ResetClientViews(), apl_see(0, true), apl_see(2, true);
+    apl_point(2, 10, 10), apl_run(1);
+    T_ASSERT(!apl_seen(0).shown);
+}
+
+/* Player 0 has this one box checked and none of the others: an ally with nothing armed, with Attack armed and with a
+ * Barracks in hand after one was ordered. */
+static void apl_one_box(cstring_t box) {
+    bool const cursors = !strcmp(box, "cl_ally_cursors"), orders = !strcmp(box, "cl_ally_orders");
+    bool const selections = !strcmp(box, "cl_ally_selections");
+    edict_t *unit;
+    aplSeen_t seen;
+
+    apl_world(), apl_see(0, false), apl_see(2, false), apl_choose(0, box, true);
+    G_SelectEntity(game.clients + 2, unit = apl_unit(2, 0, 0));
+    apl_run(1), apl_point(2, 300, 200), apl_run(1);
+    T_EQ(apl_asked(2), !selections);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, cursors); T_EQ(seen.count.ghosts, 0); T_EQ(seen.count.marks, selections);
+
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdAttack" }), apl_run(1);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, !selections); T_EQ(seen.count.marks, selections);
+    if (!selections) T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
+    T_STREQ(apl_image(seen.pointers[0].icon), orders ? APL_ART : "");
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdCancel" }), apl_run(1);
+    T_EQ(apl_seen(0).count.pointers, cursors);
+
+    G_DeselectEntity(game.clients + 2, unit), apl_builder();
+    G_ClientCommand(g_edicts + 2, 4, (cstring_t[]){ "point", "64", "64", "queue" }), apl_run(1);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, !selections); T_EQ(seen.count.ghosts, orders ? 2 : 0);
+    if (!selections) T_EQ(!seen.pointers[0].model, orders); /* to who sees it, the structure stands for the hand */
+}
+
+/* Each box shows its own part and nothing of the others'. Cursors: the pointer as on its player's screen, the hand also
+ * where that screen has the structure instead, and no word of what is armed. */
+TEST(wc3_ally_plans, the_cursor_box_shows_the_pointer_alone) { apl_one_box("cl_ally_cursors"); }
+
+/* Orders: nothing until something is armed, then the pointer it hangs from, and the structures. */
+TEST(wc3_ally_plans, the_order_box_shows_what_is_armed_alone) { apl_one_box("cl_ally_orders"); }
+
+/* Selections: the rings, for which nobody's pointer is asked. */
+TEST(wc3_ally_plans, the_selection_box_shows_the_rings_alone) { apl_one_box("cl_ally_selections"); }
+
 /* An ally may start to watch at any time: what is armed already shows whole, a command, a spell with its area and a
  * structure in hand alike, and what was armed and cancelled unwatched does not come back. */
 TEST(wc3_ally_plans, an_order_armed_before_somebody_watches_shows_whole) {
@@ -175,26 +260,26 @@ TEST(wc3_ally_plans, an_order_armed_before_somebody_watches_shows_whole) {
     aplSeen_t seen;
 
     T_ASSERT(G_TestPushAbilityConfig("[Aclf]\nArt=" APL_ART "\n"));
-    apl_players(), apl_choose(2, "0");
+    apl_players(), apl_see(2, false);
     G_ClientCommand(w.player, 2, (cstring_t[]){ "button", "Aclf" });
     apl_run(3);
     T_ASSERT(!apl_seen(2).shown);
-    apl_choose(2, "2"), apl_run(1), apl_point(0, 100, 100), apl_run(1);
+    apl_see(2, true), apl_run(1), apl_point(0, 100, 100), apl_run(1);
     seen = apl_seen(2);
     T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
     T_EQ(seen.pointers[0].area_radius, 300);
     T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
-    apl_choose(2, "0"), apl_run(1);
+    apl_see(2, false), apl_run(1);
     G_ClientCommand(w.player, 2, (cstring_t[]){ "button", "CmdCancel" });
-    apl_choose(2, "2"), apl_run(1), apl_point(0, 100, 100), apl_run(1);
+    apl_see(2, true), apl_run(1), apl_point(0, 100, 100), apl_run(1);
     seen = apl_seen(2);
     T_EQ(seen.pointers[0].icon, 0); T_EQ(seen.pointers[0].area, 0); T_EQ(seen.pointers[0].area_radius, 0);
     G_TestPopAbilityConfig();
     qc_end(&w);
 
-    apl_world(), apl_choose(0, "0");
+    apl_world(), apl_see(0, false);
     apl_builder(), apl_run(3);
-    apl_choose(0, "1"), apl_run(1), apl_point(2, 300, 200), apl_run(1);
+    apl_see(0, true), apl_run(1), apl_point(2, 300, 200), apl_run(1);
     T_EQ(apl_seen(0).count.ghosts, 1);
     T_EQ(apl_seen(0).pointers[0].model, 0);
 }
@@ -219,18 +304,14 @@ TEST(wc3_ally_plans, only_an_ally_in_the_game_is_shown) {
     }
 }
 
-static bool apl_asked(uint32_t player) {
-    return game.clients[player].ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT;
-}
-
 /* A client reports its pointer only while the game asks (CURSOR_INPUT_REPORT), so nobody pays for what nobody sees. The
- * asking follows who watches, not who has the option on. */
+ * asking follows who watches, not who chose to see plans. */
 TEST(wc3_ally_plans, only_a_watched_pointer_is_asked_for) {
     apl_world(), apl_run(1);
     T_ASSERT(apl_asked(0)); T_ASSERT(!apl_asked(1)); T_ASSERT(apl_asked(2));
-    apl_choose(2, "0"), apl_run(1);
+    apl_see(2, false), apl_run(1);
     T_ASSERT(!apl_asked(0)); T_ASSERT(!apl_asked(1)); T_ASSERT(apl_asked(2));
-    apl_choose(0, "0"), apl_run(1);
+    apl_see(0, false), apl_run(1);
     FOR_LOOP(i, 3) T_ASSERT(!apl_asked(i));
 }
 
@@ -256,8 +337,8 @@ TEST(wc3_ally_plans, a_pointer_at_rest_fades_and_comes_back) {
     T_ASSERT(!apl_seen(0).shown);
 }
 
-/* In a pause players show each other the plan: a resting pointer stays, a moved one is seen, and when somebody turns the
- * option on then, its allies are asked for their pointers although no frame runs. */
+/* In a pause players show each other the plan: a resting pointer stays, a moved one is seen, and when somebody chooses
+ * to see plans then, the allies are asked for their pointers although no frame runs. */
 TEST(wc3_ally_plans, a_paused_game_goes_on_showing_plans) {
     apl_world();
     apl_point(2, 100, 100), apl_run(1);
@@ -265,10 +346,10 @@ TEST(wc3_ally_plans, a_paused_game_goes_on_showing_plans) {
     T_EQ(apl_seen(0).pointers[0].alpha, 255);
     apl_point(2, 300, 100), globals.PausedFrame(FRAMETIME);
     T_EQ(apl_seen(0).pointers[0].x, 300);
-    apl_choose(0, "0"), globals.PausedFrame(FRAMETIME);
+    apl_see(0, false), globals.PausedFrame(FRAMETIME);
     T_ASSERT(!apl_seen(0).shown);
     T_ASSERT(!apl_asked(2)); T_ASSERT(apl_asked(0));
-    apl_choose(0, "2"), globals.PausedFrame(FRAMETIME);
+    apl_see(0, true), globals.PausedFrame(FRAMETIME);
     T_ASSERT(apl_asked(2)); T_ASSERT(apl_asked(0));
 }
 
@@ -317,40 +398,95 @@ TEST(wc3_ally_plans, a_spell_shows_its_icon_and_its_area) {
     qc_end(&w);
 }
 
-/* An item that has to be aimed shows the item, which is what its player clicked, not the spell it casts. */
-TEST(wc3_ally_plans, an_item_shows_its_own_icon) {
+typedef struct { slkTestData_t *rows, *old; edict_t *hero, *item; } aplPack_t;
+
+/* A Hero of player 2's, selected, with one item to use: Cloud (Aclf) wants a place, Thunder Clap (AHtc) nothing. */
+static aplPack_t apl_pack(ItemData_t const *data) {
     static char const abilities[] =
-        "ID;PWXL;N;E\nB;X8;Y3;D0\n"
+        "ID;PWXL;N;E\nB;X9;Y4;D0\n"
         "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
-        "C;X7;K\"DataA1\"\nC;X8;K\"DataC1\"\n"
+        "C;X7;K\"DataA1\"\nC;X8;K\"DataC1\"\nC;X9;K\"DataE1\"\n"
         "C;X1;Y2;K\"Aclf\"\nC;X2;K\"Aclf\"\nC;X3;K1\nC;X4;K\"vuln,invu,structure\"\nC;X5;K1000\nC;X6;K300\n"
-        "C;X1;Y3;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K1\nC;X7;K6\nC;X8;K1\nE\n"; /* six slots, whose items can be used */
-    static UnitAbilities_t const pack = { .abilList = "AInv" };
+        "C;X1;Y3;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K1\nC;X7;K6\nC;X8;K1\nC;X9;K1\n" /* six slots, items used and dropped */
+        "C;X1;Y4;K\"AHtc\"\nC;X2;K\"AHtc\"\nC;X3;K1\nC;X4;K\"ground,enemy\"\nC;X5;K0\nC;X6;K250\nE\n";
+    static UnitAbilities_t const slots = { .abilList = "AInv" };
+    aplPack_t pack = { .rows = parse_slk_string(abilities) };
+
+    pack.old = G_SetSLKRows("AbilityData", pack.rows);
+    T_ASSERT(G_TestPushAbilityConfig("[Aclf]\nOrder=cloudoffog\nArt=" APL_SPELL_ART "\n[AHtc]\nOrder=thunderclap\nArt=" APL_SPELL_ART
+                                     "\n[stwp]\nArt=" APL_ITEM_ART "\n"));
+    apl_world();
+    pack.hero = apl_unit(2, 0, 0), pack.hero->data.UnitAbilities = &slots;
+    pack.hero->health.value = pack.hero->health.max_value = pack.hero->mana.value = pack.hero->mana.max_value = 500;
+    pack.item = alloc_test_unit(MAKEFOURCC('s','t','w','p'), 0, 0);
+    pack.item->targtype = TARG_ITEM, pack.item->data.ItemData = data;
+    G_AddItem(pack.item);
+    G_GetItem(pack.item)->inventory_slot = -1, G_GetItem(pack.item)->in_world = true, G_GetItem(pack.item)->charges = 2;
+    T_ASSERT(G_AddItemToSlot(pack.hero, pack.item, 0));
+    G_SelectEntity(game.clients + 2, pack.hero);
+    return pack;
+}
+
+static void apl_unpack(aplPack_t const *pack) {
+    G_FreeEdict(pack->item), G_FreeEdict(pack->hero); /* with the cast it may still be at */
+    G_TestPopAbilityConfig();
+    G_SetSLKRows("AbilityData", pack->old);
+    free_slk_rows(pack->rows);
+}
+
+/* What is armed stays what it was while its player reads a scroll that wants no target, and while a script has the Hero
+ * use an item: the next click still attacks. Allies saw the item's icon on the crosshair, also those who began to
+ * watch only then. */
+TEST(wc3_ally_plans, an_armed_order_keeps_its_icon_while_items_are_used) {
+    static ItemData_t const scroll = { .abilList = "AHtc", .uses = 2 }, cloud = { .abilList = "Aclf", .uses = 2, .usable = 1 };
+    FOR_LOOP(i, 4) {
+        bool const script = i & 1, late = i & 2;
+        aplPack_t const pack = apl_pack(script ? &cloud : &scroll);
+        aplSeen_t seen;
+
+        apl_see(0, !late), apl_run(1), apl_point(2, 100, 100);
+        G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdAttack" });
+        apl_run(1);
+        __typeof__(game.clients->menu.on_entity_selected) const attack = game.clients[2].menu.on_entity_selected;
+        T_NOT_NULL(attack);
+        if (script) G_OrderUseItem(pack.hero, pack.item, &MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = { 200, 0 }));
+        else G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "inventory", "0" });
+        apl_see(0, true), apl_run(1), apl_point(2, 100, 100), apl_run(1);
+        T_EQ(G_GetItem(pack.item)->charges, 1); /* it was used */
+        T_ASSERT(game.clients[2].menu.on_entity_selected == attack);
+        seen = apl_seen(0);
+        T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
+        T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
+        apl_unpack(&pack);
+    }
+}
+
+/* An item that has to be aimed shows the item, which is what its player clicked, not the spell it casts. One picked up to
+ * be dropped or given away is an order about to be given too, so whoever sees orders sees it held. */
+TEST(wc3_ally_plans, an_item_shows_its_own_icon) {
     static ItemData_t const cloud = { .abilList = "Aclf", .uses = 2 };
-    slkTestData_t *rows = parse_slk_string(abilities), *old = G_SetSLKRows("AbilityData", rows);
-    edict_t *hero, *item;
+    aplPack_t const pack = apl_pack(&cloud);
     aplSeen_t seen;
 
-    T_ASSERT(G_TestPushAbilityConfig("[Aclf]\nOrder=cloudoffog\nArt=" APL_ART "\n[stwp]\nArt=TestUI\\Textures\\checker.blp\n"));
-    apl_world();
-    hero = apl_unit(2, 0, 0), hero->data.UnitAbilities = &pack;
-    item = alloc_test_unit(MAKEFOURCC('s','t','w','p'), 0, 0);
-    item->targtype = TARG_ITEM, item->data.ItemData = &cloud;
-    G_AddItem(item);
-    G_GetItem(item)->inventory_slot = -1, G_GetItem(item)->in_world = true, G_GetItem(item)->charges = 2;
-    T_ASSERT(G_AddItemToSlot(hero, item, 0));
-    G_SelectEntity(game.clients + 2, hero);
     apl_point(2, 100, 100);
     G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "inventory", "0" });
-    T_EQ(game.clients[2].menu.ability_item, item);
+    T_EQ(game.clients[2].menu.ability_item, pack.item);
     apl_run(1);
     seen = apl_seen(0);
-    T_STREQ(apl_image(seen.pointers[0].icon), "TestUI\\Textures\\checker.blp");
+    T_STREQ(apl_image(seen.pointers[0].icon), APL_ITEM_ART);
     T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
     T_EQ(seen.pointers[0].area_radius, 300);
-    G_TestPopAbilityConfig();
-    G_SetSLKRows("AbilityData", old);
-    free_slk_rows(rows);
+
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdCancel" });
+    apl_choose(0, "cl_ally_cursors", false), apl_run(1);
+    T_EQ(apl_seen(0).count.pointers, 0);
+    G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "itemdrag", "0" }), apl_run(1);
+    seen = apl_seen(0);
+    T_EQ(seen.count.pointers, 1);
+    T_EQ(seen.pointers[0].interaction, WC3_POINTER_HOLDING);
+    T_STREQ(apl_image(seen.pointers[0].icon), APL_ITEM_ART);
+    T_EQ(seen.pointers[0].area_radius, 0);
+    apl_unpack(&pack);
 }
 
 /* The Barracks in hand stands under the pointer on the building grid, where the click would put it, and the hand is gone
@@ -431,28 +567,26 @@ TEST(wc3_ally_plans, selections_are_marked_on_what_the_viewer_sees) {
     T_EQ(seen.count.marks, 4); /* and the foe is an ally whose sight is shared now */
     T_EQ(seen.marks[1].entity, mine->s.number); T_EQ(seen.marks[1].color, 1);
     T_EQ(seen.marks[2].entity, mine->s.number); T_EQ(seen.marks[2].color, 2);
-
-    /* Cursors alone: one sees no selections, and is seen as before. */
-    apl_choose(0, "1"), apl_point(2, 10, 10), apl_run(1);
-    T_EQ(apl_seen(0).count.pointers, 1);
-    T_EQ(apl_seen(0).count.marks, 0);
-    T_EQ(apl_seen(2).count.marks, 1);
 }
 
-static cstring_t apl_view_name(edict_t *ent, int32_t view) { (void)ent; return view == 1 ? "Guest" : NULL; }
+static bool apl_guest_plays;
+static cstring_t apl_view_name(edict_t *ent, int32_t view) { (void)ent; return view == 1 && apl_guest_plays ? "Guest" : NULL; }
 
 /* Two machines on one player, as in a co-op campaign: each has its own pointer and selection and sees the other's, under
- * the name of the person at it. Both leave the game's records when the machine does. */
+ * the name of the person at it, and each has its own choice to be seen. Both leave the game's records when the machine
+ * does. A guest makes its choices before it plays, when the server does not answer its name yet. */
 TEST(wc3_ally_plans, two_machines_of_one_player_see_each_other) {
     __typeof__(gi.ViewName) old = gi.ViewName;
     edict_t *pick, *clent = g_edicts;
     aplSeen_t seen;
 
     apl_world();
-    gi.ViewName = apl_view_name;
+    gi.ViewName = apl_view_name, apl_guest_plays = false;
     pick = apl_unit(0, 64, 64);
     globals.ClientView(clent, 1, CLIENT_VIEW_ENTER);
-    apl_choose(0, "2"), apl_point(0, 500, 500), G_SelectEntity(clent->client, pick);
+    apl_see(0, true), apl_choose(0, "cl_share_plans", true);
+    apl_guest_plays = true;
+    apl_point(0, 500, 500), G_SelectEntity(clent->client, pick);
     globals.ClientView(clent, 1, CLIENT_VIEW_EXIT);
     apl_point(0, -500, 0), apl_run(1);
 
@@ -471,6 +605,14 @@ TEST(wc3_ally_plans, two_machines_of_one_player_see_each_other) {
     T_ASSERT(apl_named(seen.pointers, "Ann"));
     T_EQ(seen.count.marks, 0);
     T_EQ(apl_seen(2).count.pointers, 2); /* the ally sees both */
+
+    globals.ClientView(clent, 1, CLIENT_VIEW_ENTER);
+    apl_choose(0, "cl_share_plans", false);
+    globals.ClientView(clent, 1, CLIENT_VIEW_EXIT);
+    apl_run(1);
+    T_ASSERT(!apl_seen(0).shown);
+    seen = apl_seen(2);
+    T_EQ(seen.count.pointers, 1); T_EQ(seen.pointers[0].id, 0); T_EQ(seen.count.marks, 0);
 
     globals.ClientView(clent, 1, CLIENT_VIEW_GONE);
     apl_run(1);
@@ -510,7 +652,7 @@ TEST(wc3_ally_plans, the_terrain_mask_still_fits_behind_it) {
     T_ASSERT(header & BZ_GAME_DATAGRAM_PEERS);
     T_ASSERT(header & BZ_GAME_DATAGRAM_TERRAIN_MASK);
     T_ASSERT(both <= 200);
-    apl_choose(0, "0"), apl_run(1);
+    apl_see(0, false), apl_run(1);
     G_BlightMarkClientFull(g_edicts);
     alone = G_WriteClientDatagram(g_edicts, data, 200);
     memcpy(&header, data, sizeof(header));

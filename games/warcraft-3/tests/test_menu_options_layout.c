@@ -1,9 +1,11 @@
 /* The main menu's Options pages fit the left panel (issue #1214): no shown control of a page reaches below the lowest
- * row retail itself laid out on that page (Chat Support on Gameplay, Occlusion on the pages copied from Video). */
+ * row retail itself laid out on that page (Chat Support on Gameplay and on the Multiplayer page made of its rows,
+ * Occlusion on the pages copied from Video). */
 #include "test.h"
 #include "../menu/menu_local.h"
 #include "../menu/menu_screen.h"
 #include "../menu/screens/options_local.h"
+#include "common/multiplayer_options.h"
 
 void test_glue_setup(void);
 void test_glue_tick(uint32_t msec);
@@ -61,9 +63,15 @@ TEST(menu_options_layout, gameplay_page_ends_above_the_retail_floor) {
     mi = saved;
 }
 
+/* True when one of the frame's vertical anchors is on `on`. */
+static bool mol_hangs(frameDef_t const *frame, frameDef_t const *on) {
+    FOR_LOOP(i, FPP_COUNT) if (frame && on && frame->Points.y[i].used && frame->Points.y[i].relativeTo == on) return true;
+    return false;
+}
+
 /* Every page tab (a shown text button in a backdrop of the control layer, OK and Cancel aside) lies on no other tab,
- * and its backdrop ends above OK's: the right box holds five, and a sixth (dev's Hotkeys tab beside Interface) landed
- * on OK. Hotkeys opens from the Gameplay page instead (options_hotkeys.c). */
+ * and its backdrop ends above OK's and begins on the screen: the retail column holds five, and a sixth landed on OK, so
+ * the column starts one tab higher. Hotkeys opens from the Gameplay page instead (options_hotkeys.c). */
 TEST(menu_options_layout, every_tab_sits_above_ok) {
     menuImport_t saved = mi;
     frameDef_t const *tree[MOL_TREE], *layer;
@@ -83,21 +91,21 @@ TEST(menu_options_layout, every_tab_sits_above_ok) {
             continue;
         T_ASSERT(UI_FrameLaidOutRect(f, &rect[ntabs]) && UI_FrameLaidOutRect(f->Parent, &back));
         if (back.y + back.h > ok.y + 0.0001f) fprintf(stderr, "menu_options_layout: %s reaches OK's box\n", f->Parent->Name);
-        T_ASSERT(back.y + back.h <= ok.y + 0.0001f);
+        T_ASSERT(back.y >= 0 && back.y + back.h <= ok.y + 0.0001f);
         FOR_LOOP(j, ntabs) T_ASSERT(rect[ntabs].y >= rect[j].y + rect[j].h - 0.0001f || rect[j].y >= rect[ntabs].y + rect[ntabs].h - 0.0001f);
         ntabs++;
     }
-    T_EQ(ntabs, 5u); /* Gameplay, Video, Graphics, Interface, Sound */
+    T_EQ(ntabs, 6u); /* Gameplay, Video, Graphics, Interface, Multiplayer, Sound */
     T_ASSERT(!UI_FindFrame("HotkeysButton"));
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
 
-/* The client's Gameplay popups (gameplay_rows) are the Interface page's: a fifth tab between Graphics and Sound, every
- * row in its own slot at the Video page's pitch, none below the floor and none on another. */
+/* The client's Gameplay popups (gameplay_rows) are the Interface page's: a tab below Graphics, every row in its own slot
+ * at the Video page's pitch, none below the floor and none on another. */
 TEST(menu_options_layout, interface_page_holds_every_gameplay_row) {
     menuImport_t saved = mi;
-    frameDef_t *panel, *button, *sound;
+    frameDef_t *panel, *button;
     cstring_t lowest = "";
     rect_t prev = { 0 }, rect;
     float floor_y, bottom;
@@ -106,20 +114,14 @@ TEST(menu_options_layout, interface_page_holds_every_gameplay_row) {
     test_glue_tick(1000);
     panel = UI_FindFrame("InterfacePanel");
     button = UI_FindFrame("InterfaceButton");
-    sound = UI_FindFrame("SoundBackdrop");
-    T_ASSERT(panel && button && sound && UI_FindFrame("ChatSupportLabel")->hidden);
-    if (!panel || !button || !sound) {
+    T_ASSERT(panel && button && UI_FindFrame("ChatSupportLabel")->hidden);
+    if (!panel || !button) {
         mi = saved;
         return;
     }
     T_STREQ(button->OnClick, "menu_options_interface");
-    {
-        bool below = false; /* Sound one step below the Interface tab */
-        FOR_LOOP(i, FPP_COUNT) below |= sound->Points.y[i].used && sound->Points.y[i].relativeTo == UI_FindFrame("InterfaceBackdrop");
-        T_ASSERT(below);
-    }
+    T_ASSERT(mol_hangs(UI_FindFrame("InterfaceBackdrop"), UI_FindFrame("GraphicsBackdrop")));
     T_STREQ(UI_FindFrame("GraphicsButton")->Control.TabFocusNext, "InterfaceButton");
-    T_STREQ(button->Control.TabFocusNext, "SoundButton");
     Cmd_ExecuteString("menu_options_interface");
     test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
     T_ASSERT(!panel->hidden && UI_FindFrame("GameplayPanel")->hidden);
@@ -139,6 +141,72 @@ TEST(menu_options_layout, interface_page_holds_every_gameplay_row) {
     bottom = mol_bottom(panel, &lowest);
     if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
     T_ASSERT(bottom > prev.y && bottom <= floor_y + 0.0001f);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static char mol_cvar[2][64]; /* the last cvar set and its value */
+static void mol_cvar_set(cstring_t name, cstring_t value) {
+    snprintf(mol_cvar[0], sizeof(mol_cvar[0]), "%s", name), snprintf(mol_cvar[1], sizeof(mol_cvar[1]), "%s", value);
+}
+
+/* What allies see of each other has a page of its own between Interface and Sound: the shared list from the top, each
+ * line below the last, a checkbox's words beside it, and each box its own cvar. Being seen is on until a player opts
+ * out, seeing off until one turns it on (docs/games/warcraft-3/ally-plans.md). */
+TEST(menu_options_layout, multiplayer_page_says_who_sees_whose_plans) {
+    menuImport_t saved = mi;
+    frameDef_t *panel, *button;
+    frameDef_t const *above;
+    cstring_t lowest = "";
+    float floor_y, bottom;
+    test_glue_setup();
+    mi.Cvar_Set = mol_cvar_set;
+    Cmd_ExecuteString("menu_options");
+    test_glue_tick(1000);
+    panel = UI_FindFrame("MultiplayerPanel"), button = UI_FindFrame("MultiplayerButton");
+    T_ASSERT(panel && button);
+    if (!panel || !button) {
+        mi = saved;
+        return;
+    }
+    T_STREQ(button->OnClick, "menu_options_multiplayer");
+    T_STREQ(button->Control.ShortcutKey, "M");
+    T_STREQ(UI_FindFrame("InterfaceButton")->Control.TabFocusNext, "MultiplayerButton");
+    T_STREQ(button->Control.TabFocusNext, "SoundButton");
+    T_ASSERT(mol_hangs(UI_FindFrame("MultiplayerBackdrop"), UI_FindFrame("InterfaceBackdrop")));
+    T_ASSERT(mol_hangs(UI_FindFrame("SoundBackdrop"), UI_FindFrame("MultiplayerBackdrop")));
+    T_ASSERT(panel->hidden);
+    floor_y = mol_floor(UI_FindFrame("ChatSupportLabel"), UI_FindFrame("ChatSupportBackdrop")); /* Gameplay is up */
+    Cmd_ExecuteString("menu_options_multiplayer");
+    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
+    T_ASSERT(!panel->hidden && UI_FindFrame("GameplayPanel")->hidden && UI_FindFrame("InterfacePanel")->hidden);
+    above = UI_FindChildFrame(panel, "MultiplayerTitle");
+    T_STREQ(above ? above->Text : "", "Multiplayer Options");
+    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
+        optionsLine_t const *line = &multiplayer_lines[i];
+        bool const check = line->kind == OPTL_CHECK;
+        optionsControl_t const *row = check ? &options_controls[line->control] : NULL;
+        frameDef_t *box = OptionsLine_CheckBox(panel, line), *at = check ? box : UI_FindChildFrame(panel, line->name);
+        frameDef_t *words = check ? OptionsGfx_Find(panel, "", line->name, "Label") : at;
+        T_ASSERT(at && words && mol_shown(at) && mol_shown(words) && mol_hangs(at, above));
+        if (!at || !words) continue;
+        T_STREQ(words->Text, check ? row->label : line->text);
+        above = at;
+        if (!check) continue;
+        T_ASSERT(words->Points.x[FPP_MIN].used && words->Points.x[FPP_MIN].relativeTo == box);
+        T_EQ(!!(box->ui_flags & UIFLAG_CHECKED), line->control == OPTC_SHARE_PLANS);
+        FOR_LOOP(click, 2) {
+            bool const on = !(box->ui_flags & UIFLAG_CHECKED);
+            box->ui_flags ^= UIFLAG_CHECKED;
+            mol_cvar[0][0] = '\0';
+            optionsMenuScreen.refresh(0);
+            T_STREQ(mol_cvar[0], row->cvar);
+            T_STREQ(mol_cvar[1], on ? "1" : "0");
+        }
+    }
+    bottom = mol_bottom(panel, &lowest);
+    if (bottom > floor_y + 0.0001f) fprintf(stderr, "menu_options_layout: %s ends at %.4f, below %.4f\n", lowest, bottom, floor_y);
+    T_ASSERT(bottom > 0 && bottom <= floor_y + 0.0001f);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

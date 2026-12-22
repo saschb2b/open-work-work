@@ -803,7 +803,12 @@ static void Cvar_InitOptions(void) {
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
     Cvar_GetD("cl_mine_workers",  "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the number of your workers on each mine they harvest, over the mine (Reforged 2.0's counter)");
-    Cvar_GetD("cl_ally_plans",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
-              "what your allies are about to do: 1=their pointers, armed commands and structures to be built, "
-              "2=their selections too; each player's own, whatever the allies have chosen");
+    Cvar_GetD("cl_ally_cursors",  "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see where your allies point; of every ally whose cl_share_plans is on");
+    Cvar_GetD("cl_ally_orders",   "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see what each ally is about to order or to build, and where");
+    Cvar_GetD("cl_ally_selections", "0",               CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=see what each ally has selected");
+    Cvar_GetD("cl_share_plans",   "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "0=your allies see none of your pointer, next orders and selection, whatever they turned on");
 }

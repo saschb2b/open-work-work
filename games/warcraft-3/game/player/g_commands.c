@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "hud/command_card_refresh.h"
+#include "hud/hud_menu_options.h"
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
 #include "units/construction_finish.h"
@@ -3783,6 +3784,7 @@ clientCommand_t clientCommands[] = {
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
     { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_interface", CMD_MenuOptionsInterface },
+    { "wc3_menu_options_multiplayer", UI_GameMenuMultiplayerCommand },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "wc3_game_speed", CMD_GameSpeed },
     { "menu_endgame", CMD_MenuEndGame },
