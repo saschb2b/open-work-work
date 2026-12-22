@@ -1427,6 +1427,8 @@ TEST(renderer_cursor, resolves_all_retail_modes) {
     cursor_active_model = NULL; cursor_anim = NULL;
 }
 
+#include "test_renderer_peer_cursor.inc" /* needs cursor_drawn above */
+
 TEST(renderer_terrain, water_style_reads_tileset_row_from_water_slk) {
     refImport_t saved_imports = ri;
     texture_t texture = {0};

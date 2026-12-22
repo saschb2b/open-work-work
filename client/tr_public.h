@@ -198,6 +198,7 @@ typedef struct {
     uint32_t start_time; /* Animation epoch on the HUD's clock (viewDef_t.hud_ahead); zero keeps it. */
     void const *id, *scope; /* Stable UI owner and layout identities; separate instances sharing one model. */
     color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
+    float scale; /* Multiplies the model's size about its origin; zero keeps it. */
 } drawSprite_t;
 
 #include "tr_minimap.h"

@@ -4,6 +4,7 @@
 #include "games/warcraft-3/common/wc3_coords.h"
 #include "games/warcraft-3/common/effect_rotation.h"
 #include "r_lightning.h"
+#include "r_peer_cursor.h"
 #include "mdx/r_mdx.h"
 #include "w3m/r_war3map.h"
 #include "r_weather.h"
@@ -3313,8 +3314,20 @@ bool R_DrawMinimapPing(drawMinimapPing_t const *ping) {
     return true;
 }
 
+/* D3D9 places pixel centers on integer coordinates. GL's half-integer
+ * centers require this physical-pixel offset for the retail hotspot. */
+vec2_t R_CursorHotspot(vec2_t origin) {
+    rect_t const scene = R_UISceneRect();
+    if (tr.drawableSize.width && tr.drawableSize.height) {
+        origin.x += scene.w / (2.0f * tr.drawableSize.width);
+        origin.y += scene.h / (2.0f * tr.drawableSize.height);
+    }
+    return origin;
+}
+
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */
 bool R_DrawCursor(drawCursor_t const *cursor) {
+    if (cursor->peer) return R_DrawPeerCursor(cursor, cursor_modes[R_ResolveCursorMode(cursor)].anim);
     if (cursor->game && !cursor->model) return false;
     if (!cursor->model && !cursor_model && !cursor_load_attempted) {
         stbIniCache_t theme = {0};
@@ -3368,17 +3381,11 @@ bool R_DrawCursor(drawCursor_t const *cursor) {
     cursor_frame = sequence->flags & 1 ? MIN(frame, duration) : frame % duration;
     /* Retail substitutes the cursor at its hotspot, with untinted authored scroll art. */
     color32_t tint = mode == WC3_CURSOR_SIGNAL ? cursor->skin->first_pixel : cursor_modes[mode].tint;
-    drawSprite_t sprite = { .model = model, .anim = anim, .x = cursor->origin.x, .y = cursor->origin.y,
+    vec2_t const tip = R_CursorHotspot(cursor->origin);
+    drawSprite_t const sprite = { .model = model, .anim = anim, .x = tip.x, .y = tip.y,
         .skin = mode == WC3_CURSOR_HOLD_ITEM ? cursor->skin : NULL,
         .skin_slot = 21, /* Retail HoldItem replaces ID 21; other authored slots remain intact. */
         .start_time = R_HudTime() - cursor_frame, .id = &cursor_model };
-    /* D3D9 places pixel centers on integer coordinates. GL's half-integer
-     * centers require this physical-pixel offset for the retail hotspot. */
-    rect_t const scene = R_UISceneRect();
-    if (tr.drawableSize.width && tr.drawableSize.height) {
-        sprite.x += scene.w / (2.0f * tr.drawableSize.width);
-        sprite.y += scene.h / (2.0f * tr.drawableSize.height);
-    }
     MDLX_DrawSpriteInstance(&sprite, tint);
     return true;
 }
