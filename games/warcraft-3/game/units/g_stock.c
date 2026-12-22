@@ -6,6 +6,7 @@
 #include "hud/command_card_refresh.h"
 #include "script/pawn_item_events.h"
 #include "skills/s_skills.h"
+#include "units/income.h"
 #include "units/stock.h"
 
 #define SHOP_DEFAULT_ACTIVATION_RADIUS 450.0f // world units; retail custom-data interaction fallback; used when Aneu/Aall DataA is absent
@@ -1671,8 +1672,12 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     /* Retail 1.29.2 plays Apit's Effectsound (ReceiveGold) as a 3D world sound at the selling carrier's
      * position even for 0-gold or lumber-only pawns, and never plays ItemDrop (#2792). */
     if (apit) G_PlayAbilityEffectSound(apit, &carrier->s.origin2);
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, pawn.lumber);
+    /* #2139: upkeep taxes the price. In 1.29.2 Boots of Speed gave 87 gold at Low Upkeep (upkeep-gains.j), here 125,
+     * and "+125" rises from the seller, styled as a bounty's (input-gain-text.j), where ours showed nothing. */
+    G_CreditTaxedGain(&client->ps, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
+    G_CreditTaxedGain(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, pawn.lumber);
+    G_BountyGainEvent(carrier, client->ps.number, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
+    G_BountyGainEvent(carrier, client->ps.number, PLAYERSTATE_RESOURCE_LUMBER, pawn.lumber);
     G_RefreshResourceBar(clent);
     G_InvalidateCommands(client);
     return true;

@@ -15,8 +15,9 @@ running for hours after the scripts that started them were gone):
 - a run keeps a record in build/retail/runs/ while it lasts; every run, `--cleanup` and `doctor` look for records of
   runs that are gone and stop what those still name.
 
-With `--lan` a second instance, the guest, runs beside the host in a prefix and on an Xvfb of its own (see
-lan_namespaces): both start at the main menu, with MAP in their Maps/Download folder, for a LAN game between them.
+With `--menu` the game starts at the main menu, with MAP in its Maps/Download folder, for what only a lobby can set, such
+as a computer's level. With `--lan` a second instance, the guest, runs beside the host in a prefix and on an Xvfb of
+its own (see lan_namespaces): both start at the main menu that way, for a LAN game between them.
 
 Every run plays its sound into a PipeWire null sink of its own, so it is silent on the desktop (see start_audio). With
 `--video FILE` and `--audio FILE` (a Capture) the run records the host's screen with ffmpeg and that sink's sound;
@@ -447,9 +448,10 @@ def stop_recorders(recorders: list[Recorder]) -> list[str]:
 def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "", size: str = "1024x768",
         fullscreen: bool = False, driver: str = "", game_args: list[str] | None = None,
         out: str = "", clicks: str = "", lan: bool = False, guest_prefix: str = "",
-        capture: Capture | None = None, script: str = "") -> tuple[bool, str]:
+        capture: Capture | None = None, script: str = "", menu: bool = False) -> tuple[bool, str]:
     """One retail run; see the module's text. Answers whether the result came (or the time ran out with no result
-    asked for) and what to read. script: an input script (tools/oww_input.py) run like a driver, in fullscreen."""
+    asked for) and what to read. script: an input script (tools/oww_input.py) run like a driver, in fullscreen.
+    menu: one game at the main menu with the map in its Maps/Download folder, as each of a LAN pair starts."""
     if not linux():
         return False, "retail: Linux only (on Windows run Warcraft III.exe as it is)"
     if script:
@@ -467,7 +469,8 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
     if not (data / GAME_EXE).exists():
         return False, f"retail: no {GAME_EXE} in {data}: retail runs need the 1.29.2 install, not only its MPQs"
     game_map = Path(map_path).resolve() if map_path else None
-    if (game_map and not game_map.exists()) or not (game_map or lan):
+    menu = menu or lan
+    if (game_map and not game_map.exists()) or not (game_map or menu):
         return False, f"retail: no map {game_map}"
     wine = find_wine()
     if not wine:
@@ -506,7 +509,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             keep_inside(p)
             detail = oww_retail_video.prepare(p, size)
             notes += [f"retail: {detail}"] if detail else []
-            if lan and game_map:
+            if menu and game_map:
                 place_map(p, game_map)
         for old in result_files(pfx, result) if result else []:
             old.unlink()
@@ -520,7 +523,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
         for n, env in enumerate(envs):
             cmd = [*(in_namespace(holders[n].pid) if lan else []), str(wine), GAME_EXE,
                    *([] if fullscreen else ["-window"]), "-graphicsapi", "OpenGL2",
-                   *([] if lan else ["-loadfile", windows_path(game_map)]), *(game_args or [])]
+                   *([] if menu else ["-loadfile", windows_path(game_map)]), *(game_args or [])]
             with open(logs[n], "w", encoding="utf-8") as sink:
                 games.append(owned(cmd, cwd=data, env=env, stdin=subprocess.DEVNULL, stdout=sink,
                                    stderr=subprocess.STDOUT))

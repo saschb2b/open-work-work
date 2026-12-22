@@ -356,7 +356,9 @@ drawn facing and the order of sales within a tick can still differ. The walk sti
 
 The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber:
 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item
-is not inserted into the shop's authored merchandise or stock.
+is not inserted into the shop's authored merchandise or stock. [Upkeep](food-and-upkeep.md#what-upkeep-takes) taxes the
+refund (87 of 125 gold for Boots of Speed at Low Upkeep), while the [text](resource-gain-text.md#which-number-it-shows)
+that rises from the seller says `+125`. Ours paid it in full and showed nothing until #2139.
 
 A walking sale checks reach again after each movement step. In the Lost Temple probe the old native southern
 approach reached 204 units on the 1.45 s sample still carrying its item, then paid at 1.55 s. The 900-unit

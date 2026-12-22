@@ -5,11 +5,33 @@
 Warcraft resource income has two separate responsibilities:
 
 1. gameplay commits the final amount to the owning player's resource state; and
-2. presentation reports that committed amount as a transient world label such as `+10`.
+2. presentation reports the gain as a transient world label such as `+10` ([which number](#which-number-it-shows)).
 
 For ordinary workers the label belongs to **deposit**, not extraction. A Peasant may leave a Gold Mine carrying ten gold without changing the player's gold total or creating a gain label. When it reaches a compatible drop-off, the income transaction commits and a label is spawned from the worker's position. Lumber follows the same rule. Direct-income paths such as the current Wisp and Blighted Gold Mine implementations emit at the source unit when their existing income transaction commits.
 
-`G_CreditResourceIncome()` is the common commit boundary. It calls the existing pure `G_ApplyResourceIncome()` upkeep calculation, updates `playerState_t.stats`, and only then calls `G_ResourceGainEvent()` with the **net credited amount** and the actual credited player number. This keeps the visual number consistent with the resource bar under Low/High Upkeep. Existing `GAME_MSG_HARVEST_DEPOSIT_*` messages remain transition observations with `{type, actor, target}` and are not overloaded with presentation data.
+`G_CreditResourceIncome()` (`units/g_income.c`) is the common commit boundary of what workers bring. It takes [upkeep](food-and-upkeep.md#what-upkeep-takes) off, updates `playerState_t.stats`, and only then calls `G_ResourceGainEvent()` with the **net credited amount** and the actual credited player number. This keeps the visual number consistent with the resource bar under Low/High Upkeep. Existing `GAME_MSG_HARVEST_DEPOSIT_*` messages remain transition observations with `{type, actor, target}` and are not overloaded with presentation data.
+
+## Which number it shows
+
+Measured in 1.29.2 with pictures and the player's gold beside them (`tools/parity/probes/input-gain-text.j` and `.txt`,
+#2139). Only what is gathered shows what upkeep leaves. The other gains show all of it, though upkeep takes its share:
+
+| Gain | Text | Came in | Rises from |
+|---|---|---|---|
+| A Peasant's trip or a Haunted Gold Mine's beat, 10 gold at Low Upkeep | `+7` | 7 | the Peasant, the mine |
+| A bounty of 60 or so at No, Low and High Upkeep | `+63`, `+60`, `+62` | 63, 42, 24 | the victim |
+| Transmute at another player's Gnoll at Low Upkeep | `+84` | 59 | the target |
+| Transmute at a creep's Gnoll at No Upkeep | `+89` and `+6` over each other | 95 | the target |
+| Boots of Speed sold at Low Upkeep | `+125` | 88 | the seller, not the shop |
+| Pillage, one hit or many | none | all of it, less upkeep | |
+
+`G_CreditTaxedGain()` therefore shows nothing itself. `G_AwardKillBounty()`, `transmute_resolve()` and `G_ShopPawnItem()`
+send the full amount after it. Until #2139 a sale had no text, Pillage had one, and Transmute's was what upkeep left.
+
+Transmute's and a sale's text are styled as a bounty's (`BountyText*`), not as gathered gold's (`GoldText*`): "+125" still
+had its full brightness 1.98 s after the sale, and "+89" was dimmed at 2.3 s and gone at 3.3 s. A bounty's text starts to
+fade after 2 s and ends after 3, gathered gold's after 1 and 2. `G_BountyGainEvent()` sends all three. Whether they show
+lumber was not measured. Here they do not, as [for a kill](#a-kills-payout-measured-in-1292).
 
 ## Server-selected presentation contract
 
@@ -116,7 +138,7 @@ This patch does **not** use floating text as a reason to redesign incomplete gam
 - Wisp harvesting uses persistent periodic direct income, attached TargetArt at the authored DataC height, and the authored looped harvest sound on the same effect lifecycle.
 - Unit-kill bounty is implemented independently from worker mining. The victim's owner's `PLAYERSTATE_GIVES_BOUNTY` enables authored UnitBalance gold/lumber dice payouts, credited to the killing unit's owner. The death lifecycle guard prevents a second reward; illusions, friendly kills, self-kills and unattributed deaths do not grant bounty.
 - Bounty labels use independent authored `BountyText*` / `LumberBountyText*` settings, anchor at the defeated unit, and are unicast only to the bounty recipient (never to advanced-control allies). The recipient is resolved before any `gi.Write`: computer players are never `connected`, so their bounty text is skipped entirely instead of being written into the shared multicast buffer, where an unsent payload would leak into the next message delivered to another client. Any payout, gold or lumber, spawns the GoldCredit model once as an owner-only effect. Missing Warcraft models do not invalidate gameplay credits.
-- Bounty bypasses `G_ApplyResourceIncome()`: retail upkeep taxes only gold returned from mines, so `G_AwardKillBounty()` credits the rolled gold/lumber in full (like Bundle of Gold / Lumber pickups) and clamps only to the 16-bit resource cap. Transmute `DataD` interactions still require verification. Display is the actually credited, resource-capped amount. The normal `GoldText*`/`LumberText*` mining paths are unaffected.
+- Upkeep taxes a bounty, but [its text](#which-number-it-shows) is the rolled gold. What the text says once the player's gold is at the resource cap is not measured. Ours still shows the full amount.
 - JASS `texttag` natives publish keyed presentation updates through `TE_TEXT_TAG` (see [multiboard-and-texttag.md](multiboard-and-texttag.md)). `TE_FLOATING_TEXT` remains the one-shot resource-gain primitive.
 - The resource label does not modify harvesting orders, carry state, camera, fog, selection, or HUD resource accounting.
 

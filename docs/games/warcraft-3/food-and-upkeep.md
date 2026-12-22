@@ -166,9 +166,55 @@ income and HUD slots store the percentage kept. In 1.29.2, setting gold tax to 7
 3 gold and 4 lumber per 10 gathered. Upkeep state limits also compare tax percentages. Their saved baselines
 store the same income percentages as the slots and convert at comparison time.
 
-Resource acquisition remains split into gross gathering and player income. Workers keep the full carried amount; income sites now commit through `G_CreditResourceIncome()`, which uses the pure `G_ApplyResourceIncome()` calculation, credits the resulting net amount, then emits the matching resource-gain presentation event. Blighted-mine and Wisp interval income use the same commit helper rather than bypassing player income policy. The floating `+N` therefore reports the same net amount that reached the resource bar; see [resource-gain-text.md](resource-gain-text.md).
-
 Stored resources are never retroactively changed when the upkeep tier changes.
+
+### What Upkeep takes
+
+Measured in 1.29.2 on Lost Temple ([#2139](https://github.com/saschb2b/open-work-work/issues/2139)), each kind of gain in
+a window of its own: `tools/parity/probes/upkeep-gains.j` at Low and High Upkeep and `insane-income.j` with a user and
+three computers of different levels.
+
+| Gain | Upkeep | Counted as gathered |
+|---|---|---|
+| Gold and lumber that a worker, Acolyte, Wisp or Ghoul brings | taxed | yes |
+| A bounty | taxed: 60 gold gave 42 at Low and 24 at High | no |
+| Transmute and Pillage | taxed | no |
+| An item sold to a shop | taxed: Boots of Speed gave 87 of 125 gold at Low | no |
+| Gold Coins, a Bundle of Lumber, `SetPlayerState`, `AdjustPlayerStateBJ` | all of it | no, but [see below](#counters-of-gathered-gold) |
+| The refund of a cancelled order | all of it | no |
+
+1.29.2 keeps gold and lumber in tenths. Five gains of 58.8 gold came in as 58, 59, 59, 59 and 59, and `SetPlayerState`
+clears the tenths. Ours keeps them in `playerScript_t.tenths`.
+
+**An Insane computer gathers twice as much.** A Peasant's trip gave it 20 gold or 20 lumber, an Acolyte 20 gold at each
+beat, a Ghoul 40 lumber, a Wisp 20 gold or 10 lumber. Its Gold Mine lost the ordinary 10 each time, and one with 5 gold
+left gave 10. Upkeep comes off the doubled amount. Its other gains are ordinary, and so is everything an Easy or Normal
+computer or a user gets. That is all the engine does for the level. What else Insane does differently is in Blizzard's
+[scripts](player-ai.md).
+
+### Counters of gathered gold
+
+| Counter | Grows by |
+|---|---|
+| `PLAYER_STATE_GOLD_GATHERED`, `PLAYER_SCORE_GOLD_MINED_UPKEEP` | what upkeep leaves |
+| `PLAYER_SCORE_GOLD_MINED_TOTAL` | the gathered gold, for an Insane computer twice the ordinary |
+| `PLAYER_SCORE_GOLD_LOST_UPKEEP` | the difference |
+
+A script that writes `PLAYER_STATE_GOLD_GATHERED` moves both mined counters by the same change, so the 100 gold of
+`AdjustPlayerStateBJ`, which adds them to that state too, are in both. The lumber counters take the gathered lumber and
+what upkeep took of it.
+
+### In the engine
+
+`units/g_income.c` credits every taxed gain: `G_CreditResourceIncome()` what was gathered, `G_CreditTaxedGain()` a bounty,
+Transmute, Pillage and a sale. Both add tenths and return the whole number that came in. The `+N` over what was gathered
+is that number, the others show [the full amount or nothing](resource-gain-text.md#which-number-it-shows). Coins, refunds
+and gifts go through `G_AddResource()`. Until #2139 a bounty and a sale came in full, Transmute's and Pillage's gold
+counted as mined, the tenths were dropped and an Insane computer gathered like everybody. Tests: `t_income.c`,
+`wc3_combat.bounty_pays_upkeep_and_clamps_to_resource_cap`,
+`wc3_spell.transmute_pays_upkeep_and_the_bounty_twice`, `wc3_spell.pillage_pays_upkeep_and_is_not_mined`,
+`wc3_drop_item_pawn.a_sold_item_pays_upkeep` and
+`wc3_goldmine_retail.an_insane_computers_mine_loses_the_ordinary_gold`.
 
 ## HUD And JASS
 
@@ -190,8 +236,7 @@ The JASS rawcode natives `GetFoodMade(unitId)` and `GetFoodUsed(unitId)` read ge
 
 - Queue cancellation now covers ordinary trained-unit entries and producer death/removal. Research/upgrade queues and altar-specific Hero revival are separate production systems and still need their own cancellation/cost lifecycles.
 - Food-block feedback now resolves `Nofood`/`Maxsupply` through `Units\CommandStrings.txt` and the active race skin, using the dedicated replacing command-error HUD layer without entering Message Log history.
-- `G_PlayerScoreResourceIncome` adds gross income to both gathered totals. Retail's gross versus net treatment remains unmeasured.
-  `G_PlayerStateSlot` maps states 0 through 15 to `ps.stats` and state 16 directly to `WC3_PLAYER_SCORE_LUMBER_TOTAL`
+- `G_PlayerStateSlot` maps states 0 through 15 to `ps.stats` and state 16 directly to `WC3_PLAYER_SCORE_LUMBER_TOTAL`
   for JASS reads, writes and trigger limits. Only gold needs a second increment in `ps.stats`. Slot 16 carries the HUD clock.
 - Retail clamps a `FoodCeiling` read from Misc data to 1..999 and reads ten entries of each upkeep list whenever the key exists (missing entries become 0). Open Work Work takes the Misc values as written: a `FoodCeiling=0` still means no limit, and a short list keeps its length.
 - `war3map.w3u` unit-object overrides remain subject to the existing normalized object-data merge limitations documented elsewhere.

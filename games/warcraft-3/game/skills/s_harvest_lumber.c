@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/income.h"
 
 float HARVEST_LUMBER_CAPACITY;
 float HARVEST_GOLD_CAPACITY;

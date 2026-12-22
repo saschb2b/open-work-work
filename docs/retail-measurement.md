@@ -50,6 +50,10 @@ The game log is `build/logs/retail.log`.
   file at every poll and clicks each `CLICK <n> <button> <x> <y>` line numbered above the last one done (button 1
   left, 3 right, screen pixels; `tools/oww_clicks.py`). A probe sets up a scene, asks for the click, and logs what the
   player's order did: [a selection's move](games/warcraft-3/group-order-spread.md) is measured this way.
+- **What only a lobby sets** (a computer's level, a slot's race) needs `--menu`: the game starts at the main menu with
+  MAP in its `Maps\Download` folder, and the input script opens Custom Game, picks it and sets the slots.
+  `tools/parity/probes/insane-income.txt` is one that does. `-loadfile` and `oww parity` give every computer the
+  Normal level.
 - Arguments after `--` go to the game, for example `-- -nativefullscr`.
 
 ## Medium models in runs before 2026-12-19

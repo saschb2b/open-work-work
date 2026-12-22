@@ -1,6 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
-#include "../g_local.h"
+#include "units/income.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);
@@ -306,11 +306,11 @@ TEST(wc3_food, resource_income_applies_upkeep_rate_only_to_selected_resource) {
 
     player->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
     player->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
-    T_EQ(G_ApplyResourceIncome(player, PLAYERSTATE_RESOURCE_GOLD, 10), 7);
-    T_EQ(G_ApplyResourceIncome(player, PLAYERSTATE_RESOURCE_LUMBER, 10), 10);
+    T_EQ(G_CreditResourceIncome(player, NULL, PLAYERSTATE_RESOURCE_GOLD, 10), 7);
+    T_EQ(G_CreditResourceIncome(player, NULL, PLAYERSTATE_RESOURCE_LUMBER, 10), 10);
 
     player->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 40;
-    T_EQ(G_ApplyResourceIncome(player, PLAYERSTATE_RESOURCE_GOLD, 10), 4);
+    T_EQ(G_CreditResourceIncome(player, NULL, PLAYERSTATE_RESOURCE_GOLD, 10), 4);
 }
 
 TEST(wc3_food, credited_gold_emits_net_resource_gain_world_text) {
@@ -339,7 +339,7 @@ TEST(wc3_food, credited_gold_emits_net_resource_gain_world_text) {
 
     T_EQ(G_CreditResourceIncome(player, source, PLAYERSTATE_RESOURCE_GOLD, 10), 7);
     T_EQ(player->stats[PLAYERSTATE_RESOURCE_GOLD], 507);
-    T_EQ(player->stats[PLAYERSTATE_GOLD_GATHERED], 10);
+    T_EQ(player->stats[PLAYERSTATE_GOLD_GATHERED], 7); /* 1.29.2 counts what upkeep leaves (#2139) */
     T_EQ(game.clients[0].score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL], 10);
     T_EQ(game.clients[0].score.values[WC3_PLAYER_SCORE_GOLD_MINED_UPKEEP], 7);
     T_EQ(game.clients[0].score.values[WC3_PLAYER_SCORE_GOLD_LOST_UPKEEP], 3);

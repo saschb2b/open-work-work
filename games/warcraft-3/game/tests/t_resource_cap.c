@@ -4,7 +4,7 @@
  * were 16-bit and stopped at 65535, so X Hero Siege's 50000-gold Special Event was cut short. The values are set
  * through variables: a 16-bit stat cannot hold them, and the assertions show what it kept. */
 #include "test.h"
-#include "../g_local.h"
+#include "units/income.h"
 
 bool run_test_jass(cstring_t src);
 void setup_test_world(void);

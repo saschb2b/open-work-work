@@ -502,13 +502,18 @@ uint32_t SetPlayerState(jass_t *j) {
         /* Retail converts to signed 32-bit tenths before clamping. Multiply unsigned to define the wrap. */
         uint32_t const tenths = (uint32_t)value * 10u;
         *slot = tenths > INT32_MAX ? 0 : G_ClampResource(tenths / 10u);
+        client->jass.tenths[*whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER] = 0;
     } else {
         *slot = *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ? (uint32_t)value : (uint32_t)MAX(0, value);
     }
     if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
     if (before != *slot) changed |= UINT32_C(1) << *whichPlayerState;
-    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
-        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
+    /* The mined gold of the score moves by as much, before and after upkeep alike (#2139, upkeep-gains.j). Ours set the
+     * one before upkeep to the new sum and left the other, so AdjustPlayerStateBJ's gold did not reach it. */
+    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED) {
+        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] += *slot - before;
+        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_UPKEEP] += *slot - before;
+    }
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         uint32_t const gold = client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
         uint32_t const lumber = client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];

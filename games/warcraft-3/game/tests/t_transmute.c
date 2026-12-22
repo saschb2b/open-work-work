@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_gain_text.h"
 #include "../skills/s_skills.h"
 
 #define BZ_ANTM MAKEFOURCC('A', 'N', 't', 'm') // rawcode; TFT Alchemist Transmute
@@ -86,7 +87,26 @@ TEST(wc3_spell, transmute_kills_and_credits_gold_factor) {
     tm_done(&fix);
 }
 
-/* DataB lumberCostFactor credits lumber when authored non-zero. */
+/* #2139, upkeep-gains.j: 1.29.2 takes upkeep off the gold, does not count it as mined and pays a creep's bounty twice,
+ * first in one with the gold and its text, then for the death (input-gain-text.j: "+89" and "+6" over a Gnoll worth 84
+ * and 4 to 6). Ours counted the gold as mined, showed what upkeep left of it and paid one bounty. */
+TEST(wc3_spell, transmute_pays_upkeep_and_the_bounty_twice) {
+    tmFix_t fix; tm_setup(&fix);
+    gameClient_t *client = &game.clients[0];
+    client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
+    fix.enemy_bal.goldBountyBase = 10;
+    game.clients[1].ps.stats[PLAYERSTATE_GIVES_BOUNTY] = 1;
+    gtx_begin();
+    T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ANTM, fix.enemy));
+    T_STREQ(gtx_end(), "+110+10");
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 100 + 77 + 7);
+    T_EQ(client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL], 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_GOLD_GATHERED], 0);
+    tm_done(&fix);
+}
+
+/* DataB lumberCostFactor credits lumber when authored non-zero. Its gold's text is styled as a bounty's in 1.29.2 (up
+ * for 3 s, input-gain-text.j), and that style has none for lumber (#2903). */
 TEST(wc3_spell, transmute_credits_lumber_when_datab_set) {
     tmFix_t fix; tm_setup(&fix);
     const char slk[] =
@@ -102,7 +122,9 @@ TEST(wc3_spell, transmute_credits_lumber_when_datab_set) {
         "C;Y2;X11;K\"1\"\nC;Y2;X12;K\"BNtm\"\nE\n";
     G_SetSLKRows("AbilityData", fix.old); free_slk_rows(fix.rows);
     fix.rows = parse_slk_string(slk); fix.old = G_SetSLKRows("AbilityData", fix.rows);
+    gtx_begin();
     T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ANTM, fix.enemy));
+    T_STREQ(gtx_end(), "+100");
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 200);
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 70); /* 50 + 40*0.5 */
     tm_done(&fix);

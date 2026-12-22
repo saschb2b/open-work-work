@@ -75,20 +75,19 @@ on a spell-immune Footman remain separate questions.
 
 ## Transmute (`ANtm`)
 
-`DataA * goldCost` and `DataB * lumberCost` are credited through the existing
-resource-income policy. Where `GoldBottleMissile` art exists, the kill,
+`DataA * goldCost` and `DataB * lumberCost` are credited
+[less upkeep](transmute.md#gold-and-bounty). Where `GoldBottleMissile` art exists, the kill,
 conversion credit and `BNtm` gold-pile special art happen at **projectile
 impact**, not launch. The target is revalidated and can be intercepted by
 Spell Shield; an invalid or recycled target receives no conversion. A custom
 ability without missile art retains the instantaneous fallback.
 
 `DataC` is the level cap; Heroes and resistant targets are invalid.
-`DataD > 0` permits the target's ordinary death bounty. `DataD <= 0`
-suppresses only that bounty via `AI_TRANSMUTE_NO_BOUNTY` during `unit_die()`;
-regular hero XP, death events, corpse handling and conversion income still
-follow the native death path. The temporary policy bit is cleared before the
-cast completes and does not add a new save field. Note that any effects of
-upkeep on the conversion payment depend on `G_CreditResourceIncome`.
+`DataD > 0` pays the target's bounty, [twice](transmute.md#gold-and-bounty).
+`DataD <= 0` suppresses only that bounty via `AI_TRANSMUTE_NO_BOUNTY` during
+`unit_die()`; regular hero XP, death events, corpse handling and conversion
+income still follow the native death path. The temporary policy bit is cleared
+before the cast completes and does not add a new save field.
 
 ## Verification
 
