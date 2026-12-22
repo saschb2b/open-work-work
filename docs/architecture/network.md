@@ -856,13 +856,14 @@ somebody watches:
 
 - **Client to server.** `clc_input` has the action `BZ_INPUT_POINTER`: a byte (on the world or not) and two shorts, the
   ground point in world units. The client sends it only while the game holds `CURSOR_INPUT_REPORT` in the player's
-  `UI_PLAYERSTAT_CURSOR_FLAGS`, in the unreliable part's packet like camera input: at most one each 100 ms, repeated once
-  a second at rest because a lost one is not sent again.
+  `UI_PLAYERSTAT_CURSOR_FLAGS`, and never while the player's own `cl_share_plans` is 0, whatever the host asks. It goes in
+  the unreliable part's packet like camera input: at most one each 100 ms, repeated once a second at rest because a lost
+  one is not sent again.
 - **Server to client.** The game datagram's header word has the flag `BZ_GAME_DATAGRAM_PEERS` (0x1000, so the weather
   count is down to its low 12 bits). The section stands after the tints and before the terrain mask: a `peersHeader_t`,
   then its `peerPointer_t`, `peerGhost_t` and `peerMark_t` records (`common/peers.h`). It is the whole of what this
-  recipient is shown; a frame without the flag means nothing. A section that is not whole ends the frame's parsing with
-  a log line.
+  recipient is shown; a frame without the flag means that nobody shows it anything. A section that is not whole ends the
+  frame's parsing with a log line.
 
 The records hold what is drawn and where, never why: colours, alphas, configstring indices and world points. The client
 moves a pointer on from where it is drawn to the newest sample in 150 ms, one and a half frames. Over the time since the

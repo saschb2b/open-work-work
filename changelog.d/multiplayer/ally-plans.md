@@ -1,4 +1,5 @@
-- **See what your allies are planning.** Turn on Ally Plans (Options, Interface) and you see your allies' cursors in
-  their colours, the order or spell each is about to give, the buildings they are about to place and, on All, what they
-  have selected. Your allies need to turn nothing on. It is off by default
+- **See what your allies are planning.** Options has a new page, Multiplayer. Tick there what you want to see of your
+  allies: their cursors in their colours, the order or spell each is about to give and the building each is about to
+  place, or what they have selected. All three are off at first, and your allies need to turn nothing on. The last box
+  hides your own plans from your allies. Enemies and observers never see any of it
   ([docs/games/warcraft-3/ally-plans.md](docs/games/warcraft-3/ally-plans.md)).
