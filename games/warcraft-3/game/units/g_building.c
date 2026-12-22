@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "skills/s_form_autocast.h"
 #include "script/construction_events.h"
 #include "units/ability_requires.h"
 #include "units/building_upgrade.h"
@@ -634,14 +635,10 @@ static void G_ApplyTechLevelToOwnedUnits(gameClient_t *client, uint32_t techid,
     FILTER_EDICTS(unit, unit->inuse && !(unit->svflags & SVF_OWNER_ONLY) &&
                   unit->s.player == player && unit->data.UnitBalance) {
         G_ApplyUpgradeLevelDelta(unit, upgrade, old_level, new_level);
-        /* Enchanted Crows (#2244) unlocks the selected Faerie Fire before the next three-second scan.
-         * Let the normal scheduler check it next frame, keeping the player's off selection intact. */
-        if (techid == MAKEFOURCC('R','e','e','c') && !old_level && new_level > 0 && unit->unit_state &&
-            unit->unit_state->autocast == MAKEFOURCC('A','f','a','2'))
-            unit->unit_state->autocast_scan = level.time + FRAMETIME;
         if (techid == magic_sentry_upgrade && G_UnitAbilityLevel(unit, magic_sentry_ability))
             S_UpdateMagicSentryPresentation(unit);
     }
+    S_ResearchAutocasts(player, techid, old_level, new_level);
 }
 
 /* Captures must replace the old owner's research with the new owner's

@@ -383,9 +383,10 @@ TEST(wc3_custom_unit_skills, custom_necromancer_autocast_and_rusm_rank) {
     reset_entities();
 }
 
-/* Custom Druid of the Talon (e005 -> e006 via custom Arav A009) suppresses
- * faeriefireon on takeoff and issues it on landing (retail 1.29.2). */
-TEST(wc3_custom_unit_skills, custom_talon_takeoff_suppresses_faerie_fire_order) {
+/* A custom Druid of the Talon (e005 -> e006 via custom Arav A009) keeps a switch for each form as the stock one does
+ * (#3324, crow-landing-autocast.j): the first takeoff finds the crow's default on, the first landing of a unit made as
+ * a crow finds the druid's off. The silent takeoff this test asked for with Reec is 1.29.2's without it. */
+TEST(wc3_custom_unit_skills, custom_talon_keeps_an_autocast_for_each_form) {
     static char const abil_slk[] =
         "ID;PWXL;N;E\nB;X5;Y4;D0\n"
         "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"DataA1\"\nC;X5;K\"UnitID1\"\n"
@@ -417,14 +418,13 @@ TEST(wc3_custom_unit_skills, custom_talon_takeoff_suppresses_faerie_fire_order) 
     uint32_t const before = level.events.write;
     G_ApplyFormAutocast(crow, CUS('e','0','0','5'));
     T_ASSERT(G_UnitAutocastIsOn(crow, CUS('A','f','a','2')));
-    T_EQ(level.events.write, before); /* silent takeoff */
+    T_ASSERT(level.events.write > before);
 
     edict_t *druid = cus_spawn_unit(CUS('e','0','0','5'), 0, 100.0f, 0.0f);
-    G_SetUnitAutocast(druid, CUS('A','f','a','e'), false);
     uint32_t const before_land = level.events.write;
     G_ApplyFormAutocast(druid, CUS('e','0','0','6'));
-    T_ASSERT(G_UnitAutocastIsOn(druid, CUS('A','f','a','e')));
-    T_ASSERT(level.events.write > before_land); /* landing still publishes faeriefireon */
+    T_ASSERT(!G_UnitAutocastIsOn(druid, CUS('A','f','a','e')));
+    T_EQ(level.events.write, before_land);
 
     G_SetPlayerTechResearched(owner, CUS('R','e','e','c'), prev_reec);
 

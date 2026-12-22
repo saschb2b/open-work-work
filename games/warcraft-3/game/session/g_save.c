@@ -322,7 +322,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 179 saves which ability and which buff a Divine Shield is of (native 319). */
 /* Browser version 180 saves where a computer's attack captain is and what it goes for (native 320). */
 /* Browser version 181 saves the time to a repair's next payment (native 321). */
-static uint32_t const save_version = 181;
+/* Browser version 182 saves the autocast a unit's other form has on (native 322). */
+static uint32_t const save_version = 182;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -580,7 +581,8 @@ static uint32_t const save_version = 181;
 /* Version 319 has a Divine Shield's ability and buff in its thinker's class_id and damage (#3315). */
 /* Version 320 saves botCaptain_t's at, pace, target, full, called, fresh and engaged: a captain on its way (#2139). */
 /* Version 321 has buildwork_t's gold_wait and lumber_wait, seconds to a repair's next payment, for what it owed (#3322). */
-static uint32_t const save_version = 321;
+/* Version 322 adds unitState_t.form_type and form_autocast: the autocast a unit's other form has on (#3324). */
+static uint32_t const save_version = 322;
 
 #endif
 
@@ -1684,6 +1686,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, overrides, F_STRUCT, 1, abilities_fields),
     TF(unitState_t, next_status_id, F_INT),
     TF(unitState_t, autocast, F_INT),
+    TF(unitState_t, form_type, F_INT),
+    TF(unitState_t, form_autocast, F_INT),
     TF(unitState_t, passive_count, F_INT),
     TF(unitState_t, passive, F_STRUCT, MAX_UNIT_PASSIVE_MODIFIERS, passive_modifier_fields),
     { NULL, 0, 0, 0, 0, 0 }
