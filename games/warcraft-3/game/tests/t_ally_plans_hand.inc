@@ -376,3 +376,25 @@ TEST(wc3_ally_plans, an_order_opened_over_another_starts_with_an_empty_hand) {
     T_EQ(apl_own.structure.model, 0); T_EQ(apl_seen(0).count.ghosts, 0);
     apl_spy(false);
 }
+
+/* While Shift is held Attack stays in the hand for the next click. A spell opened over it took that over: it was cast,
+ * but stayed aimed. It is over with its click, whatever was open before. */
+TEST(wc3_ally_plans, a_spell_opened_over_an_attack_is_over_with_its_click) {
+    static UnitWeapons_t const weapons = { .attacksEnabled = 1 };
+    menu_t const *menu = &game.clients[2].menu;
+    FOR_LOOP(i, 2) {
+        aplPack_t const kit = apl_kit("AInv,A000", "AHtb");
+        kit.hero->data.UnitWeapons = &weapons;
+        if (i) apl_button(2, "CmdAttack");
+        T_EQ(menu->supports_order_queue, i);
+        apl_button(2, "A000"), apl_run(1);
+        T_EQ(apl_seen(0).pointers[0].area_radius, 450);
+        G_ClientCommand(g_edicts + 2, 4, (cstring_t[]){ "point", "64", "64", "queue" });
+        qc_expect_point(kit.hero, 64, 64);
+        T_NULL(menu->on_location_selected);
+        apl_run(10);
+        T_EQ(apl_seen(0).count.pointers, 1);
+        T_EQ(apl_seen(0).pointers[0].area_radius, 0); T_EQ(apl_seen(0).pointers[0].icon, 0);
+        apl_unpack(&kit);
+    }
+}
