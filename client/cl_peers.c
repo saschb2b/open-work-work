@@ -16,8 +16,7 @@
 
 #define PEER_REPORT_MSEC 100 // ms between two reports; the game's frame, so that each is worth one sample to the others
 #define PEER_REPEAT_MSEC 1000 // ms; a pointer at rest is told again this often: a report goes out once and may be lost
-#define PEER_SPAN_MIN 50 // ms; the shortest time a pointer takes to its next sample, when two frames came at once
-#define PEER_SPAN_MAX 250 // ms; the longest, so that after a gap it catches up instead of crawling
+#define PEER_SPAN 150 // ms a pointer takes to a new sample: one and a half of the game's frames (CL_PeersShare)
 #define PEER_GLIDE_MAX 1500.0f // world units, about a screen; one that went further in a frame jumped (minimap, camera)
 #define PEER_AREA_ALPHA 170 // 0..255; a spell area at full strength, below the player's own (180)
 #define PEER_ICON_SIZE 0.019f // UI units; half a command button, so that the pointer stays the first thing seen
@@ -40,7 +39,7 @@ static struct {
     peer_t pointers[MAX_PEERS];
     peerGhost_t ghosts[MAX_PEER_GHOSTS];
     peerMark_t marks[MAX_PEER_MARKS];
-    uint32_t at, span; /* CL_RealTime() ms it came, and the ms its pointers take to their samples */
+    uint32_t at; /* CL_RealTime() ms it came */
 } peers;
 
 static struct {
@@ -49,14 +48,18 @@ static struct {
     bool sent;      /* since the game asked */
 } report;
 
-/* `at` goes too: the next snapshot is the first again and its pointers take the longest span to fade in. */
-void CL_ClearPeers(void) { peers.count = (peersHeader_t){ 0 }, peers.at = 0; }
+void CL_ClearPeers(void) { peers.count = (peersHeader_t){ 0 }; }
 
 /* How far the pointers are on their way from where they were drawn to the newest sample, 0..1. Real time, not the
- * scene's: in a paused game, when players show each other the plan, the scene's clock stands still. */
+ * scene's: in a paused game, when players show each other the plan, the scene's clock stands still.
+ *
+ * The span is fixed, and longer than a frame of the game, so that a frame up to 50 ms late finds the pointer still on its
+ * way. It was the time since the frame before: an early frame then sent the pointer off too fast, and it waited for the
+ * next. With frames 10 ms early or late it stood still for 13 % of a movement and went up to twice its speed; now that is
+ * 0 % and 1.4 times, for 45 ms more delay (270 in all, most of it the report's and the game's 100 ms). */
 static float CL_PeersShare(void) {
     uint32_t const age = CL_RealTime() - peers.at;
-    return age < peers.span ? (float)age / (float)peers.span : 1.0f;
+    return age < PEER_SPAN ? (float)age / PEER_SPAN : 1.0f;
 }
 
 static vec2_t CL_PeerPoint(peer_t const *peer) {
@@ -80,7 +83,7 @@ static peer_t CL_PeerSample(peerPointer_t const *now, peer_t const *old, uint32_
 
 /* The BZ_GAME_DATAGRAM_PEERS section of a server frame. */
 bool CL_ParsePeers(sizeBuf_t *msg) {
-    uint32_t const left = msg->cursize - msg->readcount, now = CL_RealTime(), num_old = peers.count.pointers;
+    uint32_t const left = msg->cursize - msg->readcount, num_old = peers.count.pointers;
     peersHeader_t count = { 0 };
     peerPointer_t pointer;
     peer_t old[MAX_PEERS];
@@ -103,8 +106,7 @@ bool CL_ParsePeers(sizeBuf_t *msg) {
     }
     MSG_Read(msg, peers.ghosts, count.ghosts * sizeof(*peers.ghosts));
     MSG_Read(msg, peers.marks, count.marks * sizeof(*peers.marks));
-    peers.span = MIN(PEER_SPAN_MAX, MAX(PEER_SPAN_MIN, now - peers.at));
-    peers.at = now;
+    peers.at = CL_RealTime();
     return true;
 }
 

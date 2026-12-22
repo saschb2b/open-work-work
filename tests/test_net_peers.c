@@ -194,8 +194,8 @@ TEST(net_peers, a_section_that_is_not_whole_is_refused) {
     T_EQ(npt.msg.readcount, npt.msg.cursize);
 }
 
-/* The game samples ten times a second; the pointer moves on from where it is drawn to each sample in the time between
- * two, and waits there. */
+/* The game samples ten times a second; the pointer moves on from where it is drawn to each sample in 150 ms, and waits
+ * there. */
 TEST(net_peers, a_pointer_glides_from_sample_to_sample) {
     peerPointer_t pointer = { .id = 5, .alpha = 255, .model = 1 };
 
@@ -207,17 +207,40 @@ TEST(net_peers, a_pointer_glides_from_sample_to_sample) {
     pointer.x = 1000;
     npt_pointers(50, 1, &pointer);
     T_FEQ(npt_drawn_x(0), NPT_X(0), 0.0001f);
-    T_FEQ(npt_drawn_x(50), NPT_X(500), 0.0001f);
-    T_FEQ(npt_drawn_x(50), NPT_X(1000), 0.0001f);
+    T_FEQ(npt_drawn_x(75), NPT_X(500), 0.0001f);
+    T_FEQ(npt_drawn_x(75), NPT_X(1000), 0.0001f);
     T_EQ(test_cursor_presented.tint.a, 255);
     T_FEQ(npt_drawn_x(500), NPT_X(1000), 0.0001f); /* no further than it was seen */
 
     /* A sample that comes while it is under way: on from there, not from the sample before. */
-    pointer.x = 2000, npt_pointers(100, 1, &pointer);
+    pointer.x = 2000, npt_pointers(100, 1, &pointer); /* a long gap before it does not slow it down */
     npt_drawn_x(0);
-    pointer.x = 1000, npt_pointers(125, 1, &pointer);
-    T_FEQ(npt_drawn_x(0), NPT_X(1500), 0.0001f); /* the 700 ms before counted 250: 125 is half the way */
-    T_FEQ(npt_drawn_x(125), NPT_X(1000), 0.0001f);
+    pointer.x = 1000, npt_pointers(75, 1, &pointer);
+    T_FEQ(npt_drawn_x(0), NPT_X(1500), 0.0001f);
+    T_FEQ(npt_drawn_x(150), NPT_X(1000), 0.0001f);
+}
+
+/* A network brings the frames unevenly, up to a few tens of milliseconds early or late. A pointer that moves evenly on its
+ * player's screen moves on evenly here: it does not wait at a sample for a late frame and then hurry to the next one. */
+TEST(net_peers, a_pointer_keeps_its_pace_when_frames_come_unevenly) {
+    static uint8_t const gaps[] = { 100, 130, 70, 100, 140, 60, 120, 80, 100, 100 }; /* ms from each frame to the next */
+    peerPointer_t pointer = { .id = 5, .alpha = 255, .model = 1 };
+    float const pace = NPT_X(10) - NPT_X(0); /* its own, in 10 ms: 100 world units in a frame of the game */
+    float slowest = pace, fastest = pace, last = 0;
+
+    npt_init();
+    cl.models[1] = NPT_MODEL;
+    npt_pointers(0, 1, &pointer);
+    FOR_LOOP(i, sizeof(gaps)) {
+        pointer.x += 100, npt_pointers(0, 1, &pointer);
+        FOR_LOOP(step, gaps[i] / 10u) {
+            float const x = npt_drawn_x(10);
+            if (i) slowest = MIN(slowest, x - last), fastest = MAX(fastest, x - last);
+            last = x;
+        }
+    }
+    T_ASSERT(slowest > pace * 0.5f);
+    T_ASSERT(fastest < pace * 1.5f);
 }
 
 /* One that went further than a hand moves in a frame, to the minimap or with the camera, is there at once. Each keeps
@@ -286,7 +309,7 @@ TEST(net_peers, areas_follow_their_pointer) {
     test_client_realtime += 1000;
     pointer.x = 600;
     npt_pointers(0, 1, &pointer);
-    test_client_realtime += 125; /* of the 250 */
+    test_client_realtime += 75; /* half the way */
     CL_AddPeers();
     T_EQ(test_scene_decals, 1);
     T_FEQ(test_scene_decal.origin.x, 300, 0.01f); T_FEQ(test_scene_decal.radius, 200, 0.01f);

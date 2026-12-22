@@ -865,7 +865,8 @@ somebody watches:
   a log line.
 
 The records hold what is drawn and where, never why: colours, alphas, configstring indices and world points. The client
-moves a pointer on from where it is drawn to the newest sample over the time between two frames.
+moves a pointer on from where it is drawn to the newest sample in 150 ms, one and a half frames. Over the time since the
+last frame, as it was at first, a frame that came early or late made the pointer rush and then stand still.
 
 A v81 client would read the flag as 4096 weather effects, and a v81 server would refuse the input action.
 
