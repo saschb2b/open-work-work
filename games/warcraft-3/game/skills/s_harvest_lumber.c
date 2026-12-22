@@ -108,6 +108,12 @@ static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
     return tuning;
 }
 
+/* Whether the worker carries all the lumber one trip can. */
+static bool harvest_lumber_full(edict_t const *ent) {
+    uint32_t const lumber = ent->harvest ? ent->harvest->lumber : 0;
+    return lumber > 0 && lumber >= harvest_lumber_tuning(ent).lumber_capacity;
+}
+
 void harvest_cooldown(edict_t *ent);
 void harvest_swing(edict_t *ent);
 static void ai_swing(edict_t *ent);
@@ -762,6 +768,7 @@ static void ai_walktree(edict_t *ent) {
             return;
         }
         unit_moveindirection(ent);
+        if (S_UnitIsBound(ent)) return; /* held, not blocked */
         /* A worker that cannot take a step is waiting behind the crowd (or for
          * a route).  Hold the stand pose instead of marching in place; the next
          * tick retries the queue/pass policy and switches back to Walk as soon
@@ -793,6 +800,8 @@ static void ai_walktree(edict_t *ent) {
                 }
             }
         }
+    } else if (harvest_lumber_full(ent)) {
+        harvest_cooldown(ent); /* a stun after its last chop (S_WorkStartsOver): home with the load */
     } else {
         HARVEST_PATH_LOG(1,
             "reached worker=%d target=%d distance=%.1f range=%.1f\n",
@@ -1053,10 +1062,9 @@ void harvest_start(edict_t *self, edict_t *target) {
 /* A crowd replacement is already selected; do not apply eager spreading a
  * second time or it can immediately choose the failed tree again. */
 static void harvest_start_selected(edict_t *self, edict_t *target) {
-    harvestLumberTuning_t const tuning = harvest_lumber_tuning(self);
     S_HarvestRememberGoal(self, target);
     self->orders->resource_return_explicit = false;
-    if ((self->harvest ? self->harvest->lumber : 0) >= tuning.lumber_capacity && (self->harvest ? self->harvest->lumber : 0) > 0) {
+    if (harvest_lumber_full(self)) {
         harvest_walkback(self);
         return;
     }

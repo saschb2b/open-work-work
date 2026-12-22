@@ -40,10 +40,11 @@ WorldEdit `AbilityMetaData` labels (`WESTRING_AEVAL_PRG*`):
 | `BuffID` | empty (ROC) / `Bprg` (TFT) | `Bprg` | — | empty falls back to `Bprg` |
 
 `Apg2` ubertip: enemy units are immobilized for `<DataD>` seconds, then slowed
-by a factor of `<DataA>` while recovering over `<Dur>`. Immobilization is a
-move lock (reject `order_move`, 100% `S_PurgeMoveReduction`), not a separate
-stun buff. Do not treat stock `DataA=5` as “zero speed”; pause comes from
-`DataD`/`DataE`.
+by a factor of `<DataA>` while recovering over `<Dur>`. Immobilization holds the
+unit where it is (`S_UnitIsBound`, 100% `S_PurgeMoveReduction`) without a
+separate stun buff. Its order stays, and it walks on afterwards
+([orders and holds](held-orders.md#what-a-hold-leaves-of-an-order)). Do not treat stock
+`DataA=5` as “zero speed”; pause comes from `DataD`/`DataE`.
 
 ### DataA slow + gradual recovery
 
@@ -68,8 +69,8 @@ CAbilityPurge
 S_PurgeMoveReduction / S_PurgeIsImmobilized
   -> read DataA/D/E from status.data (casting rawcode), not hardcoded Aprg
   -> after pause: initial slow * (1 - elapsed_after_pause / slow_window)
-s_move order_move / ai_move_walk
-  -> S_PurgeIsImmobilized rejects/stops translation (same family as Bens/BEer)
+s_bind.c S_UnitIsBound / s_move S_WalkWaits
+  -> S_PurgeIsImmobilized: a walk waits for the pause's end (same family as Bens/BEer)
 ```
 
 Purge ubertip says “Removes all buffs”, but Cyclone authors `Can Be Dispelled`

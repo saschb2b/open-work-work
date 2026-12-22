@@ -528,7 +528,7 @@ static void ensnare_bind(edict_t *target, abilityitem_t const *spell, uint32_t l
                            WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_PHYSICAL;
     ensnare_begin_land(target, spell->code, level);
     ensnare_refresh(target);
-    target->goalentity = NULL;
+    S_NetEndsWork(target); /* took the goal of every order away and crashed at a tree (s_bind.c) */
 }
 
 /* The net's hit for nothing comes as it arrives, and a second zero once it lies (#3103, buff-events.j); Web has one more

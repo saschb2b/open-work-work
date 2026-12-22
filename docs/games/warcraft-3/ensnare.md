@@ -26,7 +26,8 @@ See [creep combat effects](creep-combat-effects.md).
 
 The net binds one living enemy/neutral unit on impact for `Dur` /
 `HeroDur`. Air units lose `AI_FLYING` on impact so ground attacks can hit them,
-then descend to the support surface over `DataA`.
+then descend to the support surface over `DataA`. What the unit was told stays,
+but for work at a place: see [orders and holds](held-orders.md#what-a-hold-leaves-of-an-order).
 
 The Raider's `OrcAbilityFunc.txt` profile gives a homing missile at 1500 units/s.
 `G_LaunchMissile` takes the first step at EFFECT. Otherwise a new slot outside
@@ -83,8 +84,9 @@ CAbilityEnsnare (owns AI_FLYING, phases, restoration)
   -> A_STATUS_REFRESH: ground while a bind remains, else restore flight
   -> A_STATUS_REMOVE: start rise when DataA>0, restore flight only when no
      other bind remains; runs before the slot wipe so authored data is valid
-order_move
-  -> S_UnitIsEnsnared / BEer reject movement
+s_bind.c (held-orders.md)
+  -> S_NetEndsWork at the impact: the work at a place ends, every other order stays
+  -> S_UnitIsBound / S_WalkWaits: the walk waits for the net's end, a new one is taken
 s_attack range
   -> S_EnsnareMeleeRange returns DataC while ensnared
 ```

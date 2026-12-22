@@ -2551,7 +2551,7 @@ static void ai_attack_walk(edict_t *ent) {
             attack_finish_after_combat(ent, ent->goalentity, "immobile_target_out_of_range");
             return;
         }
-        if (!S_UnitCanTranslate(ent)) return;
+        if (S_WalkWaits(ent)) return;
         float const before = ent->facing;
         /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
          * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
@@ -3084,7 +3084,7 @@ static void ai_attack_ground_walk(edict_t *ent) {
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     if (attack_ground_out_of_range(ent)) {
         if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
-        if (!S_UnitCanTranslate(ent)) return;
+        if (S_WalkWaits(ent)) return;
         unit_changeangle(ent);
         unit_moveindirection(ent);
     } else if (attack_ground_too_close(ent, &G_GetChannel(ent)->origin)) {
@@ -3126,6 +3126,15 @@ void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *st
 
 static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);
+}
+
+/* A stun or a pause stops the swing (S_WorkStartsOver): the attack goes back to its approach, where a target in reach is
+ * struck anew. The cooldown of a blow that was dealt runs on. */
+void S_AttackStartsOver(edict_t *self) {
+    self->wait = 0.0f;
+    attack_undo_windup(self);
+    if (self->currentmove->proc == CAbilityAttackGround) attack_ground_walk(self);
+    else attack_walk(self);
 }
 
 /* Fix (#3107): the rest of the cooldown that the shot's start set. It was counted afresh from the end of the animation,
@@ -3270,7 +3279,7 @@ static void ai_attackmove_walk(edict_t *ent) {
     float distance = M_DistanceToGoal(ent);
     float move_distance = unit_movedistance(ent);
 
-    if (!S_UnitCanTranslate(ent)) return;
+    if (S_WalkWaits(ent)) return;
     if (S_MovePointArrival(ent, move_distance)) {
         if (!G_UnitQueuedOrderCount(ent)) S_MoveCrowdMarkSettled(ent, &wp->s.origin2);
         ent->orders->attackmove_waypoint = NULL;

@@ -51,6 +51,7 @@ void attack_ranged(edict_t *ent);          /* s_attack.c */
 void S_RevealShot(edict_t const *attacker, edict_t const *target);
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
 void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *state); /* s_attack.c: state->look_at */
+void harvest_walk(edict_t *ent);           /* s_harvest_lumber.c */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
 void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
@@ -806,6 +807,7 @@ void S_AttackDropTarget(edict_t *target);
 void S_AttackScriptDeath(edict_t *target, uint32_t death);
 void S_AttackCompletionRan(edict_t *unit);
 void S_AttackInterrupt(edict_t *attacker);
+void S_AttackStartsOver(edict_t *self);
 void S_AttackCooldownScaled(edict_t *ent, float part);
 void S_AttackRateChanged(edict_t *ent);
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure);
@@ -1058,9 +1060,17 @@ bool S_SummonIsDispelImmune(edict_t const *unit);
 bool S_UnitIsSilenced(edict_t const *unit);
 bool S_StatusIsEnsnare(uint32_t code);
 bool S_UnitIsEnsnared(edict_t const *unit);
+/* What holds a unit where it is, and what becomes of its order (s_bind.c). */
 bool S_UnitIsEntanglingRooted(edict_t const *unit);
 bool S_UnitIsDisarmed(edict_t const *unit);
+bool S_UnitIsBound(edict_t const *unit);
+bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
+void S_NetEndsWork(edict_t *unit);
+void S_RootsEndOrder(edict_t *unit);
+void S_WorkStartsOver(edict_t *unit);
+void S_RepairStartsOver(edict_t *ent); /* s_repair.c */
+bool S_WalkWaits(edict_t *unit); /* s_move.c */
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
 float S_UnitSetMoveSpeed(edict_t const *unit, float speed);

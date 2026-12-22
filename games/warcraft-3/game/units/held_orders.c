@@ -4,7 +4,8 @@
  * 1.29.2 (tools/parity/probes/held-orders.j, a Paladin 0.2 s into a 3 s Storm Bolt, a walking Footman under PauseUnit):
  * - A stunned unit takes every order a script gives it: the native answers true (smart at a point false, as always),
  *   no event comes, and the unit reads 851973. When the stun is over the order is issued with its event: a move walks,
- *   an attack attacks, a spell is cast.
+ *   an attack attacks, a spell is cast. Sleep, Cyclone and Aerial Shackles hold a move the same way (#3179,
+ *   hold-keeps-order.j, net-on-errands.j). What a net, Entangling Roots and Purge do: skills/s_bind.c.
  * - A paused unit refuses every order but "stop", without an event. The stop answers true and its event comes after
  *   the unpause, the unit's own order gone. Without one, its own order goes on there and raises its event again.
  * Ours refused the stunned unit's walks and spells and took the rest at once, with their events; the paused unit took
@@ -15,9 +16,7 @@
 #include "units/script_order.h"
 
 bool G_UnitHoldsOrders(edict_t const *unit) {
-    /* TODO: Sleep, Cyclone and Aerial Shackles were not measured; a sleeping unit takes its orders as before. */
-    return unit && !M_IsDead((edict_t *)unit) && unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED) &&
-        !unit_hasstatusstate(unit, WC3_STATUS_STATE_SLEEPING);
+    return unit && !M_IsDead((edict_t *)unit) && unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED);
 }
 
 /* Whether the hold answers the order: a stunned unit keeps it for later, a paused one refuses it or keeps a stop. An

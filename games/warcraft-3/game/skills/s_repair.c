@@ -778,6 +778,13 @@ static umove_t repair_generic_move_walk = { "walk", ai_repair_walk, NULL, CAbili
 static umove_t repair_generic_move_work = { "stand work", ai_repair, NULL, CAbilityRepairGeneric };
 static umove_t repair_legacy_move_work = { "stand work", ai_repair_legacy, NULL, CAbilityRepair };
 
+/* A stun or a pause takes the hammer away (S_WorkStartsOver). The worker's walk finds it in reach and takes it up again. */
+void S_RepairStartsOver(edict_t *ent) {
+    if (ent->currentmove == &repair_legacy_move_work) return; /* has no walk; its building goes on without a pose */
+    repair_loop_sound(ent, false);
+    unit_setmove(ent, ent->currentmove == &repair_generic_move_work ? &repair_generic_move_walk : &repair_move_walk);
+}
+
 /* Renderer presentation must follow actual Repair work, not an assigned or
  * approaching worker. An unfinished Human building can have several workers;
  * only a live worker executing the work move contributes progress. */

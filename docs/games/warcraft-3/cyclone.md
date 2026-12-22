@@ -17,6 +17,8 @@
 Casting tosses one living unit into the air until `Dur` / `HeroDur` expires. While
 cycloned the victim cannot move, attack, or cast, and others cannot attack or
 target it with spells. Physical `S_ResolveAttackHit` / `T_Damage` also no-op.
+It is a stun: the victim reads order 851973 and goes on with its own order when it is
+down again ([orders and holds](held-orders.md#what-a-hold-leaves-of-an-order)).
 The persistent visual is authored on the `Bcyc` buff: `Effectart` points to
 `Abilities\\Spells\\NightElf\\Cyclone\\CycloneTarget.mdl`, and
 `Targetattach=sprite,first` attaches it to the victim. ROC 1.0 and TFT 1.29
@@ -91,8 +93,9 @@ AbilityData.slk (Acyc / ACcy / SCc1 / Acny / AIcy)
 CAbilityCyclone
   -> A_VALIDATE: S_SpellAllowsTarget(code, ...) (rejects cycloned / wrong targs)
   -> A_EXECUTE: apply the same buff selected during validation; status.data = applying code
+WC3_STATUS_STATE_STUNNED (buff_states.c; a map's own buff gets it from CAbilityCyclone)
+  -> monster_think runs no move; held_orders.c keeps a script's order
 S_UnitIsCycloned (Bcyc or Bcy2)
-  -> s_move order_move / walk
   -> s_attack can_attack / attack_target_is_valid / T_Damage
   -> s_spell spell_validate / S_SpellAllowsTarget
 S_StatusIsUndispellable (Cyclone DataA==0 via status.data)

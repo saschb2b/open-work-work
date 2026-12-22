@@ -222,9 +222,10 @@ BZ_ABILITY_PROC(CAbilityAncestralSpirit) {
  * the remaining buff lifetime.
  */
 static heroabilitystatus_t const *purge_status(edict_t const *unit) {
-    if (!unit) return NULL;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *slot = unit->unit_state->statuses + i;
+    /* Asked for every neighbour of a walking unit (s_move.c), so only the slots in use are read. */
+    uint32_t used = unit && unit->unit_state ? unit_status_occupied_mask(unit->unit_state) : 0;
+    for (; used; used &= used - 1) {
+        heroabilitystatus_t const *slot = unit->unit_state->statuses + __builtin_ctz(used);
         abilityitem_t item;
         if (!slot->level || !slot->data) continue;
         if (slot->timestamp && slot->timestamp <= G_Time()) continue;
@@ -272,7 +273,6 @@ static void purge_execute(edict_t *caster, spellTarget_t st, abilityitem_t const
         float const summon_dmg = S_SpellData(spell->code, level, 3);
         if (summon_dmg > 0.0f) S_SpellDamage(st.entity, caster, (int)summon_dmg);
     }
-    if (hostile && S_PurgeIsImmobilized(st.entity) && st.entity->stand) st.entity->stand(st.entity);
 }
 
 BZ_SIMPLE_SPELL_PROC(AbilityPurge) { purge_execute(caster, st, spell); }

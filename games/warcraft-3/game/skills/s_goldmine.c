@@ -445,7 +445,7 @@ static void goldmine_wake_waiters(edict_t *mine) {
     while (!membership || membership->occupants < capacity) {
         edict_t *oldest = NULL;
         uint32_t oldest_age = 0;
-        FILTER_EDICTS(worker, goldmine_waits_for(worker, mine)) {
+        FILTER_EDICTS(worker, goldmine_waits_for(worker, mine) && S_UnitCanTranslate(worker)) { /* else ai_waittoenter */
             goldMine_t const *waiting = G_GetGoldMine(worker);
             if (!waiting) continue;
             uint32_t const age = G_Time() - waiting->waiting_since;
@@ -494,6 +494,7 @@ static void ai_walkmine(edict_t *ent) {
     footprint_dist = CM_DistanceToPathingFootprint(mine, &ent->s.origin2);
     footprint_entry = footprint_dist < FLT_MAX && footprint_dist <= ent->collision + step;
     circle_entry = dist <= contact + step;
+    if (S_WalkWaits(ent)) return; /* 1.29.2's netted worker stays outside, also at the mouth (net-on-workers.j, #2139) */
 
     /* Mine entry is an interaction with the authored building footprint, not
      * necessarily its centre collision circle.  A worker approaching a square
@@ -656,7 +657,13 @@ static void ai_minegold(edict_t *ent) {
     if (!gmine || G_Time() - gmine->entered >= ms) harvestgold_walkback(ent);
 }
 
+/* The worker that leaves calls the oldest waiter in (goldmine_wake_waiters). One that was held in that moment goes in by
+ * itself once it is free, if there is room. 1.29.2's stood there for good (net-on-workers.j), which is not copied. */
 static void ai_waittoenter(edict_t *ent) {
+    edict_t *mine = ent->goalentity;
+    goldMine_t const *gmine = G_GetGoldMine(mine);
+    if (S_UnitCanTranslate(ent) && S_GoldMineCanHarvest(mine) && goldmine_waits_for(ent, mine) &&
+        (gmine ? gmine->occupants : 0) < S_GoldMineCapacity(mine)) harvestgold_minegold(ent);
 }
 
 static umove_t harvestgold_move_walk = { "walk", ai_walkmine, NULL, CAbilityGoldMine, .travel = true };

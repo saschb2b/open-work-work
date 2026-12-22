@@ -117,8 +117,6 @@ static void tornado_spin_one(edict_t *tornado, edict_t *thinker) {
                 slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
                 unit_status_enabletargetart(choice, slot, "origin");
                 tornado_set_fly_height(choice, TORNADO_SPIN_LIFT_HEIGHT);
-                choice->goalentity = NULL;
-                choice->currentmove = &holdpos_move_stand;
                 float const repeat_seconds = S_SpellData(ability.alias, ability.level, 1);
                 tornado_mark_target(thinker, choice,
                                     repeat_seconds > 0.0f ? (uint32_t)(repeat_seconds * 1000.0f) : 0);
