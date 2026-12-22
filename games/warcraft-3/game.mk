@@ -424,6 +424,7 @@ test-design-system:
 .PHONY: test-site
 test-site:
 	python3 tests/test_site.py
+	python3 tests/test_site_design.py
 	python3 tests/test_site_parity.py
 	python3 tests/test_site_history.py
 	python3 tests/test_site_release.py

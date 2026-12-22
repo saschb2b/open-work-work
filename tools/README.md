@@ -9,6 +9,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   Run `make test-site` to check the published links and filenames.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
 - `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
+- `site_design.py`: makes the website's [design pages](../docs/website.md#the-design-pages) out of `docs/design/`.
+  `tests/test_site_design.py`.
 
 - `design_system.py` and `design_settings.py`: `oww.py design`, also part of `make lint`. They check the
   [design system](../docs/design/index.md#how-it-is-kept) against the code: links, the names each page's header lists,
