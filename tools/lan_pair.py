@@ -511,6 +511,7 @@ def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> No
         check(f"only the projector received {label.decode()}", recipients == {guest.name})
 
 
+REPLAY_VERSION = 4  # BZ_REPLAY_VERSION, the header and the records replay_records reads
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
 REPLAY_EVENTS = 4  # REPLAY_REC_EVENTS: what the server sent a perspective's client, snapshots excluded
 REPLAY_FLAG_GUEST = 2  # recorded by a guest's client: its own perspective, fog only
@@ -522,10 +523,13 @@ def replay_flags(path: Path) -> int:
     return struct.unpack_from("<I", data, 12)[0] if len(data) >= 16 else 0
 
 
-def replay_events(path: Path) -> dict[str, bytes]:
-    """What the server sent each player's client, by player name: the EVENTS records of a replay (common/replay.h),
-    which the host records from its netchan tap before a message leaves, so a line missing here never went out."""
+def replay_records(path: Path) -> list[tuple[str, int, int, bytes]]:
+    """A replay's records of its players (common/replay.h): the player's name, the record's kind and view, its bytes.
+    Another format is refused, as the game does: its header read wrong gives every record to nobody."""
     data = path.read_bytes()
+    version = struct.unpack_from("<I", data, 4)[0]
+    if version != REPLAY_VERSION:
+        raise ValueError(f"{path} is replay format {version}, this tool reads {REPLAY_VERSION}")
     at = 4 * 9  # magic, version, protocol, flags, start, duration, ticks, the date's two halves
 
     def long() -> int:
@@ -542,15 +546,23 @@ def replay_events(path: Path) -> dict[str, bytes]:
     text(), text()  # the map and its lobby name
     for _ in range(long()):  # the lobby rows: type, race, team, colour, map player, name
         [long() for _ in range(5)], text()
-    names = [(long(), text())[1] for _ in range(long())]
+    names = [(long(), long(), text())[2] for _ in range(long())]  # each perspective's player, flags and name
     stream = zlib.decompressobj(-15).decompress(data[REPLAY_HEADER:])
-    sent = {name: b"" for name in names}
-    at = 0
+    records, at = [], 0
     while at + 8 <= len(stream):
-        kind, persp, _view, _reserved, size = struct.unpack_from("<BBBBI", stream, at)
-        if kind == REPLAY_EVENTS and persp < len(names):
-            sent[names[persp]] += stream[at + 8:at + 8 + size]
+        kind, persp, view, _reserved, size = struct.unpack_from("<BBBBI", stream, at)
+        if persp < len(names):
+            records.append((names[persp], kind, view, stream[at + 8:at + 8 + size]))
         at += 8 + size
+    return records
+
+
+def replay_events(path: Path) -> dict[str, bytes]:
+    """What the server sent each player's client, by player name: the EVENTS records of a replay, which the host records
+    from its netchan tap before a message leaves, so a line missing here never went out."""
+    sent: dict[str, bytes] = {}
+    for name, kind, _, data in replay_records(path):
+        sent[name] = sent.get(name, b"") + (data if kind == REPLAY_EVENTS else b"")
     return sent
 
 

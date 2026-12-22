@@ -344,22 +344,35 @@ class NativeStart(unittest.TestCase):
 
 
 class ReplayEvents(unittest.TestCase):
-    def test_sorts_each_records_bytes_to_its_perspectives_player(self):
-        """--chat checks the wire through the host's replay: header (common/replay.c), then raw deflate records."""
+    RECORDS = ((lan_pair.REPLAY_EVENTS, 1, 0, b"to-guest"), (5, 0, 1, b"snapshot"), (lan_pair.REPLAY_EVENTS, 0, 0, b"to-host"),
+               (lan_pair.REPLAY_EVENTS, 1, 0, b"+more"))  # kind, perspective, view, payload
+
+    def replay(self, tmp: str, version: int) -> Path:
+        """A replay as the game writes it (common/replay.c): the header, then raw deflate records."""
         def text(s: str) -> bytes:
             return s.encode() + b"\0"
-        head = struct.pack("<9i", 0x52574F, 1, 48, 0, 0, 0, 0, 0, 0) + text("Maps\\A.w3m") + text("A")
+        head = b"OWRP" + struct.pack("<8i", version, 82, 1, 0, 0, 0, 0, 0) + text("Maps\\A.w3m") + text("A")
         head += struct.pack("<i", 1) + struct.pack("<5i", 1, 2, 0, 0, 0) + text("Host")
-        head += struct.pack("<i", 2) + struct.pack("<i", 0) + text("Host") + struct.pack("<i", 2) + text("Guest2")
-        records = b""
-        for kind, persp, data in ((lan_pair.REPLAY_EVENTS, 1, b"to-guest"), (5, 0, b"snapshot"),
-                                  (lan_pair.REPLAY_EVENTS, 0, b"to-host"), (lan_pair.REPLAY_EVENTS, 1, b"+more")):
-            records += struct.pack("<BBBBI", kind, persp, 0, 0, len(data)) + data
-        deflate = zlib.compressobj(wbits=-15)
+        head += struct.pack("<i", 2) + struct.pack("<2i", 0, 0) + text("Host") + struct.pack("<2i", 2, 1) + text("Guest2")
+        records = b"".join(struct.pack("<BBBBI", kind, persp, view, 0, len(data)) + data
+                           for kind, persp, view, data in self.RECORDS)
+        deflate, path = zlib.compressobj(wbits=-15), Path(tmp) / "LastReplay.owr"
+        path.write_bytes(head.ljust(lan_pair.REPLAY_HEADER, b"\0") + deflate.compress(records) + deflate.flush())
+        return path
+
+    def test_sorts_each_records_bytes_to_its_perspectives_player(self):
+        """--chat checks the wire through the host's replay. A perspective's flags stand before its name since format 3:
+        read as the name, they left --chat and --projector with records of nobody they knew."""
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "LastReplay.owr"
-            path.write_bytes(head.ljust(lan_pair.REPLAY_HEADER, b"\0") + deflate.compress(records) + deflate.flush())
+            path = self.replay(tmp, 4)
             self.assertEqual(lan_pair.replay_events(path), {"Host": b"to-host", "Guest2": b"to-guest+more"})
+            self.assertEqual([record for record in lan_pair.replay_records(path) if record[1] == 5], [("Host", 5, 1, b"snapshot")])
+
+    def test_refuses_a_format_it_does_not_know(self):
+        """Another format's header would be read wrong and its records as nobody's, as the game itself refuses one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "LastReplay.owr is replay format 5, this tool reads 4"):
+                lan_pair.replay_records(self.replay(tmp, 5))
 
 
 class CoopUnits(unittest.TestCase):
