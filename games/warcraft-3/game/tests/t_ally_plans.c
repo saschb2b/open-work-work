@@ -892,4 +892,8 @@ TEST(wc3_ally_plans, a_new_map_forgets_every_plan) {
     G_ResetClientViews(), apl_run(1);
     T_ASSERT(!apl_seen(0).shown);
 }
+
+#include "t_ally_plans_frame.inc"
+#include "t_ally_plans_hand.inc"
+#include "t_ally_plans_game.inc"
 #endif
