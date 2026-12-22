@@ -140,6 +140,8 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
         emit_tints = tint_count && tint_count <= tint_capacity;
         fprintf(stderr, "G_WriteClientDatagram: tint snapshot needs at least %u bytes, buffer has %u; %s\n",
             (unsigned)(tint_offset + tint_need), (unsigned)size, emit_tints ? "sending only camp tints" : "omitting tints");
+        /* The plans follow what is sent. Counted for every tint still, they began past the end and were left out. */
+        tint_need = sizeof(uint16_t) + tint_count * tint_wire_size;
     }
     /* What allies show is staged behind the tints in the same way, and the terrain mask takes the room it leaves. */
     uint32_t const plans_offset = tint_offset + (emit_tints ? tint_need : 0), taken = plans_offset + (emit_terrain_mask ? mask_min : 0);
