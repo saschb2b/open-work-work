@@ -75,7 +75,7 @@ static void mqc_put(cstring_t text) {
 /* The Peasant's card on the Hotkeys page: Human, Units, then the Peasant in the Unit popup (rawcodes: the fixture
  * names no unit). */
 static void mqc_peasant(void) {
-    frameDef_t const *units = UI_FindFrame("HotkeysParticlesPopupMenuMenu");
+    frameDef_t const *units = UI_FindFrame("HotkeysUnitPopupMenuMenu");
     char command[64];
     Cmd_ExecuteString("menu_options_hotkeys");
     test_glue_tick(1000);
@@ -114,9 +114,9 @@ static void mqc_close(menuImport_t const *saved) {
 }
 
 /* The Quick Cast row's label, hidden or not, and the popup's shown item. */
-static frameDef_t const *mqc_label(void) { return UI_FindFrame("HotkeysShadowsLabel"); }
+static frameDef_t const *mqc_label(void) { return UI_FindFrame("HotkeysQuickCastLabel"); }
 static cstring_t mqc_shown(void) {
-    frameDef_t const *title = UI_PopupTitleTextFrame(UI_FindFrame("HotkeysShadowsMenu"));
+    frameDef_t const *title = UI_PopupTitleTextFrame(UI_FindFrame("HotkeysQuickCastMenu"));
     return title && title->Text ? title->Text : "";
 }
 
@@ -133,7 +133,7 @@ TEST(menu_hotkeys_quick_cast, an_abilitys_choice_is_written_to_the_file_and_show
     T_ASSERT(mqc_label() && !mqc_label()->hidden);
     T_STREQ(mqc_label()->Text, "Quick Cast:");
     T_STREQ(mqc_shown(), "Default (Off)");
-    T_NOT_NULL(items = UI_FindFrame("HotkeysShadowsPopupMenuMenu"));
+    T_NOT_NULL(items = UI_FindFrame("HotkeysQuickCastPopupMenuMenu"));
     T_EQ(items ? items->Menu.ItemCount : 0, 3u);
     T_STREQ(items && items->Menu.ItemCount == 3 ? items->Menu.Items[1].text : "", "On");
     T_STREQ(items && items->Menu.ItemCount == 3 ? items->Menu.Items[2].text : "", "Off");

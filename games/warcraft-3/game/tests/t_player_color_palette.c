@@ -4,12 +4,9 @@
  * RGB of the palette its player picked. The game used to bake its own build's palette into the frame, so every
  * player of a LAN game saw the host's. */
 #include "test.h"
-#include "../g_local.h"
-#include "../hud/hud_local.h"
-#include "common/video_options.h"
+#include "t_options_dialog.h"
 
 void setup_test_world(void);
-bool opt_video_load(EscMenuOptionsPanel_t *o); /* t_options_video.c */
 
 static uiFrame_t pcp_name;
 static bool pcp_seen;
@@ -56,31 +53,20 @@ TEST(wc3_player_color_palette, team_resources_sends_the_owners_colour_id) {
     T_EQ(pcp_name.color.a, 255);
 }
 
-/* Esc, Options, Interface: Player Colors is a popup row below HUD Layout setting r_player_colors on the client,
- * Classic 0 or Reforged 1, as the main menu's Interface page does (issue #1214 moved both off the Gameplay page). */
+/* Esc, Options, Interface: two checkboxes, Modern HUD and below it Reforged Player Colors, set ui_hud_mode and
+ * r_player_colors on the client, 1 ticked and 0 not (issue #1214 moved both off the Gameplay page). */
 TEST(wc3_player_color_palette, ingame_interface_page_offers_player_colors) {
-    EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
-    frameDef_t *panel, *hud_popup, *popup, *menu;
-
-    setup_test_world();
-    T_ASSERT(opt_video_load(o));
-    UI_ConfigureGameMenuVideo(o);
-    panel = UI_GameMenuCopiedPanel(o, "Interface");
-    hud_popup = panel ? UI_FindChildFrame(panel, "EscOptionsParticlesMenu") : NULL;
-    popup = panel ? UI_FindChildFrame(panel, "EscOptionsLightsMenu") : NULL;
-    menu = popup ? UI_PopupMenuFrame(popup) : NULL;
-    T_NOT_NULL(hud_popup);
-    T_NOT_NULL(menu);
-    if (hud_popup && menu) {
-        T_STREQ(hud_popup->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
-        T_STREQ(UI_FindChildFrame(panel, "LightsLabel")->Text, "Player Colors:");
-        T_STREQ(popup->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_player_colors 0 1");
-        T_EQ(menu->Menu.ItemCount, 2);
-        T_STREQ(menu->Menu.Items[0].text, "Classic");
-        T_STREQ(menu->Menu.Items[1].text, "Reforged");
-    }
-    UI_ClearTemplates();
-    hud.options = old_options;
+    optDialog_t d;
+    T_ASSERT(opt_dialog_begin(&d));
+    opt_dialog_command(&d, "wc3_menu_options_interface");
+    frameDef_t const *page = UI_GameMenuOptionsPanel(&hud.options, MENU_OPTIONS_INTERFACE);
+    frameDef_t const *modern = opt_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "ui_hud_mode");
+    frameDef_t const *colors = opt_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "r_player_colors");
+    T_ASSERT(modern && colors && opt_below(colors, modern));
+    T_ASSERT(opt_beside(page, modern) && opt_beside(page, colors));
+    if (opt_beside(page, modern)) T_STREQ(opt_beside(page, modern)->Text, "Modern HUD");
+    if (opt_beside(page, colors)) T_STREQ(opt_beside(page, colors)->Text, "Reforged Player Colors");
+    opt_dialog_end(&d);
 }
 
 #endif

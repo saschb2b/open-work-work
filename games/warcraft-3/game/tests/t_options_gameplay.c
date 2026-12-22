@@ -98,10 +98,12 @@ static bool opt_gameplay_below(frameDef_t const *frame, frameDef_t const *above)
  * and scale as the main menu's (common/options_controls.h): the scroll sliders, Disable Mouse Scroll (checked is 0),
  * Enhanced Tooltips, Subgroup order modifier key below it, the Formation toggle below that, Always show Health Bars
  * below that, Automatically Save Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty. The client's
- * popup rows are the Interface page's (issue #1214, t_options_interface.c), so none hangs below Difficulty. */
+ * own settings are the Interface page's (issue #1214, t_options_pages.c), so none hangs below Difficulty. */
 TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
-    frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *popup, *diff;
+    frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *modern, *diff;
+    frameDef_t const *tree[128];
+    uint32_t count;
 
     setup_test_world();
     T_ASSERT(opt_gameplay_load(o));
@@ -117,7 +119,7 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     form = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_formation_toggle");
     health = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_entity_overlay_default");
     replays = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "sv_replay_autosave");
-    popup = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
+    modern = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "ui_hud_mode");
     T_ASSERT(mouse == UI_FindFrame("MouseScrollSlider") && !mouse->disabled);
     T_ASSERT(keys == UI_FindFrame("KeyScrollSlider") && !keys->disabled);
     T_ASSERT(edge == UI_FindFrame("MouseScrollDisable") && !edge->disabled);
@@ -127,7 +129,7 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(!UI_FindFrame("FormationToggleLabel")->hidden);
     T_ASSERT(health == UI_FindFrame("HealthBarsCheckBox") && !health->disabled);
     T_NOT_NULL(replays);
-    T_ASSERT(!popup); /* HUD Layout is on the Interface page */
+    T_ASSERT(!modern); /* on the Interface page */
     T_ASSERT(UI_FindFrame("GameSpeedSlider")->disabled); /* the game's speed, not a client cvar */
 
     /* Every checkbox row keeps its place; the read-only Custom Keyboard Shortcuts row (a copy, the original hidden)
@@ -142,16 +144,18 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(o->CustomKeysValue && !o->CustomKeysValue->hidden && opt_gameplay_below(o->CustomKeysValue, o->CustomKeysLabel));
     diff = o->DifficultyLabel;
     T_ASSERT(diff && !diff->hidden && opt_gameplay_below(diff, o->CustomKeysLabel));
-    T_ASSERT(!UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label"));
+    count = UI_CollectFrameTree(o->GameplayPanel, tree, 128);
+    FOR_LOOP(i, count) T_ASSERT(tree[i]->hidden || tree[i] == o->DifficultyValue || !opt_gameplay_below(tree[i], diff));
     if (replays) { /* its label hangs beside it as Health Bars' does, with retail's main-menu text */
-        frameDef_t const *tree[128];
-        uint32_t const count = UI_CollectFrameTree(o->GameplayPanel, tree, 128);
         frameDef_t const *label = NULL;
         FOR_LOOP(i, count) /* LEFT on the box's RIGHT, centred on it; Difficulty below hangs TOPLEFT from it */
             if (tree[i]->Type == FT_TEXT && tree[i]->Points.y[FPP_MID].used && tree[i]->Points.y[FPP_MID].relativeTo == replays)
                 label = tree[i];
         T_ASSERT(label && !label->hidden);
-        if (label) T_STREQ(label->Text, UI_GetString("AUTOSAVE_REPLAY"));
+        if (label) { /* and wraps where the read-only values end: German's ran on to the dialog's frame */
+            T_STREQ(label->Text, UI_GetString("AUTOSAVE_REPLAY"));
+            T_FEQ(replays->Width + label->Points.x[FPP_MIN].offset + label->Width, 0.216f, 0.0001f);
+        }
     }
     T_ASSERT(opt_gameplay_anchors_resolve(o->EscMenuOptionsPanel));
 

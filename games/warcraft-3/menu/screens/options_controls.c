@@ -1,142 +1,241 @@
 /*
- * menu/screens/options_gameplay_sound.c — the Gameplay, Sound and Multiplayer pages' checkboxes and scroll sliders
- * (docs/gameplay-and-sound-options.md).
+ * menu/screens/options_controls.c — the main menu's Options controls and the cvars they set
+ * (docs/gameplay-and-sound-options.md, docs/video-and-graphics-options.md).
  *
- * Each live control sets one archived cvar the client reads every frame, so it applies at once. Retail rows that set
- * nothing the engine has are hidden, and the rows below them take their FDF slots (UI_TakePlace), so the
- * pages close up with the FDF's own spacing. The Game Port box stays in options_menu.c; the Sound page's sliders,
- * popups and placement are options_sound.c's, the Multiplayer page itself options_graphics.c's.
+ * The client, the mixer and the renderer read each archived cvar every frame, so a change applies at once. A pop-up's
+ * command sets its cvar. A checkbox or slider has no command: the screen looks at them every frame it is up and writes
+ * the one that moved. What every setting held when the screen opened is kept here for Cancel.
+ * common/options_controls.h says how a control maps to its cvar, for the in-game dialog too. Retail's own controls are
+ * bound here by their names, those of the pages options_pages.c makes are found by the settings on them.
  */
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "../menu_screen.h"
 #include "options_local.h"
-#include "common/multiplayer_options.h"
 
-/* One control on this screen: its frame and its row of options_controls. */
-typedef struct {
-    size_t control; /* the frame's member in OptionsMenu_t */
-    optionsControl_t const *row;
-} optionsMenuControl_t;
+#define OPTIONS_DEVICES 16 // output devices the Output Device pop-up lists after System Default; within UI_MAX_MENU_ITEMS
 
-#define OPT_CONTROL(MEMBER, ID) { offsetof(OptionsMenu_t, MEMBER), &options_controls[ID] }
-
-static optionsMenuControl_t const option_controls[] = {
-    OPT_CONTROL(MouseScrollSlider, OPTC_MOUSE_SCROLL),
-    OPT_CONTROL(MouseScrollDisableCheckBox, OPTC_EDGE_SCROLL),
-    OPT_CONTROL(KeyScrollSlider, OPTC_KEY_SCROLL),
-    OPT_CONTROL(TooltipsCheckBox, OPTC_TOOLTIPS),
-    OPT_CONTROL(SubgroupCheckBox, OPTC_SUBGROUP_ORDER),
-    OPT_CONTROL(FormationToggleCheckBox, OPTC_FORMATION_TOGGLE),
-    OPT_CONTROL(CustomKeysCheckBox, OPTC_CUSTOM_KEYS),
-    OPT_CONTROL(HealthBarsCheckBox, OPTC_HEALTH_BARS),
-    OPT_CONTROL(AutosaveReplayCheckBox, OPTC_AUTOSAVE_REPLAYS),
-    OPT_CONTROL(SubtitlesCheckBox, OPTC_SUBTITLES),
-    OPT_CONTROL(UnitCheckBox, OPTC_RESPONSES),
-    OPT_CONTROL(EnviroCheckBox, OPTC_MONO),             /* relabelled Mono Audio (options_sound.c) */
-    OPT_CONTROL(PositionalCheckBox, OPTC_BACKGROUND),   /* relabelled Sound in Background */
+/* Retail's own controls: the Gameplay page's, and Video's Gamma. */
+static struct { size_t frame; optionsControlId_t id; } const options_retail[] = {
+    { offsetof(OptionsMenu_t, MouseScrollSlider), OPTC_MOUSE_SCROLL },
+    { offsetof(OptionsMenu_t, MouseScrollDisableCheckBox), OPTC_EDGE_SCROLL },
+    { offsetof(OptionsMenu_t, KeyScrollSlider), OPTC_KEY_SCROLL },
+    { offsetof(OptionsMenu_t, TooltipsCheckBox), OPTC_TOOLTIPS },
+    { offsetof(OptionsMenu_t, SubgroupCheckBox), OPTC_SUBGROUP_ORDER },
+    { offsetof(OptionsMenu_t, FormationToggleCheckBox), OPTC_FORMATION_TOGGLE },
+    { offsetof(OptionsMenu_t, CustomKeysCheckBox), OPTC_CUSTOM_KEYS },
+    { offsetof(OptionsMenu_t, HealthBarsCheckBox), OPTC_HEALTH_BARS },
+    { offsetof(OptionsMenu_t, AutosaveReplayCheckBox), OPTC_AUTOSAVE_REPLAYS },
+    { offsetof(OptionsMenu_t, GammaSlider), OPTC_GAMMA },
 };
 
-#define OPT_CONTROLS (sizeof(option_controls) / sizeof(*option_controls))
-
-/* Retail rows with nothing behind them (docs/gameplay-and-sound-options.md#removed-retail-rows). */
-static size_t const option_dead[] = {
+/* Retail's Gameplay row with nothing behind it (docs/gameplay-and-sound-options.md#removed-retail-rows). */
+static size_t const options_dead[] = {
     offsetof(OptionsMenu_t, ChatSupportInfoText),
-    /* Chat Support's popup row: the client's Gameplay popups have the Interface page instead (options_graphics.c) */
-    offsetof(OptionsMenu_t, ChatSupportLabel), offsetof(OptionsMenu_t, ChatSupportBackdrop),
-    offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
-    offsetof(OptionsMenu_t, MovementCheckBox), offsetof(OptionsMenu_t, MovementLabel),
-    offsetof(OptionsMenu_t, ProviderLabel), offsetof(OptionsMenu_t, ProviderBackdrop),
-    /* Retail's two volume rows: the Sound page's own sliders replace them (options_sound.c) */
-    offsetof(OptionsMenu_t, SoundCheckBox), offsetof(OptionsMenu_t, SoundVolumeLabel),
-    offsetof(OptionsMenu_t, SoundVolumeLowLabel), offsetof(OptionsMenu_t, SoundVolumeSlider),
-    offsetof(OptionsMenu_t, SoundVolumeHighLabel),
-    offsetof(OptionsMenu_t, MusicCheckBox), offsetof(OptionsMenu_t, MusicVolumeLabel),
-    offsetof(OptionsMenu_t, MusicVolumeLowLabel), offsetof(OptionsMenu_t, MusicVolumeSlider),
-    offsetof(OptionsMenu_t, MusicVolumeHighLabel),
+    offsetof(OptionsMenu_t, ChatSupportLabel),
+    offsetof(OptionsMenu_t, ChatSupportBackdrop),
 };
 
-/* The controls on the screen, listed anew at each visit: option_controls' and the Multiplayer page's boxes. */
+/* The checkboxes and sliders on the screen, listed anew at each visit. */
 static struct {
     frameDef_t *frame;
-    optionsControl_t const *row;
+    optionsControl_t const *control;
     float shown; /* its value when last read from or written to its cvar */
-} option_live[OPT_CONTROLS + MULTIPLAYER_LINE_COUNT];
-static uint32_t option_lives;
+} options_live[OPTC_COUNT];
+static uint32_t options_lives;
 
-static frameDef_t *OptionsPage_Frame(OptionsMenu_t const *m, size_t member) {
+/* What the screen sets beside options_controls[]: Game Port and Display, which only the main menu has. */
+static cstring_t const options_menu_cvars[] = {
+    "game_port",
+    "vid_mode",
+    "vid_native",
+    "vid_fullscreen",
+};
+#define OPTIONS_KEPT (OPTC_COUNT + sizeof(options_menu_cvars) / sizeof(*options_menu_cvars)) // settings Cancel puts back
+
+/* Every setting's value when the player opened the screen, options_controls[] first, for Cancel and Escape. */
+static PATHSTR options_kept[OPTIONS_KEPT];
+
+static char options_devices[OPTIONS_DEVICES][64]; /* the names the Output Device pop-up lists */
+
+static frameDef_t *OptionsLive_Retail(OptionsMenu_t const *m, size_t member) {
     return *(frameDef_t *const *)((char const *)m + member);
 }
 
-/* The control's value: 0 or 1 for a checkbox, the slider's position for a slider. */
-static float OptionsPage_ControlValue(frameDef_t const *frame, optionsControlKind_t kind) {
-    return kind == OPT_SPEED ? frame->Slider.InitialValue : (frame->ui_flags & UIFLAG_CHECKED) ? 1.0f : 0.0f;
+/* The cvar's value, what a new player has while it is unset. */
+static float OptionsLive_Cvar(optionsControl_t const *control) {
+    cstring_t const text = mi.Cvar_String(control->cvar, NULL);
+    return text && *text ? (float)atof(text) : control->fallback;
 }
 
-/* The cvar's value onto its control. */
-static void OptionsPage_Show(frameDef_t *frame, optionsControl_t const *row) {
-    cstring_t text = mi.Cvar_String(row->cvar, NULL);
-    float const value = text && *text ? (float)atof(text) : row->fallback;
-    if (row->kind == OPT_SPEED) {
-        float const share = (value - OPTIONS_SCROLL_SLOW) / (OPTIONS_SCROLL_FAST - OPTIONS_SCROLL_SLOW);
+/* A slider's place on its travel, 0 to 1, for a value of its cvar, and the value for a place. Gamma's scale has a kink
+ * where the FDF puts its "1.0" notch. */
+static float OptionsLive_ShareOf(frameDef_t const *slider, optionsControlKind_t kind, float value) {
+    float const notch = OptionsGammaNotch(slider);
+    if (kind == OPT_SPEED) return (value - OPTIONS_SCROLL_SLOW) / (OPTIONS_SCROLL_FAST - OPTIONS_SCROLL_SLOW);
+    if (kind != OPT_GAMMA) return value;
+    return value <= 1.0f ? notch * (value - OPTIONS_GAMMA_DARK) / (1.0f - OPTIONS_GAMMA_DARK)
+                         : notch + (1.0f - notch) * (value - 1.0f) / (OPTIONS_GAMMA_BRIGHT - 1.0f);
+}
+static float OptionsLive_ValueOf(frameDef_t const *slider, optionsControlKind_t kind, float share) {
+    float const notch = OptionsGammaNotch(slider);
+    if (kind == OPT_SPEED) return OPTIONS_SCROLL_SLOW + share * (OPTIONS_SCROLL_FAST - OPTIONS_SCROLL_SLOW);
+    if (kind != OPT_GAMMA) return share;
+    return share <= notch ? OPTIONS_GAMMA_DARK + (1.0f - OPTIONS_GAMMA_DARK) * share / notch
+                          : 1.0f + (OPTIONS_GAMMA_BRIGHT - 1.0f) * (share - notch) / (1.0f - notch);
+}
+
+/* What a control shows: 0 or 1 for a checkbox, the slider's position for a slider. */
+static float OptionsLive_Shown(frameDef_t const *frame, optionsControl_t const *control) {
+    return control->kind > OPT_UNCHECK ? frame->Slider.InitialValue : (frame->ui_flags & UIFLAG_CHECKED) ? 1.0f : 0.0f;
+}
+
+/* The cvar's value onto its checkbox or slider. */
+static void OptionsLive_Show(frameDef_t *frame, optionsControl_t const *control) {
+    float const value = OptionsLive_Cvar(control);
+    if (control->kind > OPT_UNCHECK) {
+        float const share = OptionsLive_ShareOf(frame, control->kind, value);
         frame->Slider.InitialValue = frame->Slider.MinValue + MAX(0.0f, MIN(1.0f, share)) *
                                      (frame->Slider.MaxValue - frame->Slider.MinValue);
-    } else {
-        OptionsMenu_SetCheckBox(frame, (value != 0) == (row->kind == OPT_CHECK));
+        return;
     }
+    frame->CheckBox.Checked = (value != 0) == (control->kind == OPT_CHECK);
+    frame->ui_flags = frame->CheckBox.Checked ? frame->ui_flags | UIFLAG_CHECKED : frame->ui_flags & ~UIFLAG_CHECKED;
 }
 
-/* A control's value into its cvar. */
-static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *row, float value) {
+/* What a checkbox or slider shows into its cvar. */
+static void OptionsLive_Write(frameDef_t const *frame, optionsControl_t const *control, float shown) {
     char text[16];
-    if (row->kind == OPT_SPEED) {
-        float const share = (value - frame->Slider.MinValue) / (frame->Slider.MaxValue - frame->Slider.MinValue);
-        snprintf(text, sizeof(text), "%.0f", OPTIONS_SCROLL_SLOW + share * (OPTIONS_SCROLL_FAST - OPTIONS_SCROLL_SLOW));
+    if (control->kind > OPT_UNCHECK) {
+        float const share = (shown - frame->Slider.MinValue) / (frame->Slider.MaxValue - frame->Slider.MinValue);
+        snprintf(text, sizeof(text), control->kind == OPT_SPEED ? "%.0f" : "%.2f", OptionsLive_ValueOf(frame, control->kind, share));
     } else {
-        snprintf(text, sizeof(text), "%d", (value != 0) == (row->kind == OPT_CHECK));
+        snprintf(text, sizeof(text), "%d", (shown != 0) == (control->kind == OPT_CHECK));
     }
-    mi.Cvar_Set(row->cvar, text);
+    mi.Cvar_Set(control->cvar, text);
 }
 
-/* The control shows its cvar and is watched from now on. */
-static void OptionsPage_Add(frameDef_t *frame, optionsControl_t const *row) {
+/* Output Device's list: System Default (0), then each device the mixer can open (index + 1). */
+static void OptionsLive_Devices(frameDef_t *popup, frameDef_t *menu, optionsControl_t const *control) {
+    optionsMenuItem_t items[OPTIONS_DEVICES + 1] = { { "System Default", 0 } };
+    cstring_t const current = mi.Cvar_String(control->cvar, "");
+    cstring_t name;
+    uint32_t count = 1, selected = 0;
+    for (uint32_t i = 0; i < OPTIONS_DEVICES && (name = mi.AudioDevice(i)); i++, count++) {
+        snprintf(options_devices[i], sizeof(options_devices[i]), "%s", name);
+        items[count] = (optionsMenuItem_t){ options_devices[i], (int32_t)count };
+        if (current && !strcmp(current, name)) selected = count;
+    }
+    OptionsMenu_SetPopupItems(popup, menu, items, count, selected);
+    UI_SetOnClick(menu, "menu_sound_device %%u");
+}
+
+/* A pop-up's list and command, the item whose value the cvar holds shown; what a new player has when it holds none of
+ * them (a value set from the console). */
+static void OptionsLive_PopUp(frameDef_t *popup, optionsControl_t const *control) {
+    frameDef_t *menu = UI_PopupMenuFrame(popup);
+    int32_t const value = (int32_t)OptionsLive_Cvar(control);
+    uint32_t selected = 0;
+    if (!menu) {
+        mi.Printf("Options: no list for %s\n", control->cvar);
+        return;
+    }
+    if (!control->items) {
+        OptionsLive_Devices(popup, menu, control);
+        return;
+    }
+    FOR_LOOP(i, control->count) if (control->items[i].value == (int32_t)control->fallback) selected = i;
+    FOR_LOOP(i, control->count) if (control->items[i].value == value) selected = i;
+    OptionsMenu_SetPopupItems(popup, menu, control->items, control->count, selected);
+    UI_SetOnClick(menu, "seta %s %%u", control->cvar);
+}
+
+/* The control shows its cvar; a checkbox or slider is watched from now on. */
+static void OptionsLive_Add(frameDef_t *frame, optionsControl_t const *control) {
     if (!frame) {
-        mi.Printf("Options: no control for %s\n", row->cvar);
+        mi.Printf("Options: no control for %s\n", control->cvar);
         return;
     }
-    if (row->kind == OPT_SPEED && frame->Slider.MaxValue <= frame->Slider.MinValue) {
-        mi.Printf("Options: %s's slider has no range\n", row->cvar);
+    if (control->kind == OPT_CHOICE) {
+        OptionsLive_PopUp(frame, control);
         return;
     }
-    OptionsPage_Show(frame, row);
-    option_live[option_lives].frame = frame, option_live[option_lives].row = row;
-    option_live[option_lives++].shown = OptionsPage_ControlValue(frame, row->kind);
+    if (control->kind > OPT_UNCHECK && frame->Slider.MaxValue <= frame->Slider.MinValue) {
+        mi.Printf("Options: %s's slider has no range\n", control->cvar);
+        return;
+    }
+    OptionsLive_Show(frame, control);
+    options_live[options_lives].frame = frame, options_live[options_lives].control = control;
+    options_live[options_lives++].shown = OptionsLive_Shown(frame, control);
 }
 
-/* Each live control shows its cvar; dead rows are hidden. Every Gameplay row from Enhanced Tooltips down is live, so
- * each keeps its FDF place; the Sound page places its own rows (options_sound.c). Placing again on a later visit
- * changes nothing. */
-void OptionsMenu_InitPages(OptionsMenu_t const *m) {
-    frameDef_t *multiplayer = UI_FindFrame("MultiplayerPanel");
-    FOR_LOOP(i, sizeof(option_dead) / sizeof(*option_dead)) {
-        frameDef_t *frame = OptionsPage_Frame(m, option_dead[i]);
+/* At each visit: every setting's control shows its cvar. A page this data had no frames for has none to show
+ * (OptionsMenu_BuildPages said why). */
+void OptionsMenu_InitControls(OptionsMenu_t const *m) {
+    FOR_LOOP(i, sizeof(options_dead) / sizeof(*options_dead)) {
+        frameDef_t *frame = OptionsLive_Retail(m, options_dead[i]);
         if (frame) UI_SetHidden(frame, true);
     }
-    option_lives = 0;
-    FOR_LOOP(i, OPT_CONTROLS) OptionsPage_Add(OptionsPage_Frame(m, option_controls[i].control), option_controls[i].row);
-    if (!multiplayer) return; /* OptionsMenu_InitRows said why */
-    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
-        optionsLine_t const *line = &multiplayer_lines[i];
-        if (line->kind == OPTL_CHECK) OptionsPage_Add(OptionsLine_CheckBox(multiplayer, line), &options_controls[line->control]);
+    options_lives = 0;
+    FOR_LOOP(i, sizeof(options_retail) / sizeof(*options_retail))
+        OptionsLive_Add(OptionsLive_Retail(m, options_retail[i].frame), &options_controls[options_retail[i].id]);
+    for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) {
+        optionsPage_t const *page = &options_pages[p];
+        frameDef_t *panel = OptionsPage_Find(m->OptionsControlLayer, page->name, "Panel");
+        if (!panel) continue;
+        FOR_LOOP(i, page->count)
+            if (page->lines[i].control) OptionsLive_Add(OptionsPage_Control(panel, page->lines[i].control), page->lines[i].control);
     }
 }
 
 /* Every frame the options screen is up: a control the player changed sets its cvar. */
-void OptionsMenu_RefreshPages(void) {
-    FOR_LOOP(i, option_lives) {
-        float const value = OptionsPage_ControlValue(option_live[i].frame, option_live[i].row->kind);
-        if (value == option_live[i].shown) continue;
-        option_live[i].shown = value;
-        OptionsPage_Write(option_live[i].frame, option_live[i].row, value);
+void OptionsMenu_RefreshControls(void) {
+    FOR_LOOP(i, options_lives) {
+        float const shown = OptionsLive_Shown(options_live[i].frame, options_live[i].control);
+        if (shown == options_live[i].shown) continue;
+        options_live[i].shown = shown;
+        OptionsLive_Write(options_live[i].frame, options_live[i].control, shown);
     }
+}
+
+static cstring_t OptionsKept_Cvar(uint32_t i) {
+    return i < OPTC_COUNT ? options_controls[i].cvar : options_menu_cvars[i - OPTC_COUNT];
+}
+
+/* The player opens the screen: what every setting holds, for Cancel. */
+void OptionsMenu_KeepSettings(void) {
+    FOR_LOOP(i, OPTIONS_KEPT) snprintf(options_kept[i], sizeof(options_kept[i]), "%s", mi.Cvar_String(OptionsKept_Cvar(i), ""));
+}
+
+/* Cancel and Escape: every setting the player changed goes back to what it held. A change applies at once, so that it is
+ * seen and heard, and Cancel used to leave it so; 1.29.2 puts the changes of the whole visit back. */
+void OptionsMenu_PutBackSettings(void) {
+    FOR_LOOP(i, OPTIONS_KEPT) {
+        cstring_t const cvar = OptionsKept_Cvar(i);
+        if (strcmp(mi.Cvar_String(cvar, ""), options_kept[i])) mi.Cvar_Set(cvar, options_kept[i]);
+    }
+}
+
+/* A setting that a page writes at once and Cancel leaves alone: Hotkeys turns Custom Keyboard Shortcuts on with the file
+ * it writes. The setting's own checkbox shows it; it kept the old state until the next visit. */
+void OptionsMenu_SetKept(optionsControlId_t id, cstring_t value) {
+    optionsControl_t const *control = &options_controls[id];
+    mi.Cvar_Set(control->cvar, value);
+    snprintf(options_kept[id], sizeof(options_kept[id]), "%s", value);
+    FOR_LOOP(i, options_lives) {
+        if (options_live[i].control != control) continue;
+        OptionsLive_Show(options_live[i].frame, control);
+        options_live[i].shown = OptionsLive_Shown(options_live[i].frame, control);
+    }
+}
+
+/* menu_sound_device N: the Output Device pop-up's pick, 0 for the system's default, else device N - 1. */
+void OptionsMenu_SoundDevice(uint32_t value) {
+    cstring_t const name = value ? mi.AudioDevice(value - 1) : "";
+    if (!name) {
+        mi.Printf("Options: output device %u is gone\n", value);
+        return;
+    }
+    mi.Cvar_Set(options_controls[OPTC_OUTPUT_DEVICE].cvar, name);
 }

@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-/* The player-colour palettes a player picks between with r_player_colors (Options, Gameplay, Player Colors; see
+/* The player-colour palettes a player picks between with r_player_colors (Options, Interface, Reforged Player Colors; see
  * docs/games/warcraft-3/team-colors.md#player-color-setting). Colour IDs are the same in both; only the RGB of an
  * element tinted by its colour ID differs. Replaceable MDX TeamColorXX/TeamGlowXX textures still come from the game
  * data. Read by the game's renderer (R_TeamColor), which the client and the editor ask through re.TeamColor. */

@@ -84,3 +84,25 @@ TEST(net, window_command_popup_sends_the_picked_rows_value) {
     T_STREQ(test_forwarded_command, "");
     CL_WindowClear();
 }
+
+/* Escape with the rows open closes them and nothing else, as measured in 1.29.2 (the Particles list on Options →
+ * Video, 2026-12-22); it took the whole page back. The next Escape closes the window. */
+TEST(net, window_command_popup_escape_closes_the_rows_first) {
+    int const popup_x = 128, popup_y = 256;
+    test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
+    test_forwarded_command[0] = '\0';
+    wcp_send(71, UI_WINDOW_COMMAND_POPUP_PREFIX "chatto player");
+
+    wcp_click(popup_x, popup_y);
+    CL_WindowMouseOver(popup_x, popup_y); /* lays the window out again, now open */
+    T_FEQ(SCR_LayoutRect(SCR_Frame(3))->h, 0.17f, 0.0001f);
+    T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
+    T_ASSERT(CL_WindowModalActive());
+    CL_WindowMouseOver(popup_x, popup_y);
+    T_FEQ(SCR_LayoutRect(SCR_Frame(3))->h, 0.0f, 0.0001f);
+    T_STREQ(test_forwarded_command, "");
+
+    T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
+    T_ASSERT(!CL_WindowModalActive());
+    CL_WindowClear();
+}

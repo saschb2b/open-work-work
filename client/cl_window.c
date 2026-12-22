@@ -10,7 +10,7 @@
 #define MAX_WINDOW_SCROLL_VALUES 32 // entries; bounds retained scroll state; used per transient window
 #define MAX_WINDOW_EDIT_VALUES 8 // entries; bounds retained edit state; used per transient window
 #define MAX_WINDOW_LIST_VALUES 16 // entries; bounds retained list state; used per transient window
-#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Video and Graphics pages have nine
+#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Image Quality page has five
 #define MAX_WINDOW_CVAR_STOPS 8 // authored values per cvar control; the Esc FPS Limit popup has eight rows
 
 typedef struct {
@@ -1702,6 +1702,8 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
      * release only the server-side pause owner associated with this window. */
     if (key == K_ESCAPE) {
         char command[64];
+        /* An open list closes and nothing else happens, as in 1.29.2; the press took the whole page back. */
+        if (window->open_popup) { window->open_popup = 0; return true; }
         if (window->flags & UI_WINDOW_NO_ESCAPE)
             return (window->flags & UI_WINDOW_MODAL) != 0;
         /* Dismissing an options page is a Cancel: live edits must not survive as a silent Accept. */

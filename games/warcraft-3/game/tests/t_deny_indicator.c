@@ -8,7 +8,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
-#include "common/video_options.h"
+#include "common/options_pages.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -75,16 +75,17 @@ static edict_t *dny_footman(uint32_t player, float x) {
     return ent;
 }
 
-/* Options, Interface, both screens: a popup row setting cl_deny_indicator, On until the player turns it off. */
+/* Options, Interface, both screens: a checkbox setting cl_deny_indicator, ticked until the player clears it. */
 TEST(wc3_deny_indicator, interface_page_offers_the_option_on_by_default) {
-    optionsRow_t const *row = NULL;
-    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) if (!strcmp(gameplay_rows[i].cvar, "cl_deny_indicator")) row = &gameplay_rows[i];
-    T_NOT_NULL(row);
-    if (!row) return;
-    T_STREQ(row->label, "Deny Indicator:");
-    T_EQ(row->count, 2);
-    T_EQ(row->items[row->fallback].value, 1);
-    T_EQ(row->items[0].value, 0);
+    optionsPage_t const *page = &options_pages[OPTP_INTERFACE];
+    optionsControl_t const *control = NULL;
+    FOR_LOOP(i, page->count) if (page->lines[i].control == &options_controls[OPTC_DENY_INDICATOR]) control = page->lines[i].control;
+    T_NOT_NULL(control);
+    if (!control) return;
+    T_STREQ(control->cvar, "cl_deny_indicator");
+    T_STREQ(control->label, "\"Denied\" over denied units");
+    T_EQ(control->kind, OPT_CHECK);
+    T_FEQ(control->fallback, 1.0f, 0.0001f);
 }
 
 /* A footman killed by its owner's footman: both players see the marker. */

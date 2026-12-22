@@ -99,8 +99,6 @@ typedef struct { cstring_t name; void (*func)(void); } menucommand_t;
 static void UI_MenuMain_f(void);
 static void UI_MenuHostLobby_f(void);
 static void UI_MenuGame_f(void);
-static void UI_MenuVideo_f(void);
-static void UI_MenuKeys_f(void);
 static void UI_MenuLoadGame_f(void);
 static void UI_MenuSaveGame_f(void);
 static void UI_MenuPlayerConfig_f(void);
@@ -109,11 +107,8 @@ static void UI_MenuLobbyLeave_f(void);
 static void UI_MenuQuit_f(void);
 static void UI_MenuDisconnected_f(void);
 static void UI_MenuRealmSelect_f(void);
-static void UI_MenuOptionsGameplay_f(void);
-static void UI_MenuOptionsSound_f(void);
-static void UI_MenuOptionsGraphics_f(void);
 static void UI_MenuOptionsApply_f(void);
-static void UI_MenuRenderScale_f(void);
+static void UI_MenuOptionsCancel_f(void);
 static void UI_MenuSoundDevice_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
 static void UI_MenuCustomCampaignPlay_f(void);
@@ -150,8 +145,8 @@ static const menucommand_t menu_commands[] = {
     { "menu_multiplayer", M_ShowLanBrowserMenu },
     { "menu_online", M_ShowOnlineBrowserMenu },
     { "menu_options", M_ShowOptionsMenu },
-    { "menu_video", UI_MenuVideo_f },
-    { "menu_keys", UI_MenuKeys_f },
+    { "menu_video", M_ShowOptionsMenu },
+    { "menu_keys", M_ShowOptionsMenu },
     { "menu_loadgame", UI_MenuLoadGame_f },
     { "menu_savegame", UI_MenuSaveGame_f },
     { "menu_playerconfig", UI_MenuPlayerConfig_f },
@@ -163,14 +158,16 @@ static const menucommand_t menu_commands[] = {
     { "menu_disconnected", UI_MenuDisconnected_f },
     { "menu_game_ended", M_GameEnded_f },
     { "menu_realm_select", UI_MenuRealmSelect_f },
-    { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
-    { "menu_options_sound", UI_MenuOptionsSound_f },
-    { "menu_options_graphics", UI_MenuOptionsGraphics_f },
-    { "menu_options_interface", M_ShowOptionsInterface },
-    { "menu_options_multiplayer", M_ShowOptionsMultiplayer },
-    { "menu_options_hotkeys", M_ShowOptionsHotkeys },
+    { "menu_options_gameplay", M_ShowOptionsMenu },
+    { "menu_options_interface", M_ShowOptionsMenu },
+    { "menu_options_multiplayer", M_ShowOptionsMenu },
+    { "menu_options_video", M_ShowOptionsMenu },
+    { "menu_options_quality", M_ShowOptionsMenu },
+    { "menu_options_sound", M_ShowOptionsMenu },
+    { "menu_options_hotkeys", M_ShowOptionsMenu },
     { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },
+    { "menu_options_cancel", UI_MenuOptionsCancel_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_custom_campaign", M_ShowCustomCampaignMenu },
     { "menu_single_player_custom_campaign_missions", UI_MenuCustomCampaignMissions_f },
@@ -208,7 +205,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign_night_elf", UI_MenuCampaignNightElf_f },
     { "menu_single_player_campaign_tutorial", UI_MenuCampaignTutorial_f },
     { "menu_video_mode", UI_MenuVideoMode_f },
-    { "menu_render_scale", UI_MenuRenderScale_f },
     { "menu_sound_device", UI_MenuSoundDevice_f },
     { "menu_single_player_campaign_select", UI_MenuCampaignSelect_f },
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
@@ -352,7 +348,6 @@ BZ_HOST_HIDDEN void M_ShowMainMenu(void) {
 
 void M_ShowSinglePlayerMenu(void) { UI_RequestScreen(&singlePlayerMenuScreen, SinglePlayerMenu_Glue(), SinglePlayerMenu_ShowMain); }
 
-void M_ShowOptionsMenu(void) { UI_MenuOptionsGameplay_f(); }
 void M_ShowCreditsMenu(void) { UI_SetScreen(&creditsMenuScreen); }
 
 void M_ShowLanCreateMenu(void) { UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 }, LAN_ShowCreate); }
@@ -408,12 +403,6 @@ void M_ShowGameSetupMenu(void) { UI_RequestGameSetup(); }
 static void UI_MenuMain_f(void) { M_ShowMainMenu(); }
 static void UI_MenuGame_f(void) { M_ShowSinglePlayerMenu(); }
 
-static void UI_MenuVideo_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 1, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowVideo);
-}
-
-static void UI_MenuKeys_f(void) { UI_MenuOptionsGameplay_f(); }
-
 static void UI_MenuLoadGame_f(void) {
     mi.Cmd_ExecuteText("load quick\n");
 }
@@ -466,18 +455,14 @@ static void UI_MenuRealmSelect_f(void) {
     UI_RequestScreen(&mainMenuScreen, (glueDest_t){ .panel = UI_GLUE_REALM_SELECTION }, MainMenu_ShowRealmSelect);
 }
 
-static void UI_MenuOptionsGameplay_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, optionsMenuScreen.glue, OptionsMenu_ShowGameplay);
-}
-
-/* Sound, Graphics (screens/options_graphics.c) and Hotkeys (screens/options_hotkeys.c) are the options screen's pages
- * 2 to 4; a page of its own gives each its own glue transition. */
-#define OPTIONS_PAGE(n) ((glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (n), .right = UI_GLUE_OPTIONS_TALL }) // glue destination of options page n
-static void UI_MenuOptionsSound_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(2), OptionsMenu_ShowSound); }
-static void UI_MenuOptionsGraphics_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(3), OptionsMenu_ShowGraphics); }
-
 static void UI_MenuOptionsApply_f(void) {
     OptionsMenu_Apply();
+    UI_MenuMain_f();
+}
+
+/* Only a visit has changes to put back: typed later, the command would undo what was set since the last one. */
+static void UI_MenuOptionsCancel_f(void) {
+    if (ui_current_screen == &optionsMenuScreen) OptionsMenu_Cancel();
     UI_MenuMain_f();
 }
 
@@ -679,10 +664,10 @@ void M_KeyEvent(int key, uint32_t mods, bool down, uint32_t time) {
         return;
     }
 
-    if (down && M_EditKey(key, mods)) {
+    if (down && (UI_PopupKey(key) || M_EditKey(key, mods))) {
         return;
     }
-    
+
     /* Delegate to current screen */
     uiScreen_t *screen = UI_GetCurrentScreen();
     if (screen && screen->key_event) {
@@ -851,14 +836,6 @@ static void UI_MenuVideoMode(uint32_t value) {
 }
 
 static void UI_MenuVideoMode_f(void) { UI_MenuIndex(UI_MenuVideoMode); }
-static void UI_MenuRenderScale(uint32_t value) {
-    static unsigned const scales[] = {100, 75, 67};
-    char command[64];
-    if (value >= sizeof(scales) / sizeof(scales[0])) return;
-    snprintf(command, sizeof(command), "seta r_render_scale %u\n", scales[value]);
-    mi.Cmd_ExecuteText(command);
-}
-static void UI_MenuRenderScale_f(void) { UI_MenuIndex(UI_MenuRenderScale); }
 static void UI_MenuSoundDevice_f(void) { UI_MenuIndex(OptionsMenu_SoundDevice); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }

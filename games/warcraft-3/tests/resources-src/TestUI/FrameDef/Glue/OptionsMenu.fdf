@@ -94,17 +94,18 @@ Frame "FRAME" "OptionsMenu" {
                     SetAllPoints,
                 }
             }
-            // Retail's rows and anchors from the title down, sizes left out; the dead rows stay so the page can hide
-            // them and close up.
-            Frame "TEXT" "GameplayOptionsTitle" {
-                Height 0.005, // keeps the scroll slider above Game Port's box, which a test clicks at a fixed place
+            // Retail's rows and anchors from the title down, with the sizes and fonts of what the pages of the port copy
+            // or measure; the dead rows stay so the page can hide them and close up.
+            Frame "TEXT" "GameplayOptionsTitle" INHERITS "StandardTitleTextTemplate" {
+                Height 0.015, // retail's title font
                 SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.085,
                 Text "Gameplay Options",
             }
-            Frame "TEXT" "MouseScrollLabel" {
+            Frame "TEXT" "MouseScrollLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "GameplayOptionsTitle", BOTTOMLEFT, 0.0, -0.01,
+                Text "Mouse Scroll:",
             }
-            Frame "TEXT" "MouseScrollSlowLabel" {
+            Frame "TEXT" "MouseScrollSlowLabel" INHERITS "StandardLabelTextTemplate" {
                 SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.01, -0.005,
             }
             Frame "SLIDER" "MouseScrollSlider" {
@@ -115,10 +116,13 @@ Frame "FRAME" "OptionsMenu" {
                 SliderStepSize 1,
             }
             Frame "CHECKBOX" "MouseScrollDisableCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.0, -0.025,
             }
-            Frame "TEXT" "KeyScrollLabel" {
+            Frame "TEXT" "KeyScrollLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.0, -0.06,
+                Text "Keyboard Scroll:",
             }
             Frame "SLIDER" "KeyScrollSlider" {
                 SetPoint TOPLEFT, "KeyScrollLabel", BOTTOMLEFT, 0.02, -0.005,
@@ -128,12 +132,16 @@ Frame "FRAME" "OptionsMenu" {
                 SliderStepSize 1,
             }
             Frame "CHECKBOX" "TooltipsCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "KeyScrollLabel", BOTTOMLEFT, 0.0, -0.03,
             }
-            Frame "TEXT" "TooltipsLabel" {
+            Frame "TEXT" "TooltipsLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint LEFT, "TooltipsCheckBox", RIGHT, 0.01, 0.0,
             }
             Frame "CHECKBOX" "SubgroupCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "TooltipsCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
             Frame "TEXT" "SubgroupLabel" {
@@ -141,6 +149,8 @@ Frame "FRAME" "OptionsMenu" {
                 Text "SUBGROUP_MODIFIER",
             }
             Frame "CHECKBOX" "FormationToggleCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "SubgroupCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
             Frame "TEXT" "FormationToggleLabel" {
@@ -148,6 +158,8 @@ Frame "FRAME" "OptionsMenu" {
                 Text "FORMATION_TOGGLE",
             }
             Frame "CHECKBOX" "CustomKeysCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "FormationToggleCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
             Frame "TEXT" "CustomKeysLabel" {
@@ -155,19 +167,25 @@ Frame "FRAME" "OptionsMenu" {
                 Text "CUSTOM_KEYS",
             }
             Frame "CHECKBOX" "HealthBarsCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "CustomKeysCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
             Frame "TEXT" "HealthBarsLabel" {
                 SetPoint LEFT, "HealthBarsCheckBox", RIGHT, 0.01, 0.0,
             }
             Frame "CHECKBOX" "AutosaveReplayCheckBox" {
+                Width 0.024,
+                Height 0.024,
                 SetPoint TOPLEFT, "HealthBarsCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
-            Frame "TEXT" "GamePortLabel" {
+            Frame "TEXT" "GamePortLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "AutosaveReplayCheckBox", BOTTOMLEFT, 0.0, -0.02,
+                Text "Game Port:",
             }
-            Frame "TEXT" "ChatSupportLabel" {
+            Frame "TEXT" "ChatSupportLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "GamePortLabel", BOTTOMLEFT, 0.0, -0.0375,
+                Text "Chat Support:",
             }
             Frame "BACKDROP" "ChatSupportBackdrop" {
                 SetPoint LEFT, "ChatSupportLabel", RIGHT, 0.01, 0.0,
@@ -187,11 +205,12 @@ Frame "FRAME" "OptionsMenu" {
         }
 
         Frame "FRAME" "VideoPanel" {
-            Frame "TEXT" "VideoOptionsTitle" {
+            Frame "TEXT" "VideoOptionsTitle" INHERITS "StandardTitleTextTemplate" {
+                Height 0.015,
                 SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.085,
                 Text "Video Options",
             }
-            Frame "TEXT" "GammaLabel" {
+            Frame "TEXT" "GammaLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "VideoOptionsTitle", BOTTOMLEFT, 0.0, -0.005,
                 Text "Gamma:",
             }
@@ -210,7 +229,7 @@ Frame "FRAME" "OptionsMenu" {
                 Width 0.007,
                 Height 0.007,
             }
-            Frame "TEXT" "ResolutionLabel" {
+            Frame "TEXT" "ResolutionLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "GammaLabel", BOTTOMLEFT, 0.0, -0.04,
                 Text "Resolution:",
             }
@@ -219,6 +238,9 @@ Frame "FRAME" "OptionsMenu" {
                 Height 0.053,
                 SetPoint LEFT,"ResolutionLabel",RIGHT, 0.0675, -0.00125,
                 Frame "POPUPMENU" "ResolutionMenu" {
+                    Width 0.1775,
+                    Height 0.025,
+                    SetPoint TOPLEFT,"ResolutionBackdrop",TOPLEFT, 0.012, -0.013,
                     PopupTitleFrame "ResolutionPopupMenuTitle",
                     PopupMenuFrame "ResolutionPopupMenuMenu",
 
@@ -228,7 +250,7 @@ Frame "FRAME" "OptionsMenu" {
                     Frame "MENU" "ResolutionPopupMenuMenu" {}
                 }
             }
-            Frame "TEXT" "ModelDetailLabel" {
+            Frame "TEXT" "ModelDetailLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "ResolutionLabel", BOTTOMLEFT, 0.0, -0.042,
                 Text "ModelDetail",
             }
@@ -237,6 +259,9 @@ Frame "FRAME" "OptionsMenu" {
                 Height 0.053,
                 SetPoint TOPLEFT,"ResolutionBackdrop",BOTTOMLEFT, 0.0, -0.002,
                 Frame "POPUPMENU" "ModelDetailMenu" {
+                    Width 0.1775,
+                    Height 0.025,
+                    SetPoint TOPLEFT,"ModelDetailBackdrop",TOPLEFT, 0.012, -0.013,
                     PopupTitleFrame "ModelDetailPopupMenuTitle",
                     PopupMenuFrame "ModelDetailPopupMenuMenu",
 
@@ -246,7 +271,7 @@ Frame "FRAME" "OptionsMenu" {
                     Frame "MENU" "ModelDetailPopupMenuMenu" {}
                 }
             }
-            Frame "TEXT" "AnimQualityLabel" {
+            Frame "TEXT" "AnimQualityLabel" INHERITS "StandardInfoTextTemplate" {
                 SetPoint TOPLEFT, "ModelDetailLabel", BOTTOMLEFT, 0.0, -0.02625,
                 Text "AnimQuality",
             }
@@ -357,9 +382,16 @@ Frame "FRAME" "OptionsMenu" {
         }
 
         Frame "FRAME" "SoundPanel" {
+            Frame "TEXT" "SoundOptionsTitle" INHERITS "StandardTitleTextTemplate" {
+                Height 0.015,
+                SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.085,
+                Text "Sound Options",
+            }
             Frame "CHECKBOX" "SoundCheckBox" {
             }
             Frame "SLIDER" "SoundVolumeSlider" {
+                Width 0.287,
+                Height 0.016,
                 SliderMinValue 0,
                 SliderMaxValue 10,
                 SliderInitialValue 10,

@@ -17,6 +17,7 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../renderer/mdx/r_mdx.h"
 #include "../menu/menu_dialog.h"
 #include "../menu/menu_screen.h"
+#include "../menu/screens/options_local.h"
 #include "../menu/map_search.h"
 #include "../common/minimap_render.h"
 #include "../common/campaign_progress.h"
@@ -2461,11 +2462,6 @@ TEST(menu_fdf, options_video_mode_command_selects_fixed_or_native_mode) {
     test_command_imports();
     mi.Cmd_ExecuteText = test_cmd_execute_text;
 
-    Cmd_ExecuteString("menu_render_scale 1");
-    T_STREQ(captured_command, "seta r_render_scale 75\n");
-    Cmd_ExecuteString("menu_render_scale 42");
-    T_STREQ(captured_command, "seta r_render_scale 75\n");
-
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_video_mode 5"); /* a window of fixed size 5: out of fullscreen too */
     T_STREQ(captured_command, "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode 5\n");
@@ -2541,13 +2537,13 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
         "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
-    static struct { cstring_t label, cvar; } const volumes[] = {
-        { NULL, "s_mastervolume" },
-        { "SoundRowsModelDetailLabel", "s_musicvolume" },
-        { "SoundRowsAnimQualityLabel", "s_volume" },
-        { "SoundRowsTextureQualityLabel", "s_voicevolume" },
-        { "SoundRowsParticlesLabel", "s_ambientvolume" },
-        { "SoundRowsLightsLabel", "s_uivolume" },
+    static struct { cstring_t cvar, label; float full; } const volumes[] = {
+        { "s_mastervolume", "Master:", 1.0f },
+        { "s_musicvolume", "Music:", 0.18f }, /* client/cl_music.c's default, under the effects */
+        { "s_volume", "Sound Effects:", 1.0f },
+        { "s_voicevolume", "Voice:", 1.0f },
+        { "s_ambientvolume", "Ambience:", 1.0f },
+        { "s_uivolume", "Interface:", 1.0f },
     };
     menuImport_t saved = mi;
     frameDef_t *slider, *label, *menu;
@@ -2565,18 +2561,17 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
 
     T_ASSERT(optionsMenuScreen.load());
     optionsMenuScreen.init();
-    /* Six sliders in the rows' popup column, top down, each at full volume while its cvar is unset; a slider at 40%
-     * of its FDF range (0..10 in steps of 0.5) sets 0.40. */
+    /* Six sliders, top down, each where a new player has it while its cvar is unset; a slider at 40% of its FDF range
+     * (0..10 in steps of 0.5) sets 0.40. */
     FOR_LOOP(i, sizeof(volumes) / sizeof(*volumes)) {
         char name[32];
-        snprintf(name, sizeof(name), "SoundRowsSlider%u", (unsigned)i);
-        slider = UI_FindFrame(name);
-        label = UI_FindFrame(i ? volumes[i].label : "SoundRowsResolutionLabel");
+        snprintf(name, sizeof(name), "%sSlider", volumes[i].cvar), slider = UI_FindFrame(name);
+        snprintf(name, sizeof(name), "%sLabel", volumes[i].cvar), label = UI_FindFrame(name);
         if (!require_not_null(slider) || !require_not_null(label)) break;
         T_ASSERT(!slider->hidden && !label->hidden);
-        if (!i) T_STREQ(label->Text, "Master:");
+        T_STREQ(label->Text, volumes[i].label);
         T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
-        T_FEQ(slider->Slider.InitialValue, slider->Slider.MaxValue, 0.001f);
+        T_FEQ(slider->Slider.InitialValue, volumes[i].full * slider->Slider.MaxValue, 0.001f);
         captured_cvar_name[0] = captured_cvar_value[0] = '\0';
         slider->Slider.InitialValue = slider->Slider.MinValue + 0.4f * (slider->Slider.MaxValue - slider->Slider.MinValue);
         optionsMenuScreen.refresh(0);
@@ -2584,7 +2579,7 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
         T_STREQ(captured_cvar_value, "0.40");
     }
     /* Output Device lists the system's default and each device; a pick names the device in s_device. */
-    menu = UI_FindFrame("SoundRowsShadowsPopupMenuMenu");
+    menu = UI_FindFrame("s_devicePopupMenuMenu");
     if (require_not_null(menu)) {
         T_EQ(menu->Menu.ItemCount, 3);
         T_STREQ(menu->Menu.Items[2].text, "Headset");
@@ -2596,7 +2591,7 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
     OptionsMenu_SoundDevice(0);
     T_STREQ(captured_cvar_value, "");
     /* Audio Mode's three ranges set s_dynamics. */
-    menu = UI_FindFrame("SoundRowsOcclusionPopupMenuMenu");
+    menu = UI_FindFrame("s_dynamicsPopupMenuMenu");
     if (require_not_null(menu)) {
         T_EQ(menu->Menu.ItemCount, 3);
         T_STREQ(menu->OnClick, "seta s_dynamics %u");
@@ -2611,17 +2606,30 @@ static bool test_hangs_below(frameDef_t const *frame, frameDef_t const *above) {
     return false;
 }
 
-/* Options, Video's rows below Display carry the display settings and the Graphics page (a copy of the Video panel
- * behind a fourth tab between Video and Sound) the image settings; retail's dead rows are gone, the copy's frames
- * have names of their own, and the gamma slider's notch is r_gamma 1. */
-TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
+/* Options, Video has the display settings below its Display row and the Image Quality page the ones that cost frames, two
+ * states as a checkbox and more as a pop-up; retail's rows about 2002's detail levels are gone, and the gamma slider's
+ * notch is r_gamma 1. */
+TEST(menu_fdf, options_video_and_image_quality_pages_set_live_cvars) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
         "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
+    static cstring_t const dead[] = {
+        "ModelDetailLabel", "ModelDetailBackdrop", "AnimQualityLabel", "AnimQualityBackdrop", "TextureQualityLabel",
+        "TextureQualityBackdrop", "ParticlesLabel", "ParticlesBackdrop", "LightsLabel", "LightsBackdrop", "ShadowsLabel",
+        "ShadowsBackdrop", "OcclusionLabel", "OcclusionBackdrop",
+    };
+    static struct { cstring_t panel, frame, cvar; } const boxes[] = {
+        { "VideoPanel", "r_vsyncCheckBox", "r_vsync" },
+        { "VideoPanel", "r_hdrCheckBox", "r_hdr" },
+        { "QualityPanel", "r_upscaleCheckBox", "r_upscale" },
+        { "QualityPanel", "r_lightingCheckBox", "r_lighting" },
+        { "QualityPanel", "r_waterCheckBox", "r_water" },
+        { "QualityPanel", "r_fxaaCheckBox", "r_fxaa" },
+    };
     menuImport_t saved = mi;
-    frameDef_t *frame_menu, *particles, *panel, *gamma, *sound, *tab;
+    frameDef_t *frame_menu, *particles, *panel, *gamma;
 
     load_ui_files(files, sizeof(files) / sizeof(files[0]));
     memset(&mi, 0, sizeof(mi));
@@ -2636,43 +2644,43 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
 
     T_ASSERT(optionsMenuScreen.load());
     optionsMenuScreen.init();
-    frame_menu = UI_FindChildFrame(UI_FindFrame("VideoPanel"), "ModelDetailPopupMenuMenu");
-    particles = UI_FindFrame("GraphicsModelDetailPopupMenuMenu");
-    panel = UI_FindFrame("GraphicsPanel");
+    frame_menu = UI_FindChildFrame(UI_FindFrame("VideoPanel"), "com_maxfpsPopupMenuMenu");
+    particles = UI_FindChildFrame(UI_FindFrame("QualityPanel"), "r_particlesPopupMenuMenu");
+    panel = UI_FindFrame("QualityPanel");
     gamma = UI_FindFrame("GammaSlider");
-    sound = UI_FindFrame("SoundBackdrop");
-    tab = UI_FindFrame("GraphicsBackdrop");
-    if (!require_not_null(frame_menu) || !require_not_null(particles) || !require_not_null(panel) ||
-        !require_not_null(gamma) || !require_not_null(sound) || !require_not_null(tab)) {
+    if (!require_not_null(frame_menu) || !require_not_null(particles) || !require_not_null(panel) || !require_not_null(gamma)) {
         mi = saved;
         return;
     }
-    /* Video: the sixth slot requests HDR. The remaining slot stays hidden. */
-    T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
+    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) {
+        frameDef_t const *frame = UI_FindFrame(dead[i]);
+        T_ASSERT(frame && frame->hidden);
+    }
+    T_ASSERT(!UI_FindFrame("ResolutionLabel")->hidden && !UI_FindFrame("ResolutionBackdrop")->hidden && !gamma->hidden);
+    T_STREQ(UI_FindFrame("com_maxfpsLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
-    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && !UI_FindFrame("ShadowsBackdrop")->hidden);
-    T_ASSERT(UI_FindFrame("OcclusionBackdrop")->hidden);
-    T_STREQ(UI_FindFrame("ShadowsPopupMenuMenu")->OnClick, "seta r_hdr %u");
-    T_STREQ(UI_FindFrame("LightsLabel")->Text, "FPS Display:");
-    frameDef_t *fps = UI_FindFrame("LightsPopupMenuMenu");
+    T_STREQ(UI_FindFrame("scr_showfpsLabel")->Text, "FPS Display:");
+    frameDef_t *fps = UI_FindFrame("scr_showfpsPopupMenuMenu");
     T_STREQ(fps->OnClick, "seta scr_showfps %u");
     T_EQ(fps->Menu.ItemCount, 4);
     FOR_LOOP(i, fps->Menu.ItemCount) T_EQ(fps->Menu.Items[i].value, i);
-    /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
     T_STREQ(particles->OnClick, "seta r_particles %u");
     T_EQ(particles->Menu.ItemCount, 3);
-    T_STREQ(UI_FindFrame("GraphicsTextureQualityPopupMenuMenu")->OnClick, "seta r_lighting %u");
-    T_STREQ(UI_FindFrame("GraphicsParticlesPopupMenuMenu")->OnClick, "seta r_water %u");
-    T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
-    T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
-    T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
-    /* The tab sits where Sound was; Interface and Multiplayer below it, then Sound (test_menu_options_layout.c). */
-    T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
-    T_ASSERT(test_hangs_below(UI_FindFrame("InterfaceBackdrop"), tab));
-    T_ASSERT(test_hangs_below(sound, UI_FindFrame("MultiplayerBackdrop")));
-    T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
-    OptionsMenu_ShowGraphics();
+    T_STREQ(UI_FindFrame("r_sharpenPopupMenuMenu")->OnClick, "seta r_sharpen %u");
+    T_STREQ(UI_FindFrame("r_render_scalePopupMenuMenu")->OnClick, "seta r_render_scale %u");
+    FOR_LOOP(i, sizeof(boxes) / sizeof(*boxes)) {
+        frameDef_t *box = UI_FindChildFrame(UI_FindFrame(boxes[i].panel), boxes[i].frame);
+        if (!require_not_null(box)) continue;
+        T_ASSERT(!box->hidden && !(box->ui_flags & UIFLAG_CHECKED));
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        box->ui_flags |= UIFLAG_CHECKED;
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, boxes[i].cvar);
+        T_STREQ(captured_cvar_value, "1");
+    }
+    T_STREQ(UI_FindFrame("QualityButton")->OnClick, "menu_options_quality");
+    OptionsMenu_ShowPage(OPTP_QUALITY);
     T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
     /* Gamma: r_gamma 1 puts the thumb on the notch, a fifth of the way; the Bright end is 2.2. */
     T_FEQ(gamma->Slider.InitialValue, 100.0f * 0.06f / 0.287f, 0.01f);
@@ -2694,8 +2702,9 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
     static cstring_t const dead[] = {
-        "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "ChatSupportInfoText", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
+        "SubtitlesCheckBox", "UnitCheckBox", "EnviroCheckBox", "PositionalCheckBox",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
         { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
@@ -2707,10 +2716,12 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         { "CustomKeysCheckBox", "cl_custom_keys", "1" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
         { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
-        { "SubtitlesCheckBox", "cl_subtitles", "0" },
-        { "UnitCheckBox", "s_responses", "0" },
-        { "EnviroCheckBox", "s_mono", "1" },
-        { "PositionalCheckBox", "s_background", "0" },
+        { "cl_subtitlesCheckBox", "cl_subtitles", "0" },
+        { "s_responsesCheckBox", "s_responses", "0" },
+        { "s_monoCheckBox", "s_mono", "1" },
+        { "s_backgroundCheckBox", "s_background", "0" },
+        { "ui_hud_modeCheckBox", "ui_hud_mode", "1" },
+        { "r_player_colorsCheckBox", "r_player_colors", "1" },
     };
     menuImport_t saved = mi;
     frameDef_t *health, *subs;
@@ -2729,7 +2740,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     T_ASSERT(optionsMenuScreen.load());
     optionsMenuScreen.init();
     health = UI_FindFrame("HealthBarsCheckBox");
-    subs = UI_FindFrame("SubtitlesCheckBox");
+    subs = UI_FindFrame("cl_subtitlesCheckBox");
     if (!require_not_null(health) || !require_not_null(subs)) {
         mi = saved;
         return;
@@ -2740,7 +2751,8 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     }
     /* Every Gameplay row keeps its FDF slot: Enhanced Tooltips below Keyboard Scroll, then Subgroup order modifier key,
      * the Formation toggle, Custom Keyboard Shortcuts, Health Bars, Automatically Save Replays and Game Port. On the
-     * Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
+     * Sound page Mono Audio follows Audio Mode and Subtitles follows it, each with a second checkbox beside it, as far
+     * from it as retail had 3D Positional Audio from Environmental Effects. */
     T_ASSERT(test_hangs_below(UI_FindFrame("TooltipsCheckBox"), UI_FindFrame("KeyScrollLabel")));
     T_ASSERT(!UI_FindFrame("TooltipsCheckBox")->hidden && !UI_FindFrame("TooltipsLabel")->hidden);
     T_ASSERT(test_hangs_below(UI_FindFrame("SubgroupCheckBox"), UI_FindFrame("TooltipsCheckBox")));
@@ -2753,34 +2765,19 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     T_ASSERT(test_hangs_below(health, UI_FindFrame("CustomKeysCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));
     T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), UI_FindFrame("AutosaveReplayCheckBox")));
-    T_ASSERT(test_hangs_below(UI_FindFrame("EnviroCheckBox"), UI_FindFrame("SoundRowsOcclusionLabel")));
-    T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
-    T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
+    T_ASSERT(test_hangs_below(UI_FindFrame("s_monoCheckBox"), UI_FindFrame("s_dynamicsLabel")));
+    T_ASSERT(test_hangs_below(subs, UI_FindFrame("s_monoCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("s_backgroundCheckBox"), UI_FindFrame("s_monoCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("s_responsesCheckBox"), subs));
+    T_FEQ(UI_FindFrame("s_responsesCheckBox")->Points.x[FPP_MIN].offset, 0.18f, 0.0001f);
     T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
-    /* Chat Support's row below Game Port is hidden: HUD Layout, Player Colors and the client's other popups are the
-     * Interface page's (issue #1214, test_menu_options_layout.c). */
-    T_ASSERT(UI_FindFrame("ChatSupportLabel")->hidden && UI_FindFrame("ChatSupportBackdrop")->hidden);
-    {
-        frameDef_t const *hud_menu = UI_FindFrame("InterfaceModelDetailPopupMenuMenu");
-        frameDef_t const *colors = UI_FindFrame("InterfaceAnimQualityPopupMenuMenu");
-        if (require_not_null(hud_menu)) {
-            T_EQ(hud_menu->Menu.ItemCount, 2);
-            T_STREQ(hud_menu->Menu.Items[0].text, "Classic");
-            T_STREQ(hud_menu->Menu.Items[1].text, "Modern");
-            T_STREQ(hud_menu->OnClick, "seta ui_hud_mode %u");
-        }
-        if (require_not_null(colors)) {
-            T_EQ(colors->Menu.ItemCount, 2);
-            T_STREQ(colors->Menu.Items[1].text, "Reforged");
-            T_STREQ(colors->OnClick, "seta r_player_colors %u");
-        }
-    }
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
     T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
     T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));
-    T_ASSERT(UI_FindFrame("UnitCheckBox")->ui_flags & UIFLAG_CHECKED);
+    T_ASSERT(UI_FindFrame("s_responsesCheckBox")->ui_flags & UIFLAG_CHECKED);
     FOR_LOOP(i, sizeof(live) / sizeof(*live)) {
         frameDef_t *frame = UI_FindFrame(live[i].frame);
+        if (!require_not_null(frame)) continue;
         captured_cvar_name[0] = captured_cvar_value[0] = '\0';
         if (frame->Type == FT_SLIDER) frame->Slider.InitialValue = frame->Slider.MaxValue;
         else frame->ui_flags ^= UIFLAG_CHECKED;
@@ -3789,8 +3786,14 @@ TEST(menu_fdf, console_screen_commands_and_campaign_shortcuts) {
         { "menu_video", &optionsMenuScreen },
         { "menu_options_sound", &optionsMenuScreen },
         { "menu_options_gameplay", &optionsMenuScreen },
+        { "menu_options_interface", &optionsMenuScreen },
+        { "menu_options_multiplayer", &optionsMenuScreen },
+        { "menu_options_video", &optionsMenuScreen },
+        { "menu_options_quality", &optionsMenuScreen },
+        { "menu_options_hotkeys", &optionsMenuScreen },
         { "menu_keys", &optionsMenuScreen },
         { "menu_options_apply", &mainMenuScreen },
+        { "menu_options_cancel", &mainMenuScreen },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
         forwarded_command[0] = 0;
@@ -7472,7 +7475,7 @@ TEST(menu_fdf, map_browser_filter_popups_apply_sort_and_players) {
     /* Options popups with non-sequential item values (com_maxfps: row 3 = 120) must substitute item.value, not row index. */
     Cmd_ExecuteString("menu_video");
     test_glue_tick(667);
-    test_pick_popup_on_root("OptionsMenu", "ModelDetailMenu", "ModelDetailPopupMenuMenu", 3, queued, sizeof(queued));
+    test_pick_popup_on_root("OptionsMenu", "com_maxfpsMenu", "com_maxfpsPopupMenuMenu", 3, queued, sizeof(queued));
     T_STREQ(queued, "seta com_maxfps 120");
 
     /* OnlineBrowser filter popups also embed "%u" and must substitute the chosen index. */

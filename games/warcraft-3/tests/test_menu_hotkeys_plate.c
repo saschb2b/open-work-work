@@ -48,7 +48,7 @@ TEST(menu_hotkeys_plate, every_key_letter_sits_on_a_plate_dark_enough_for_any_ic
     test_glue_tick(1000);
     Cmd_ExecuteString("menu_hotkeys race 0");
     Cmd_ExecuteString("menu_hotkeys kind 1");
-    units = UI_FindFrame("HotkeysParticlesPopupMenuMenu"); /* the Unit popup; the fixture names no unit: rawcodes */
+    units = UI_FindFrame("HotkeysUnitPopupMenuMenu"); /* the fixture names no unit: rawcodes */
     T_NOT_NULL(units);
     FOR_LOOP(i, units ? units->Menu.ItemCount : 0)
         if (!strcmp(units->Menu.Items[i].text, "hpea"))

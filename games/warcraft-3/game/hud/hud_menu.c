@@ -4,15 +4,17 @@
 #include "hud_menu_options.h"
 #include "hud_window_state.h"
 #include "hud_parts.h"
+#include "common/options_pages.h"
 #include <time.h>
 #include <stddef.h>
 
 #define MENU_SAVE_LIST_TEXT 2048 // bytes; bounded transient list payload; used for serialized save rows
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
-#define HUD_OPTIONS_GAMEPLAY_GROW 0.048f // FDF units; the Gameplay page's height over retail's dialog: the copied
-                                         // Automatically Save Replays row (a 0.024 checkbox) pushes Custom Keyboard
-                                         // Shortcuts and Difficulty down, and OWW's larger text needs the rest; 0.024
-                                         // left Difficulty on OK at 1280x720 (Human02 from Campaign, issue #1214)
+#define HUD_OPTIONS_GROW 0.048f // FDF units; the Options dialog's height over retail's, one for the list and every page
+                                // so that its title and OK stay put. The fullest pages set it: Gameplay, whose copied
+                                // Automatically Save Replays row (a 0.024 checkbox) pushes two more down in OWW's larger
+                                // text (0.024 left Difficulty on OK at 1280x720, issue #1214), and Sound's four
+                                // checkboxes. The list's six buttons take 0.037 each and fit retail's own height
 #define MENU_TIP_TEXT 1024 // bytes; one tip without its quotes; TipStrings.txt's longest 1.29.2 line is 450
 
 typedef enum {
@@ -273,23 +275,16 @@ static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
     return fallback;
 }
 
-
-/* Where the Options buttons lead. Gameplay, Video, Graphics, Interface and Multiplayer (hud_menu_video.c) and Sound are
- * the pages with client-owned behavior; an unsupported page's button stays visible but disabled.
- * OK and Cancel go back to the Options list, as in 1.29.2 (#2957, input-menu-options.txt); both left for the Game
- * Menu's main panel. The edit they end belongs to one page now, so each page's button begins it. The Options button
- * did, which left a second page with no edit to cancel. */
-void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *options) {
-    UI_SetOnClick(options->OptionsPreviousButton, "menu");
-    UI_SetOnClick(options->OptionsOKButton, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
-    UI_SetOnClick(options->OptionsCancelButton, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "wc3_menu_options");
-    UI_SetEnabled(options->GameplayButton, options->GameplayPanel != NULL);
-    UI_SetOnClick(options->GameplayButton, MENU_OPTIONS_PAGE_COMMAND "gameplay");
-    UI_SetEnabled(options->VideoButton, true);
-    UI_SetOnClick(options->VideoButton, MENU_OPTIONS_PAGE_COMMAND "video");
-    UI_SetEnabled(options->SoundButton, true);
-    UI_SetOnClick(options->SoundButton, MENU_OPTIONS_PAGE_COMMAND "sound");
-    UI_SetEnabled(options->NetworkButton, false);
+/* The Options dialog, its pages made of the FDF's own frames; none when a map's own FDF lacks one of them. */
+static void MenuLoadOptions(void) {
+    if (EscMenuOptionsPanel_Load(&hud.options)) {
+        UI_ConfigureGameMenuOptions(&hud.options);
+        return;
+    }
+    if (!hud.options.EscMenuOptionsPanel) return; /* reduced test and UI data has no such file */
+    fprintf(stderr, "WC3 menu: no Options, since EscMenuOptionsPanel lacks the frames named above\n");
+    UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
+    memset(&hud.options, 0, sizeof(hud.options));
 }
 
 void UI_LoadHudMenu(void) {
@@ -303,7 +298,7 @@ void UI_LoadHudMenu(void) {
     /* Save/load is optional at bind time so reduced test/UI data can still use
      * the rest of the pause menu. Retail Warcraft data provides this panel. */
     EscMenuSaveGamePanel_Load(&hud.save_menu);
-    EscMenuOptionsPanel_Load(&hud.options);
+    MenuLoadOptions();
     if (hud.save_menu.FileListFrame)
         UI_MakeFileList(&MAKE(uiFileList_t, .list = &hud.save_list, .art = &hud.save_list_art,
                               .slot = hud.save_menu.FileListFrame, .edit = hud.save_menu.SaveGameFileEditBox,
@@ -331,14 +326,7 @@ void UI_LoadHudMenu(void) {
      * JASS RestartGame native and the game-result dialog. */
     MenuConfigureMainSaveLoad(NULL);
     MenuSetButton(hud.menu.OptionsButton, hud.options.EscMenuOptionsPanel != NULL,
-                  hud.options.EscMenuOptionsPanel ? "wc3_menu_options" : NULL);
-
-    if (hud.options.EscMenuOptionsPanel) {
-        UI_ConfigureGameMenuGameplay(&hud.options);
-        UI_WireGameMenuOptions(&hud.options);
-        UI_ConfigureGameMenuVideo(&hud.options); /* copies the wired buttons for the pages retail does not have */
-        UI_ConfigureGameMenuSound(&hud.options); /* each control names the client cvar it edits (hud_menu_sound.c) */
-    }
+                  hud.options.EscMenuOptionsPanel ? MENU_OPTIONS_COMMAND : NULL);
 
     UI_SetText(hud.menu.PauseButtonText, HudMenuString("KEY_RESUME_GAME", "Resume Game"));
     UI_SetText(hud.menu.ReturnButtonText, HudMenuString("KEY_RETURN_TO_GAME", "Return to Game"));
@@ -532,20 +520,6 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
     return true;
 }
 
-void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page) {
-    if (!options) return;
-    UI_SetHidden(options->OptionsPanel, page != MENU_OPTIONS_CATEGORIES);
-    UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
-    UI_SetHidden(options->GameplayPanel, page != MENU_OPTIONS_GAMEPLAY);
-    UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
-    UI_SetHidden(UI_GameMenuCopiedPanel(options, "HDR"), page != MENU_OPTIONS_HDR);
-    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Graphics"), page != MENU_OPTIONS_GRAPHICS);
-    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Interface"), page != MENU_OPTIONS_INTERFACE);
-    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Multiplayer"), page != MENU_OPTIONS_MULTIPLAYER);
-    UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
-    UI_SetHidden(options->NetworkPanel, true);
-}
-
 static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
     UI_SetHidden(hud.menu.EscMenuMainPanel, false);
     UI_SetHidden(hud.menu.EscMenuBackdrop, false);
@@ -565,11 +539,8 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
         float height = hud.options.OptionsPanel && hud.options.OptionsPanel->Height > 0.0f
             ? hud.options.OptionsPanel->Height
             : (hud.menu.MainPanel ? hud.menu.MainPanel->Height : 0.384f);
-        if (panel == MENU_OPTIONS_CATEGORIES) height += UI_GameMenuPageListGrow(&hud.options);
-        if (panel == MENU_OPTIONS_GAMEPLAY) height += HUD_OPTIONS_GAMEPLAY_GROW;
-        if (panel == MENU_OPTIONS_SOUND) height += hud.options_sound_grow;
-        UI_SetSize(hud.menu.EscMenuMainPanel, width, height);
-        UI_SetSize(hud.menu.EscMenuBackdrop, width, height);
+        UI_SetSize(hud.menu.EscMenuMainPanel, width, height + HUD_OPTIONS_GROW);
+        UI_SetSize(hud.menu.EscMenuBackdrop, width, height + HUD_OPTIONS_GROW);
     }
     MenuPlace();
 }
@@ -683,34 +654,19 @@ bool UI_ShowGameMenuLoad(edict_t *ent) {
     return MenuWriteSavePanel(ent, MENU_SAVE_PANEL_LOAD);
 }
 
-void UI_ShowGameMenuOptions(edict_t *ent) {
-    MenuWriteOptions(ent, MENU_OPTIONS_CATEGORIES);
-}
-
 void UI_ShowGameMenuOptionsGameplay(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_GAMEPLAY);
 }
 
-void UI_ShowGameMenuOptionsVideo(edict_t *ent, bool hdr) {
-    MenuWriteOptions(ent, hdr ? MENU_OPTIONS_HDR : MENU_OPTIONS_VIDEO);
-}
-
-void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {
-    MenuWriteOptions(ent, MENU_OPTIONS_GRAPHICS);
-}
-
-void UI_ShowGameMenuOptionsInterface(edict_t *ent) {
-    MenuWriteOptions(ent, MENU_OPTIONS_INTERFACE);
-}
-
-/* "wc3_menu_options_multiplayer" (player/g_commands.c), the Multiplayer button's. */
-void UI_GameMenuMultiplayerCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    (void)argc, (void)argv;
-    MenuWriteOptions(ent, MENU_OPTIONS_MULTIPLAYER);
-}
-
-void UI_ShowGameMenuOptionsSound(edict_t *ent) {
-    MenuWriteOptions(ent, MENU_OPTIONS_SOUND);
+/* The Options dialog's commands (player/g_commands.c): "wc3_menu_options" shows the list, "wc3_menu_options_<page>" the
+ * page of options_pages[] with that command, and "wc3_menu_options_video hdr" the one the Video page's Calibrate opens. */
+void UI_GameMenuOptionsCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    size_t const skip = sizeof(MENU_OPTIONS_COMMAND "_") - 1;
+    cstring_t const page = strlen(argv[0]) > skip ? argv[0] + skip : "";
+    menuOptionsPanel_t panel = MENU_OPTIONS_CATEGORIES;
+    FOR_LOOP(i, OPTP_COUNT) if (!strcmp(page, options_pages[i].command)) panel = MENU_OPTIONS_GAMEPLAY + i;
+    if (panel == MENU_OPTIONS_VIDEO && argc == 2 && !strcmp(argv[1], "hdr")) panel = MENU_OPTIONS_HDR;
+    MenuWriteOptions(ent, panel);
 }
 
 #ifdef BZ_TESTS

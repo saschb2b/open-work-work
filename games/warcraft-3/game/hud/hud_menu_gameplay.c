@@ -4,28 +4,15 @@
  *
  * EscMenuOptionsPanel.fdf's GameplayPanel has the Game Speed slider, the two scroll sliders, Disable Mouse Scroll, four
  * checkboxes (Enhanced Tooltips, Subgroup order, Formation toggle, Health Bars) and two read-only rows (Custom
- * Keyboard Shortcuts, Difficulty). Each live control names the client cvar it edits and how (local_cvar_slider,
- * local_cvar_checkbox, docs/architecture/client-windows.md), from the table both Options screens share
+ * Keyboard Shortcuts, Difficulty). It is retail's own page: every row keeps its frames and place. Each live control
+ * names the client cvar it edits and how (UI_SetGameMenuOptionsControl), from the table both Options screens share
  * (common/options_controls.h). Rows with nothing behind them are hidden, and the rows below take their places
  * (UI_TakePlace). A window resolves an anchor only to a frame it wrote before, so what hangs below a copy is copied
  * after it: Automatically Save Replays is a copy of Health Bars, Custom Keyboard Shortcuts and Difficulty copies of
- * themselves below that. The client's popup rows (gameplay_rows) are the Interface page's (hud_menu_video.c).
+ * themselves below that. The settings retail does not have are on the pages hud_menu_options.c builds.
  */
 #include "hud_local.h"
-#include "common/options_controls.h"
-
-/* The control's action: the cvar it edits, with the values the client stores (docs/architecture/client-windows.md). */
-void UI_SetGameMenuOptionsControl(frameDef_t *frame, optionsControl_t const *row) {
-    if (!frame) {
-        fprintf(stderr, "WC3 menu: no control for the Options setting %s\n", row->cvar);
-        return;
-    }
-    if (row->kind == OPT_SPEED)
-        UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s 0:%g 1:%g", row->cvar, OPTIONS_SCROLL_SLOW, OPTIONS_SCROLL_FAST);
-    else
-        UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s%s", row->cvar, row->kind == OPT_UNCHECK ? " 1 0" : "");
-    UI_SetEnabled(frame, true);
-}
+#include "common/options_pages.h"
 
 /* A copy of `source` on the page, in `slot`'s place with its anchors on `from` moved to `to`. */
 static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *source, frameDef_t const *slot,
@@ -41,7 +28,8 @@ static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *s
 
 /* Enhanced Tooltips, Subgroup order, the Formation toggle and Health Bars in their own places, Automatically Save
  * Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty in their own places below: the copies then
- * stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's value and the popup rows follow. */
+ * stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's value follows. The new row's words
+ * wrap where the page's read-only values end: German's ran on to the dialog's frame. */
 static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
     frameDef_t *box, *text, *keys, *kval, *label, *value;
     if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->FormationToggleCheckBox || !o->HealthBarsCheckBox ||
@@ -62,7 +50,7 @@ static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
         !(value = EscGameplayCopy(o, o->DifficultyValue, o->DifficultyValue, o->DifficultyLabel, label)))
         return;
     UI_SetGameMenuOptionsControl(box, &options_controls[OPTC_AUTOSAVE_REPLAYS]);
-    UI_SetText(text, "%s", UI_GetString(options_controls[OPTC_AUTOSAVE_REPLAYS].label));
+    OptionsPage_Say(text, options_controls[OPTC_AUTOSAVE_REPLAYS].label, o->CustomKeysValue->SetPoint.x - box->Width - text->SetPoint.x);
     UI_SetHidden(o->CustomKeysLabel, true), UI_SetHidden(o->CustomKeysValue, true);
     UI_SetHidden(o->DifficultyLabel, true), UI_SetHidden(o->DifficultyValue, true);
     o->CustomKeysLabel = keys, o->CustomKeysValue = kval, o->DifficultyLabel = label, o->DifficultyValue = value;
@@ -84,8 +72,8 @@ void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *o) {
     if (shown) UI_SetText(o->DifficultyValue, "%s", UI_GetString(names[MIN(level.setup.difficulty, 3u)]));
 }
 
-/* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). The client's popups (gameplay_rows) are the
- * Interface page's (hud_menu_video.c): below Difficulty they grew the dialog past a 720-line screen (issue #1214). */
+/* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). The client's own settings below Difficulty grew the
+ * dialog past a 720-line screen (issue #1214), so they have pages of their own. */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
     UI_SetGameMenuOptionsControl(o->MouseScrollSlider, &options_controls[OPTC_MOUSE_SCROLL]);

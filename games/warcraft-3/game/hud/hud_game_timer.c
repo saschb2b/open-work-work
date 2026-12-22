@@ -10,10 +10,11 @@
  * game speed, stand still while the game is paused and come back with a loaded game.
  */
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "player/ally_plans.h"
 #include "player/quick_cast.h"
 
-#define GAME_TIMER_CVAR "cl_game_timer" // the client's Options row (common/cvar.c, gameplay_rows) the timer follows
+#define GAME_TIMER_CVAR "cl_game_timer" // the client's Options checkbox (common/options_controls.h) the timer follows
 #define GAME_TIMER_HEIGHT 0.012f // FDF units; one line of the resource bar's font, right under the clock's listener
 
 static uint32_t game_timer_clients; /* bit per game.clients index: the player shows the timer. A preference, never
@@ -63,13 +64,15 @@ void UI_UpdateGameTimers(void) {
 }
 
 /* The h:mm:ss text, centred under the clock in the resource bar's font and shadow, where the player already looks for
- * the time (game-design interface: a non-diegetic overlay kept beside the information of the same kind). */
+ * the time (game-design interface: a non-diegetic overlay kept beside the information of the same kind). Not while a
+ * window is open: the Game Menu's art is see-through, and the time stood in the middle of an Options page's title.
+ * UI_HudBlockedChanged sends the console again as one opens or closes. */
 void UI_WriteGameTimer(gameClient_t const *client, uint32_t parent) {
     frameDef_t const *font = hud.res.ResourceBarGoldText;
     uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE, .stat = UI_STAT_GAME_CLOCK_TEXT };
     uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYTOP };
 
-    if (!UI_GameTimerOn(client) || !parent) return;
+    if (!UI_GameTimerOn(client) || UI_HudBlocked(client) || !parent) return;
     if (!font) {
         fprintf(stderr, "WC3 HUD: no ResourceBarGoldText to take the game timer's font from\n");
         return;

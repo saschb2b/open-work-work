@@ -1350,6 +1350,14 @@ void UI_PopupCloseOnMiss(void) {
     }
 }
 
+/* Escape with a list open closes the list and does nothing else, as in 1.29.2 (measured on Options' Gameplay page). It
+ * went on to the screen, which left with the list still open. Returns whether a list took the key. */
+bool UI_PopupKey(int key) {
+    if (key != SDLK_ESCAPE || !active_popup) return false;
+    UI_PopupCloseOnMiss();
+    return true;
+}
+
 bool UI_PopupPointInside(float fdf_x, float fdf_y) {
     if (!active_popup) {
         return false;

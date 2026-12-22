@@ -78,4 +78,10 @@ StringList {
     REQUIRESTOOLTIP "|Cffffff00Requires:",
     COOLDOWNSTOCKTOOLTIP "Fixture soon",
     VARIABLE "Fixture Variable",
+    // Words the Options pages take from retail (common/options_controls.h, common/options_pages.h).
+    KEY_MULTIPLAYER "|CffffffffM|Rultiplayer",
+    COLON_PARTICLES "Fixture Sparks:",
+    COLON_SHADOWS "Fixture Shadows:",
+    SUBTITLES "Fixture Subtitles",
+    UNIT_SOUNDS "Fixture Responses",
 }

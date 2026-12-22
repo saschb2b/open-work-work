@@ -1,206 +1,187 @@
 /*
- * hud_menu_video.c — the in-game Options dialog's Video page and the pages retail does not have (Esc, Options): Graphics,
- * Interface and Multiplayer, with the main menu's rows (docs/video-and-graphics-options.md#in-game-options).
+ * hud_menu_options.c — the in-game Options dialog (Esc, Options): its list and every page but Gameplay, whose retail
+ * rows hud_menu_gameplay.c wires (docs/design/patterns/options-pages.md).
  *
- * EscMenuOptionsPanel.fdf's VideoPanel has the Gamma slider, four popup rows (Particles to Occlusion) and five
- * read-only text rows. Video keeps Gamma; Graphics and Interface are copies of VideoPanel. Each page extends the popup
- * column with copies of Occlusion, each one step below the last. Multiplayer, which has checkboxes, is made of the
- * Gameplay page's frames (common/multiplayer_options.h).
- * Each of these pages' tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the
- * FDF's anchors (UI_TakePlace).
+ * common/options_pages.h lists what stands on each page, for this dialog and the main menu alike, and builds it. Here is
+ * what EscMenuOptionsPanel.fdf gives to build it of: frames to copy, and the distances between retail's own rows. Its
+ * Video and Sound pages keep their title (and Video its Gamma row) and lose the rest, which set 2002's driver switches
+ * or showed what only a restart changed.
  * The client sets each cvar (local_cvar_popup / local_cvar_slider / local_cvar_checkbox,
  * docs/architecture/client-windows.md).
  */
 #include "hud_menu_options.h"
-#include "common/multiplayer_options.h"
-#include "common/video_options.h"
+#include "common/options_pages.h"
 
-#define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and three copies below them, as many as the main menu's
+/* menuOptionsPanel_t counts the pages as options_pages[] does, from Gameplay. */
+_Static_assert(MENU_OPTIONS_SOUND - MENU_OPTIONS_GAMEPLAY == OPTP_SOUND && MENU_OPTIONS_HDR - MENU_OPTIONS_GAMEPLAY == OPTP_COUNT,
+               "menuOptionsPanel_t lists the pages of options_pages[]");
 
-typedef struct { frameDef_t *label, *popup; } escRow_t; /* one popup row: its label and POPUPMENU */
-
-/* A page named <name>Panel behind a copy of VideoButton named <name>Button placed where Sound was: its title, the tab's
- * text (the hotkey letter in white, as retail writes one), hotkey, command and rows. One with popup rows is a copy of
- * VideoPanel; without, its lines are multiplayer_lines. */
-typedef struct {
-    cstring_t name, title, text, key, command;
-    optionsRow_t const *rows; /* NULL on the Multiplayer page */
-    uint32_t count;
-} escPage_t;
-
-/* The pages, their tabs in this order between Video and Sound. Interface carries the client's Gameplay popups
- * (gameplay_rows): below Difficulty they grew the dialog past a 720-line screen (issue #1214). */
-static escPage_t const esc_pages[] = {
-    { "Graphics", "Graphics Options", "G|Cffffffffr|Raphics", "R", MENU_OPTIONS_PAGE_COMMAND "graphics", graphics_rows, GRAPHICS_ROW_COUNT },
-    { "Interface", "Interface Options", "|CffffffffI|Rnterface", "I", MENU_OPTIONS_PAGE_COMMAND "interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
-    { "Multiplayer", "Multiplayer Options", "|CffffffffM|Rultiplayer", "M", MENU_OPTIONS_PAGE_COMMAND "multiplayer", NULL, 0 },
-};
-
-/* VideoPanel's popup rows from the top: <slot>Label and EscOptions<slot>Menu. */
-static cstring_t const esc_slots[] = { "Particles", "Lights", "Shadows", "Occlusion" };
-/* VideoPanel's read-only rows (<row>Label, <row>Value): retail showed restart-only settings there, none of which exist. */
-static cstring_t const esc_text_rows[] = { "Resolution", "ModelDetail", "AnimQuality", "TextureQuality", "SpellFilter" };
-/* The Gamma slider's frames, hidden on the Graphics page. GammaLabel stays, empty: the first row hangs from it, and a
- * hidden frame is not written to the window, so an anchor on it would fall back to the panel. */
-static cstring_t const esc_gamma[] = { "GammaSlider", "GammaNotch", "GammaDarkLabel", "GammaBrightLabel" };
-
-#define ESC_SLOTS (sizeof(esc_slots) / sizeof(*esc_slots))
-_Static_assert(VIDEO_ROW_COUNT <= ESC_ROWS, "the Video page fits at most seven popup rows");
-_Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and three copied below them");
-_Static_assert(GAMEPLAY_ROW_COUNT <= ESC_ROWS, "the Interface page has seven rows: an eighth needs a page of its own");
-
-static frameDef_t *EscFind(frameDef_t *root, cstring_t prefix, cstring_t name, cstring_t suffix) {
-    char text[sizeof(((frameDef_t *)0)->Name)];
-    snprintf(text, sizeof(text), "%s%s%s", prefix, name, suffix);
-    return root ? UI_FindChildFrame(root, text) : NULL;
+/* What the pages are made of and measured by. Their controls stand in one column: it ends where retail's read-only values
+ * end (ResolutionValue) and is as wide as Gamma's slider, the one control retail gives a width of its own. A label has
+ * what is left of the line, less the step Gamma's own words keep from the slider. Each gap is one between two of retail's
+ * rows. The column used to start where the first label's words ended, so its pop-ups ran over the dialog's frame. */
+static optionsArt_t EscArt(EscMenuOptionsPanel_t const *o) {
+    float const line = o->ResolutionValue->SetPoint.x, width = o->GammaSlider->Width;
+    float const row = o->LightsLabel->SetPoint.y, box = o->SubgroupCheckBox->SetPoint.y;
+    optionsPlace_t const column = { FRAMEPOINT_RIGHT, NULL, line, 0, width };
+    return (optionsArt_t){
+        .title = o->GameplayTitleText, .heading = o->GameSpeedLabel, .note = o->MouseScrollSlowLabel,
+        .check = o->TooltipsCheckBox, .words = o->TooltipsLabel,
+        .popup = o->EscOptionsParticlesMenu, .slider = o->GammaSlider,
+        .first = o->GameSpeedLabel, .popup_at = column, .slider_at = column,
+        .line = line, .label = line - width + o->GammaDarkLabel->SetPoint.x,
+        .gap = {
+            [OPTS_WORDS] = { [OPTS_WORDS] = o->DifficultyLabel->SetPoint.y, [OPTS_CHECK] = box, [OPTS_ROW] = row },
+            [OPTS_CHECK] = { [OPTS_WORDS] = o->CustomKeysLabel->SetPoint.y, [OPTS_CHECK] = box, [OPTS_ROW] = row },
+            [OPTS_ROW] = { [OPTS_WORDS] = row, [OPTS_CHECK] = o->MouseScrollDisable->SetPoint.y, [OPTS_ROW] = row },
+        },
+        .skip = OPTF_MENU,
+    };
 }
 
-/* Copy the last FDF row and its spacing before configuring any popup, so each copy starts from the original. */
-static void EscRows(frameDef_t *panel, optionsRow_t const *opts, uint32_t count) {
-    escRow_t rows[ESC_ROWS];
-    FOR_LOOP(i, ESC_SLOTS) rows[i] = (escRow_t){ EscFind(panel, "", esc_slots[i], "Label"), EscFind(panel, "EscOptions", esc_slots[i], "Menu") };
-    for (uint32_t i = ESC_SLOTS; i < count; i++) {
-        rows[i] = (escRow_t){ UI_CloneFrameTree(rows[3].label, panel), UI_CloneFrameTree(rows[3].popup, panel) };
-        UI_TakePlace(rows[i].label, rows[3].label, rows[2].label, rows[i - 1].label);
-        UI_TakePlace(rows[i].popup, rows[3].popup, rows[2].popup, rows[i - 1].popup);
-    }
-    FOR_LOOP(i, MAX(count, ESC_SLOTS)) {
-        UI_SetHidden(rows[i].label, i >= count);
-        UI_SetHidden(rows[i].popup, i >= count);
-        if (i < count) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &opts[i]);
-    }
-}
-
-/* One row: its label, its items, and the popup's action naming the cvar and each row's value for the client. */
-void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, optionsRow_t const *opt) {
+/* A pop-up's list, and the values it can take in its action, in the list's order. */
+static void EscChoices(frameDef_t *popup, optionsControl_t const *control) {
     frameDef_t *menu = UI_PopupMenuFrame(popup);
     char action[sizeof(UINAME)];
-    int used = snprintf(action, sizeof(action), UI_WINDOW_CVAR_POPUP_PREFIX "%s", opt->cvar);
-    if (!label || !menu) {
-        fprintf(stderr, "WC3 menu: no row for the Options setting %s\n", opt->cvar);
+    int used = snprintf(action, sizeof(action), UI_WINDOW_CVAR_POPUP_PREFIX "%s", control->cvar);
+    if (!menu) {
+        fprintf(stderr, "WC3 menu: no list for the Options setting %s\n", control->cvar);
         return;
     }
-    UI_SetText(label, "%s", opt->label);
     UI_MenuClearItems(menu);
-    FOR_LOOP(i, opt->count) {
-        UI_MenuAddItem(menu, UI_GetString(opt->items[i].text), opt->items[i].value);
-        if (used < (int)sizeof(action)) used += snprintf(action + used, sizeof(action) - used, " %d", (int)opt->items[i].value);
+    FOR_LOOP(i, control->count) {
+        UI_MenuAddItem(menu, UI_GetString(control->items[i].text), control->items[i].value);
+        if (used < (int)sizeof(action)) used += snprintf(action + used, sizeof(action) - used, " %d", (int)control->items[i].value);
     }
-    if (used >= (int)sizeof(action)) fprintf(stderr, "WC3 menu: %s's values do not fit a control action\n", opt->cvar);
+    if (used >= (int)sizeof(action)) fprintf(stderr, "WC3 menu: %s's values do not fit a control action\n", control->cvar);
     UI_SetHidden(menu, false);
-    UI_SetEnabled(popup, true);
-    UI_PlacePopupParts(popup, (float)opt->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
+    UI_PlacePopupParts(popup, (float)control->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
     UI_SetOnClick(popup, "%s", action);
 }
 
-/* Video: Gamma, the main menu's piecewise scale (Dark end, the FDF's "1.0" notch, Bright end), and video_rows. */
-static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
-    EscRows(o->VideoPanel, video_rows, VIDEO_ROW_COUNT);
-    UI_SetEnabled(o->GammaSlider, true);
-    UI_SetOnClick(o->GammaSlider, UI_WINDOW_CVAR_SLIDER_PREFIX "r_gamma 0:%g %g:1 1:%g", OPTIONS_GAMMA_DARK, OptionsGammaNotch(o->GammaNotch, o->GammaSlider), OPTIONS_GAMMA_BRIGHT);
+/* A setting's checkbox, slider or pop-up goes live: its action names the cvar it edits, with the values the client stores
+ * (docs/architecture/client-windows.md). */
+void UI_SetGameMenuOptionsControl(frameDef_t *frame, optionsControl_t const *control) {
+    if (!frame) {
+        fprintf(stderr, "WC3 menu: no control for the Options setting %s\n", control->cvar);
+        return;
+    }
+    UI_SetEnabled(frame, true);
+    switch (control->kind) {
+        case OPT_CHECK: UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s", control->cvar); break;
+        case OPT_UNCHECK: UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s 1 0", control->cvar); break;
+        case OPT_VOLUME: UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s", control->cvar); break;
+        case OPT_SPEED:
+            UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s 0:%g 1:%g", control->cvar, OPTIONS_SCROLL_SLOW, OPTIONS_SCROLL_FAST);
+            break;
+        case OPT_GAMMA: /* its scale has a kink where the FDF puts its "1.0" notch, as the main menu's does */
+            UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s 0:%g %g:1 1:%g", control->cvar, OPTIONS_GAMMA_DARK, OptionsGammaNotch(frame), OPTIONS_GAMMA_BRIGHT);
+            break;
+        case OPT_CHOICE: EscChoices(frame, control); break;
+    }
 }
 
-/* The Multiplayer page: the Gameplay page's title, words and checkboxes, a box below the last as Subgroup order is below
- * Enhanced Tooltips, a group below the last as Difficulty is below Custom Keyboard Shortcuts. */
-static frameDef_t *EscBuildLines(EscMenuOptionsPanel_t *o, escPage_t const *page) {
-    optionsLineArt_t const art = {
-        .title = o->GameplayTitleText, .label = o->TooltipsLabel,
-        .kind = {
-            [OPTL_HEADING] = { o->GameSpeedLabel, o->DifficultyLabel, o->CustomKeysLabel },
-            [OPTL_CHECK] = { o->TooltipsCheckBox, o->SubgroupCheckBox, o->TooltipsCheckBox },
-            [OPTL_NOTE] = { o->MouseScrollSlowLabel, o->DifficultyLabel, o->CustomKeysLabel },
-        },
-    };
-    frameDef_t *panel = UI_Spawn(FT_FRAME, (frameDef_t *)o->VideoPanel->Parent);
-    if (!panel || !OptionsLine_BuildPage(panel, &art, page->title)) {
-        fprintf(stderr, "WC3 menu: could not make the %s page of the Gameplay page's frames\n", page->name);
-        if (panel) UI_FreeFrameTree(panel);
-        return NULL;
+/* Makes a page and gives each of its settings its action. */
+static bool EscPage(optionsArt_t const *art, optionsBuild_t const *build) {
+    optionsPage_t const *page = build->page;
+    if (!build->panel || !OptionsPage_Build(build, art)) {
+        fprintf(stderr, "WC3 menu: could not make the Options page %s\n", page->name);
+        return false;
     }
-    snprintf(panel->Name, sizeof(panel->Name), "%sPanel", page->name);
-    FOR_LOOP(i, MULTIPLAYER_LINE_COUNT) {
-        optionsLine_t const *line = &multiplayer_lines[i];
-        if (line->kind == OPTL_CHECK) UI_SetGameMenuOptionsControl(OptionsLine_CheckBox(panel, line), &options_controls[line->control]);
+    OptionsPage_Name(build->panel, page->name, "Panel");
+    UI_SetHidden(build->panel, true);
+    FOR_LOOP(i, page->count) {
+        optionsLine_t const *line = &page->lines[i];
+        if (line->control && !(line->flags & art->skip))
+            UI_SetGameMenuOptionsControl(OptionsPage_Control(build->panel, line->control), line->control);
     }
-    return panel;
-}
-
-/* A copied page: VideoPanel without Gamma or the text rows, its rows where the Video page has them and more rows,
- * each copied from Occlusion and placed below the one before as Occlusion is below Shadows. The first row stays in
- * its FDF place, not Gamma's: there its popup touched the title, and the rows of the pages line up. Copied before
- * the Video page's own rows are configured, so each copy starts from retail's four. */
-static frameDef_t *EscBuildPage(EscMenuOptionsPanel_t *o, escPage_t const *page) {
-    if (!page->rows) return EscBuildLines(o, page);
-    frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent), *title;
-    if (!panel) {
-        fprintf(stderr, "WC3 menu: could not copy VideoPanel for the %s page\n", page->name);
-        return NULL;
-    }
-    snprintf(panel->Name, sizeof(panel->Name), "%sPanel", page->name);
-    EscRows(panel, page->rows, page->count);
-    FOR_LOOP(i, sizeof(esc_gamma) / sizeof(*esc_gamma)) UI_SetHidden(EscFind(panel, "", esc_gamma[i], ""), true);
-    if ((title = EscFind(panel, "", "GammaLabel", ""))) UI_SetText(title, "%s", "");
-    if ((title = EscFind(panel, "", "VideoTitleText", ""))) UI_SetText(title, "%s", page->title);
-    return panel;
-}
-
-/* A page's tab: a copy of VideoButton where Sound was, below `above` (Video, then the page before), with Sound and
- * Network one step further down; keyboard focus runs above, the tab, Sound. A window resolves an anchor only to a
- * frame it wrote before (shown, and lower in frame order), so Sound cannot hang from the later tab: Sound and Network
- * are copied after it, each hanging from the one above as in the FDF, and the earlier two are hidden. hud_menu.c
- * already set their actions. */
-static frameDef_t *EscBuildTab(EscMenuOptionsPanel_t *o, escPage_t const *page, frameDef_t *above) {
-    frameDef_t *parent = (frameDef_t *)o->VideoButton->Parent, *text;
-    frameDef_t *tab = UI_CloneFrameTree(o->VideoButton, parent);
-    frameDef_t *sound = UI_CloneFrameTree(o->SoundButton, parent);
-    frameDef_t *network = UI_CloneFrameTree(o->NetworkButton, parent);
-    if (!tab || !sound || !network) {
-        fprintf(stderr, "WC3 menu: could not copy VideoButton, SoundButton and NetworkButton for the %s tab\n", page->name);
-        return NULL;
-    }
-    snprintf(tab->Name, sizeof(tab->Name), "%sButton", page->name);
-    UI_TakePlace(tab, o->SoundButton, NULL, NULL);
-    UI_TakePlace(sound, o->SoundButton, above, tab);
-    UI_TakePlace(network, o->NetworkButton, o->SoundButton, sound);
-    UI_SetHidden(o->SoundButton, true), UI_SetHidden(o->NetworkButton, true);
-    o->SoundButton = sound, o->NetworkButton = network;
-    snprintf(tab->Control.ShortcutKey, sizeof(tab->Control.ShortcutKey), "%s", page->key);
-    snprintf(tab->Control.TabFocusNext, sizeof(tab->Control.TabFocusNext), "SoundButton");
-    snprintf(above->Control.TabFocusNext, sizeof(above->Control.TabFocusNext), "%s", tab->Name);
-    if ((text = EscFind(tab, "", "VideoButtonText", ""))) UI_SetText(text, "%s", page->text);
-    UI_SetEnabled(tab, true);
-    UI_SetOnClick(tab, "%s", page->command);
-    return tab;
+    return true;
 }
 
 #include "hud_menu_hdr.inc"
 
-/* Once per load of the Esc FDF (UI_LoadHudMenu): the Video rows, the added pages and their tabs, and the read-only
- * rows hidden. The Gameplay and Sound pages are hud_menu.c's. */
-void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *o) {
-    frameDef_t *above;
-    if (!o->VideoPanel || !(above = o->VideoButton) || !o->SoundButton) {
-        fprintf(stderr, "WC3 menu: EscMenuOptionsPanel has no VideoPanel, VideoButton or SoundButton\n");
-        return;
+/* The page of a menuOptionsPanel_t; the list for MENU_OPTIONS_CATEGORIES. NULL when this load of the FDF has none. */
+frameDef_t *UI_GameMenuOptionsPanel(EscMenuOptionsPanel_t const *o, menuOptionsPanel_t page) {
+    switch (page) {
+        case MENU_OPTIONS_CATEGORIES: return o->OptionsPanel;
+        case MENU_OPTIONS_GAMEPLAY: return o->GameplayPanel;
+        case MENU_OPTIONS_VIDEO: return o->VideoPanel;
+        case MENU_OPTIONS_SOUND: return o->SoundPanel;
+        case MENU_OPTIONS_HDR: return OptionsPage_Find(o->EscMenuOptionsPanel, esc_hdr_page.name, "Panel");
+        default: return OptionsPage_Find(o->EscMenuOptionsPanel, options_pages[page - MENU_OPTIONS_GAMEPLAY].name, "Panel");
     }
-    frameDef_t *hdr = EscHDRPage(o);
-    FOR_LOOP(i, sizeof(esc_text_rows) / sizeof(*esc_text_rows)) {
-        UI_SetHidden(EscFind(o->VideoPanel, "", esc_text_rows[i], "Label"), true);
-        UI_SetHidden(EscFind(o->VideoPanel, "", esc_text_rows[i], "Value"), true);
-    }
-    FOR_LOOP(i, sizeof(esc_pages) / sizeof(*esc_pages))
-        if (!above || !EscBuildPage(o, &esc_pages[i]) || !(above = EscBuildTab(o, &esc_pages[i], above))) break;
-    if (hdr) EscHDRButton(o->NetworkButton);
-    EscConfigureVideo(o);
 }
 
-/* An added page's panel by its name ("Graphics", "Multiplayer"), which UI_SetGameMenuOptionsPage shows or hides. */
-frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *o, cstring_t name) {
-    return o->EscMenuOptionsPanel ? EscFind(o->EscMenuOptionsPanel, "", name, "Panel") : NULL;
+/* Shows one page, or the list. OK and Cancel belong to the pages. */
+void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *o, menuOptionsPanel_t page) {
+    if (!o) return;
+    for (menuOptionsPanel_t i = MENU_OPTIONS_CATEGORIES; i <= MENU_OPTIONS_HDR; i++) UI_SetHidden(UI_GameMenuOptionsPanel(o, i), i != page);
+    UI_SetHidden(o->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
+    UI_SetHidden(o->NetworkPanel, true);
 }
 
-/* How much the list of pages needs over retail's dialog: that has room for six buttons above Previous Menu, and the last
- * tab makes seven, so one button and the gap above it. */
-float UI_GameMenuPageListGrow(EscMenuOptionsPanel_t const *o) {
-    return EscFind(o->OptionsPanel, "", "Multiplayer", "Button") ? o->VideoButton->Height - o->VideoButton->SetPoint.y : 0.0f;
+/* Where retail's buttons lead. OK and Cancel go back to the Options list, as in 1.29.2 (#2957, input-menu-options.txt);
+ * both left for the Game Menu's main panel. The edit they end belongs to one page now, so each page's button begins it.
+ * The Options button did, which left a second page with no edit to cancel. */
+void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *o) {
+    UI_SetOnClick(o->OptionsPreviousButton, "menu");
+    UI_SetOnClick(o->OptionsOKButton, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
+    UI_SetOnClick(o->OptionsCancelButton, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
+    UI_SetEnabled(o->GameplayButton, o->GameplayPanel != NULL);
+    UI_SetOnClick(o->GameplayButton, MENU_OPTIONS_PAGE_COMMAND "gameplay");
+    UI_SetEnabled(o->VideoButton, true);
+    UI_SetOnClick(o->VideoButton, MENU_OPTIONS_PAGE_COMMAND "video");
+    UI_SetEnabled(o->SoundButton, true);
+    UI_SetOnClick(o->SoundButton, MENU_OPTIONS_PAGE_COMMAND "sound");
+    UI_SetEnabled(o->NetworkButton, false);
+}
+
+/* The list below Gameplay: a button for each page in the order of options_pages[], one retail step below the last, the
+ * keyboard going down them to Previous Menu. A window resolves an anchor only to a frame it wrote before, so retail's
+ * own Video and Sound, older than the buttons they would hang from, are copies too. Network opened nothing here. */
+static void EscList(EscMenuOptionsPanel_t *o) {
+    frameDef_t *const retail[] = { o->VideoButton, o->SoundButton, o->NetworkButton };
+    frameDef_t *above = o->GameplayButton;
+    UI_SetHidden(o->NetworkButton, true);
+    o->NetworkButton->Control.ShortcutKey[0] = '\0'; /* free for another button */
+    for (uint32_t i = OPTP_GAMEPLAY + 1; i < OPTP_COUNT; i++) {
+        optionsPage_t const *page = &options_pages[i];
+        frameDef_t *button = OptionsPage_Copy(o->OptionsPanel, retail[i == OPTP_SOUND], page->name, "Button");
+        if (!button) return;
+        UI_TakePlace(button, retail[0], o->GameplayButton, above);
+        if (page->tab) OptionsPage_Hotkey(button, o->OptionsPanel, page->tab);
+        UI_SetEnabled(button, true);
+        UI_SetOnClick(button, MENU_OPTIONS_PAGE_COMMAND "%s", page->command);
+        snprintf(above->Control.TabFocusNext, sizeof(above->Control.TabFocusNext), "%s", button->Name);
+        if (i == OPTP_VIDEO) o->VideoButton = button;
+        if (i == OPTP_SOUND) o->SoundButton = button;
+        above = button;
+    }
+    snprintf(above->Control.TabFocusNext, sizeof(above->Control.TabFocusNext), "%s", o->OptionsPreviousButton->Name);
+    UI_SetHidden(retail[0], true), UI_SetHidden(retail[1], true);
+}
+
+/* Once per load of the Esc FDF (UI_LoadHudMenu): the list, and every page made and wired. */
+void UI_ConfigureGameMenuOptions(EscMenuOptionsPanel_t *o) {
+    optionsArt_t const art = EscArt(o);
+    frameDef_t *const video[] = { o->VideoTitleText, o->GammaLabel, o->GammaSlider, o->GammaNotch, o->GammaDarkLabel, o->GammaBrightLabel };
+    frameDef_t *const root = (frameDef_t *)o->VideoPanel->Parent;
+    optionsBuild_t build = { 0 };
+
+    UI_WireGameMenuOptions(o);
+    UI_ConfigureGameMenuGameplay(o);
+    OptionsPage_Clear(o->VideoPanel, video, sizeof(video) / sizeof(*video));
+    OptionsPage_Clear(o->SoundPanel, &o->SoundTitleText, 1);
+    EscHDRPage(o, &art); /* a copy of Video's title and Gamma row, before Video has rows of its own */
+    for (uint32_t i = OPTP_GAMEPLAY + 1; i < OPTP_COUNT; i++) {
+        build = (optionsBuild_t){ .page = &options_pages[i] };
+        if (i == OPTP_VIDEO) /* where retail's first row below Gamma stands */
+            build.panel = o->VideoPanel, build.title = o->VideoTitleText, build.first.slot = o->ParticlesLabel;
+        else if (i == OPTP_SOUND) build.panel = o->SoundPanel, build.title = o->SoundTitleText;
+        else build.panel = UI_Spawn(FT_FRAME, root);
+        EscPage(&art, &build);
+    }
+    UI_SetGameMenuOptionsControl(o->GammaSlider, &options_controls[OPTC_GAMMA]);
+    EscHDRButton(o, &art);
+    EscList(o);
 }

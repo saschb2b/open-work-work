@@ -9,19 +9,21 @@
  */
 #include "test.h"
 #include "t_utils.h"
-#include "../g_local.h"
-#include "../hud/hud_local.h"
+#include "t_options_dialog.h"
 
 void setup_test_world(void);
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool run_test_jass(cstring_t src);
-bool opt_video_load(EscMenuOptionsPanel_t *o); /* t_options_video.c */
 
 static uint32_t gtm_clock_frames; /* frames bound to UI_STAT_GAME_CLOCK_TEXT in the last console write */
+static uint32_t gtm_consoles; /* the consoles the server sent of itself: each has the minimap's frame */
 
 static void gtm_write(pfWriteType_t type, void const *value) {
-    if (type == PF_UIFRAME && value && ((uiFrame_t const *)value)->stat == UI_STAT_GAME_CLOCK_TEXT) gtm_clock_frames++;
+    uiFrame_t const *frame = type == PF_UIFRAME ? value : NULL;
+    if (!frame) return;
+    gtm_clock_frames += frame->stat == UI_STAT_GAME_CLOCK_TEXT;
+    gtm_consoles += frame->flags.type == FT_MINIMAP;
 }
 static void gtm_unicast(edict_t *ent) { (void)ent; }
 
@@ -70,6 +72,24 @@ TEST(wc3_game_timer, the_option_shows_the_elapsed_game_time) {
     T_EQ(gtm_console(ent), 0u);
 }
 
+/* No timer under an open window: the Game Menu's art is see-through, and the time stood behind the title of every Options
+ * page. The window alone sends the console again, since it stops a single player's ticks (UI_HudBlockedChanged). */
+TEST(wc3_game_timer, an_open_window_hides_the_timer) {
+    edict_t *ent = gtm_setup();
+    __typeof__(gi.Write) const write = gi.Write;
+    __typeof__(gi.unicast) const unicast = gi.unicast;
+    G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "1" });
+    T_EQ(gtm_console(ent), 1u);
+    FOR_LOOP(shut, 2) {
+        gi.Write = gtm_write, gi.unicast = gtm_unicast, gtm_clock_frames = gtm_consoles = 0;
+        G_ClientCommand(ent, 2, (cstring_t[]){ "pause", shut ? "0" : "1" }); /* the client's signal for a modal window */
+        gi.Write = write, gi.unicast = unicast;
+        T_EQ(gtm_consoles, 1u);
+        T_EQ(gtm_clock_frames, shut ? 1u : 0u);
+    }
+    G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "0" });
+}
+
 /* "/time" (any case) toggles it for the player who typed it, and the line is no chat: it drives no chat trigger
  * (g_chat_text is the last line that did). Other text with it is chat. */
 TEST(wc3_game_timer, slash_time_toggles_the_timer) {
@@ -103,28 +123,17 @@ TEST(wc3_game_timer, the_time_survives_a_save) {
     remove(path);
     G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "0" });
 }
-/* Esc, Options, Interface: a Game Timer row (OFF, ON) sets the client's cl_game_timer in a game, as the main menu's
- * does (issue #560's rows, on their own page since #1214); the client then tells the game, which writes the console
- * with or without the timer. */
-TEST(wc3_game_timer, the_ingame_interface_page_offers_the_row) {
-    EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
-    frameDef_t const *tree[128], *popup = NULL, *menu;
-    uint32_t count;
-
-    setup_test_world();
-    T_ASSERT(opt_video_load(o));
-    UI_ConfigureGameMenuVideo(o);
-    count = UI_CollectFrameTree(UI_GameMenuCopiedPanel(o, "Interface"), tree, 128);
-    FOR_LOOP(i, count) if (!strcmp(tree[i]->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "cl_game_timer 0 1")) popup = tree[i];
-    T_NOT_NULL(popup);
-    menu = popup ? UI_PopupMenuFrame(popup) : NULL;
-    T_NOT_NULL(menu);
-    if (menu) {
-        T_EQ(menu->Menu.ItemCount, 2);
-        T_STREQ(menu->Menu.Items[0].text, "OFF");
-        T_STREQ(menu->Menu.Items[1].text, "ON");
-    }
-    UI_ClearTemplates();
-    hud.options = old_options;
+/* Esc, Options, Interface: a checkbox sets the client's cl_game_timer in a game, as the main menu's does (issue #560's
+ * settings, on their own page since #1214); the client then tells the game, which writes the console with or without
+ * the timer. */
+TEST(wc3_game_timer, the_ingame_interface_page_offers_the_option) {
+    optDialog_t d;
+    T_ASSERT(opt_dialog_begin(&d));
+    opt_dialog_command(&d, "wc3_menu_options_interface");
+    frameDef_t const *page = UI_GameMenuOptionsPanel(&hud.options, MENU_OPTIONS_INTERFACE);
+    frameDef_t const *box = opt_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_game_timer"), *words = opt_beside(page, box);
+    T_ASSERT(box && words && !box->disabled);
+    if (words) T_STREQ(words->Text, "Elapsed game time");
+    opt_dialog_end(&d);
 }
 #endif
