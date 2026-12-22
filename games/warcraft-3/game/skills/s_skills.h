@@ -292,6 +292,11 @@ BZ_ABILITY_PROC(CAbilityStandDown);
 BZ_ABILITY_PROC(CAbilityCargoLoad);
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 BZ_ABILITY_PROC(CAbilityCargoDropInstant);
+BZ_ABILITY_PROC(CAbilityCorpseLoad); /* skills/s_corpse_orders.c: the Meat Wagon's two casts (#3215) */
+BZ_ABILITY_PROC(CAbilityCorpseDrop);
+bool S_CorpseLoadNearest(edict_t *wagon);
+bool S_CorpseLoadUnplaced(edict_t *wagon, uint32_t code);
+bool S_CorpseDropGoesOn(edict_t *wagon);
 bool S_CargoIsEntangledHarvester(edict_t const *unit, edict_t *mine);
 bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point);
 BZ_ABILITY_PROC(CAbilityInventory);
@@ -1005,13 +1010,14 @@ void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float r
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event
  * names, by `order` or, for one the order table does not name, by `id`; neither for a cast that issues none. `aimed`
- * takes a spell whose button names no target, for the one order of its own that does name one (S_IssueAimedSpell). */
+ * takes a spell whose button names no target, for the one order of its own that does name one (S_IssueAimedSpell).
+ * `unnamed` issues the order without its target, which the ability picked itself (S_CorpseLoadNearest). */
 typedef struct {
     edict_t *caster, *unit;
     vec2_t const *point;
     uint32_t code, id;
     cstring_t order;
-    bool aimed;
+    bool aimed, unnamed;
 } spellOrder_t;
 bool S_IssueSpellOrder(spellOrder_t const *o);
 #define ORDER_SPELLS_MAX 40 // abilities on one order; every slot a unit has: 5 ranks, 16 added, the longest stock list 11

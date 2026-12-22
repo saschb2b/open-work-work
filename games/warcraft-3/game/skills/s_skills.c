@@ -34,6 +34,8 @@ static cstring_t const grabtree_orders[] = { "grabtree", NULL };
 static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
 static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const unloadall_orders[] = { "unloadall", NULL }; /* a point order (A_POINT_ORDER, #2178) */
+static cstring_t const corpse_load_orders[] = { "loadcorpse", "loadcorpseinstant", NULL }; /* 852050, 852053 */
+static cstring_t const corpse_drop_orders[] = { "unloadallcorpses", NULL }; /* 852054; its profile's Order has no id */
 static cstring_t const unsummon_orders[] = { "unsummon", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
@@ -587,8 +589,8 @@ static ability_t abilitylist[] = {
     { "Aspa", CAbilitySpiderAttack, AB_PASSIVE },  /* Spider Attack */
     { "Aweb", CAbilityWeb, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Web */
     { "Astn", CAbilityStoneForm, AB_SPELL, SPELL_TARGET_NONE, stone_form_orders },  /* Stone Form */
-    { "Amel", CAbilityCargoLoad, AB_COMMAND | AB_AUTOCAST },  /* Get Corpse */
-    { "Amed", CAbilityCargoDrop, AB_COMMAND },  /* Drop Corpse */
+    { "Amel", CAbilityCorpseLoad, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT, corpse_load_orders },  /* Get Corpse */
+    { "Amed", CAbilityCorpseDrop, AB_SPELL | AB_ENGINE_EVENTS, SPELL_TARGET_NONE, corpse_drop_orders },  /* Drop Corpse */
     { "Aapl", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Disease Cloud */
     { "Apts", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Disease Cloud */
     { "Afrb", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Frost Breath: on-hit cold attack (Frost Wyrm / Blue Dragons) */
@@ -1677,10 +1679,10 @@ static bool unit_combat_autocast(edict_t *ent) {
  * Autocast used to be tried only from ai_stand, so a caster that had acquired a target cast nothing until it died,
  * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
  * their cast interrupts the attack or the attack-move, which the caster takes up again after its backswing
- * (S_SpellInterrupt). Repair and Get Corpse answer with an order of their own, which would replace the attack, and
- * keep to the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the
- * unit. The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
- * (S_TryUnitAICast): they were never cast by anyone. */
+ * (S_SpellInterrupt). Repair answers with an order of its own, which would replace the attack, and keeps to the idle
+ * turn, as Get Corpse does by its own rule (corpse_load_autocast). True when a cast was made; the caller then ends its
+ * tick, as the cast may have ended the unit. The same turn then goes to the spells without an autocast of a computer
+ * player's or a creep's unit (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
     if (!ent || S_SpellIsChanneling(ent)) return false;
     return unit_combat_autocast(ent) || (G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent));

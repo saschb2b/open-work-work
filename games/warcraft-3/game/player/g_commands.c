@@ -5,6 +5,7 @@
 #include "g_local.h"
 #include "hud/command_card_refresh.h"
 #include "units/ability_ranks.h"
+#include "units/bare_order.h"
 #include "units/construction_finish.h"
 #include "units/stock.h"
 #include "g_minimap_markers.h"
@@ -1510,7 +1511,7 @@ CLIENTCOMMAND(Autocast) {
             changed = true;
             /* The right-click issues the autocast's on or off order ("flamingarrows", "healoff"); it issued none
              * before (issue #480). */
-            S_SpellPublishOrder(ent, code, S_ToggleOrder(code, enabled), &(spellTarget_t){ .type = SPELL_TARGET_NONE });
+            G_PublishAutocastOrder(ent, code, enabled);
             /* The toggle itself must not interrupt active work or movement, but
              * an already-idle worker should respond immediately rather than
              * waiting for the next staggered 300 ms acquisition slot. */

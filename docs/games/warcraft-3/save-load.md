@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 314 (browser 174) saves the corpses a Meat Wagon still has to let out: `corpse_drop_think` takes the place of
+`corpse_cargo_approach_think` in `save_cfunctions`, whose walk is a cast's now
+([the wagon's orders](exhume-corpses.md#the-wagons-orders)) (#3215). Regression:
+`wc3_corpse_orders.a_begun_unloading_survives_a_save`.
+
 Version 313 (browser 173) saves a begun repair, load or unload and what its last spell events name
 ([work spell events](work-spell-events.md), `workCast_t`, a new component pool), and whether a worker gave itself the
 repair (`buildwork_t.self_given`) (#3201). Regression: `wc3_work_spell_events.a_begun_repair_survives_a_save`.

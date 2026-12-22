@@ -32,8 +32,9 @@ static bool order_ability_answers(edict_t *ent, orderAsk_t const *ask, uint32_t 
         !G_UnitAbilityLevel(ent, code)) return false;
     if (!ask->order) return S_AbilityOrderId(ent, code) == id;
     own = S_AbilityOrder(ent, code);
-    /* Load Corpse's only order is its own, so it is no switch: 1.29.2 refuses "loadcorpse" without a target. */
-    if (ask->toggle && !(flags & AB_SPELL) && own && G_OrderId(own) == id) return false;
+    /* Get Corpse's only named order is its own, so it is no switch: 1.29.2 refuses "loadcorpse" without a target. */
+    if (ask->toggle && (!(flags & AB_SPELL) || item.ability->proc == CAbilityCorpseLoad) && own && G_OrderId(own) == id)
+        return false;
     if (ask->toggle) return S_ToggleOrderState(code, ask->order) >= 0;
     if (own && G_OrderId(own) == id) return true;
     if (S_AutocastSwitchOrder(code, ask->order)) return false;

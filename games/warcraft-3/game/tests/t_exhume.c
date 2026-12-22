@@ -247,6 +247,7 @@ TEST(wc3_spell, get_corpse_approaches_and_loads_nearby_corpse) {
     abilityCall_t call;
 
     exh_setup(&fix);
+    fix.wagon->runtime.acquisition_range = 400.0f; /* the button looks as far as the autocast (#3215) */
     corpse = alloc_test_unit(BZ_HFOO, 300, 100);
     corpse->s.player = fix.wagon->s.player;
     corpse->svflags |= SVF_MONSTER | SVF_DEADMONSTER;
@@ -291,6 +292,8 @@ TEST(wc3_spell, get_corpse_autocast_acquires_authored_valid_enemy_corpse) {
 
     T_ASSERT(item.ability->flags & AB_AUTOCAST);
     T_ASSERT(G_SetUnitAutocast(fix.wagon, BZ_EXH_AMEL, true));
+    T_ASSERT(!G_TryUnitAutocast(fix.wagon)); /* only a wagon that stands idle fetches corpses (#3215) */
+    unit_stand(fix.wagon);
     T_ASSERT(G_TryUnitAutocast(fix.wagon));
     T_ASSERT(fix.wagon->goalentity == corpse);
     T_ASSERT(move_is_active_order_walk(fix.wagon));

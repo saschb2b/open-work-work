@@ -25,7 +25,7 @@ no event, and it goes on. Ours refused all of them, so a map's `IssueImmediateOr
 | a building with a rally point | `setrally` (851980); no Lumber Mill |
 | an Ancient | `smart` (851971), 851987; `eattree` only uprooted |
 | a Zeppelin, full or empty | `load` (852046), `unloadall` (852048). Nobody gets out |
-| a Meat Wagon | `unloadallcorpses` (852054); 852051 switches its corpse gathering on and 852052 off, each once |
+| a Meat Wagon | 852051 switches its corpse gathering on and 852052 off, each once. `unloadallcorpses` (852054) and `loadcorpseinstant` (852053) without a target are [casts](exhume-corpses.md#the-wagons-orders) and last |
 | a Tree of Life | `entangle` (852147), `entangleinstant` (852148), beside a Gold Mine too. Nothing is entangled |
 | an Archer | 852607 |
 
@@ -83,7 +83,5 @@ python3 tools/oww.py parity order-bare
   ([#3082](https://github.com/saschb2b/open-work-work/issues/3082)).
 - A rooted Tree of Life takes 851970, `smart` and `attackground` at an enemy in 1.29.2 and does nothing with them. It
   refuses them here.
-- An empty Meat Wagon reads 852054 on after `unloadallcorpses`, here 0
-  ([#3215](https://github.com/saschb2b/open-work-work/issues/3215)).
 - An Acolyte finds no Haunted Mine a script made on open ground
   ([#3214](https://github.com/saschb2b/open-work-work/issues/3214)).

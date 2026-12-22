@@ -15,6 +15,7 @@ bool G_ScriptGroupTargetActive(void) { return script_group_target; }
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order) {
     bool accepted;
     if (G_HoldScriptOrder(unit, order, NULL, NULL, &accepted)) return accepted; /* stunned or paused (#3218) */
+    if (unit && order == G_OrderId("unloadallcorpses") && S_CorpseDropGoesOn(unit)) return true; /* #3215 */
     script_order_depth++;
     accepted = G_IssueImmediateOrderById(unit, order);
     script_order_depth--;

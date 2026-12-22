@@ -63,7 +63,8 @@ run out and once stopped:
 the hero-effect probes, #1657) and the no-target Channel; Divine Shield's target unit was not, and the engine names its
 caster as for every spell with no target (`spell_event`, `s_spell.c`). `tools/parity/probes/spell-target-self.j`
 logs Thunder Clap, Divine Shield, Avatar and a Blizzard point cast; it has not run on retail yet (on 2026-12-14 every
-retail run on the measuring machine ended with no result file and an empty game log).
+retail run on the measuring machine ended with no result file and an empty game log). The Meat Wagon's Drop All Corpses
+names nobody instead ([its orders](exhume-corpses.md#the-wagons-orders)).
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.

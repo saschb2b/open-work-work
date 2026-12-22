@@ -46,13 +46,13 @@ typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
  * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor;
  * `order` or `order_id`, a script's order that spell_cast_begin issues (S_CastOrderedNoTargetSpell,
  * S_IssueSpellOrder), or none; `aim`, the widget that order names when the cast goes off at a point beside it; `joins`
- * the cast another spell of the same order has begun (spell_cast_join). */
+ * the cast another spell of the same order has begun (spell_cast_join); `unnamed`, spellOrder_t's. */
 typedef struct {
     edict_t *clent, *caster, *target, *item, *aim;
     vec2_t const *point;
     uint32_t code, item_spawn, order_id;
     cstring_t order;
-    bool joins;
+    bool joins, unnamed;
 } spellCast_t;
 
 /* The caster's moves while a cast thinker holds it: turning to its target, then its cast pose through the cast point
@@ -946,15 +946,18 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
 
 /* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
  * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
- * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). Drop All Corpses names nobody
+ * there, and Get Corpse mostly no point (S_CorpseLoadUnplaced; #3215, corpse-orders.j). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     if (!spell) spell = S_AbilityItem(code).ability;
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc != CAbilityCorpseDrop &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
+    bool const placed = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) &&
+        !(spell && spell->proc == CAbilityCorpseLoad && S_CorpseLoadUnplaced(caster, code));
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
-                .point = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) ? &st->point : NULL);
+                .point = placed ? &st->point : NULL);
 }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
@@ -1843,7 +1846,7 @@ static spellTarget_t spell_cast_aim(spellCast_t const *c) {
 /* The issued event of an order the cast carries out, at the widget it names, at its point or at nothing. */
 static void spell_publish_issued(spellCast_t const *c) {
     uint32_t const id = c->order ? G_OrderId(c->order) : c->order_id, player = c->caster->s.player;
-    edict_t *const unit = c->aim ? c->aim : c->point ? NULL : c->target;
+    edict_t *const unit = c->unnamed ? NULL : c->aim ? c->aim : c->point ? NULL : c->target;
     if (unit) G_PublishIssuedTargetOrder(c->caster, id, unit, player, c->order);
     else if (c->point) G_PublishIssuedPointOrder(c->caster, id, c->point, player, c->order);
     else G_PublishIssuedImmediateOrder(c->caster, id, player, c->order);
@@ -1995,10 +1998,16 @@ void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit, spell_interrupt
  * (spell_issue_order): every cast `unit` starts until S_SpellIssues(NULL) publishes it (#872). */
 void S_SpellIssues(edict_t *unit) { spell_issuer = unit; }
 
+/* The spells whose range is between the edges of the caster and its corpse, not their centres: 1.29.2's Meat Wagon got
+ * one from 177 with a range of 100 and collisions of 48 and 31 (#3215, corpse-orders.j). */
+static bool spell_walks_to_corpse(ability_t const *spell) {
+    return spell->proc == CAbilityAncestralSpirit || spell->proc == CAbilityCorpseLoad;
+}
+
 /* Use the same reach when accepting an aimed order and when checking each step of the walk (#2249). */
 static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *target, float range) {
     if (spell->proc == CAbilitySelfDestruct) return S_SelfDestructReach(caster, target, range); /* NULL: a point */
-    if (target && spell->proc == CAbilityAncestralSpirit && range > 0)
+    if (target && spell_walks_to_corpse(spell) && range > 0)
         return range + MAX(0.0f, caster->collision) + MAX(0.0f, target->collision);
     return range;
 }
@@ -2251,7 +2260,7 @@ float S_SpellCorpseReach(edict_t *caster) {
     if (!(caster->goalentity->svflags & SVF_DEADMONSTER)) return 0;
     FILTER_EDICTS(t, t->inuse && t->owner == caster && t->think == S_SpellTargetApproachThink) {
         ability_t const *spell = S_SpellAbilityForCode(t->class_id);
-        if (spell && spell->proc == CAbilityAncestralSpirit && S_SpellChannelTarget(t) == caster->goalentity)
+        if (spell && spell_walks_to_corpse(spell) && S_SpellChannelTarget(t) == caster->goalentity)
             return spell_unit_reach(spell, caster, caster->goalentity, spell_cast_range(caster, t->class_id));
     }
     return 0;
@@ -3449,7 +3458,7 @@ static bool spell_issue_self_destruct(spellOrder_t const *o, abilityitem_t const
 static bool spell_issue_unit_target(spellOrder_t const *o) {
     edict_t *const caster = o->caster, *const unit = o->unit;
     uint32_t const code = o->code;
-    spellCast_t const cast = { .caster = caster, .code = code, .target = unit, .order = o->order, .order_id = o->id };
+    spellCast_t const cast = { .caster = caster, .code = code, .target = unit, .order = o->order, .order_id = o->id, .unnamed = o->unnamed };
     uint32_t level;
     float range;
     ability_t const *spell;

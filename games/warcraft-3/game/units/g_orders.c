@@ -31,7 +31,8 @@
  * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). Breath of Frost (ACbf) is bound to
  * "breathoffrost": its profile names "breathoffire", which 1.29.2 refuses for it. The Rune of Shielding's spell (ANse)
  * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). Dark Portal (ANdp)
- * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j). A name
+ * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j). Drop All
+ * Corpses (Amed) is bound to "unloadallcorpses": its profile's "unloadcorpse" has no id (#3215, corpse-orders.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -81,7 +82,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "unloadallinstant", 852049, 0 },
     { "loadcorpse", 852050, 0 },
     { "loadcorpseinstant", 852053, 0 },
-    { "unloadallcorpses", 852054, 0 },
+    { "unloadallcorpses", 852054, MAKEFOURCC('A','m','e','d') },
     { "defend", 852055, 0 },
     { "undefend", 852056, 0 },
     { "dispel", 852057, 0 },

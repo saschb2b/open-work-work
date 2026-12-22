@@ -1,0 +1,13 @@
+# The script of input-corpse-buttons.j at 1024x768. Get Corpse is the bottom left button of the command card.
+wait 2
+move 500 150
+console s1; wait 1; shot s1; key c; wait 0.5; shot s1c; wait 4; shot s1late; key escape
+console s2; wait 5; shot s2; key d; wait 3; shot s2d
+console s3; wait 1; rclick 815 735; wait 4.5; shot s3
+console s4; wait 1; shot s4; rclick 612 330; wait 3
+console s5; wait 1; key c; wait 0.5; shot s5; wait 5
+console s6; wait 9; shot s6
+console s7; wait 14; shot s7
+console s8; wait 1; key c; wait 0.5; shot s8; wait 1
+console s9; wait 8
+console s10; wait 8; shot s10
