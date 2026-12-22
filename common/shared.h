@@ -627,7 +627,8 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 /* Server-authored controls name the client cvar they edit: "<prefix><cvar>". Checkbox rows store 0/1, slider
  * rows store the normalized 0..1 frame value, popup menus store the chosen row's index (their FT_MENU child
  * lists the rows). The client never interprets which setting a cvar controls.
- * Transaction forms also forward their suffix command; Cancel restores every cvar edited since Begin. */
+ * Transaction forms also forward their suffix command; Cancel restores every cvar edited since Begin. A step is for a
+ * page opened from a page: its own Accept and Cancel end it alone, and the transaction around it goes on. */
 #define UI_WINDOW_CVAR_CHECKBOX_PREFIX "local_cvar_checkbox "
 #define UI_WINDOW_CVAR_SLIDER_PREFIX "local_cvar_slider "
 #define UI_WINDOW_CVAR_POPUP_PREFIX "local_cvar_popup "
@@ -638,6 +639,9 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
+#define UI_WINDOW_CVAR_TX_STEP_COMMAND_PREFIX "local_cvar_step_command "
+#define UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX "local_cvar_step_accept_command "
+#define UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX "local_cvar_step_cancel_command "
 /* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
  * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
 #define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "

@@ -24,7 +24,7 @@ Opening a page, starting something, closing a dialog. A button never holds a set
 |---|---|---|
 | List button | opens a page from a list, all of them the same width below each other | retail's full button |
 | OK and Cancel | the bottom of a dialog, OK left | two halves of a row |
-| Row button | at the end of the row it belongs to, opens the page about that one setting | as tall as a pop-up |
+| Row button | at the end of the row it belongs to, opens the page about that one setting, which leads back here | as tall as a pop-up |
 
 A row button's words are as large as the row's label and centered. A full button's words are placed for its height and
 sat on the lower edge of the small one.

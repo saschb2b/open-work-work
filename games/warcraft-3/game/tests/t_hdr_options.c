@@ -21,7 +21,7 @@ TEST(wc3_options_video, calibrate_ends_the_hdr_row_and_opens_its_page) {
     opt_dialog_command(&d, "wc3_menu_options");
     T_ASSERT(!opt_action(o->OptionsPanel, MENU_OPTIONS_PAGE_COMMAND "video hdr"));
     opt_dialog_command(&d, "wc3_menu_options_video");
-    frameDef_t const *button = opt_action(o->VideoPanel, MENU_OPTIONS_PAGE_COMMAND "video hdr");
+    frameDef_t const *button = opt_action(o->VideoPanel, UI_WINDOW_CVAR_TX_STEP_COMMAND_PREFIX "wc3_menu_options_video hdr");
     frameDef_t const *box = opt_control(o->VideoPanel, "r_hdr"), *words = opt_beside(o->VideoPanel, box);
     T_ASSERT(button && box && words);
     if (button && box && words) {
@@ -43,6 +43,26 @@ TEST(wc3_options_video, calibrate_ends_the_hdr_row_and_opens_its_page) {
     T_ASSERT(page && !page->hidden && o->VideoPanel->hidden && !o->BottomButtonPanel->hidden);
     opt_dialog_command(&d, "wc3_menu_options_video");
     T_ASSERT(page && page->hidden && !o->VideoPanel->hidden);
+    opt_dialog_end(&d);
+}
+
+/* Every way off the page leads back to Video, whose button opened it, and ends the page's own changes alone: a Cancel that
+ * ended Video's with them would untick the HDR the player had just ticked there. From Video they lead to the list. */
+TEST(wc3_options_video, hdr_calibration_leads_back_to_video) {
+    EscMenuOptionsPanel_t const *o = &hud.options;
+    char escape[32];
+    optDialog_t d;
+    snprintf(escape, sizeof(escape), "%s %u", UI_WINDOW_ESCAPE_COMMAND, (unsigned)BZ_WC3_WINDOW_MENU);
+    T_ASSERT(opt_dialog_begin(&d));
+    opt_dialog_command(&d, "wc3_menu_options_video hdr");
+    T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX "wc3_menu_options_video");
+    T_STREQ(o->OptionsCancelButton->OnClick, UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX "wc3_menu_options_video");
+    opt_dialog_command(&d, escape);
+    T_ASSERT(!o->VideoPanel->hidden && o->OptionsPanel->hidden);
+    T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
+    T_STREQ(o->OptionsCancelButton->OnClick, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "wc3_menu_options");
+    opt_dialog_command(&d, escape);
+    T_ASSERT(o->VideoPanel->hidden && !o->OptionsPanel->hidden);
     opt_dialog_end(&d);
 }
 

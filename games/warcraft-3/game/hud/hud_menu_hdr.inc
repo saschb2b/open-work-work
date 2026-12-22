@@ -73,5 +73,5 @@ static void EscHDRButton(EscMenuOptionsPanel_t const *o, optionsArt_t const *art
     UI_SetSize(words, words->Width - button->Width, 0);
     OptionsPage_Hotkey(button, o->EscMenuOptionsPanel, "Cali|Cffffffffb|Rrate");
     UI_SetEnabled(button, true);
-    UI_SetOnClick(button, MENU_OPTIONS_PAGE_COMMAND "%s", esc_hdr_page.command);
+    UI_SetOnClick(button, MENU_OPTIONS_STEP_COMMAND "%s", esc_hdr_page.command);
 }

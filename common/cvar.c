@@ -834,7 +834,7 @@ void Cvar_Init(void) {
               "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
     Cvar_GetD("r_hdr",            "0",                 CVAR_ARCHIVE | CVAR_UI, "request HDR on a compatible Wayland display (restart)");
     Cvar_GetD("r_hdr_calibrate",  "0",                 CVAR_UI, "HDR options preview: scene, white, highlights, shadows");
-    Cvar_GetD("r_hdr_compare",    "0",                 CVAR_UI, "compare with the values from before opening Options");
+    Cvar_GetD("r_hdr_compare",    "0",                 CVAR_UI, "HDR options: compare with the values from before the page opened");
     Cvar_GetD("r_hdr_white",      "160",               CVAR_ARCHIVE | CVAR_UI, "HDR paper white and UI in nits (80..250)");
     Cvar_GetD("r_hdr_peak",       "0",                 CVAR_ARCHIVE | CVAR_UI, "HDR highlight ceiling in nits, 0 follows display metadata");
     Cvar_GetD("r_hdr_preview",    "0",                 0, "SDR diagnostic: show world highlights above paper white in orange");

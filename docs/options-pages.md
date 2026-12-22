@@ -106,7 +106,8 @@ table carries `CVAR_UI`. `UI_SetGameMenuOptionsControl` writes the actions:
 
 The commands are `wc3_menu_options` for the list, `wc3_menu_options_<page>` with the main menu's words for the pages, and
 `wc3_menu_options_video hdr` for HDR Calibration. OK and Cancel end the client's edit transaction and lead back to the
-list. Escape is Cancel ([Escape](games/warcraft-3/in-game-menu.md#escape)).
+list. On HDR Calibration they end only its own step of that transaction and lead back to Video, where its button is
+(`UI_SetGameMenuOptionsPage`). Escape is Cancel ([Escape](games/warcraft-3/in-game-menu.md#escape)).
 
 The list and all pages share one height, retail's and `HUD_OPTIONS_GROW` (`hud_menu.c`): Gameplay has a line more than
 retail's, Automatically Save Replays, and our text is larger. Before 2026-12-22 the list, Gameplay and Sound each had
@@ -146,6 +147,7 @@ has the M of Multiplayer. German's words mark other letters. The main menu shows
 | `test commands 'commands.options_cvars*'` | each cvar is kept and offered to the dialog |
 | `test commands 'commands.the_shipped_config*'` | `config.cfg` gives a new player what the table says |
 | `test core 'net.window_*'` | the client: pop-ups, sliders and checkboxes edit cvars, Escape closes a list first |
+| `test core 'client_window.*'` | the client: OK, Cancel and Escape on a page opened from a page |
 | `design` | the table in the design system, and the words in the two manual pages |
 
 Pictures, at the smallest usual size:

@@ -35,6 +35,10 @@ works the same way (measured on its Gameplay page).
 |---|---|---|
 | Main menu | when Options opens. All pages belong to it, so Cancel takes back the changes of every page | the main menu |
 | Game | when a page opens. Each page is its own visit | the list of pages |
+| Game, a page behind a [row button](../components/button.md#kinds) | when the button is pressed, inside the visit of the page with the row | that page |
+
+HDR Calibration is the one page of the last kind. Its Cancel takes back only what was changed on it, so the HDR a player
+has just ticked on Video stays ticked. Its OK hands the changes to Video, whose Cancel can still take them back.
 
 What only a restart or a new window can change says so: HDR has it in its words, and Display opens the window anew when
 the player presses OK.
@@ -56,6 +60,7 @@ dropped, as in 1.29.2.
 ## Do
 
 - Give a new page the shared OK and Cancel. Both screens then handle its changes without any code of the page.
+- Lead a page back to what opened it: the list, or the page with the row button.
 - Show the restored value on the control as well, before the page slides away.
 
 ## Don't

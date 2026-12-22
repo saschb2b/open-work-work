@@ -97,7 +97,7 @@ Start with the slider at **Auto** on the far left. Use **Preview** to check the 
    right. Which steps are visible depends on the panel and room. This is a check of the display's black level.
 4. Return to **Scene**. Tick **Show the saved values** to see the same paused view without the changes, and untick it
    to see them again. Editing a brightness setting unticks it. **OK** keeps the edits and **Cancel** restores the values
-   from when the page opened.
+   from when the page opened. Both lead back to Video, where **OK** keeps everything.
 
 Auto (`r_hdr_peak 0`) follows the reported peak. A reported 10,000 nits can describe the entire PQ range, so Auto
 uses 1,000 in that case. The slider covers 300–10,000 nits, with more travel near common peaks. **Limited** means

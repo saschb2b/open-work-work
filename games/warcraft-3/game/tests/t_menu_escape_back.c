@@ -178,11 +178,11 @@ TEST(wc3_menu_escape_back, an_options_page_goes_back_to_the_options_list) {
     UI_WireGameMenuOptions(o);
     frameDef_t const *const pages[] = { o->GameplayButton, o->VideoButton, o->SoundButton };
     size_t const begin = strlen(UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX);
-    T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
     FOR_LOOP(i, sizeof(pages) / sizeof(*pages)) {
         T_ASSERT(!strncmp(pages[i]->OnClick, UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, begin));
         mesc_command(player, pages[i]->OnClick + begin);
         T_ASSERT(o->OptionsPanel->hidden && !o->BottomButtonPanel->hidden && (mesc_flags & UI_WINDOW_ESCAPE_BACK));
+        T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
         T_STREQ(mesc_f10, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "wc3_menu_options");
         mesc_escape(player);
         T_ASSERT(!o->OptionsPanel->hidden && o->BottomButtonPanel->hidden && hud.menu.MainPanel->hidden);

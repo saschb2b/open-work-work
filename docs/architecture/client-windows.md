@@ -164,6 +164,8 @@ Options-style pages are authored by the game module but edit preferences that li
 | `local_cvar_begin_command <cmd>` | Opens an edit transaction, then forwards `<cmd>` to the server. |
 | `local_cvar_accept_command <cmd>` | Ends the transaction keeping the edits, then forwards `<cmd>`. |
 | `local_cvar_cancel_command <cmd>` | Restores every cvar edited since Begin, ends the transaction, then forwards `<cmd>`. |
+| `local_cvar_step_command <cmd>` | Opens a step inside the transaction, for a page opened from a page, then forwards `<cmd>`. |
+| `local_cvar_step_accept_command <cmd>`, `local_cvar_step_cancel_command <cmd>` | End the step alone, keeping its edits or restoring them, then forward `<cmd>`. With no step open they only forward. |
 
 **Trust boundary.** A binding is honored only when the named cvar is already registered *and* carries `CVAR_UI`
 (`Cvar_Flags(name) & CVAR_UI`). A server therefore cannot edit renderer, network, or filesystem cvars, and cannot create new
@@ -201,9 +203,16 @@ transaction like checkboxes, so Cancel and Escape restore them.
 - A second Begin inside an unfinished transaction keeps the existing log. Leaving the page through a plain navigation
   button and re-entering therefore still lets Cancel restore the values from before the first Begin.
 - Accept and Cancel end the transaction. Edits made while no transaction is open are immediate and not restorable.
-- **Escape is Cancel.** When Escape dismisses a window that carries any `local_cvar_*` action while a transaction is
-  open, the client restores the logged values before closing it. Escape on an unrelated window leaves the transaction
-  untouched. Escape sends no server command, exactly as for other windows.
+- A step marks a place in the log (`cl_cvar_transaction.step`). Its Cancel restores what was edited since the mark. Its
+  Accept leaves that in the log, so the Cancel of the transaction around it restores both. A cvar edited before and in
+  the step has two entries, and the older one wins. Steps have buttons of their own because a page stays until the
+  server's next one is here: the second press of a double click must not end the transaction around the step. There is
+  one step at a time. Begin ends one left open, and a step without a transaction begins one. The in-game HDR
+  Calibration, opened from Video, is the first user
+  ([what a visit is](../design/behaviors/changes-and-undo.md#what-a-visit-is)). Tests: `tests/test_net_window_step.c`.
+- **Escape is Cancel**, of the step while one is open. When Escape dismisses a window that carries any `local_cvar_*`
+  action while a transaction is open, the client restores the logged values before closing it, or before asking the game
+  where a window with `UI_WINDOW_ESCAPE_BACK` leads. Escape on an unrelated window leaves the transaction untouched.
 - A full `CL_WindowClear()` ends an unfinished transaction without restoring it, preventing an old log from crossing a
   client-state/session reset.
 

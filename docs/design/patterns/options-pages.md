@@ -57,6 +57,9 @@ A setting stands in one screen only if the other one can't do it. Game Port and 
 using. The server writes the in-game dialog and can't know the player's sound devices (`OPTF_MENU`). Speed and
 difficulty belong to the game that is running.
 
+A page behind a [button](../components/button.md) at the end of a row leads back to the page with the row: HDR
+Calibration to Video, Hotkeys to Gameplay ([what a visit is](../behaviors/changes-and-undo.md#what-a-visit-is)).
+
 ## Limits
 
 There is room for six buttons, in the list as in the main menu's box. All six are taken, so there is no seventh page.

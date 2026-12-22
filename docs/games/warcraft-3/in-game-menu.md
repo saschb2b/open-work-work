@@ -268,7 +268,8 @@ command of the page's own back button, and `UI_GameMenuEscape` runs it:
 | Save Game, Load Game | Cancel: `menu` | yes |
 | Options categories | Previous Menu: `menu` | yes |
 | Gameplay, Video, Sound | Cancel: `wc3_menu_options`, after the client cancelled its cvar transaction | yes |
-| Interface, Multiplayer, Image Quality, HDR Calibration | the same | 1.29.2 has no such page |
+| Interface, Multiplayer, Image Quality | the same | 1.29.2 has no such page |
+| HDR Calibration | Cancel: `wc3_menu_options_video`, after the client took back this page's changes | 1.29.2 has no such page |
 | Confirm Quit | Cancel: `menu_endgame` | yes |
 
 While a pop-up's list is open, Escape closes only the list and its setting stays, in a game and in the main menu

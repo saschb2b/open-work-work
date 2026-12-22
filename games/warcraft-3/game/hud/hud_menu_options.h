@@ -4,9 +4,11 @@
 
 #include "hud_local.h"
 
-/* A page button's action, the page's name after it: begins the client's edit of its settings and opens the page. */
+/* A page button's action, the page's name after it: begins the client's edit of its settings and opens the page. STEP is
+ * for a button on a page, whose own page is a part of that page's edit and leads back to it. */
 #define MENU_OPTIONS_COMMAND "wc3_menu_options"
 #define MENU_OPTIONS_PAGE_COMMAND UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_"
+#define MENU_OPTIONS_STEP_COMMAND UI_WINDOW_CVAR_TX_STEP_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_"
 
 void UI_ConfigureGameMenuOptions(EscMenuOptionsPanel_t *options);
 void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *options);

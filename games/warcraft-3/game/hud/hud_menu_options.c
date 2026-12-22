@@ -112,21 +112,26 @@ frameDef_t *UI_GameMenuOptionsPanel(EscMenuOptionsPanel_t const *o, menuOptionsP
     }
 }
 
-/* Shows one page, or the list. OK and Cancel belong to the pages. */
+/* Shows one page, or the list. OK and Cancel belong to the pages: they end the client's edit of the page and lead back to
+ * what opened it. That is the list, as in 1.29.2 (#2957, input-menu-options.txt; both left for the Game Menu's main
+ * panel), and Video for the page its Calibrate opens, where Video's own edit goes on. */
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *o, menuOptionsPanel_t page) {
     if (!o) return;
     for (menuOptionsPanel_t i = MENU_OPTIONS_CATEGORIES; i <= MENU_OPTIONS_HDR; i++) UI_SetHidden(UI_GameMenuOptionsPanel(o, i), i != page);
     UI_SetHidden(o->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(o->NetworkPanel, true);
+    UI_SetOnClick(o->OptionsOKButton, page == MENU_OPTIONS_HDR
+        ? UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_video"
+        : UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
+    UI_SetOnClick(o->OptionsCancelButton, page == MENU_OPTIONS_HDR
+        ? UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_video"
+        : UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
 }
 
-/* Where retail's buttons lead. OK and Cancel go back to the Options list, as in 1.29.2 (#2957, input-menu-options.txt);
- * both left for the Game Menu's main panel. The edit they end belongs to one page now, so each page's button begins it.
- * The Options button did, which left a second page with no edit to cancel. */
+/* Where retail's other buttons lead. The edit that OK and Cancel end belongs to one page now, so each page's button begins
+ * it. The Options button did, which left a second page with no edit to cancel. */
 void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *o) {
     UI_SetOnClick(o->OptionsPreviousButton, "menu");
-    UI_SetOnClick(o->OptionsOKButton, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
-    UI_SetOnClick(o->OptionsCancelButton, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
     UI_SetEnabled(o->GameplayButton, o->GameplayPanel != NULL);
     UI_SetOnClick(o->GameplayButton, MENU_OPTIONS_PAGE_COMMAND "gameplay");
     UI_SetEnabled(o->VideoButton, true);

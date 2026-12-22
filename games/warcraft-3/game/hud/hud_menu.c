@@ -76,12 +76,13 @@ static bool MenuReturnLocked(edict_t const *ent) {
  * F10 is the same step in 1.29.2 (#2957, input-menu-keys.txt): it presses that button, and closes the main panel. It
  * did nothing here, as the open window took the key and no frame of it had that hotkey. */
 static void MenuSetBack(edict_t const *ent, frameDef_t const *button) {
-    size_t const prefix = strlen(UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX);
+    static cstring_t const cancels[] = { UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX };
     cstring_t command = button ? button->OnClick : "";
     char *back = hud.menu_back[ent->client - game.clients];
     UI_SetWindowKey(hud.menu.EscMenuMainPanel, HUD_KEY_F10,
                     MenuReturnLocked(ent) ? "" : button ? button->OnClick : UI_WINDOW_CLOSE_NOTIFY_ACTION);
-    if (!strncmp(command, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, prefix)) command += prefix;
+    FOR_LOOP(i, sizeof(cancels) / sizeof(*cancels))
+        if (!strncmp(command, cancels[i], strlen(cancels[i]))) command += strlen(cancels[i]);
     if (snprintf(back, sizeof(hud.menu_back[0]), "%s", command) >= (int)sizeof(hud.menu_back[0]))
         fprintf(stderr, "WC3: Game Menu back command \"%s\" is too long; Escape will close the menu\n", command),
         back[0] = '\0';
