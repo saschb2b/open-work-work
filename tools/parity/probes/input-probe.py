@@ -9,7 +9,8 @@ orders, resources) are the trace. The script uses the verbs both engines know (d
 scripts) at the same --size, plus `hold ctrl|shift|alt` and `release ...`; it starts when the map has (ours: once the
 start is on screen; retail: when the probe has written input-ready.txt, see input-driver.py). Rows are kept under
 build/parity/<scene>/ as retail.rows and native.rows, shots beside them in shots-retail/ and shots-native/. `--side`
-plays only one engine; `--prefix` names retail's Wine prefix; `--shots` needs ffmpeg (set OWW_FFMPEG) for retail's.
+plays only one engine and keeps what the other left; `--prefix` names retail's Wine prefix; `--shots` needs ffmpeg
+(set OWW_FFMPEG) for retail's.
 """
 import argparse
 from pathlib import Path
@@ -71,8 +72,12 @@ def main() -> int:
     script = args.script.read_text(encoding="utf-8")
     data = oww.data_dir().resolve()
     root = oww.ROOT / "build" / "parity" / args.scene.stem
-    shutil.rmtree(root, ignore_errors=True)
     work = root / "work"
+    shutil.rmtree(work, ignore_errors=True)
+    for side in ("retail", "native") if args.side == "both" else (args.side,):  # the other side's results stay
+        shutil.rmtree(root / f"shots-{side}", ignore_errors=True)
+        for kind in ("txt", "rows"):
+            (root / f"{side}.{kind}").unlink(missing_ok=True)
     work.mkdir(parents=True)
     target = oww_parity.prepare(work, data, data / args.stock, probe)
     out = {}

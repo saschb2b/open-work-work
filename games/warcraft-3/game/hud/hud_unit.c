@@ -1251,6 +1251,7 @@ uint8_t G_CollectCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint
     /* Last, where 1.29.2 has it; a type that lists ARal holds it at that place instead (G_SortCardButtons). */
     if (G_UnitHasRally(ent)) G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
     G_DarkenRunningSpells(ent, buttons, count);
+    G_DarkenHeldWork(ent, buttons, count);
     if (S_ManaFlareActive(ent)) {
         FOR_LOOP(i, count) {
             /* Keep only the active Mana Flare toggle usable until Bmfl ends. Fix (#3310): the picture of a passive

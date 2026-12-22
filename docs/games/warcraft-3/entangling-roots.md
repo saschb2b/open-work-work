@@ -16,11 +16,11 @@ A successful unit-target cast applies the authored timed buff for the normal or
 Hero duration. `BEer` is the stock Entangling Roots movement/attack token. While
 it remains active:
 
-- `S_UnitCanTranslate` rejects translation;
-- ordinary attacks and Attack Ground are suppressed;
+- the target cannot walk, ordinary attacks and Attack Ground are suppressed;
 - the target is not stunned or silenced and may cast otherwise legal spells;
-- application cancels an already-active channel, which also covers an in-progress
-  Mass Teleport channel;
+- application ends every order of the target (`S_RootsEndOrder`), an already-active channel and an in-progress
+  Mass Teleport too. A walk it is told later waits for the end of the roots
+  ([units held where they are](bound-units.md));
 - the status remembers the applying rawcode, rank, source edict/incarnation, and
   next damage pulse;
 - `DataA`/`Eer1` is applied through `S_SpellDamage`, preserving spell immunity,

@@ -29,9 +29,29 @@ bool S_SpellTouch(edict_t *target, edict_t *caster) {
     return touch_pair_stands(target, target_serial, caster, source_serial);
 }
 
+/* The alert and the zero of S_SpellTouch for a spell that holds its target where it is, a net, Entangling Roots or a
+ * Purge. S_SpellHoldAnswer follows once the hold lies. Fix (#2139): the unit answered before it. A worker was given
+ * `move` as the net fell and ran from the caster when it was free, and a fighter kept its eyes on a caster it could not
+ * reach. 1.29.2's do neither (input-held-cards.j, input-held-clicks.j, net-acquire.j). */
+bool S_SpellHoldTouch(edict_t *target, edict_t *caster) {
+    if (!target->unit_state || M_IsDead(target) || S_SharesSpells(caster, target)) return true;
+    G_WC3_AttackAlert(target, caster);
+    return S_DisableEvent(target, caster);
+}
+
+void S_SpellHoldAnswer(edict_t *target, edict_t *caster) {
+    if (S_SpellIsAliveTarget(target) && !G_IsDeferredFree(target) && caster->inuse && !G_IsDeferredFree(caster) &&
+        !S_SharesSpells(caster, target)) S_SpellHitAnswer(target, caster);
+}
+
+static bool touch_holds(ability_t const *spell) {
+    return spell->proc == CAbilityEntanglingRoots || spell->proc == CAbilityPurge;
+}
+
 /* S_SpellTouch as a spell aimed at a unit takes effect, but for the spells whose handler asks for it where the spell
  * lands, the arrows, whose cast is an attack, and Chain Lightning and the two waves, which raise no zero
- * (buff-events.j, buff-splash.j). Channel raises it too, so a map's dummy spell does. */
+ * (buff-events.j, buff-splash.j). Channel raises it too, so a map's dummy spell does. S_SpellCastAnswer follows the
+ * effect. */
 bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster) {
     static abilityProc_t const own[] = {
         CAbilityThunderBolt, CAbilityFireBolt, CAbilityStormBoltCampaign, CAbilityDeathCoil, CAbilityAcidBomb,
@@ -43,11 +63,15 @@ bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster) 
     FOR_LOOP(i, sizeof(own) / sizeof(*own)) if (spell->proc == own[i]) return true;
     if (spell->flags & AB_TOGGLE) return true;
     bool const foe = S_SpellIsEnemy(caster, target);
-    if (!S_SpellTouch(target, caster)) return false;
+    if (!(touch_holds(spell) ? S_SpellHoldTouch(target, caster) : S_SpellTouch(target, caster))) return false;
     /* These three raise a second zero at a foe, still without the buff; at a unit of an only passive player one. */
     FOR_LOOP(i, foe ? sizeof(twice) / sizeof(*twice) : 0)
         if (spell->proc == twice[i]) return S_DisableEvent(target, caster);
     return true;
+}
+
+void S_SpellCastAnswer(ability_t const *spell, edict_t *target, edict_t *caster) {
+    if (touch_holds(spell)) S_SpellHoldAnswer(target, caster);
 }
 
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability) {

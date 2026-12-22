@@ -6,6 +6,10 @@
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
+bool S_AttackHeldShort(edict_t const *ent, edict_t const *target); /* s_attack.c: held where it is, out of reach */
+void S_AttackNetEnds(edict_t *unit);
+bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point); /* s_attack_flee.c; `point` is where it goes */
+void S_SpellHitAnswer(edict_t *target, edict_t *caster);
 /* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
 cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
 bool S_AttackClickActive(void);
@@ -51,6 +55,7 @@ void attack_ranged(edict_t *ent);          /* s_attack.c */
 void S_RevealShot(edict_t const *attacker, edict_t const *target);
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
 void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *state); /* s_attack.c: state->look_at */
+void harvest_walk(edict_t *ent);           /* s_harvest_lumber.c */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
 void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
@@ -805,6 +810,7 @@ void S_AttackDropTarget(edict_t *target);
 void S_AttackScriptDeath(edict_t *target, uint32_t death);
 void S_AttackCompletionRan(edict_t *unit);
 void S_AttackInterrupt(edict_t *attacker);
+void S_AttackStartsOver(edict_t *self);
 void S_AttackCooldownScaled(edict_t *ent, float part);
 void S_AttackRateChanged(edict_t *ent);
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure);
@@ -910,6 +916,7 @@ edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 bool S_SpellIsUnitForm(uint32_t code);
+bool S_SpellIsForm(uint32_t code);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
@@ -999,7 +1006,10 @@ heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_
 heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
 bool S_SpellTouch(edict_t *target, edict_t *caster);
+bool S_SpellHoldTouch(edict_t *target, edict_t *caster);
+void S_SpellHoldAnswer(edict_t *target, edict_t *caster);
 bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster);
+void S_SpellCastAnswer(ability_t const *spell, edict_t *target, edict_t *caster);
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability);
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
 void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability);
@@ -1057,9 +1067,21 @@ bool S_SummonIsDispelImmune(edict_t const *unit);
 bool S_UnitIsSilenced(edict_t const *unit);
 bool S_StatusIsEnsnare(uint32_t code);
 bool S_UnitIsEnsnared(edict_t const *unit);
+/* What holds a unit where it is, and what becomes of its order (s_bind.c). */
 bool S_UnitIsEntanglingRooted(edict_t const *unit);
 bool S_UnitIsDisarmed(edict_t const *unit);
+bool S_UnitIsBound(edict_t const *unit);
+bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
+void S_NetEndsWork(edict_t *unit);
+void S_RootsEndOrder(edict_t *unit);
+bool S_BindBarsWork(edict_t const *unit);
+bool S_BindBarsAbility(edict_t const *unit, uint32_t code);
+bool S_BindRefusesOrder(edict_t const *unit, cstring_t order, edict_t const *target);
+void S_BindLosesOrder(edict_t *unit);
+void S_WorkStartsOver(edict_t *unit);
+void S_RepairStartsOver(edict_t *ent); /* s_repair.c */
+bool S_WalkWaits(edict_t *unit); /* s_move.c */
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
 float S_UnitSetMoveSpeed(edict_t const *unit, float speed);

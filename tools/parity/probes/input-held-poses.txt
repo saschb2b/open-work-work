@@ -1,0 +1,6 @@
+# The script of input-held-poses.j at 1024x768: before the holds, then every 0.3 s from 1 s after them, then without the pause.
+wait 2
+console s1; wait 3; shot p00
+console s2; wait 1; shot p01; wait 0.3; shot p02; wait 0.3; shot p03; wait 0.3; shot p04; wait 0.3; shot p05
+wait 1; shot p06
+console s3; wait 1; shot p07; wait 4; shot p08

@@ -176,13 +176,14 @@ void S_BuildOrderRefund(edict_t *builder) {
 }
 
 /* Shared callers submit only validated legal orders. The order takes the cost; build_build gives it back and
- * revalidates and charges again at arrival, so a site whose requirements or placement changed is refused there. */
+ * revalidates and charges again at arrival, so a site whose requirements or placement changed is refused there.
+ * Fix (#2139): a builder under a net or roots took the order and its cost; 1.29.2 refuses it (net-new-orders.j). */
 bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location) {
     gameClient_t *client;
     vec2_t snapped;
     edict_t *waypoint;
 
-    if (!builder || !location || !S_AncientCanReceiveOrder(builder) ||
+    if (!builder || !location || !S_AncientCanReceiveOrder(builder) || S_BindBarsWork(builder) ||
         !(client = G_GetPlayerClientByNumber(builder->s.player))) {
 #ifdef WC3_DEBUG_BUILD
         fprintf(stderr, "WC3_BUILD issue rejected worker=%ld id=%.4s reason=invalid-input\n",

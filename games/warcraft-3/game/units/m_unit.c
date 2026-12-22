@@ -4,6 +4,7 @@
 #include "script/construction_events.h"
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
+#include "units/buff_states.h"
 #include "units/construction_finish.h"
 #include "units/leave_orders.h"
 #include "units/corpse_decay.h"
@@ -1176,7 +1177,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
     if (G_UnitStandsFast(self)) return false;
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
-    if (walk && !S_UnitCanTranslate(self)) return false;
+    if (walk && !S_UnitTakesWalk(self)) return false; /* a netted unit takes the walk and starts when it is free (#2139) */
     if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
     if (!walk && !S_OrderAttacks(order) && strcmp(order, "patrol")) return false;
     if (!G_CutChannelForOrder(self)) return false; /* #3201, #3278 */
@@ -1215,7 +1216,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
     bool const rally = unit_is_rally_order(self, order);
     /* Fix (#2875): upgrading structures still accept rally orders in 1.29.2, and target-rally fires target-order events. */
     if (M_IsDead(self) || (!rally && G_BuildingUpgradeActive(self)) || !S_AncientCanReceiveOrder(self) ||
-        (!queue && G_UnitIsBuildingInside(self))) return false;
+        (!queue && G_UnitIsBuildingInside(self)) || S_BindRefusesOrder(self, order, target)) return false;
     if (rally) {
         if (!queue) G_ClearUnitOrderQueue(self);
         bool const accepted = G_SetRallyEntity(self, target);
@@ -1312,6 +1313,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             unit_publish_target_order(self, order, target, issuer_player);
             S_AttackSwingNow(self); /* a ready attacker swings in the order call (#1437) */
             S_WorkStartNow(self); /* and a worker or transport in reach begins its work (#3201) */
+            S_BindLosesOrder(self); /* under a net, say (#2139) */
         }
         return accepted;
     }
@@ -1433,6 +1435,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             /* A repeated attack-move can reacquire immediately. As for target orders, swing only
              * after publishing the order and installing formation speed, since a swing releases movement. */
             if (S_OrderAttacks(order)) S_AttackSwingNow(self);
+            S_BindLosesOrder(self); /* a patrol under a net, say (#2139) */
         }
         return accepted;
     }
@@ -2125,51 +2128,6 @@ void unit_statusdeath(edict_t *ent) {
     G_InvalidateUnitInfoPanel(ent);
 }
 
-/* Legacy Warcraft buff identities provide their categorical contributions even
- * when applied by the old unit_addtimedstatus() API. Keep this in the status
- * owner rather than duplicating rawcode checks in movement/spell consumers.
- * The explicit state_mask remains available for custom/app-authored states. */
-static uint32_t unit_builtin_status_states(uint32_t code) {
-    switch (code) {
-    case MAKEFOURCC('B','s','t','u'):
-    case MAKEFOURCC('B','s','t','a'):
-    case MAKEFOURCC('B','p','o','s'):
-    case MAKEFOURCC('B','U','i','m'): /* Impale; stun persists after the 1s lift */
-        return WC3_STATUS_STATE_STUNNED;
-    case MAKEFOURCC('B','U','s','l'):
-        return WC3_STATUS_STATE_STUNNED | WC3_STATUS_STATE_SLEEPING;
-    case MAKEFOURCC('B','N','s','i'):
-    case MAKEFOURCC('B','N','s','o'):
-        return WC3_STATUS_STATE_SILENCED;
-    case MAKEFOURCC('B','E','e','r'):
-    case MAKEFOURCC('B','e','n','s'):
-    case MAKEFOURCC('B','e','n','a'):
-    case MAKEFOURCC('B','e','n','g'):
-    case MAKEFOURCC('B','w','e','a'):
-    case MAKEFOURCC('B','w','e','b'):
-    case MAKEFOURCC('B','m','l','t'): /* Aerial Shackles: movement and attack lock */
-        return WC3_STATUS_STATE_ROOTED;
-    case MAKEFOURCC('B','H','b','n'):
-        return WC3_STATUS_STATE_ETHEREAL;
-    case MAKEFOURCC('B','H','d','s'):
-        /* Divine Shield answers spell targeting as spell immunity: 1.29.2 refused Abolish Magic and an enemy's
-         * Death Coil on it as on an Avatar, and took them on a unit SetUnitInvulnerable or a potion made
-         * invulnerable (spell-immunity.md). It was invulnerability alone (issue #660). */
-        return WC3_STATUS_STATE_INVULNERABLE | WC3_STATUS_STATE_MAGIC_IMMUNE;
-    case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
-    case MAKEFOURCC('B','U','s','p'): /* Sleep's DataA grace (SleepPause; was BUst before #2156) */
-    case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
-        return WC3_STATUS_STATE_INVULNERABLE;
-    case MAKEFOURCC('B','H','a','v'):
-    case MAKEFOURCC('B','O','w','w'): /* Bladestorm spell immunity */
-    case MAKEFOURCC('B','a','m','s'):
-    case MAKEFOURCC('B','u','n','s'):
-        return WC3_STATUS_STATE_MAGIC_IMMUNE;
-    default:
-        return 0;
-    }
-}
-
 /* Status records are sparse and 152 bytes each. The timed mask's high bit
  * also validates the occupied-slot index. Restored or directly edited state
  * has an invalid index and must be searched in full until the next rebuild. */
@@ -2196,7 +2154,7 @@ bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
         ent->class_id == MAKEFOURCC('o','s','p','m')) return true;
     FOR_EACH_STATUS(ent->unit_state, i) {
         heroabilitystatus_t const *status = ent->unit_state->statuses + i;
-        if (!status->level || !((status->state_mask | unit_builtin_status_states(status->code)) & mask)) continue;
+        if (!status->level || !((status->state_mask | G_BuffStates(status->code)) & mask)) continue;
         if (!status->timestamp || status->timestamp > G_Time()) return true;
     }
     return false;
@@ -2388,6 +2346,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
                                     .previous = status_removal_stack };
     status_removal_stack = &guard;
     edict_t *source = reason == STATUS_REMOVE_EXPIRE ? S_StatusExpirySource(status) : NULL;
+    uint32_t const states = status->state_mask | G_BuffStates(status->code);
     S_HumanStatusExpired(ent, status->code, status->level);
     origin = status->source_ability ? status->source_ability : status->data;
     UnitDispatchStatus(ent, status, origin, A_STATUS_REMOVE, reason);
@@ -2407,6 +2366,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
      * new instance instead of dying and being born anew each time. */
     if (!other_targetart_owner && reason != STATUS_REMOVE_REPLACED) G_DestroyStatusEffectTarget(status->code, ent);
     memset(status, 0, sizeof(*status));
+    if (states & WC3_STATUS_STATE_ROOTED) G_InvalidateUnitCommands(ent); /* a worker's buttons were dark (#2139) */
     unit_status_track_timed_slot(ent, status);
     status_removal_stack = guard.previous;
     if (reconcile) {
@@ -2679,6 +2639,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     unit_refreshstatusflags(ent);
     unit_timed_status_log("add", ent, slot);
     G_InvalidateUnitInfoPanel(ent);
+    if (S_BindBarsWork(ent)) G_InvalidateUnitCommands(ent); /* and now they are (hud/card_lit.c) */
     return slot;
 }
 

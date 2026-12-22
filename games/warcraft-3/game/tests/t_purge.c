@@ -179,7 +179,8 @@ TEST(wc3_spell, purge_aprg_slows_by_authored_dataa_without_immobilize) {
 	purge_done(fix);
 }
 
-/* Apg2 DataD immobilizes ordinary units; after pause, DataA slow remains until Dur. */
+/* Apg2 DataD immobilizes ordinary units; after pause, DataA slow remains until Dur. A walk told in the pause is taken and
+ * waits for its end, as in 1.29.2 (#2139, t_bind_orders.c). */
 TEST(wc3_spell, purge_apg2_immobilizes_for_datad_then_slows) {
 	purgeFix_t fix = purge_setup(PURGE_APG2_SLK, BZ_APG2);
 	edict_t *wp;
@@ -189,15 +190,15 @@ TEST(wc3_spell, purge_apg2_immobilizes_for_datad_then_slows) {
 	T_ASSERT(S_PurgeIsImmobilized(fix.enemy));
 	T_FEQ(S_PurgeMoveReduction(fix.enemy), 1.0f, 0.001f);
 	wp = Waypoint_add(&(vec2_t){200, 0});
-	fix.enemy->goalentity = NULL;
 	order_move(fix.enemy, wp);
-	T_ASSERT(fix.enemy->goalentity != wp);
+	T_ASSERT(fix.enemy->goalentity == wp);
+	T_ASSERT(!S_UnitCanTranslate(fix.enemy));
 
 	level.time += 2000; /* DataD=2s pause ends; Bprg slow remains */
 	T_ASSERT(!S_PurgeIsImmobilized(fix.enemy));
+	T_ASSERT(S_UnitCanTranslate(fix.enemy));
 	T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BPRG), 1);
 	T_FEQ(S_PurgeMoveReduction(fix.enemy), 0.5f, 0.001f);
-	order_move(fix.enemy, wp);
 	T_ASSERT(fix.enemy->goalentity == wp);
 
 	level.time += 12000; unit_updatestatuses(fix.enemy);
@@ -223,12 +224,13 @@ TEST(wc3_spell, purge_apg2_hero_uses_datae_pause) {
 	T_ASSERT(S_PurgeIsImmobilized(hero));
 	wp = Waypoint_add(&(vec2_t){220, 0});
 	order_move(hero, wp);
-	T_ASSERT(hero->goalentity != wp);
+	T_ASSERT(hero->goalentity == wp);
+	T_ASSERT(!S_UnitCanTranslate(hero));
 
 	level.time += 1000; /* DataE=1s */
 	T_ASSERT(!S_PurgeIsImmobilized(hero));
+	T_ASSERT(S_UnitCanTranslate(hero));
 	T_FEQ(S_PurgeMoveReduction(hero), 0.5f, 0.001f);
-	order_move(hero, wp);
 	T_ASSERT(hero->goalentity == wp);
 	purge_done(fix);
 }

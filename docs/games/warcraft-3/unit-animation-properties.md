@@ -41,7 +41,8 @@ The ability answers `A_UNIT_INIT`, which every spawn and type change sends, for 
 - **Busy units.** A walking unit does not take a clip. A fighting one shows it until its next swing. A building site
   shows it in place of its unfinished self. A corpse shows it until its next stage of decay.
 - **Paused and stunned units** go on moving in place. One stopped on its way stands, and takes a clip like any other
-  standing unit. It walks on afterwards.
+  standing unit. It walks on afterwards. One stopped in a fight or at a tree stands too, and begins its swing anew
+  (`input-held-poses.j`, [what a stun leaves of an order](held-orders.md#what-a-stun-leaves-of-an-order)).
 
 Ours added every tag, put the unit's stand back at the clip's end, did nothing for a queued clip and for an index, and
 froze paused and stunned units. `UNIT_FLAG_SCRIPT_CLIP` marks a unit that shows a script's clip. `animation_request` holds the
