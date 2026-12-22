@@ -795,7 +795,7 @@ typedef struct clientCamera_s {
 typedef struct {
     uint32_t entity;
     int32_t count; /* zero for a single portrait; -1 for a building queue */
-    int32_t xp;     /* hero experience, so the XP/attribute display updates live; of a group, its types (group_types_key) */
+    int32_t xp;     /* hero experience, so the XP/attribute display updates live; else single_panel_key, group_types_key */
 } infoPanelCache_t;
 
 /* Last authored resource values; changed values invalidate the resource-bar layout. */

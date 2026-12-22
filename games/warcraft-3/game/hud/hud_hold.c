@@ -7,11 +7,10 @@
 #include "../skills/s_cargo_query.h"
 
 /* What the panel last told each view of a hold. Passengers are in no snapshot, so this is what notices that one healed or
- * was hurt, or that a mine's gold went down. By selection bit; runtime only. */
+ * was hurt. A mine's gold is in the panel's own key (single_panel_key). By selection bit; runtime only. */
 typedef struct {
     bool shown;
     uint8_t life[MAX_CARGO];
-    uint32_t gold;
 } holdSent_t;
 static holdSent_t hold_sent[sizeof(uint32_t) * CHAR_BIT];
 
@@ -38,7 +37,6 @@ bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
     if (HUD_HoldShown(holder, viewer)) {
         cargo_t const *hold = G_GetCargo(holder);
         now.shown = true;
-        now.gold = hold_gold(holder);
         FOR_LOOP(i, hold->count) now.life[i] = compress_stat(&hold->units[i]->health);
     }
     bool const changed = memcmp(sent, &now, sizeof(now)) != 0;
