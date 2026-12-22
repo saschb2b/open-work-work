@@ -296,7 +296,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 inventory, world-item lifecycle, item UI presentation | [docs/games/warcraft-3/inventory-and-items.md](games/warcraft-3/inventory-and-items.md) |
 | WC3 item hit points, death events, what a used-up or removed item reports, attack orders on items (1.29.2 measured) | [docs/games/warcraft-3/item-life.md](games/warcraft-3/item-life.md) |
 | WC3 `TriggerRegisterDeathEvent` (id 89) for units, trees and items, the order of a unit's death events, what `RemoveUnit` and `RemoveDestructable` report, a tree's life, new maximum and restoring from a script (1.29.2 measured) | [docs/games/warcraft-3/widget-death-events.md](games/warcraft-3/widget-death-events.md) |
-| WC3 item keys: which number pad key uses which slot, NumLock and Shift, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
+| WC3 item keys: which number pad key uses which slot, NumLock and Shift, an item used while a spell waits for its target, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
 | WC3 custom maps' inventories past six slots: `OwwSetUnitInventorySize`, melee refusal, the 3-column HUD grid, saves | [docs/games/warcraft-3/inventory-size.md](games/warcraft-3/inventory-size.md) |
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |
 | WC3 carried items: which ask for a point or a unit and which go off at the click | [docs/games/warcraft-3/item-aims.md](games/warcraft-3/item-aims.md) |
