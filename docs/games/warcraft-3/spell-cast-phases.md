@@ -56,15 +56,30 @@ run out and once stopped:
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
 | `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
-| An instant spell (Divine Shield) | all five inside its order | not measured; ours names its caster |
-| A spell with no target: Thunder Clap, a Channel (`ANcl`) with no target ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
+| An instant spell (Divine Shield) | all five inside its order, whose id `GetUnitCurrentOrder` still reads at the last | nobody |
+| A spell with no target | all five on its phases, as above | its caster or nobody, by the spell, on every event, the end's too |
 
-`GetSpellTargetUnit` of a spell with no target was measured with Thunder Clap (four Mountain Kings ordered by script,
-the hero-effect probes, #1657) and the no-target Channel. The engine names the caster for every spell with no target
-(`spell_event`, `s_spell.c`), but 1.29.2 does not: Avatar and Water Elemental name nobody (`cut-cast-orders.j`,
-[#3282](https://github.com/saschb2b/open-work-work/issues/3282)). `tools/parity/probes/spell-target-self.j` logs Thunder
-Clap, Divine Shield, Avatar and a Blizzard point cast; it has no 1.29.2 recording yet. The Meat Wagon's Drop All Corpses
-names nobody either ([its orders](exhume-corpses.md#the-wagons-orders)), and ours matches there.
+**A spell with no target names its caster or nobody**, by its ability class. `tools/parity/probes/spell-target-self.j`
+([#3282](https://github.com/saschb2b/open-work-work/issues/3282)) recorded these on 1.29.2:
+
+| Names | Spells |
+|---|---|
+| its caster | Thunder Clap, Slam, War Stomp, Resurrection, Animate Dead, Locust Swarm, Fan of Knives, Big Bad Voodoo, Storm Earth And Fire, Mana Shield, Mana Flare, Taunt, Battle Roar, Frenzy, Replenish, Essence of Blight, Spirit Touch, Dismount |
+| nobody | the summons (Water Elemental, Watery Minion, Lava Spawn, Phoenix, Feral Spirit, Spirit Beast, Misha, Bear, Quilbeast, Hawk, Vengeance, Scout) and Mirror Image; Avatar, Divine Shield, Wind Walk, Bladestorm, Immolation, Berserk; the forms (Metamorphosis, Chemical Rage, Robo-Goblin, Bear, Storm Crow, Stone, the Crypt Fiend's Burrow); Roar, Howl of Terror, Starfall, Tranquility |
+
+A no-target Channel (`ANcl`) names its caster (#1657). The Meat Wagon's Drop All Corpses
+([its orders](exhume-corpses.md#the-wagons-orders)) and the Orc Burrow's Battle Stations and Stand Down name nobody.
+`spell_names_nobody` (`s_spell.c`) lists the classes that name nobody; a spell not measured, such as Submerge, names its
+caster. Berserk and Frenzy share a class here and differ there. Ours named the caster for nearly all of them, so a
+trigger that acts on the spell's target hit him. Test: `games/warcraft-3/game/tests/t_spell_target_none.c`.
+
+An instant spell's FINISH and ENDCAST read 0 as the current order here, because the caster stood before they were
+raised. `spell_cast_now` now runs them first and stands the caster after, unless a trigger gave another order.
+
+Still open from the same recording: an item's use raises none of these events here
+([#3291](https://github.com/saschb2b/open-work-work/issues/3291)), Raise Dead and Cannibalize name another unit until
+their effect ([#3292](https://github.com/saschb2b/open-work-work/issues/3292)), and six spells raise an event at another
+moment or read order 0 in it ([#3293](https://github.com/saschb2b/open-work-work/issues/3293)).
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.

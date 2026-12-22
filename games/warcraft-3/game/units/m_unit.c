@@ -1683,6 +1683,9 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
                 (unsigned)self->s.number, (cstring_t)&spell_code,
                 (unsigned)accepted, self->mana.value, self->mana.max_value);
     if (!accepted) return false;
+    /* #3282: a trigger of this cast's events gave the unit another order, which is its own from there. */
+    uint32_t const now = G_GetCurrentOrderId(self);
+    if (now && now != G_OrderId(order)) return true;
     G_CreepGuardExplicitOrder(self);
     S_UnitAbilityOrderAccepted(self, order);
     unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
