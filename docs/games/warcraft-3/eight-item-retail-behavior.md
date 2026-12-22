@@ -23,9 +23,9 @@ ItemData and AbilityData rows.
 ## Implementation contracts
 
 - Instant inventory and HUD uses both reach `G_UseItemWithController`, with
-  caller identity preserved for shared control. Cooldown begins only on
-  successful `AB_ITEM` use; charge/event handling remains in
-  `G_CompleteItemUse`. Unit-target item spells retain the shared cast workflow.
+  caller identity preserved for shared control. An item without a target runs in
+  `G_UseItemNow`, which starts the cooldown with the effect and ends in
+  `G_SpendItemUse` ([its events](script-item-use.md#an-item-without-a-target)). Unit-target item spells retain the shared cast workflow.
 - `Bvul` contributes timed `WC3_STATUS_STATE_INVULNERABLE` and does not
   overwrite the independent scripted `UNIT_FLAG_INVULNERABLE`. Spell target
   masks opt into invulnerable recipients with `invu`. Damage, the HUD and

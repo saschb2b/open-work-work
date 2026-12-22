@@ -908,6 +908,7 @@ uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
+edict_t *S_SpellSelfTarget(edict_t *caster, uint32_t code); /* whom the events of a cast without a target name, or NULL */
 void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);

@@ -76,10 +76,12 @@ trigger that acts on the spell's target hit him. Test: `games/warcraft-3/game/te
 An instant spell's FINISH and ENDCAST read 0 as the current order here, because the caster stood before they were
 raised. `spell_cast_now` now runs them first and stands the caster after, unless a trigger gave another order.
 
-Still open from the same recording: an item's use raises none of these events here
-([#3291](https://github.com/saschb2b/open-work-work/issues/3291)), Raise Dead and Cannibalize name another unit until
-their effect ([#3292](https://github.com/saschb2b/open-work-work/issues/3292)), and six spells raise an event at another
-moment or read order 0 in it ([#3293](https://github.com/saschb2b/open-work-work/issues/3293)).
+An item used without a target raises all five as well, under its slot's order, and names its user; Mechanical Critter
+and Moonstone name nobody ([an item without a target](script-item-use.md#an-item-without-a-target)).
+
+Still open from the same recording: Raise Dead and Cannibalize name another unit until their effect
+([#3292](https://github.com/saschb2b/open-work-work/issues/3292)), and six spells raise an event at another moment or
+read order 0 in it ([#3293](https://github.com/saschb2b/open-work-work/issues/3293)).
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.

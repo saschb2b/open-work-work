@@ -224,9 +224,10 @@ duration, target mask and BuffID. Eligible friendly units receive the timed
 include the status bonus while it is live, so normal status expiration removes
 the bonus automatically.
 
-Successful item uses complete through `G_CompleteItemUse`, which publishes
+Successful item uses at a point or a unit complete through `G_CompleteItemUse`, which publishes
 `EVENT_PLAYER_UNIT_USE_ITEM` and `EVENT_UNIT_USE_ITEM` with the used item as the
-event source and then applies charge/perishable semantics. Failed uses (for
+event source and then applies charge/perishable semantics. An item without a target takes its charge first and leaves its
+slot after both events, as in 1.29.2 (`G_SpendItemUse`, [an item without a target](script-item-use.md#an-item-without-a-target)). Failed uses (for
 example, healing an already full-health unit) publish neither event and consume
 no charge. A successful charged-item use decrements a positive runtime charge
 count. Non-perishable items remain present at zero charges. A final perishable

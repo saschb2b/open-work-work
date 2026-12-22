@@ -24,7 +24,10 @@ static bool work_cast_unit_current(edict_t const *unit, uint32_t serial) {
     return unit->inuse && unit->serial == serial && !G_IsDeferredFree(unit) && !M_IsDead(unit);
 }
 
-/* A "stop" in the EFFECT trigger keeps the work from happening in 1.29.2, so the triggers run before it does. */
+/* A "stop" in the EFFECT trigger keeps the work from happening in 1.29.2, so the triggers run before it does. Each event's
+ * run before the next is raised, and a cut in one does not hold back the rest: 1.29.2's potion stopped or its drinker
+ * killed at CHANNEL raised ENDCAST, the stop's order or the death, then CAST and EFFECT (item-spell-events.j). The three
+ * were queued together, so the order and the death came after them (#3291). */
 bool S_WorkCastBegin(edict_t *unit, uint32_t code, edict_t *target, vec2_t const *point) {
     static EVENTTYPE const begins[] = {
         EVENT_PLAYER_UNIT_SPELL_CHANNEL, EVENT_PLAYER_UNIT_SPELL_CAST, EVENT_PLAYER_UNIT_SPELL_EFFECT };
@@ -33,8 +36,12 @@ bool S_WorkCastBegin(edict_t *unit, uint32_t code, edict_t *target, vec2_t const
     *cast = (workCast_t){ .component = cast->component, .code = code, .target = wanted,
                           .target_spawn = target ? target->spawn_time : 0, .has_point = point != NULL };
     if (point) cast->point = *point;
-    FOR_LOOP(i, sizeof(begins) / sizeof(*begins)) S_SpellPublish(work_cast_event(unit, cast), begins[i]);
-    G_RunEventsNow();
+    workCast_t const begun = *cast; /* a trigger may free the cast */
+    FOR_LOOP(i, sizeof(begins) / sizeof(*begins)) {
+        if (!unit->inuse || unit->serial != serial) return false;
+        S_SpellPublish(work_cast_event(unit, &begun), begins[i]);
+        G_RunEventsNow();
+    }
     if (!work_cast_unit_current(unit, serial)) return false;
     cast = G_GetWorkCast(unit);
     return cast && cast->code == code && cast->target == wanted; /* not another order's work begun in a trigger */
@@ -51,6 +58,16 @@ bool S_WorkCastFinish(edict_t *unit) {
     S_SpellPublish(params, EVENT_PLAYER_UNIT_SPELL_ENDCAST);
     G_RunEventsNow();
     return work_cast_unit_current(unit, serial) && unit->currentmove == move && !G_GetWorkCast(unit);
+}
+
+void S_ItemCastFinish(edict_t *unit) {
+    workCast_t const *cast = G_GetWorkCast(unit);
+    if (!cast) return;
+    gameEventPointParams_t const params = work_cast_event(unit, cast);
+    G_FreeWorkCast(unit);
+    S_SpellPublish(params, EVENT_PLAYER_UNIT_SPELL_FINISH);
+    S_SpellPublish(params, EVENT_PLAYER_UNIT_SPELL_ENDCAST);
+    G_RunEventsNow();
 }
 
 /* Ends the begun work without a word and hands its ENDCAST to the caller, `params->point` in `point`. */

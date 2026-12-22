@@ -18,6 +18,8 @@ typedef enum {
 
 /* The order `id` without a target: an issued event and the unit stands, with no current order. False: not its order. */
 bool G_TakeBareOrder(edict_t *self, uint32_t id);
+/* Ends an order that is over at once: the unit stands. `hold` is G_OrderHoldsAcquire from before the order. */
+bool G_StandFromOrder(edict_t *self, bool hold);
 /* The unit- or point-target spell `code`, ordered as `order` with no target. */
 bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order);
 void G_PublishAutocastOrder(edict_t *self, uint32_t code, bool on); /* a right click on the autocast's button */

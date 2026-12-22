@@ -342,12 +342,12 @@ synchronously report whether the gameplay effect actually happened. The
 callback is append-only at the end of `ability_t`; existing dispatch-field
 offsets must not be changed.
 
-The inventory command walks `abilList` in authored order and uses the first registered ability it can handle. Successful immediate and command-backed item uses converge on `G_CompleteItemUse`:
+The inventory command walks `abilList` in authored order and uses the first registered ability it can handle. An item without a target runs in `G_UseItemNow` with its spell events around the effect ([an item without a target](script-item-use.md#an-item-without-a-target)). Command-backed uses end in `G_CompleteItemUse`:
 
 ```text
 inventory click
     -> item ability validates carrier/state
-    -> immediate effect OR targeted spell command
+    -> targeted spell command
     -> gameplay A_EXECUTE succeeds
     -> optional ability TARGET art
     -> EVENT_PLAYER_UNIT_USE_ITEM / EVENT_UNIT_USE_ITEM
