@@ -192,7 +192,8 @@ Keep the data requirement aligned with [first-run setup](first-run-setup.md), co
 
 The homepage, editor tour, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
 Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
-are separate builds. The product pages count links to them without adding tracking inside the game.
+are separate builds. The product pages count links to them without adding tracking inside the game. The launcher and
+the game report to a second website ID, only with the player's permission ([usage statistics](usage-statistics.md)).
 
 | Event | How to read it |
 | --- | --- |

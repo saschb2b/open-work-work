@@ -35,6 +35,7 @@ nav:
   - Reading Map: reading-map.md
   - Launcher and First-Run Setup: first-run-setup.md
   - Copy the Game Files From Another Launcher: launcher-lan-share.md
+  - Usage Statistics: usage-statistics.md
   - The Map Browser: map-browser.md
   - The World Editor:
     # Filled from docs/editor.md's "Pages" table by tools/mkdocs_editor_nav.py (hooks: below): a new editor
