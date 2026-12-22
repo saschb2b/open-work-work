@@ -145,15 +145,13 @@ static edict_t *benemy_richest(uint32_t owner) {
     benemy_sort(benemy_units, count);
     benemy_sort(benemy_mines, mines);
     FOR_LOOP(i, mines) {
-        uint32_t const gold = S_GoldMineGoldFor(owner, benemy_mines[i]);
-        bool his = false;
+        uint32_t gold = 0; /* of a listed mine never none; asked only of his, because every answer goes through all units */
         FOR_LOOP(j, count) {
             edict_t *unit = benemy_units[j];
             if (Vector2_distance(&unit->s.origin2, &benemy_mines[i]->s.origin2) > BENEMY_MINE_REACH) continue;
-            his = true;
+            if (!gold) gold = S_GoldMineGoldFor(owner, benemy_mines[i]), held++;
             if (gold > best || (gold == best && benemy_is_seat(unit))) best = gold, seat = unit;
         }
-        held += his;
     }
     return held > 1 ? seat : NULL;
 }

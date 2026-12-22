@@ -108,3 +108,9 @@ only a flyer is, it is as long as the crow flies (0x8a4a60).
   [saved](save-load.md) and goes on after the load.
 
 Tests: `games/warcraft-3/game/tests/t_bot_enemy.c` (`wc3_bot_enemy.*`).
+
+## Left open
+
+In scene 27 the enemy has three Town Halls with 12500, 8000 and 10000 gold at their mines. 1.29.2 answered nobody there
+and ours the first hall. Asked 45 more times about the same three halls and nothing else, 1.29.2 answered the first hall
+every time. What sets the one scene apart is not known.
