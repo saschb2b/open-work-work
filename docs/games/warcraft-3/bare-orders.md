@@ -58,7 +58,7 @@ it. Ours also took `barkskinoff` from every unit, cast Replenish on a script's `
 | 851988 (`AImove`) | follows it, as `move` does. Target event, stays 851988 | walks there |
 | 851991 | refused | the event, and [nothing else](order-queue.md) |
 | 852460 | target event, the unit stops, no current order | refused |
-| 852047 (`unload`) at a unit that is not aboard | a Zeppelin, Burrow or Meat Wagon does the same | refused |
+| 852047 (`unload`) at a unit that is not aboard | a Zeppelin, Burrow, Entangled Gold Mine or Meat Wagon does the same. One aboard [comes out](transport-script-orders.md#unload) | refused |
 
 The three point orders answer **false**, also where the unit goes. They raise the point event and the unit reads the id
 until it arrives. A building has none of them. Ours refused the lot, apart from the event of 851991, which a building

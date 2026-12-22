@@ -2,6 +2,7 @@
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
 #include "units/hero_level.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
@@ -1005,6 +1006,7 @@ uint32_t PauseUnit(jass_t *j) {
     if (!whichUnit) return 0;
     G_PauseUnit(whichUnit, flag);
     if (was == flag) return 0;
+    if (flag) S_CargoHolderPaused(whichUnit);
     /* Fix (#3199): 1.29.2 raised a point order 851973 at (0, 0) for every unit it paused, then Defend's or Immolation's
      * off order, their triggers inside the call; a second pause raised nothing. The unpause issued the off order
      * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the

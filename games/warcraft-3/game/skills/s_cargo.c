@@ -209,10 +209,10 @@ void cargo_drop_all(edict_t *transport) {
         cargo_drop_unit(transport, hold->count - 1);
 }
 
-/* The stop event of a unit its holder lets go, which is over at once: the script reads no current order after it. */
+/* The stop event of a unit its holder lets go. Fix (#3286): the order ended here, so the event read none; 1.29.2's reads
+ * the stop, which is over after it (G_IssuedOrderEventRan). */
 void S_CargoPublishStop(edict_t *unit) {
     G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
-    G_EndCurrentOrder(unit);
 }
 
 /* The holder died or was removed: each living passenger gets a stop event on its way out, as 1.29.2's did from a Zeppelin,
@@ -265,6 +265,7 @@ static void cargo_unload_all(edict_t *transport) {
     if (unit && !S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
     S_CargoUnloadAt(transport, 0);
     transport->freetime = G_Time() + S_CargoUnloadInterval(transport);
+    G_RunEventsNow(); /* as cargo_leave_out */
 }
 
 static bool cargo_unload_valid(edict_t *transport) {
@@ -499,14 +500,12 @@ BZ_ABILITY_PROC(CAbilityCargoLoad) {
     switch (msg) {
     case A_ISSUED_TARGET_ORDER:
         if (!call || !call->order) return ABILITY_ORDER_UNHANDLED;
-        /* Entangled Mines have Load but no separate Drop ability. */
         /* Fix (#3037): a Zeppelin's Smart at a unit it can carry loads it, the order staying smart until then
          * (1.29.2); it only flew there. A transport that stands keeps its own Smart. */
         if (!strcmp(call->order, "smart") && !(ent->aiflags & AI_IMMOBILE) && S_UnitCanTranslate(ent) &&
             S_CargoBoardTargetValid(call->entity, ent))
             return S_CargoOrderLoad(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
-        if (G_OrderId(call->order) != G_OrderId("load"))
-            return cargo_is_entangled_mine(ent) ? CAbilityCargoDrop(ent, msg, call) : ABILITY_ORDER_UNHANDLED;
+        if (G_OrderId(call->order) != G_OrderId("load")) return ABILITY_ORDER_UNHANDLED;
         return S_CargoOrderLoad(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     case A_MOVE_LEAVE:
         return S_CargoLoadMoveLeave(ent, call);
@@ -744,12 +743,15 @@ static uint32_t battlestations_peons(edict_t *transport, edict_t * *out) {
 }
 
 /* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target
- * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). */
+ * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). Fix
+ * (#3286): the stop's event ran after the board was given and read that. A Peon its trigger took away is not called. */
 static bool battlestations_call(edict_t *transport) {
     edict_t *peons[MAX_CARGO];
     uint32_t const count = battlestations_peons(transport, peons);
     FOR_LOOP(i, count) {
-        G_PublishIssuedImmediateOrder(peons[i], G_OrderId("stop"), peons[i]->s.player, "stop");
+        S_CargoPublishStop(peons[i]);
+        G_RunEventsNow();
+        if (!peons[i]->inuse || !S_CargoBoardTargetValid(peons[i], transport)) continue;
         G_PublishIssuedTargetOrder(peons[i], G_OrderId("board"), transport, peons[i]->s.player, "board");
         S_CargoOrderBoard(peons[i], transport);
     }
@@ -779,39 +781,6 @@ static bool drop_selectlocation(edict_t *clent, vec2_t const *point) {
     return cargo_begin_unload_at(caster, point, clent->client->menu.ability_code);
 }
 
-/* Where `unit` sits in the transport's hold, -1 when it is not there. */
-static int32_t drop_hold_index(edict_t *transport, edict_t const *unit) {
-    cargo_t *hold = G_GetCargo(transport);
-    FOR_LOOP(i, hold && unit ? hold->count : 0)
-        if (hold->units[i] == unit) return (int32_t)i;
-    return -1;
-}
-
-/* The unload order's step after the order: the unit gets its stop event and stands beside the transport. Fix (#3215): a
- * Meat Wagon's corpse is let out too, without that event (1.29.2, corpse-orders.j); the order was refused. */
-static void drop_unit_think(edict_t *transport) {
-    edict_t *unit = transport->orders->resource_goal;
-    int32_t const index = drop_hold_index(transport, unit);
-    if (index >= 0) {
-        if (!S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
-        S_CargoUnloadAt(transport, (uint32_t)index);
-    }
-    S_CargoOrderEnd(transport);
-}
-
-static umove_t cargo_move_unload_unit = { "stand", drop_unit_think, NULL, CAbilityCargoDrop };
-
-/* A script's unload order on a carried unit (#1687): 1.29.2 answered true and fired the transport's unload event,
- * then a step later the unit's stop, and the unit stood beside the transport, which stayed where it was
- * (zeppelin-load.j). Anything but a unit in this hold is refused. */
-static abilityOrderResult_t drop_order_unit(edict_t *transport, abilityCall_t const *call) {
-    if (!call || !call->order || G_OrderId(call->order) != G_OrderId("unload")) return ABILITY_ORDER_UNHANDLED;
-    if (drop_hold_index(transport, call->entity) < 0) return ABILITY_ORDER_REJECTED;
-    transport->orders->resource_goal = call->entity;
-    unit_setmove(transport, &cargo_move_unload_unit);
-    return ABILITY_ORDER_ACCEPTED;
-}
-
 static void drop_command(edict_t *clent) {
     UI_AddCancelButton(clent);
     clent->client->menu.on_location_selected = drop_selectlocation;
@@ -824,14 +793,10 @@ BZ_ABILITY_PROC(CAbilityCargoDrop) {
         return true;
     }
     if (msg == A_MOVE_LEAVE && ent && ent->currentmove == &cargo_move_unload) S_WorkCastCut(ent);
-    if (msg == A_MOVE_LEAVE && ent && ent->currentmove == &cargo_move_unload_unit &&
-        (!call || call->next_move_proc != CAbilityCargoDrop))
-        ent->orders->resource_goal = NULL;
     if (msg == A_MOVE_LEAVE && ent && ent->orders->cargo_unload_pending) {
         cargo_clear_pending_unload(ent);
         return true;
     }
-    if (msg == A_ISSUED_TARGET_ORDER) return drop_order_unit(ent, call);
     if (msg == A_POINT_ORDER) /* unloadall, its one point order */
         return S_CargoOrderUnloadAll(ent, call->point) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     if (msg != A_COMMAND) return 0;

@@ -1,3 +1,4 @@
+#include "s_cargo_query.h"
 #include "s_skills.h"
 #include "ai/bot_spawn_guard.h"
 
@@ -124,7 +125,10 @@ BZ_ABILITY_PROC(CAbilityStop) {
     }
     if (msg == A_AUTO_COMBAT_START) guard_fight_begins(ent);
     else if (msg == A_AUTO_COMBAT_END) return guard_fight_ends(ent);
-    else if (msg == A_ORDER_ACCEPTED) G_ClearUnitGuardPosition(ent);
+    else if (msg == A_ORDER_ACCEPTED) {
+        G_ClearUnitGuardPosition(ent);
+        if (G_GetCargo(ent) && !strcmp(call->order, "stop")) S_CargoKeepAboard(ent);
+    }
     return false;
 }
 

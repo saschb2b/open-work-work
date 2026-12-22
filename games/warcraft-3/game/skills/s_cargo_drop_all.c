@@ -18,14 +18,17 @@ BZ_COMMAND_PROC(AbilityCargoDropInstant) {
 
 /* ---- Stand Down (Astd): unload all Burrow occupants --- */
 static void standdown_release(edict_t *caster) {
-    /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j). */
-    cargo_t const *hold = G_GetCargo(caster);
-    FOR_LOOP(i, hold ? hold->count * 2 : 0) {
-        edict_t *peon = S_CargoUnitAt(caster, i / 2);
-        if (peon) G_PublishIssuedImmediateOrder(peon, G_OrderId("stop"), peon->s.player, "stop");
+    /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j), one for a Peon an unload
+     * order had on its way out (hold-unload-order.j, #3286). Each event reads its stop, so it runs before the next: the
+     * second read none. A trigger there may empty the hold, so it is looked up again each time. */
+    cargo_t const *hold;
+    for (uint32_t i = 0; (hold = G_GetCargo(caster)) && i < hold->count; i++) {
+        edict_t *peon = S_CargoUnitAt(caster, i);
+        FOR_LOOP(n, S_CargoIsLeaving(caster, peon) ? 1 : 2)
+            if (S_CargoUnitAt(caster, i) == peon) S_CargoPublishStop(peon), G_RunEventsNow();
     }
     /* #2273. Each Peon claims the next free exit in admission order, like the Stop events above. */
-    while (hold && hold->count) S_CargoUnloadAt(caster, 0);
+    while ((hold = G_GetCargo(caster)) && hold->count) S_CargoUnloadAt(caster, 0);
 }
 
 /* Stand Down of a Burrow whose data does not list it: the card shows the button all the same while it is occupied

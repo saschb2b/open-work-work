@@ -134,6 +134,8 @@ static void levt_holder_goes(bool killed) {
     if (killed) unit_die(zep, NULL);
     else G_FreeEdict(zep);
     T_EQ(levt_stops(foot, first), 1u);
+    T_EQ(G_ScriptCurrentOrderId(foot), G_OrderId("stop")); /* the event reads its order, which is over after it (#3286) */
+    G_RunEvents();
     T_EQ(G_ScriptCurrentOrderId(foot), 0u);
     T_ASSERT(!(foot->s.renderfx & RF_HIDDEN));
     zlo_done(&fix);

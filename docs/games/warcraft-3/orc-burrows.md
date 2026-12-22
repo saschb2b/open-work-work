@@ -34,8 +34,8 @@ A Peon that boards or leaves changes the cooldown already running too: what is l
 as in 1.29.2 ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)). The numbers are in
 [a rate that changes during a swing](attack-swing-rate.md#a-rate-that-changes-during-a-swing).
 
-**Not matched yet** ([#3286](https://github.com/saschb2b/open-work-work/issues/3286)): a script's `unload` order at a Peon
-aboard lets it out in 1.29.2 and ends the Burrow's attack. Ours ignores it.
+A script's `unload` order at a Peon aboard lets it out and ends an attack the Burrow was ordered to make, as for
+[every hold](transport-script-orders.md#unload).
 
 If that scaled cooldown is less than or equal to the weapon damage point there
 is no post-shot recovery. The attack state must begin the next swing/shot
@@ -46,7 +46,8 @@ attack. Stop remains the normal way to terminate a persistent attack order.
 
 When cargo is non-empty, the ordinary stat subsection is replaced by capacity-
 driven cargo slots while the Burrow portrait remains visible. Each occupied
-slot references the actual loaded Peon; clicking it unloads that exact unit.
+slot references the actual loaded Peon; clicking it unloads that exact unit,
+with [an order event and without ending the Burrow's own order](transport-script-orders.md#unload).
 Empty capacity slots keep their backdrop but have no unit icon/action.
 
 Cargo transitions invalidate the info panel, portrait, and command card so the

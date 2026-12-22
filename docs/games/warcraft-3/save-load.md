@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 317 (browser 177) registers `cargo_leave_think`, a unit on its way out of a hold with the time it is due
+([unload](transport-script-orders.md#unload), #3286).
+Regression: `wc3_hold_unload_order.a_save_keeps_the_units_on_their_way_out`.
+
 Version 316 (browser 176) saves what a spell without a target still holds: a takeoff's hold (`CAST_RISE` in
 `channel_t.phase`), the cast of a burning [Mana Flare](mana-flare.md#its-order), and a `stop` that waits for a hold, a
 queued Stop entry with its `order_id` set (#3293).

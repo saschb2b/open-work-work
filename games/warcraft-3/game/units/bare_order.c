@@ -6,12 +6,13 @@
  * stop u (#3096). Measured for every id on 23 unit types with tools/parity/probes/order-table.j and order-bare.j;
  * docs/games/warcraft-3/bare-orders.md has the table. */
 #include "g_local.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
 #include "units/bare_order.h"
 #include "units/point_order.h"
 #include "units/script_order.h"
 
-#define ORDER_ID_UNLOAD 852047 // order id; "unload" of 1.29.2's order table, at a unit that is not in the hold
+#define ORDER_ID_UNLOAD 852047 // order id; "unload" of 1.29.2's order table, at a unit in the hold or not
 #define ORDER_ID_CORPSES_ON 852051 // order id; no name. Switches the Meat Wagon's Get Corpse autocast on (#3132)
 #define ORDER_ID_CORPSES_OFF 852052 // order id; no name. Switches it off
 #define ORDER_ID_CORPSE_NEAREST 852053 // order id; "loadcorpseinstant", Get Corpse's button: the nearest corpse (#3215)
@@ -86,9 +87,10 @@ static bareOrder_t const bare_orders[] = {
     { 852607, SKILL('A','c','o','i') },
 };
 
-/* The cargo abilities that take "unload" at a unit their hold does not carry: an event, and nothing unloaded. */
+/* The cargo abilities that take "unload" at a unit: an Orc Burrow's, a transport's, a Meat Wagon's and an Entangled Gold
+ * Mine's. At one their hold does not carry it is an event, and nothing is unloaded. */
 static uint32_t const unload_codes[] = {
-    MAKEFOURCC('A','b','u','n'), MAKEFOURCC('A','d','r','o'), MAKEFOURCC('A','m','e','d'),
+    MAKEFOURCC('A','b','u','n'), MAKEFOURCC('A','d','r','o'), MAKEFOURCC('A','m','e','d'), MAKEFOURCC('A','e','n','c'),
 };
 
 bool G_UnitProduces(edict_t const *self) {
@@ -122,8 +124,12 @@ static bool unit_shut(edict_t *self) {
 
 /* The order is over as it begins: its event reads it, then the unit stands with no current order. An upgrading
  * building takes one too and upgrades on (851973, order-bare.j). `hold`, G_OrderHoldsAcquire before the event: a unit
- * that had an order attacks nobody by itself from then on, as after an instant cast (#1521). */
+ * that had an order attacks nobody by itself from then on, as after an instant cast (#1521). Fix (#3286): the event ran
+ * after the end and read none. What its trigger did with the unit stands. */
 bool G_StandFromOrder(edict_t *self, bool hold) {
+    uint32_t const id = G_GetCurrentOrderId(self);
+    G_RunEventsNow();
+    if (!self->inuse || G_IsDeferredFree(self) || M_IsDead(self) || G_GetCurrentOrderId(self) != id) return true;
     if (!G_BuildingUpgradeActive(self)) order_stop(self);
     if (hold) G_InitUnitOrders(self), self->orders->acquire_held = true;
     G_ClearActiveUnitOrder(self);
@@ -199,19 +205,24 @@ static bool unit_takes_unload(edict_t *self) {
 
 /* The orders at a unit that have no name in 1.29.2's table, and "AImove" (#3132). Each keeps its own id as the current
  * order. 851970 attacks an enemy and follows any other unit, 851988 follows every unit as a move at it does (order-bare.j:
- * both stopped 360 off a Footman), and 852460 and an "unload" at a unit that is not aboard only stop the unit. They were
- * refused. What cannot move refuses the first three. */
+ * both stopped 360 off a Footman), and 852460 and an "unload" only stop the unit. They were refused. What cannot move
+ * refuses the first three.
+ * "unload" at a unit aboard, or at a Meat Wagon's corpse, lets that one out as well, a step after the order is over
+ * (S_CargoLetOut); a second one before it is out is refused. Fix (#3286): that was a move of the holder's under the
+ * order. A Burrow refused it, the next order cancelled it, and of several units only the last one named got out. */
 bareOrderResult_t G_NamelessTargetOrder(edict_t *self, uint32_t id, edict_t *target) {
-    bool const unload = id == ORDER_ID_UNLOAD && self && unit_takes_unload(self) && S_UnitHolder(target) != self;
+    bool const unload = id == ORDER_ID_UNLOAD && self && unit_takes_unload(self);
+    bool const aboard = unload && target && S_CargoTransportForUnit(target) == self;
     bool const stands = unload || id == ORDER_ID_STAND_AT;
     if (!stands && id != ORDER_ID_AI_ATTACK && id != ORDER_ID_AI_MOVE) return BARE_ORDER_OTHER;
-    if (!self || !target || target == self || !target->inuse || !(target->svflags & SVF_MONSTER) || M_IsDead(target) || unit_shut(self) ||
-        (!unload && (self->aiflags & AI_IMMOBILE)) || !G_CutChannelForOrder(self)) return BARE_ORDER_REFUSED;
+    if (!self || !target || target == self || !target->inuse || !(target->svflags & SVF_MONSTER) || (M_IsDead(target) && !aboard) || unit_shut(self) ||
+        (!unload && (self->aiflags & AI_IMMOBILE)) || (aboard && S_CargoIsLeaving(self, target)) || !G_CutChannelForOrder(self)) return BARE_ORDER_REFUSED;
     bool const hold = G_OrderHoldsAcquire(self);
     G_ClearUnitOrderQueue(self);
     if (stands) {
         G_PublishIssuedTargetOrder(self, id, target, self->s.player, G_OrderId2String(id));
         G_StandFromOrder(self, hold);
+        if (aboard) S_CargoLetOut(self, target);
         return BARE_ORDER_TAKEN;
     }
     bool const attack = id == ORDER_ID_AI_ATTACK && S_SpellIsEnemy(self, target) && S_OrderAttack(self, target);

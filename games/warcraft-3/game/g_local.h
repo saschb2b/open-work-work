@@ -5279,6 +5279,7 @@ void dark_portal_think(edict_t *);
 void exhume_think(edict_t *);
 void graveyard_think(edict_t *);
 void corpse_drop_think(edict_t *);
+void cargo_leave_think(edict_t *);
 void cannibalize_approach_think(edict_t *);
 void healing_spray_think(edict_t *);
 void cannibalize_think(edict_t *);
