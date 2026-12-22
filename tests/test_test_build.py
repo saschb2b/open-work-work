@@ -22,7 +22,8 @@ class TestBuild(unittest.TestCase):
             (self.root / name).write_text('input\n')
         (self.root / 'compiler.py').write_text('''import pathlib, sys
 if '-MM' in sys.argv:
-    print(sys.argv[sys.argv.index('-MT') + 1] + ': nested.h server.h')
+    sources = [arg for arg in sys.argv if arg.endswith('.c')]
+    print(sys.argv[sys.argv.index('-MT') + 1] + ':', *sources, 'nested.h server.h')
     sys.exit(0)
 with open('events', 'a') as f: f.write('compile\\n')
 out = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])
@@ -134,6 +135,18 @@ $(eval $(call test_schema,suite-other,library,,bin/other,source.c,,,assets))
         self.age_inputs()
         path = self.root / 'Makefile'
         path.write_text(path.read_text() + '\n# Changed build recipe\n')
+        self.make()
+        self.assertEqual(self.events('compile'), 2)
+
+    def test_renamed_source_rebuilds_a_binary_that_still_names_the_old_one(self):
+        self.make()
+        path = self.root / 'Makefile'
+        (self.root / 'source.c').rename(self.root / 'moved.c')
+        path.write_text(path.read_text().replace('source.c', 'moved.c'))
+        self.age_inputs()
+        self.make()
+        self.assertEqual(self.events('compile'), 2)
+        self.assertIn('moved.c', (self.root / 'bin/test.d').read_text())
         self.make()
         self.assertEqual(self.events('compile'), 2)
 

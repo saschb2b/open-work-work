@@ -346,6 +346,9 @@ $(4): $(2) $(5) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(
 	@$$(CC) $(3) -o $(4) $(5) $$(RPATH) $$(LDFLAGS) $(6)
 	@$$(CC) $(3) -MM -MP -MT $(4) $(5) > $(4).d.tmp && mv $(4).d.tmp $(4).d
 
+# The .d still names a source that has moved since. An empty rule makes that one a reason to rebuild from today's
+# sources, where make would stop for want of a rule. A wrong name in the sources themselves fails in the compiler.
+%.c: ;
 -include $(wildcard $(4).d)
 
 $(1): $(4) $(8) | $$(TEST_JUNIT_DIR)
