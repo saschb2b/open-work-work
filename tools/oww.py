@@ -155,6 +155,7 @@ TEST_PROGRAMS = {
     "menu": "test_openwarcraft3_ui",
     "server-net": "test_server_net",
     "update": "test_update",
+    "lan-share": "test_lan_share",
     "mapsite": "test_mapsite",
     "mpq-compression": "test_mpq_compression",
     "sound": "test_sound",

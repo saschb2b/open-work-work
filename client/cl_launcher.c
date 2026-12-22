@@ -370,7 +370,7 @@ static void CL_LauncherDrawFooter(float x, float y, float w, updateStatus_t cons
     updVersion_t ver;
     bool const is_rel = UPD_ParseVersion(status->current, &ver);
 
-    bool sending = false; /* another computer copies the files: the line says to which and how much */
+    bool sending = false; /* another computer copies the files: the line says how much */
     if (starting) strlcpy(label, ln.start.editor ? "Starting the editor..." : "Starting Warcraft III...", sizeof(label));
     else if (CL_ShareHostLine(label, sizeof(label))) sending = true;
     else if (running && !view->banner)
@@ -820,27 +820,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
 static void CL_LauncherPick_f(void) { if (launcher_active) CL_LauncherUseFolder(Cmd_ArgsFrom(1)); }
 static void CL_LauncherRescan_f(void) { if (launcher_active) CL_SetupRescan(); }
 static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(); }
-static void CL_LauncherButton_f(void) {
-    static struct { cstring_t name; SDL_GameControllerButton button; } const names[] = {
-        { "a", SDL_CONTROLLER_BUTTON_A },
-        { "b", SDL_CONTROLLER_BUTTON_B },
-        { "x", SDL_CONTROLLER_BUTTON_X },
-        { "y", SDL_CONTROLLER_BUTTON_Y },
-        { "start", SDL_CONTROLLER_BUTTON_START },
-        { "up", SDL_CONTROLLER_BUTTON_DPAD_UP },
-        { "down", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
-        { "left", SDL_CONTROLLER_BUTTON_DPAD_LEFT },
-        { "right", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
-    };
-    if (!launcher_active) return;
-    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-        if (strcasecmp(Cmd_Argv(1), names[i].name)) continue;
-        SDL_PushEvent(&(SDL_Event){ .cbutton = { .type = SDL_CONTROLLERBUTTONDOWN, .button = (uint8_t)names[i].button,
-                                                 .state = SDL_PRESSED } });
-        return;
-    }
-    fprintf(stderr, "launcher_button: a, b, x, y, start, up, down, left or right\n");
-}
+static void CL_LauncherButton_f(void) { if (launcher_active) CL_LauncherPressButton(Cmd_Argv(1)); }
 
 /* The edition of this start: its own -tft or -roc, else the one the launcher remembers. */
 static bool CL_LauncherWantsTFT(launcherArgs_t const *args) {

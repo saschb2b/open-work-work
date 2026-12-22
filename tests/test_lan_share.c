@@ -130,6 +130,8 @@ static void lst_setup(lstFix_t *fix) {
     lst_write(fix->install, "Warcraft III.exe", 100, 4);
     lst_write(fix->install, "Data/data.000", 100, 5);
     NET_SetInterfaceHook(lst_no_networks);
+    char name[LS_NAME_SIZE];
+    LS_ComputerName(name, sizeof(name)); /* starts Winsock, which a test's own sockets need too */
 }
 
 static void lst_done(lstFix_t *fix) {

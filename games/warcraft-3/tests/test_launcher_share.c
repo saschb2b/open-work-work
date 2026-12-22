@@ -23,6 +23,14 @@
 static char lts_dest[MAX_PATHLEN + 16]; /* where the copy goes */
 static bool lts_told;                   /* the host's page said it is sending, on some frame of the copy */
 
+static uint32_t lts_no_networks(netInterface_t *out, uint32_t max) { (void)out, (void)max; return 0; }
+
+/* Port 9 is the discard port: no launcher at home shares there, so none joins a test's chooser. */
+void LT_ShareReset(void) {
+    Cvar_Set("cl_share", "0"), Cvar_Set("cl_share_allow", ""), Cvar_Set("cl_share_port", "9");
+    NET_SetInterfaceHook(lts_no_networks);
+}
+
 /* Below the systems' own port ranges, and beside tests/test_lan_share.c's, which may run at the same time. */
 static uint16_t lts_port(void) { return (uint16_t)(26000 + lts_pid() % 6000); }
 
@@ -45,7 +53,7 @@ static void lts_begin(ltStep_t step) {
 
 static void lts_end(void) {
     T_ASSERT(!LS_HostRunning()); /* the launcher closing ends sharing */
-    Cvar_Set("cl_share", "0"), Cvar_Set("cl_share_allow", ""), Cvar_Set("cl_share_port", "9");
+    LT_ShareReset();
 }
 
 /* The computer without the files: another launcher's row, the copy view, a decline there, then the files and Play. */

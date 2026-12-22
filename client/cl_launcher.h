@@ -365,6 +365,7 @@ int CL_LauncherClampHz(int hz);
 uint32_t CL_LauncherPaceDelayMs(clLauncherPace_t *pace, clLauncherPaceSample_t const *sample);
 void CL_LauncherPaceBegin(clLauncherPace_t *pace);
 void CL_LauncherPaceEnd(clLauncherPace_t *pace, uint32_t idle_target_ms);
+void CL_LauncherPressButton(cstring_t name);
 void CL_LauncherOpenController(int index);
 void CL_LauncherPostInitStep(launcherPostInit_t *stage);
 void CL_LauncherStickReset(clLauncherStick_t *stick);

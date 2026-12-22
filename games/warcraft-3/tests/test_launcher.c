@@ -239,9 +239,6 @@ void LT_Install(cstring_t name, bool tft, string_t out) {
     test_wc3data_install(out, tft);
 }
 
-/* The chooser's search for other launchers stays on this computer. */
-static uint32_t LT_NoNetworks(netInterface_t *out, uint32_t max) { (void)out, (void)max; return 0; }
-
 /* A fresh launcher test: the stand-in renderer, the feed the updater reads at its first start, and the defaults. */
 void LT_Begin(ltStep_t step) {
     static bool started;
@@ -283,10 +280,7 @@ void LT_Begin(ltStep_t step) {
     Cvar_Set("cl_launcher_music", "1");
     Cvar_Set("cl_launcher_scale", "0");
     Cvar_Set("cl_update_check", "1");
-    Cvar_Set("cl_share", "0");
-    Cvar_Set("cl_share_allow", "");
-    Cvar_Set("cl_share_port", "9"); /* the discard port: no launcher at home shares there, so none joins a test's chooser */
-    NET_SetInterfaceHook(LT_NoNetworks);
+    LT_ShareReset();
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");

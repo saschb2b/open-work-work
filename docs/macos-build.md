@@ -94,6 +94,6 @@ MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgcon
   make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1 test-macos
 ```
 
-`make test-macos` runs the unit suites verified on Apple Silicon in CI (`test-core`, `test-update`, `test-mapsite`,
-`test-commands`, `test-mpq-compression`, `test-sound`, `test-mdx-texture`, `test-ui-canvas`, `test-renderer-fow`, and
+`make test-macos` runs the unit suites verified on Apple Silicon in CI (`test-core`, `test-update`, `test-lan-share`,
+`test-mapsite`, `test-commands`, `test-mpq-compression`, `test-sound`, `test-mdx-texture`, `test-ui-canvas`, `test-renderer-fow`, and
 `test-macos-packaging`).

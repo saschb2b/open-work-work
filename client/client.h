@@ -372,9 +372,8 @@ int CL_FontIndex(cstring_t fontName, uint32_t fontSize);
 void CL_UIMenuCommand(cstring_t command);
 bool CL_ImportDroppedMap(cstring_t disk_path);
 
-/* cl_setup.c - the system's picker: the launcher's game folder, the editor's map file (docs/editor/start-page.md),
- * the folder a copy from another computer goes into (docs/launcher-lan-share.md). False when cancelled or when no
- * picker is installed (a folder then opens the game's own browser). */
+/* cl_setup.c - the system's picker: the game folder, the editor's map file (docs/editor/start-page.md), a copy's place.
+ * False when cancelled or when no picker is installed (a folder then opens the game's own browser). */
 typedef enum { PICK_FOLDER, PICK_MAP, PICK_DEST, PICK_COUNT } clPick_t;
 bool CL_PickPath(clPick_t pick, string_t out, size_t out_size);
 

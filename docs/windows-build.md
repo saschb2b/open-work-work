@@ -78,8 +78,8 @@ Pass `OS=Windows_NT` to make in that case.
 ## Tests on Windows
 
 `make test-windows` runs the suites that build with the Windows CI flags and
-pass on Windows: `test-core`, `test-commands`, `test-mpq-compression`,
-`test-sound`, `test-mdx-texture` and `test-ui-canvas`. The
+pass on Windows: `test-core`, `test-lan-share`, `test-commands`, `test-mpq-compression`,
+`test-sound`, `test-mdx-texture`, `test-ui-canvas` and `test-renderer-fow`. The
 `windows` job in [ci.yml](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs
 `make BUILD=release FFMPEG=1 WERROR=1 test-windows` after the release build
 (MSYS2 MINGW64, the packages listed in that job) and uploads
