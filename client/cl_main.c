@@ -2167,13 +2167,13 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         fprintf(stderr, "CL_ConnectionlessPacket: server protocol %d does not match %d\n", protocol, BZ_PROTOCOL_VERSION);
         return;
     }
-    if (attempt && (cls.state != ca_connecting || attempt != cl_connect_attempt ||
-                    !NET_CompareAdr(from, &cls.netchan.remote_address))) return;
-    /* A map change's notice names no attempt. Only the host this guest plays on can send one, and it repeats it to a
-     * guest it takes for one that missed it (SV_AnnounceRestart): a copy that comes just after this guest has started
-     * again is that repeat, overtaken. */
-    if (!attempt && Netchan_IsSequenced(&cls.netchan) &&
-        (!NET_CompareAdr(from, &cls.netchan.remote_address) || cl_realtime < cl_restart_guard)) return;
+    /* Only this client's own server starts its session. A reply without an attempt was taken from any machine while
+     * that server was on loopback. */
+    if (!NET_CompareAdr(from, &cls.netchan.remote_address)) return;
+    if (attempt && (cls.state != ca_connecting || attempt != cl_connect_attempt)) return;
+    /* A map change's notice names no attempt. The host repeats it to a guest it takes for one that missed it
+     * (SV_AnnounceRestart): a copy that comes just after this guest has started again is that repeat, overtaken. */
+    if (!attempt && Netchan_IsSequenced(&cls.netchan) && cl_realtime < cl_restart_guard) return;
 
     /* Q2 resets the client at the new connection boundary. The server sends
      * the complete configstring/baseline stream again, so old media indices
@@ -2314,8 +2314,9 @@ TEST(client_session, a_repeated_connection_reply_confirms_the_lobby_map_again) {
 #endif
 
 static void CL_ReadPacketMessage(netadr_t const *from, sizeBuf_t *msg, int length) {
+    bool const from_server = NET_CompareAdr(from, &cls.netchan.remote_address);
     if ((from->type == NA_EOS || (cls.state != ca_disconnected && cls.netchan.remote_address.type == NA_EOS)) &&
-        !NET_CompareAdr(from, &cls.netchan.remote_address)) {
+        !from_server) {
         int32_t hdr = 0;
         if (length >= 4) memcpy(&hdr, msg->data, sizeof(hdr));
         /* the Internet rejoin row's host answering "info" (CL_OnlineRefresh), only out of band and only outside a game */
@@ -2323,7 +2324,7 @@ static void CL_ReadPacketMessage(netadr_t const *from, sizeBuf_t *msg, int lengt
         else fprintf(stderr, "CL_ReadPackets: rejected packet outside the connected Internet host\n");
         return;
     }
-    cl_last_packet_time = cl_realtime;
+    if (from_server) cl_last_packet_time = cl_realtime; /* any machine's packet kept a silent host from timing out */
     if (length >= 4) {
         int hdr;
 
@@ -2333,10 +2334,11 @@ static void CL_ReadPacketMessage(netadr_t const *from, sizeBuf_t *msg, int lengt
             return;
         }
     }
-    if (Netchan_IsSequenced(&cls.netchan)) {
-        /* Q2 netchan: only the connected server's sequenced packets count, and stale or duplicated ones are dropped. */
-        if (!NET_CompareAdr(from, &cls.netchan.remote_address) || !Netchan_Process(&cls.netchan, msg)) return;
-    }
+    /* Q2: only the connected server's packets count, and over UDP stale or duplicated ones are dropped. The sender was
+     * checked for a server on UDP alone. A client whose server is its own (a host's, a single player's, the menu's) is
+     * on loopback, and its UDP socket stays open after the LAN list: any machine's packet there was read as the
+     * server's, and so were the late copies of a host's goodbye. */
+    if (!from_server || (Netchan_IsSequenced(&cls.netchan) && !Netchan_Process(&cls.netchan, msg))) return;
     CL_ParseServerMessage(msg);
 }
 
@@ -2976,6 +2978,7 @@ TEST(client_session, a_loading_guest_waits_for_a_host_still_loading) {
     T_ASSERT(!CL_HostTimedOut());
     cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
 }
+#include "cl_packet_sender_test.inc"
 #endif
 
 /* Set up the netchan to point at a remote server and send an initial

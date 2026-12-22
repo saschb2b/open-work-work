@@ -271,14 +271,6 @@ float MSG_ReadFloat(sizeBuf_t *buf) {
     return value;
 }
 
-void MSG_ReadString(sizeBuf_t *buf, string_t value) {
-    for (int c = MSG_ReadByte(buf), i = 0;; c = MSG_ReadByte(buf), i++) {
-        value[i] = c;
-        if (c == 0)
-            break;
-    }
-}
-
 void MSG_ReadStringN(sizeBuf_t *buf, string_t value, int maxlen) {
     int i = 0;
     for (;;) {
@@ -439,6 +431,15 @@ static void MSG_WriteFields(sizeBuf_t *msg,
     }
 }
 
+/* A text field is used where it lies in the message. One the message ends in the middle of is no text: its end was
+ * looked for behind the message, and reading went on from there. */
+static cstring_t MSG_ReadText(sizeBuf_t *msg) {
+    cstring_t const text = (cstring_t)(msg->data + msg->readcount);
+    uint8_t const *end = memchr(text, 0, msg->cursize - msg->readcount);
+    msg->readcount = end ? (uint32_t)(end + 1 - msg->data) : msg->cursize;
+    return end ? text : "";
+}
+
 static void MSG_ReadFields(sizeBuf_t *msg,
                            void const *edict,
                            netField_t *fields,
@@ -466,17 +467,13 @@ static void MSG_ReadFields(sizeBuf_t *msg,
             case NFT_BYTE: *(uint8_t *)toF = (uint8_t)MSG_ReadByte(msg); break;
             case NFT_TEXT:
                 if (text_offsets) *toF = MSG_ReadLong(msg);
-                else {
-                    *((cstring_t *)toF) = (cstring_t)(msg->data + msg->readcount);
-                    while (*(msg->data+(msg->readcount++)));
-                }
+                else *((cstring_t *)toF) = MSG_ReadText(msg);
                 break;
             case NFT_DUPTEXT:
                 if (*((string_t *)toF)) {
                     MemFree(*((string_t *)toF));
                 }
-                *((cstring_t *)toF) = strdup((cstring_t)(msg->data + msg->readcount));
-                while (*(msg->data+(msg->readcount++)));
+                *((cstring_t *)toF) = strdup(MSG_ReadText(msg));
                 break;
             case NFT_VECTOR2: FOR_LOOP(i, 2) _float[i] = MSG_ReadFloat(msg); break;
             case NFT_BOX2: FOR_LOOP(i, 4) _float[i] = MSG_ReadFloat(msg); break;

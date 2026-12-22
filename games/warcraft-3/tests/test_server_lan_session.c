@@ -190,6 +190,7 @@ TEST(server_lan_session, online_mode_closes_udp_port_and_ignores_lan_info) {
     close(sock);
     SV_Shutdown();
     NET_Shutdown();
+    test_client_stubs_clear_cvars(); /* online_mode left on had a later test's server refuse its UDP guests */
 }
 
 TEST(server_lan_session, started_lobby_refuses_ordinary_remote_connect_and_keeps_session_id) {

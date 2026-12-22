@@ -868,11 +868,13 @@ static void CL_FogUnpackRun(uint32_t index, uint8_t value, uint32_t count, void 
 /* Apply one validated wire chunk and report whether the caller must publish the assembled texture. */
 static bool CL_ParseFogOfWar(sizeBuf_t *msg) {
     uint32_t flags = MSG_ReadByte(msg);
-    uint32_t width = MSG_ReadShort(msg);
-    uint32_t height = MSG_ReadShort(msg);
-    uint32_t first_row = MSG_ReadShort(msg);
-    uint32_t row_count = MSG_ReadShort(msg);
-    uint32_t payload_bytes = MSG_ReadShort(msg);
+    /* Unsigned shorts. As signed ones, two negative sizes multiplied to a grid of a few cells, and with a negative row
+     * count the runs went on far behind it. */
+    uint32_t width = (uint16_t)MSG_ReadShort(msg);
+    uint32_t height = (uint16_t)MSG_ReadShort(msg);
+    uint32_t first_row = (uint16_t)MSG_ReadShort(msg);
+    uint32_t row_count = (uint16_t)MSG_ReadShort(msg);
+    uint32_t payload_bytes = (uint16_t)MSG_ReadShort(msg);
     uint32_t plane_count = 0;
     uint32_t expected_bits;
     uint32_t decoded;
@@ -885,7 +887,7 @@ static bool CL_ParseFogOfWar(sizeBuf_t *msg) {
         plane_count++;
     }
     expected_bits = width * row_count * plane_count;
-    if (!plane_count || !width || !height || !(flags & FOW_MSG_RLE) ||
+    if (!plane_count || !width || !height || !(flags & FOW_MSG_RLE) || width * height > TERRAIN_MASK_MAX_CELLS ||
         first_row >= height || row_count > height - first_row ||
         payload_bytes > msg->cursize - msg->readcount)
     {

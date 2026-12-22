@@ -85,6 +85,11 @@ When the client searches LAN servers or starts a remote connection, it calls
 LAN lobby is hosted, the server socket opens on `game_port`, defaulting to
 `PORT_SERVER` (27910).
 
+The client socket stays open after the LAN list, also while the client plays on loopback. As in Quake 2, a client takes
+messages and `client_connect` from its own server alone, on loopback as over UDP and EOS (`cls.netchan.remote_address`,
+checked in `CL_ReadPacketMessage` and `CL_ConnectionlessPacket`). From any other machine it takes `info` alone, the LAN
+list's answer (`client_session.a_client_on_loopback_hears_its_own_server_alone`).
+
 UDP datagrams are sent raw, matching Quake 2.  An out-of-band packet begins
 with the normal `-1` message marker in the payload; there is no extra network
 length prefix. A sequenced packet larger than `NETCHAN_DATAGRAM_SIZE` (1400 bytes) leaves as several datagrams; see
@@ -489,6 +494,8 @@ bounded by `BZ_SIGNON_SIZE` (1400 bytes, leaving UDP/IP header room within a 150
 retains the engine message budget. `svc_mirror` asks for the next `configstrings <index>` or `baselines <index>`
 page. The final baseline reply is `precache`, which opens the client registration gate; registration then queues `begin`. Opening that
 gate at the first baseline request would let registration and gameplay overtake the remaining entity pages.
+The server runs these commands in `ss_game` alone (`in_game` in `server/sv_user.c`'s `ucmds`): a guest gets its player's
+entity from them, so in a lobby nothing it sends reaches the game (`server_lobby_commands.*`).
 The early loading presentation still puts its media before the eight binary loading-layout configstrings.
 
 `SV_SetConfigString` does not queue live resynchronization while `ss_loading`: every connecting client fetches

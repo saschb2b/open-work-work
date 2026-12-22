@@ -773,6 +773,9 @@ uiFrame_t const *SCR_ClearLayer(handle_t data, uint32_t layer) {
         ent->tex.coord[1] = 0xff;
         ent->tex.coord[3] = 0xff;
         MSG_ReadDeltaUIFrame(&msg, ent, nument, bits);
+        /* The parent is a 16-bit number from the host. One past the table was laid out as a frame all the same, and its
+         * rectangle was stored wherever the number found there pointed. */
+        if (ent->parent >= MAX_LAYOUT_OBJECTS) ent->parent = 0;
         if (msg.readcount + sizeof(uint8_t) > msg.cursize) {
             break;
         }
@@ -845,6 +848,7 @@ uiFrame_t const *SCR_ClearWindow(handle_t data) {
         uiFrame_t *ent = &frames[number];
         ent->tex.coord[1] = ent->tex.coord[3] = 0xff;
         if (!MSG_ReadDeltaUIWindowFrame(&msg, ent, number, bits) || msg.readcount >= msg.cursize) return frames;
+        if (ent->parent >= MAX_LAYOUT_OBJECTS) ent->parent = 0; /* past the table, as in SCR_ClearLayer */
         ent->text = ent->text ? text + (uint32_t)(uintptr_t)ent->text : NULL;
         ent->tooltip = ent->tooltip ? text + (uint32_t)(uintptr_t)ent->tooltip : NULL;
         ent->onclick = ent->onclick ? text + (uint32_t)(uintptr_t)ent->onclick : NULL;

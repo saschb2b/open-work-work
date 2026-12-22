@@ -1,0 +1,6 @@
+- **Other computers on your network can no longer interfere with a game you host.** While you hosted, or played alone
+  after opening the LAN list, your game took messages from any computer that could reach it. It now listens to its own
+  server alone.
+- **An overlong text from a host or a replay file no longer crashes your game.** It is cut to the room the game has.
+- **A guest in the lobby can no longer crash the host.** What a guest asks of a running game is refused until the map is
+  loaded.

@@ -179,7 +179,9 @@ void CL_RecordMessage(sizeBuf_t const *msg) {
  * a disconnect or the host's replay offer, which ends the recording (the host's own ended with the score screen). */
 void CL_RecordCommand(uint8_t cmd, uint32_t start) {
     if (!cl_rec.msg || cl_rec.state == CL_RECORD_IDLE || cl_rec.state == CL_RECORD_DONE) return;
-    if (cmd == svc_frame) cl_rec.framing = true, cl_rec.frame = start, cl_rec.datagram = start + CL_RECORD_FRAME_HEADER;
+    if (cmd == svc_frame)
+        cl_rec.framing = true, cl_rec.frame = start,
+        cl_rec.datagram = start + CL_RECORD_FRAME_HEADER, cl_rec.datagram_end = 0;
     if (cmd == svc_playerinfo && cl_rec.framing) cl_rec.datagram_end = start;
     if (cmd == svc_disconnect) CL_RecordEvents(start);
     if (cmd == svc_save_offer && start + 1 < cl_rec.msg->cursize && cl_rec.msg->data[start + 1] == GAME_STORAGE_REPLAY)
@@ -190,6 +192,12 @@ void CL_RecordCommand(uint8_t cmd, uint32_t start) {
  * snapshot is written, and the first opens the file. */
 void CL_RecordSnapshot(bool applied) {
     if (!cl_rec.msg || !cl_rec.framing) return;
+    /* The player part ends the game datagram. Without one, or behind a cut header, the datagram had the length of the
+     * snapshot before, which reached past the message, or a negative one. */
+    if (applied && cl_rec.datagram_end < cl_rec.datagram) {
+        fprintf(stderr, "CL_Record: frame %d came without its player; it is not in the replay\n", cl.frame.serverframe);
+        applied = false;
+    }
     if (applied && cl_rec.state == CL_RECORD_WAITING) CL_RecordOpen();
     if (cl_rec.state == CL_RECORD_ON) Replay_Tick(&cl_rec.rec, (uint32_t)cl.frame.servertime, (uint32_t)cl.frame.serverframe);
     CL_RecordEvents(cl_rec.frame);

@@ -331,3 +331,34 @@ TEST(server_replay_guest, a_guest_leaving_early_keeps_its_replay) {
     Replay_Free(&rp);
     srg_teardown();
 }
+
+/* A snapshot's player part ends its game datagram. No host leaves it out; one without it was recorded with the length
+ * the snapshot before had, bytes from behind the message among them. */
+TEST(server_replay_guest, a_snapshot_without_its_player_is_not_recorded) {
+    uint8_t data[64];
+    sizeBuf_t msg;
+    replay_t rp;
+    uint32_t recorded = 0;
+    srg_setup();
+    remove(srg_last_replay());
+    srg_signon();
+    srg_play(30);
+    uint32_t const time = (uint32_t)cl.frame.servertime + FRAMETIME;
+    SZ_Init(&msg, data, sizeof(data));
+    MSG_WriteByte(&msg, svc_frame);
+    MSG_WriteLong(&msg, cl.frame.serverframe + 1);
+    MSG_WriteLong(&msg, time);
+    MSG_WriteLong(&msg, -1);
+    MSG_WriteShort(&msg, 0); /* an empty game datagram */
+    MSG_WriteByte(&msg, svc_packetentities);
+    MSG_WriteEntityBits(&msg, 0, 0);
+    CL_ParseServerMessage(&msg);
+    T_EQ(cl.frame.servertime, time); /* the client takes it */
+    CL_RecordStop();
+    T_ASSERT(Replay_Load(&rp, srg_last_replay()));
+    FOR_EACH_ARRAY(replayEntry_t, e, rp.entries)
+        recorded += e->time == time && (e->type == REPLAY_REC_FRAME || e->type == REPLAY_REC_KEYFRAME);
+    T_EQ(recorded, 0u);
+    Replay_Free(&rp);
+    srg_teardown();
+}

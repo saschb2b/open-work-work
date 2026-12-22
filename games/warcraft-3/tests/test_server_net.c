@@ -743,6 +743,7 @@ TEST(server_net, signon_uses_game_owned_player_mapping) {
     sizeBuf_t command = { data, sizeof(data), 0, 0 };
     client_t *client;
     reset_server_state(1);
+    sv.state = ss_game;
     client = &svs.clients[0];
     client->state = cs_connected;
     client->playernum = 4;
@@ -2703,6 +2704,7 @@ TEST(server_net, udp_signon_without_baselines_disconnects_client) {
 
     T_EQ(svs.clients[0].state, cs_connected);
     remote = svs.clients[0].netchan.remote_address;
+    sv.state = ss_game;
     SZ_Clear(&msg);
     MSG_WriteString(&msg, "baselines");
     SV_ExecuteUserCommand(&msg, &svs.clients[0]);
