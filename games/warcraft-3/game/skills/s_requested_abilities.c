@@ -1467,20 +1467,8 @@ void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank) {
 static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool held) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level), original = caster->class_id;
     float duration = S_SpellDuration(spell->code, level, true);
-    float bonus_health = 0.0f;
-    heroability_t saved_rank = { .code = spell->code, .level = level };
+    float const bonus_health = metamorphosis_ability(spell->code) ? S_SpellData(spell->code, level, 5) : 0.0f;
     if (!form || duration <= 0.0f) return;
-    if (metamorphosis_ability(spell->code)) {
-        G_InitUnitState(caster);
-        FOR_LOOP(i, MAX_HERO_ABILITIES) {
-            if (caster->unit_state->ranks[i].code == spell->code && caster->unit_state->ranks[i].level) {
-                saved_rank = caster->unit_state->ranks[i];
-                level = saved_rank.level;
-                break;
-            }
-        }
-        bonus_health = S_SpellData(spell->code, level, 5);
-    }
     /* The thinker turns the form back, so it is taken before the morph: with the edict table full (issue #493) the
      * caster used to morph and then crash writing through G_Spawn's NULL; now it does not morph at all. */
     edict_t *thinker = G_Spawn();
@@ -1499,28 +1487,9 @@ static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool
             G_FreeEdict(thinker);
             return;
         }
-        static uint32_t const metamorphosis_abilities[] = {
-            MAKEFOURCC('A','E','m','b'), MAKEFOURCC('A','E','i','m'), MAKEFOURCC('A','E','e','v')
-        };
-        uint32_t rank_slot = MAX_HERO_ABILITIES;
-        FOR_LOOP(i, MAX_HERO_ABILITIES) {
-            if (caster->unit_state->ranks[i].code == spell->code || !caster->unit_state->ranks[i].level) {
-                rank_slot = i;
-                break;
-            }
-        }
-        if (rank_slot < MAX_HERO_ABILITIES) caster->unit_state->ranks[rank_slot] = saved_rank;
+        /* Fix (#3321): the Hero brings the skills it learned (G_HeroMorphTake). The stock demon forms were given Mana
+         * Burn, Immolation and Evasion besides, learned or not, and the Demon Hunter kept them after the form. */
         S_AuraProviderOwnershipChanged(caster);
-        /* These belong to the stock Demon Hunter forms only. Custom heroes can
-         * morph through an AEme alias into their own form, which authors its
-         * own hero list. overrides.added also outlives the
-         * morph, so granting them here would leak them to the base unit. */
-        if (form == MAKEFOURCC('E','d','m','m') || form == MAKEFOURCC('E','e','v','m')) {
-            FOR_LOOP(i, sizeof(metamorphosis_abilities) / sizeof(metamorphosis_abilities[0])) {
-                if (!G_ActorHasSkill(caster, GetClassName(metamorphosis_abilities[i])))
-                    G_ActorAddSkill(caster, metamorphosis_abilities[i]);
-            }
-        }
         /* Edmm reuses the Demon Hunter model; its alternate geosets and
          * attack/walk sequences are selected by the Required Animation Name. */
         G_AddUnitAnimationProperties(caster, "alternate", true);
