@@ -68,6 +68,22 @@ through `G_HeroApplyLevel` and puts the armor difference into `permanent_armor_b
 form needs no saved state of its own. Not measured: a form whose base life, armor or mana columns differ from the
 Hero's (the stock forms share them), and level-ups in a form. `wc3_hero_morph_stats.*` covers it.
 
+### A Hero keeps its skills in its form
+
+A Hero has the skills it learned, at their levels, and its unspent points, in its form and after it. Measured in 1.29.2
+with `tools/parity/probes/metamorphosis-skills.j` ([#3321](https://github.com/saschb2b/open-work-work/issues/3321)):
+
+| Hero | Level of Mana Burn, Immolation, Evasion before, in and after the form |
+|---|---|
+| Demon Hunter with Metamorphosis alone, Illidan with his | 0, 0, 0 |
+| Demon Hunter with Mana Burn 3 and Evasion 2 | 3, 0, 2 |
+| Demon Hunter that learns Immolation in the form | 0, 1, 0 from then on, and it burns |
+| Demon form made by `CreateUnit` at level 6 | 0, 0, 0 with 6 points |
+
+`immolation` is refused in the form until it is learned. An Alchemist and a Tinker keep theirs the same way.
+`G_HeroMorphTake` carries the ranks over. `metamorphosis_take` also gave the stock demon forms Mana Burn, Immolation
+and Evasion, and the Hero had them for good.
+
 ## Damage paths are intentionally distinct
 
 Status-owned modifier resolution visits the fixed status slots and their
