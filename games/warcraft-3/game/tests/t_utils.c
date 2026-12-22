@@ -11,6 +11,7 @@
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
 #include "../skills/s_channel_end.h"
+#include "../skills/s_hit_clock.h"
 #include "../skills/s_move_crowd.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
@@ -233,6 +234,9 @@ void reset_test_state(void) {
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
+    /* Who has regenerated in this frame, by entity number, serial and time, which all start over with each test: the
+     * Hero of wc3_paused_hero_regeneration missed 0.1 s after wc3_tranquility.timers_read_the_life_as_it_comes. */
+    S_BeginFrameRegen();
     G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
