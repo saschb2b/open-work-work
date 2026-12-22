@@ -224,11 +224,13 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
 void G_DeferFreeEdict(edict_t *ent) { G_QueueDeferredFree(ent, false); }
 
 void G_DeferScriptUnitRemoval(edict_t *ent) {
-    if (!G_IsDeferredFree(ent)) {
+    bool const first = !G_IsDeferredFree(ent);
+    if (first) {
         S_AttackTargetRemoved(ent); /* its attackers walk on to where it stands now (#1737) */
         G_EndJassUnitNumber(ent);
     }
     G_QueueDeferredFree(ent, true);
+    if (first) G_BotCaptainLost(ent, false); /* hidden by now, so that nobody takes it up again */
 }
 
 /* Complete queued JASS removals after entity iteration and before the next snapshot, the first removed first. */

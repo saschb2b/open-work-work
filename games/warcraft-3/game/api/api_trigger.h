@@ -794,7 +794,7 @@ uint32_t GetTriggerWidget(jass_t *j) {
      * all edicts, and the dispatcher passes the subject edict in as the context
      * unit (jass_executetrigger), so a death-registered trigger sees the dying
      * destructable here — e.g. SaveDyingWidget -> WidgetDropItem loot drops. */
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "widget");
+    return JassPushWidget(j, jass_getcontext(j)->unit);
 }
 
 uint32_t GetTriggerDestructable(jass_t *j) {

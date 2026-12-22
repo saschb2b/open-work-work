@@ -4,9 +4,9 @@
 group fights and home again. `CaptainIsHome`, `CaptainAtGoal` and `CaptainRetreating` answer for the captain, not for
 its units. Open Work Work had no such place and asked where the members stood, until
 [#2139](https://github.com/saschb2b/open-work-work/issues/2139): a captain that had lost its group was never home again,
-and community AIs such as AMAI wait for that ([below](#what-amai-does-with-it)). When a group turns home from a fight
-and which orders fire there is in [the captain, measured](player-ai-captain-measured.md). The natives themselves are in
-[player AI](player-ai.md).
+and community AIs such as AMAI wait for that ([below](#what-amai-does-with-it)). Whom it fights, what its group is told
+then and what ends that is in [its fight](player-ai-captain-fight.md), when it is outweighed and which orders fire in
+[the captain, measured](player-ai-captain-measured.md). The natives themselves are in [player AI](player-ai.md).
 
 ## Measured in 1.29.2
 
@@ -44,14 +44,14 @@ read from the widget that `AddAssault`'s `move` order names.
 
 ### In a fight
 
-`ai-captain-goal.j`, `ai-captain-again.j`, `ai-captain-next.j`, `ai-captain-pass.j`:
+[Its fight](player-ai-captain-fight.md) has whom it takes and what ends it. `ai-captain-goal.j`, `ai-captain-again.j`,
+`ai-captain-next.j`, `ai-captain-pass.j`:
 
-- Every half second it looks for an enemy within about 470: a Footman at 467, not at 479, a Farm at 470, not at 512,
-  paused units too. Its group gets `attack` at that place and the captain stops within 200 of it.
-- It follows its group to a target farther off (a Rifleman 765 away).
-- When the enemy dies, another one in reach is next. With none left every member gets `move` home and the captain runs
-  ahead of them at up to 522, with `CaptainRetreating` true. An enemy it has not taken yet does not count: when a Farm
-  died about 500 ahead of it, with a Ghoul of its group there already, it went on to its goal.
+- It walks to within 200 of the nearest enemy its group fights, at its group's pace, and follows it to a target farther
+  off (a Rifleman 765 away).
+- After its last kill it runs ahead of its group at up to 522, with `CaptainRetreating` true. An enemy it has not taken
+  yet does not count: when a Farm died about 500 ahead of it, with a Ghoul of its group there already, it went on to its
+  goal.
 - After `AttackMoveKill` it waits beside its target for as long as that lives, `CaptainAtGoal` true, and goes home when
   it is dead. A target that a trigger kills or removes while the captain is on its way still leaves it walking to the
   place. One that walks away gets the group sent after it once the captain has arrived where it was.
@@ -87,12 +87,13 @@ defence captain's, where [new units walk](player-ai-unit-homing.md), is the midd
 
 The state is `botCaptain_t` in `ai/bot_state.h`, and `ai/bot_captain.h` declares what the sources share:
 
-- `ai/g_bot_captain_walk.c`: the walk (`G_BotCaptainWalk`, once a frame before the script runs), the orders that go with
-  it and the three answers. The captain asks for the same flow field as its first living member, so it costs no route of
-  its own, and goes straight where that field ends.
+- `ai/g_bot_captain_walk.c`: the walk (`G_BotCaptainWalk`, once a frame before the script runs) and the answers. The
+  captain asks for the same flow field as its first living member, so it costs no route of its own, and goes straight
+  where that field ends.
+- `ai/g_bot_captain_orders.c`: what its group is told.
 - `ai/g_bot_captain_home.c`: the homes, `TeleportCaptain` and `ResetCaptainLocs`.
 - `ai/g_bot_assault.c`: who is in the group.
-- `ai/g_bot_captain.c`: when a hit or a death turns it home.
+- `ai/g_bot_captain.c`: [its fight](player-ai-captain-fight.md#in-the-engine).
 
 A running AI's captain is [saved](save-load.md) with its place, pace and target.
 
@@ -109,10 +110,6 @@ while one may still be out.
 
 ## Left open
 
-- On its way ours attack-moves its group and lets the units take what they meet. 1.29.2 sends the whole group with
-  `attack` at the enemy the captain takes ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
-- A retreating group never turns on its pursuers in ours
-  ([#1633](https://github.com/saschb2b/open-work-work/issues/1633)).
 - `SuicidePlayer` without `SetStagePoint` sent a wave 2057 from its target by a point of its own 680 short of it, and
   one from 1260 straight at it. How 1.29.2 chooses is not known. Ours goes straight.
 - `ClearCaptainTargets` changed nothing after `CaptainAttack`. After `AttackMoveKill` the group attacked the target's

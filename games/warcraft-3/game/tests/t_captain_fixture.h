@@ -125,5 +125,30 @@ static inline bool capt_all_ordered(cstring_t order) {
     return true;
 }
 
+/* The orders `unit` got since queue index `from`, by id, each once and with its x or "widget" for one on a widget. */
+static inline cstring_t capt_orders(edict_t const *unit, uint32_t from) {
+    static char text[128];
+    text[0] = '\0';
+    for (uint32_t i = from; i < level.events.write; i++) {
+        gameEvent_t const *evt = G_QueuedEvent(i);
+        char one[32] = "";
+        if (evt->edict != unit) continue;
+        if (evt->type == EVENT_UNIT_ISSUED_ORDER) snprintf(one, sizeof(one), "%d ", evt->value);
+        if (evt->type == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER)
+            snprintf(one, sizeof(one), "%d@%d ", evt->value, (int)evt->point.x);
+        if (evt->type == EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER) snprintf(one, sizeof(one), "%d:widget ", evt->value);
+        strlcat(text, one, sizeof(text));
+    }
+    return text;
+}
+
+/* Whether the order this member got last is this one, at this point. In a group order each member walks to its own place
+ * round the point. */
+static inline bool capt_issued(edict_t const *member, cstring_t order, float x, float y) {
+    vec2_t at;
+    return G_GetIssuedOrderId(member) == G_OrderId(order) && G_GetIssuedOrderPoint(member, &at) &&
+        Vector2_distance(&at, &MAKE(vec2_t, x, y)) < 1.0f;
+}
+
 #endif
 #endif

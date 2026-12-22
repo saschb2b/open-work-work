@@ -879,13 +879,15 @@ def main() -> int:
         recording = parser.add_mutually_exclusive_group()
         recording.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
         recording.add_argument("--ensure", action="store_true", help="measure twice only if the reference is absent")
-        parser.add_argument("--timeout", type=float, default=120.0, help="seconds each retail run may take")
     loop = sub.add_parser("loop", help="repeat build check, a test pattern and optional native probe replay")
     loop.add_argument("pattern", nargs="?", help="test glob. Omit all arguments to repeat the previous selection")
     loop.add_argument("probe", nargs="?", type=Path, help="optional probe name or file. Requires a recorded reference")
     loop.add_argument("--suite", choices=sorted(TEST_PROGRAMS), default="wc3-engine", metavar="SUITE",
                       help="test program (default wc3-engine)")
     loop.add_argument("--roc", action="store_true", help="run test with ROC data (test only, probes are TFT)")
+    for parser in (p, bench, loop):
+        parser.add_argument("--timeout", type=float, default=120.0,
+                            help="seconds each retail run may take, and the native replay past its own 360")
     for parser in (p, loop):
         parser.add_argument("--stock", default="Maps/(4)LostTemple.w3m",
                             help="stock map relative to WC3DATA, or the full path of a map under build/")

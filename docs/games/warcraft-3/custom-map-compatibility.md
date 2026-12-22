@@ -231,9 +231,9 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **Other fixed script registries (not hit in the sweep).** `level_locals_t` still holds these as fixed arrays
   saved by index, the shape the leaderboards had: timer dialogs (`MAX_TIMERDIALOGS` 64), multiboards
   (`MAX_MULTIBOARDS` 16, the board count, apart from the cell size above) and their item views (`MAX_MULTIBOARD_ITEMS`
-  256), hashtables (`MAX_HASHTABLES` 256), dialogs and buttons (512 and 2048), quests (256, 16 items each) and text
-  tags (100). A map that creates one of these per event without destroying it will hit the cap; check retail's own
-  limit (1.29.2 also caps hashtables and text tags) before growing one, and follow `G_EnsureLeaderboards`.
+  256), dialogs and buttons (512 and 2048) and quests (256, 16 items each). A map that creates one of these per event
+  without destroying it will hit the cap; check retail's own limit before growing one, and follow
+  `G_EnsureLeaderboards`. 1.29.2 caps [hashtables](hashtables.md#what-an-entry-holds) at 256 and text tags at 100 too.
 - **Text MDL models.** Troll and Elves' `w3i` loading model `war3mapImported\wallpaper-052512x512512x512.blp.mdl` is
   in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
   `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX

@@ -71,6 +71,15 @@ since: Ensnare on a worker between two chops
 ([#3179](https://github.com/saschb2b/open-work-work/issues/3179)) and a Wisp that waited for its Entangled Gold Mine
 ([race mechanics](race-mechanics.md#race-specific-gold-mining)).
 
+The same games once [the captain fights as one](player-ai-captain-fight.md), with both crashes fixed:
+
+| Race | Insane wins | Easy wins | Undecided (ahead by score) |
+|---|---|---|---|
+| Human | 1 (27:57) | 0 | 7 (Insane 5, Easy 2) |
+| Orc | 0 | 0 | 8 (Insane 7, Easy 1) |
+| Undead | 2 (27:38, 43:10) | 0 | 6 (Insane 3, Easy 3) |
+| Night Elf | 1 (17:04) | 1 (23:05) | 6 (Insane 2, Easy 4) |
+
 ## Tests
 
 `make test-oww-match` (`tests/test_oww_match.py`) covers the lobby commands, the rows, the count and the servers'

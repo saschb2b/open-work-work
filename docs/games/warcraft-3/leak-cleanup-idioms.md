@@ -65,8 +65,8 @@ effects, dialogs, buttons, multiboards, multiboard items, leaderboards, quests, 
 modifiers, hashtables, gamecaches, sounds, camera setups, timer dialogs, item pools, boolexprs, trigger
 conditions/actions, and events) receive a public ID from one `0x100000+` creation counter
 ([#1917](https://github.com/saschb2b/open-work-work/issues/1917)). A retired handle held in a script variable
-retains that ID without access to the old object or its replacement, including across save/load. A stale stored
-group or removed unit handle in a hashtable never aliases a later slot occupant. Once no variable or entry names a
+retains that ID without access to the old object or its replacement, including across save/load. A hashtable entry
+retains it too, but [loads as null](hashtables.md#when-an-entry-loads-as-null). Once no variable or entry names a
 destroyed object, [the next one gets its ID](handle-numbers.md#when-a-number-is-used-again), so a map that cleans up
 keeps its IDs low. An integer that kept the old ID can then find the new object's data.
 Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,

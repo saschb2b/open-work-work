@@ -104,8 +104,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
   - `parity NAME|FILE [--ensure|--record] [--timeout S] [--import PATH=FILE]`: use a name from `parity/probes/`
     or a file. Record twice on cache miss with `--ensure`, always with `--record`, otherwise replay
-    the saved retail observations (`oww_parity.py`), after `make build`. A retail run stops after `--timeout` seconds (120), so a probe
-    that writes its file later needs a larger one. `--import` writes a file into the map under PATH first (repeatable), e.g.
+    the saved retail observations (`oww_parity.py`), after `make build`. A retail run stops after `--timeout` seconds (120),
+    our replay after as many of game time but not under 360, so a probe that writes its file later needs a larger one.
+    `--import` writes a file into the map under PATH first (repeatable), e.g.
     `war3mapMisc.txt=build/misc.txt` for other gameplay constants. [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `tower-bench [--ensure|--record] [--misc FILE]` compares a generated TFT firing range with retail

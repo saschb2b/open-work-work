@@ -83,6 +83,8 @@ type timerdialog     extends agent
 type leaderboard     extends agent
 type dialog          extends agent
 type button          extends agent
+type trackable       extends agent
+type ability         extends agent
 
 // Cinematic skip regression uses the same event and local-player guards as campaign scripts.
 native GetTriggerEventId          takes nothing returns eventid

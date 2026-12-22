@@ -509,7 +509,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     }
     if (!will_reincarnate) {
         if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
-        G_BotCaptainKilled(self);
+        G_BotCaptainLost(self, true);
         G_PublishLeaveOrders(self); /* "undefend" right before the death events, reading level 1 (#3199) */
         G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
         G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);

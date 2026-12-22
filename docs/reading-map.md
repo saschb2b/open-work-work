@@ -132,6 +132,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |
 | WC3 game save/load format, Hero walk diagnostic, `F_CFUNCTION` C callbacks, and `field_t` synchronization | [docs/games/warcraft-3/save-load.md](games/warcraft-3/save-load.md) |
 | WC3 handle numbers (`GetHandleId`): the first number, players, placed trees, what each native takes, when a number is used again, measured | [docs/games/warcraft-3/handle-numbers.md](games/warcraft-3/handle-numbers.md) |
+| WC3 hashtables (`InitHashtable`): what an entry holds, when it loads as null, per-player values, flush order, limits and saves, measured | [docs/games/warcraft-3/hashtables.md](games/warcraft-3/hashtables.md) |
 | WC3 `Preload`/`PreloadGenEnd` files in CustomMapData: the record, retail's text (1.29.2 measured), probe traces | [docs/games/warcraft-3/preload-files.md](games/warcraft-3/preload-files.md) |
 | WC3 HUD texture/font indices vs names across `SV_Map` / save-load | [docs/games/warcraft-3/hud-media.md](games/warcraft-3/hud-media.md) |
 | WC3 fog states, scripted reveals, fog modifiers, shared vision, cinematic separation | [docs/games/warcraft-3/fog-and-cinematics.md](games/warcraft-3/fog-and-cinematics.md) |
@@ -364,6 +365,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Where 1.29.2 sends a computer's unit a script made: the walk to its town, the gathering there with `AImove`, order 851974 | [docs/games/warcraft-3/player-ai-unit-homing.md](games/warcraft-3/player-ai-unit-homing.md) |
 | Which computer units harvest passes, build orders and captains leave to a script: released with `RemoveGuardPosition`, hidden or on its order; what AMAI needs of them | [docs/games/warcraft-3/player-ai-released-units.md](games/warcraft-3/player-ai-released-units.md) |
 | Where a computer's attack captain is: its own walk, `CaptainIsHome`, `CaptainAtGoal`, `CaptainIsFull`, what `InitAssault`, `AddAssault`, `AttackMoveKill` and `SuicidePlayer` change, its home | [docs/games/warcraft-3/player-ai-captain-walk.md](games/warcraft-3/player-ai-captain-walk.md) |
+| Whom a computer's attack captain fights, what its group is told, what ends the fight, `CaptainInCombat` | [docs/games/warcraft-3/player-ai-captain-fight.md](games/warcraft-3/player-ai-captain-fight.md) |
 | What 1.29.2's engine does with a computer's attack captain (retreat, home after the goal, order events) and with `SetDefendPlayer`, measured | [docs/games/warcraft-3/player-ai-captain-measured.md](games/warcraft-3/player-ai-captain-measured.md) |
 | Where a computer builds: rings round the point between hall and mine, the clearances, the measured runs | [docs/games/warcraft-3/ai-build-site.md](games/warcraft-3/ai-build-site.md) |
 | Where a computer's expansion hall goes, and how close to a Gold Mine a Town Hall may stand (768), measured | [docs/games/warcraft-3/ai-expansion-site.md](games/warcraft-3/ai-expansion-site.md) |

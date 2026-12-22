@@ -3,28 +3,36 @@
  *
  * A number has one count for its object and one for each variable, argument, array element and hashtable entry set to
  * it. At zero it is free, and the last one that came free goes to the next object. A destroyed object gives up its own
- * count at the next step of 1.29.2's clock. handle-reuse.j, -when, -globals and -events measured all of this. */
+ * count at the next step of 1.29.2's clock. handle-reuse.j, -when, -globals and -events measured all of this.
+ *
+ * Its end also decides from when a hashtable gives null for the object, which is another moment for most of them
+ * (hashtable-ended.j, hashtable-ended-when.j). */
 
 #include "script/handle_reuse.h"
 #include "script/handle_ids.h"
 #include "script/region_walk.h"
+#include "core/g_timer.h"
 #include "jass/jass.h"
 
-#define BZ_JASS_NUMBERS_MAX (1u << 22) // numbers with a count; 32 MB for a map that leaks four million handles, whose
+#define BZ_JASS_NUMBERS_MAX (1u << 22) // numbers with a count; 64 MB for a map that leaks four million handles, whose
                                        // later ones are given only once
-#define BZ_JASS_STEP_MS 5u // ms; the clock steps at which 1.29.2 clears what scripts destroyed (handle-reuse-globals.j "start")
-#define BZ_JASS_EFFECT_HOLD_MS 5000u // ms; how much later a destroyed effect goes (handle-reuse-globals.j "destroyed-effect")
+#define BZ_JASS_STEP (5u * TIMER_TICKS_PER_MS) // ticks; the clock steps at which 1.29.2 clears what scripts destroyed
+                                               // (handle-reuse-globals.j "start")
+#define BZ_JASS_EFFECT_HOLD (5000u * TIMER_TICKS_PER_MS) // ticks; how much later a destroyed effect goes
+                                                         // (handle-reuse-globals.j "destroyed-effect")
+#define BZ_JASS_ORDER_BITS 28 // bits; the start order below a moment's tick, for 268 million starts; number_moment
 #define BZ_JASS_LIST_MIN 16u // entries; first size of a list, which then doubles
 
 typedef struct {
     uint32_t holders : 31; /* 0: free, or lost for good (G_LoseTriggerActions) */
     uint32_t ended : 1;    /* its object was destroyed, so the object's own count goes or has gone */
     uint32_t life;         /* objects it was given to so far; counts of a former one's values are ignored */
+    uint64_t gone_at;      /* number_moment; from then on a hashtable gives null for the object, UINT64_MAX: never */
 } numberOwner_t;
 
 typedef struct {
     jassNumber_t number;
-    uint32_t at; /* ms; when its object's own count goes; 0 in the lists without a time */
+    uint64_t at; /* ticks (G_TimerMoment); when its object's own count goes; 0 in the lists without a time */
 } numberEntry_t;
 
 /* In the order of `at`. `ending` is taken from `first` on and `free` from its end. */
@@ -33,8 +41,9 @@ typedef struct {
     uint32_t first, capacity;
 } numberList_t;
 
-/* What ends at one step goes in the order of the calls, but 1.29.2 clears removed units after everything else. */
-enum { ENDING_OBJECTS, ENDING_UNITS, ENDING_EFFECTS, ENDING_COUNT };
+/* What ends at one step goes in the order of the calls, but 1.29.2 clears removed units with what they carry after
+ * everything else, and then the events and conditions of destroyed triggers (hashtable-ended.j "number of the"). */
+enum { ENDING_OBJECTS, ENDING_UNITS, ENDING_PARTS, ENDING_EFFECTS, ENDING_COUNT };
 
 static struct {
     ARRAY(numberOwner_t, owners); /* by id - JASS_OBJECT_ID_FIRST */
@@ -42,13 +51,21 @@ static struct {
     numberList_t free;                 /* the last one is given first */
     numberList_t ending[ENDING_COUNT]; /* the own counts of destroyed objects until their step */
     numberList_t events[MAX_TRIGGERS]; /* by trigger slot: its registrations' numbers in their order */
-    uint32_t due;                      /* ms; at or before the first of `ending` */
+    uint64_t due;                      /* ticks; at or before the first of `ending` */
     uint32_t newest;                   /* the number given last, until it is taken back */
     bool reused;                       /* whether that one came out of `free` */
 } numbers;
 
-/* Scripts run inside the timer pass at the time of their timer, else at the frame's. */
-static uint32_t number_time(void) { return level.timer_at ? level.timer_at : level.time; }
+/* The next step of 1.29.2's clock, in ticks. */
+static uint64_t number_step(void) { return (G_TimerMoment() / BZ_JASS_STEP + 1) * BZ_JASS_STEP; }
+
+/* When a timer runs: those of one tick run in the order of their starts. What is no timer's callback has order 0. */
+static uint64_t number_moment(uint64_t tick, uint64_t order) { return (tick << BZ_JASS_ORDER_BITS) + order; }
+
+/* When a timer started now with `ticks` would run. */
+static uint64_t number_after(uint32_t ticks) {
+    return number_moment(G_TimerMoment() + ticks, level.last_timer_start_order + 1);
+}
 
 static void list_add(numberList_t *list, numberEntry_t entry) {
     uint32_t const left = ARRAY_COUNT(list->items) - list->first;
@@ -102,7 +119,9 @@ static void number_give(uint32_t id) {
         }
     }
     ARRAY_COUNT(numbers.owners) = MAX(ARRAY_COUNT(numbers.owners), index + 1);
-    numbers.owners[index] = (numberOwner_t){ .holders = 1, .life = numbers.owners[index].life + 1 };
+    numbers.owners[index] = (numberOwner_t){
+        .holders = 1, .life = numbers.owners[index].life + 1, .gone_at = UINT64_MAX
+    };
 }
 
 /* One count less. Gives back what counted it when that was the last. */
@@ -116,7 +135,7 @@ static numberOwner_t *number_drop(jassNumber_t number) {
 /* Take the own counts whose step has come. Every count and every new object asks first, so the free numbers are always
  * in the order 1.29.2 has them. */
 static void number_settle(void) {
-    uint32_t const now = number_time();
+    uint64_t const now = G_TimerMoment();
     while (numbers.due <= now) {
         numberList_t *line = NULL;
         FOR_LOOP(i, ENDING_COUNT) {
@@ -124,16 +143,17 @@ static void number_settle(void) {
             if (other->first == ARRAY_COUNT(other->items)) continue;
             if (!line || other->items[other->first].at < line->items[line->first].at) line = other;
         }
-        numbers.due = line ? line->items[line->first].at : UINT32_MAX;
+        numbers.due = line ? line->items[line->first].at : UINT64_MAX;
         if (numbers.due <= now) number_drop(line->items[line->first++].number);
     }
 }
 
-static void number_end(uint32_t id, uint32_t line) {
+/* Its own count goes at the next step. Hashtables give null for it from `gone_at` on, a number_moment. */
+static void number_end(uint32_t id, uint32_t line, uint64_t gone_at) {
     jassNumber_t const number = number_current(id);
     numberOwner_t *const owner = number_owner(number);
-    uint32_t const step = (number_time() / BZ_JASS_STEP_MS + 1) * BZ_JASS_STEP_MS;
-    uint32_t const at = line == ENDING_EFFECTS ? step + BZ_JASS_EFFECT_HOLD_MS : step;
+    uint64_t const at = number_step() + (line == ENDING_EFFECTS ? BZ_JASS_EFFECT_HOLD : 0);
+    if (owner) owner->gone_at = MIN(owner->gone_at, gone_at); /* a script can remove a used up item too */
     if (!owner || owner->ended) return;
     owner->ended = true;
     list_add(numbers.ending + line, (numberEntry_t){ .number = number, .at = at });
@@ -168,8 +188,9 @@ void G_ReturnNewestJassObjectId(uint32_t *script_id) {
     numbers.newest = *script_id = 0;
 }
 
-void G_EndJassNumber(uint32_t id) { number_end(id, ENDING_OBJECTS); }
-void G_EndJassEffectNumber(uint32_t id) { number_end(id, ENDING_EFFECTS); }
+void G_EndJassNumber(uint32_t id) { number_end(id, ENDING_OBJECTS, 0); }
+void G_SpendJassNumber(uint32_t id) { number_end(id, ENDING_OBJECTS, UINT64_MAX); }
+void G_EndJassEffectNumber(uint32_t id) { number_end(id, ENDING_EFFECTS, number_after(BZ_JASS_EFFECT_HOLD)); }
 
 /* The same for a number that may have gone to another object since. */
 static void number_end_value(jassNumber_t number) {
@@ -186,17 +207,20 @@ void G_LoseTriggerActions(trigger_t *trigger) {
 }
 
 /* A sleeping thread that answers the object keeps its number longer. */
-static void number_end_answered(handle_t object, uint32_t id, uint32_t line) {
-    number_end(id, line);
+static void number_answered(handle_t object, uint32_t id) {
     if (level.vm) jass_holdthreads(level.vm, object, number_current(id));
 }
 
+/* 1.29.2 clears a removed unit as if RemoveUnit had started a timer of 0.0 for it: the same function and every timer
+ * started before still load it from a hashtable (hashtable-ended-when.j). */
 void G_EndJassUnitNumber(edict_t *unit) {
+    uint64_t const gone_at = number_after(1);
     FOR_LOOP(i, MAX_INVENTORY) {
         edict_t const *item = G_InventoryItem(unit, i);
-        if (item && G_ItemState(item)->carrier == unit) G_EndJassNumber(item->script_id);
+        if (item && G_ItemState(item)->carrier == unit) number_end(item->script_id, ENDING_UNITS, gone_at);
     }
-    number_end_answered(unit, unit->script_id, ENDING_UNITS);
+    number_end(unit->script_id, ENDING_UNITS, gone_at);
+    number_answered(unit, unit->script_id);
 }
 
 void G_JoinJassEvent(trigger_t const *trigger, event_t const *event) {
@@ -204,12 +228,17 @@ void G_JoinJassEvent(trigger_t const *trigger, event_t const *event) {
     list_add(numbers.events + (trigger - level.triggers), (numberEntry_t){ .number = number_current(event->script_id) });
 }
 
+/* Its events and conditions go at the step itself, their entries in hashtables with their numbers. */
 void G_EndJassTriggerNumbers(trigger_t *trigger) {
     numberList_t *const events = numbers.events + (trigger - level.triggers);
-    number_end_answered(trigger, trigger->script_id, ENDING_OBJECTS);
-    FOR_EACH_ARRAY(numberEntry_t const, event, events->items) number_end_value(event->number);
+    uint64_t const gone_at = number_moment(number_step(), 0);
+    G_EndJassNumber(trigger->script_id);
+    number_answered(trigger, trigger->script_id);
+    FOR_EACH_ARRAY(numberEntry_t const, event, events->items)
+        if (number_owner(event->number)) number_end(event->number.id, ENDING_PARTS, gone_at);
     list_free(events);
-    FOR_EACH_LIST(gTriggerCondition_t const, condition, trigger->conditions) G_EndJassNumber(condition->script_id);
+    FOR_EACH_LIST(gTriggerCondition_t const, condition, trigger->conditions)
+        number_end(condition->script_id, ENDING_PARTS, gone_at);
 }
 
 /* The object still lives and nothing names it by this number any more, which 1.29.2 gives to the next one all the same:
@@ -236,6 +265,12 @@ static void number_let_go(jassNumber_t number, handle_t value, cstring_t type) {
     if (owner && !owner->ended) number_lost(number.id, value, type);
 }
 
+static bool number_gone(jassNumber_t number, bool ended) {
+    uint32_t const index = number.id - JASS_OBJECT_ID_FIRST;
+    if (index >= ARRAY_COUNT(numbers.owners) || numbers.owners[index].life != number.life) return ended;
+    return number_moment(G_TimerMoment(), level.timer_order) >= numbers.owners[index].gone_at;
+}
+
 jassNumbers_t const jass_numbers = {
     .Of = G_JassHostObjectId,
     .Slot = G_JassNumberSlot,
@@ -245,6 +280,7 @@ jassNumbers_t const jass_numbers = {
     .Hold = number_hold,
     .Drop = number_let_go,
     .End = number_end_value,
+    .Gone = number_gone,
 };
 
 void G_ClearJassNumbers(void) {

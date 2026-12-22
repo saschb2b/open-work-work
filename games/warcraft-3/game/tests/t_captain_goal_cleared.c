@@ -31,8 +31,7 @@ static bool cgc_home_at_last_kill(int foes, bool *early) {
         FOR_LOOP(i, foes) left += foe[i]->health.value > 0;
         if (left == alive) continue;
         edict_t *member = captain->units[0];
-        bool home = member->currentmove && member->currentmove->proc == CAbilityMove && member->goalentity &&
-            fabsf(member->goalentity->s.origin2.x - CAPT_HOME) < 1.0f;
+        bool home = member->currentmove && member->currentmove->proc == CAbilityMove && capt_issued(member, "move", CAPT_HOME, 0);
         alive = left;
         if (left == 0) {
             float x[4];

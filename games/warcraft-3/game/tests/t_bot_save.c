@@ -91,7 +91,7 @@ TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
     capt_run(2000);
     G_BotInitAssault(player);
     T_ASSERT(!G_BotAddAssault(player, 4, CAPT_FOOT));
-    captain->fresh = captain->engaged = true; /* by hand: this captain has been out and has no enemy in reach yet */
+    captain->fresh = true; /* by hand: this captain has been out */
     botCaptain_t const saved = *captain;
     T_ASSERT(saved.at.x > CAPT_BASE + 400);
     T_ASSERT(WriteGame(file));
@@ -106,7 +106,7 @@ TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
     T_EQ(captain->target, foe);
     T_EQ(captain->born, foe->spawn_time);
     T_ASSERT(captain->called && !captain->full);
-    T_ASSERT(captain->fresh && captain->engaged);
+    T_ASSERT(captain->fresh && !captain->foe);
     T_FEQ(captain->at.x, saved.at.x, 0.001f);
     T_FEQ(captain->pace, saved.pace, 0.001f);
     T_FEQ(captain->home_widget.x, saved.home_widget.x, 0.001f);
@@ -114,6 +114,34 @@ TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
     capt_run(1000);
     T_EQ(G_GetCurrentOrderId(late), G_OrderId("AImove"));
     T_FEQ(captain->at.x, saved.at.x + late->unitinfo.MoveSpeed, 30.0f); /* a frame's step more or less */
+    G_BotShutdown();
+}
+
+/* A fight is the captain's own as well: whom it took, since when nobody struck, and where its script sent it meanwhile. */
+TEST(wc3_bot_save, a_captain_fights_on_after_a_load) {
+    cstring_t file = Test_TempPath("bot-captain-fight.bin");
+    player_t *player = capt_camp(2);
+    botCaptain_t *captain = level.bots[CAPT_BOT].captains + BOT_CAPTAIN_ATTACK;
+    edict_t *foe = capt_unit(CAPT_BASE + 300, 0, CAPT_FOE);
+    capt_run(2000);
+    T_EQ(captain->foe, foe);
+    G_BotCaptainAttack(player, 0, 0);
+    botCaptain_t const saved = *captain;
+    T_ASSERT(saved.apart && saved.blow > saved.turned && saved.turned);
+    T_ASSERT(WriteGame(file));
+    G_BotShutdown();
+    T_NULL(captain->foe);
+    T_ASSERT(ReadGame(file));
+    remove(file);
+    T_EQ(captain->foe, foe);
+    T_EQ(captain->foe_born, foe->spawn_time);
+    T_FEQ(captain->foe_at.x, saved.foe_at.x, 0.001f);
+    T_EQ(captain->blow, saved.blow);
+    T_EQ(captain->turned, saved.turned);
+    T_ASSERT(captain->apart && G_BotCaptainInCombat(player, true));
+    G_SetHealth(foe, 0);
+    unit_die(foe, NULL);
+    T_ASSERT(!G_BotCaptainInCombat(player, true));
     G_BotShutdown();
 }
 #endif
