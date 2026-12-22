@@ -39,12 +39,18 @@ endcast, the last letter of the ability, seconds from the order):
 | `Awrs` on cooldown | `order Hs Fs Ns Hg Cg`, 0.5 `Eg`, 1.17 `Fg Ng` |
 | both on cooldown | refused, no event |
 
+Two Wind Walks (`AOwk`, `ANwk`) or two Divine Shields (`AHds`, `ACds`), which have no cast point, are not both cast: one
+order spent the mana of one, and of the shields it was the one added last (`tools/parity/probes/own-buff-recast.j`). Ours
+casts both ([#3344](https://github.com/saschb2b/open-work-work/issues/3344)).
+
 ## Every ability has its own cooldown
 
 `Aslo` was cast 2.5 s after `ACsw`, whose cooldown is 8 s, though both are made from `Aslo`. Open Work Work kept
 cooldowns by the base ability, so two spells a map made from one, such as two Channels, shut each other off. A
 cooldown now belongs to the ability's own code. [Engineering Upgrade](goblin-tinker.md)'s replacements still
-keep the cooldown of the ability they replace, and items share by their `cooldownID`.
+keep the cooldown of the ability they replace, and items share by their `cooldownID`. In 1.29.2 an item does not share
+with a Hero's own spell of that code: a Potion of Divinity (`AHds`) leaves the Paladin's Divine Shield ready, and the
+other way round. Ours shuts both off ([#3345](https://github.com/saschb2b/open-work-work/issues/3345)).
 
 ## In the code
 

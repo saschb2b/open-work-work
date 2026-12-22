@@ -1,0 +1,18 @@
+# The script of input-own-buff.j at 1024x768: the card of each unit 5 s after its order, its cooldown reset. Wind Walk
+# is also taken with its cooldown still running, and the creeps' Divine Shield once it is over.
+wait 2
+move 500 150
+console s1; wait 1; shot 01-cooldown; wait 4; shot 01-windwalk; wait 3
+console s2; wait 5; shot 02-creepwindwalk; wait 3
+console s3; wait 5; shot 03-divineshield; wait 3
+console s4; wait 5; shot 04-avatar; wait 3
+console s5; wait 5; shot 05-berserk; wait 3
+console s6; wait 5; shot 06-roar; wait 3
+console s7; wait 5; shot 07-mirrorimage; wait 3
+console s8; wait 5; shot 08-chemicalrage; wait 3
+console s9; wait 5; shot 09-metamorphosis; wait 3
+console s10; wait 5; shot 10-locustswarm; wait 3
+console s11; wait 5; shot 11-bladestorm; wait 3
+console s12; wait 5; shot 12-creepshield; wait 7; shot 12-over; wait 1
+console s13; wait 5; shot 13-creepavatar; wait 3
+console s14; wait 5; shot 14-potion; wait 3

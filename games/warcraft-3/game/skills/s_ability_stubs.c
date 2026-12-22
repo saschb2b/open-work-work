@@ -522,6 +522,25 @@ static void AbilityFrostArmor_Execute(edict_t *caster, spellTarget_t st, ability
     }
 }
 
+/* A Divine Shield lasts as long as its buff, whose rawcode is the thinker's damage. One that got no buff has 0 there
+ * and lasts until the thinker's spawn_time. */
+static bool divine_shield_lasts(edict_t *caster, edict_t const *thinker) {
+    heroabilitystatus_t const *status = thinker->damage ? unit_findstatus(caster, thinker->damage) : NULL;
+    if (!thinker->damage) return G_Time() < thinker->spawn_time;
+    return status && (!status->timestamp || status->timestamp > G_Time());
+}
+
+/* The thinker of the shield that `code` put on the caster and that is still on; with 0, of anyone's. */
+static edict_t *divine_shield_on(edict_t *caster, uint32_t code) {
+    if (!caster || !S_UnitInvulnerable(caster)) return NULL;
+    FILTER_EDICTS(ent, ent->inuse && ent->think == divine_shield_think && (!code || ent->class_id == code) &&
+                  S_SpellChannelOwner(ent) == caster && divine_shield_lasts(caster, ent)) return ent;
+    return NULL;
+}
+
+/* Fix (#3315): the shield ends with its buff. It ran for its own time, so a script that took BHds away left the unit
+ * invulnerable where 1.29.2 lets it be hurt at once (own-buff-recast.j), and the second of two shields took the first
+ * one's invulnerability for the unit's own and gave it back for good. */
 void divine_shield_think(edict_t *ent) {
     edict_t *caster = S_SpellChannelOwner(ent);
 
@@ -529,21 +548,23 @@ void divine_shield_think(edict_t *ent) {
         G_FreeEdict(ent);
         return;
     }
-    if (G_Time() < ent->spawn_time) return;
+    if (divine_shield_lasts(caster, ent)) return;
     /* Preserve innate/scripted invulnerability; independent status contributors
      * remain authoritative through unit_hasstatusstate after this thinker ends. */
     G_SetUnitFlag(caster, UNIT_FLAG_INVULNERABLE, ent->resources);
+    G_InvalidateUnitCommands(caster);
     G_FreeEdict(ent);
 }
 
 /* Name=Divine Shield
  * Ubertip="Makes the Paladin invulnerable to damage for <AHds,Dur1> seconds."
  */
-BZ_SIMPLE_SPELL_PROC(AbilityDivineShield) {
+static void divine_shield_execute(edict_t *caster, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float duration = MAX(0.1f, S_SpellDuration(spell->code, level, true));
     cstring_t buff = S_SpellBuffId(spell->code, level);
-    edict_t *thinker = S_SpellIdentityThinker(caster, 0, NULL);
+    edict_t const *other = divine_shield_on(caster, 0);
+    edict_t *thinker = S_SpellIdentityThinker(caster, spell->code, NULL);
     heroabilitystatus_t *status;
 
     if (!thinker) return;
@@ -556,12 +577,32 @@ BZ_SIMPLE_SPELL_PROC(AbilityDivineShield) {
     else if ((!buff || !*buff || !strcmp(buff, "-") || !strcmp(buff, "_")) &&
              spell->code == MAKEFOURCC('A','p','s','h')) buff = "Bpsh";
 #endif
-    thinker->resources = G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE);
+    thinker->resources = other ? other->resources : G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE);
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
     G_SetUnitFlag(caster, UNIT_FLAG_INVULNERABLE, true);
     thinker->think = divine_shield_think;
     status = buff && strlen(buff) >= 4 ? S_SpellApplyTimedStatus(caster, buff, level, duration) : NULL;
     if (status) unit_status_enabletargetart(caster, status, "origin");
+    thinker->damage = status ? status->code : 0;
+    G_InvalidateUnitCommands(caster);
+}
+
+/* Fix (#3315): 1.29.2 refuses a Divine Shield while the one before is on, by the ability that cast it: a potion's
+ * shield leaves the Paladin's own ready. Ours took it every time its cooldown had been reset. */
+BZ_ABILITY_PROC(CAbilityDivineShield) {
+    uint32_t const code = call && call->item ? call->item->code : 0;
+    switch (msg) {
+    case A_SPELL_RUNNING:
+        return code && divine_shield_on(ent, code);
+    case A_VALIDATE:
+        return code && !divine_shield_on(ent, code) && CAbilitySimpleSpell(ent, msg, call);
+    case A_EXECUTE:
+        if (!code) return false;
+        divine_shield_execute(ent, call->item);
+        return true;
+    default:
+        return CAbilitySimpleSpell(ent, msg, call);
+    }
 }
 
 /* Phase Shift is unavailable while the Faerie Dragon's Mana Flare status locks orders. */

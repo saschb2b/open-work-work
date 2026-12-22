@@ -1060,6 +1060,7 @@ typedef enum {
     A_COMMAND,          /* Command card: begin the ability through call->entity; return handled. */
     A_TOGGLE_ON,        /* Command card: return whether ent currently uses its alternate/off button. */
     A_VALIDATE,         /* Spell pipeline: validate call->target before spending resources; return allowed. */
+    A_SPELL_RUNNING,    /* Command card: ent's last cast of call->item still runs, which A_VALIDATE refuses another for. */
     A_EXECUTE,          /* Spell pipeline: apply the effect to call->target; return whether it executed. */
     A_ITEM_USE,         /* Inventory click: apply an immediate item effect; return success for charge use. */
     A_ITEM_ADD,         /* Inventory pickup: apply this item's authored passive modifier. */

@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 319 (browser 179) keeps the ability and the buff of a running Divine Shield in its thinker's `class_id` and
+`damage` ([a spell that is still on](command-card-layout.md#a-spell-that-is-still-on), #3315).
+Regression: `wc3_spell_running.a_save_keeps_a_divine_shield_held`.
+
 Version 318 (browser 178) adds `cargo_t.muted`, an Orc Burrow that lost its attack
 ([seats and the attack](orc-burrows.md#seats-and-the-attack), #3311).
 Regression: `wc3_burrow_seats.a_save_keeps_a_burrow_disarmed`.
