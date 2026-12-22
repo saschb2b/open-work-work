@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 #include "units/script_order.h"
 
 /* Which of a unit's abilities answer an order, and the order offered to one after the other (#3128).
@@ -120,6 +121,19 @@ bool S_IssueOrderSpells(spellOrder_t const *o) {
         if (level.events.write != mark) return false;
     }
     return false;
+}
+
+/* The button of a form: every selected unit of the subgroup gets the order that turns it to its other form. Fix (#3293):
+ * the click of Burrow, Submerge and Stone Form cast without an order, so its spell events read none. True when a unit
+ * took it. */
+bool S_FormCommand(edict_t *clent, edict_t *lead, uint32_t code) {
+    uint32_t const type = lead->class_id; /* read first: the lead may turn before the others */
+    cstring_t const order = S_ToggleOrder(code, type != S_SpellUnitId(code, MAX(1u, S_SpellLevel(lead, code))));
+    bool any = false;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, unit)
+        if (unit->class_id == type && G_UnitAbilityLevel(unit, code)) any |= unit_issueimmediateorder(unit, order);
+    if (any) G_RefreshCommandCardPreservingMode(clent);
+    return any;
 }
 
 /* The orders 1.29.2 takes again while the cast they began lasts, its backswing too: the native answers true, nothing is

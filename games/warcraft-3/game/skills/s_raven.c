@@ -194,14 +194,6 @@ bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type) {
            previous_type == form.base_type && unit->class_id == form.raven_type;
 }
 
-/* An order for the form the unit is in changes nothing and is taken; the other goes on to the shared cast, which
- * turns the unit to the form it is not in. */
-static bool raven_order_done(edict_t *unit, uint32_t code, cstring_t order) {
-    ravenForm_t form;
-    return raven_form_data(unit, code, &form) &&
-           unit->class_id == (!strcmp(order, raven_orders[0]) ? form.raven_type : form.base_type);
-}
-
 static void raven_command(edict_t *ent, uint32_t code) {
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, unit)
         unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit, code) ? 1 : 0]);
@@ -216,7 +208,7 @@ BZ_ABILITY_PROC(CAbilityRavenForm) {
     switch (msg) {
     case A_COMMAND: raven_command(call && call->entity ? call->entity : ent, code); return true;
     case A_TOGGLE_ON: return raven_is_on(ent, code);
-    case A_ORDER: return call && call->order && raven_order_done(ent, code, call->order);
+    case A_ORDER: return false; /* the shared cast's, which refuses the form the unit has (spell_form_kept) */
     case A_VALIDATE: return code && raven_form_data(ent, code, &form) && G_UnitAbilityResearchAvailable(ent, code);
     case A_EXECUTE: {
         bool const into = code && !raven_is_on(ent, code);

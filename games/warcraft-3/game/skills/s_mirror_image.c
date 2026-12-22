@@ -170,8 +170,8 @@ static void mirror_image_land(edict_t *hero, uint32_t code, vec2_t const *loc) {
 }
 
 /* The Blademaster takes its spot. One the cast hid comes back as 1.29.2's did: shown, free to act, and issued `stop`,
- * which the player's ISSUED_ORDER triggers see, which drops any queued order and which is over at once (no current
- * order after it), as G_PublishGuardOrders' stop. */
+ * which the player's ISSUED_ORDER triggers see, which drops any queued order and which is over once they ran
+ * (G_IssuedOrderEventRan). Fix (#3293): it was over ahead of them, so they read 0 for 1.29.2's 851972. */
 static void mirror_image_show(edict_t *hero, vec2_t const *loc) {
     bool const hidden = hero->s.renderfx & RF_HIDDEN;
     vec2_t spot;
@@ -185,7 +185,6 @@ static void mirror_image_show(edict_t *hero, vec2_t const *loc) {
     G_InvalidateUnitShortcutsForUnit(hero);
     G_ClearUnitOrderQueue(hero);
     G_PublishIssuedImmediateOrder(hero, G_OrderId("stop"), hero->s.player, "stop");
-    G_EndCurrentOrder(hero);
     /* Fix (#1483): then a SUMMON with no summoned unit, which 1.29.2's player-unit SUMMON triggers saw every time. */
     G_PublishEventWithSource(hero, EVENT_PLAYER_UNIT_SUMMON, NULL);
 }
@@ -248,9 +247,10 @@ static bool mirror_image_send(edict_t *hero, uint32_t code, uint32_t level, vec2
 }
 
 /* The Blademaster vanishes at the effect until its own missile lands: its order ends (1.29.2's GetUnitCurrentOrder read
- * none from then, and the cast fired ENDCAST alone), and hidden and paused it neither acts nor is a target. */
+ * none from then, and the cast fired ENDCAST alone), and hidden and paused it neither acts nor is a target. The order
+ * lasts through that ENDCAST, which the cast's end ends (spell_cast_resolve_none, #3293). */
 static void mirror_image_hide(edict_t *hero) {
-    unit_stand_no_queue(hero);
+    unit_stand_channel(hero);
     G_SetUnitFlag(hero, UNIT_FLAG_PAUSED, true);
     hero->s.renderfx |= RF_HIDDEN;
     G_InvalidateUnitShortcutsForUnit(hero);

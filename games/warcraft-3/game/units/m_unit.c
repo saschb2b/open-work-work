@@ -1486,6 +1486,8 @@ static bool unit_start_next_queued_order(edict_t *self) {
             }
             if (!strcmp(queued.order, "stop")) {
                 order_stop_queued(self);
+                /* One a morph's hold kept waiting (S_StopWaits) is issued now; Shift+Stop was at the click. */
+                if (queued.order_id) G_PublishIssuedImmediateOrder(self, queued.order_id, queued.issuer_player, queued.order);
                 return true;
             }
             if (!strcmp(queued.order, "holdposition")) {
@@ -1747,6 +1749,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         return true;
     }
     if (!strcmp(order, "stop")) {
+        if (S_StopWaits(self)) return true;
         if (!G_CutChannelForOrder(self)) return false;
         G_ClearUnitOrderQueue(self);
         order_stop(self);
@@ -1769,13 +1772,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     if ((toggle = unit_instant_toggle_on(self, order))) return unit_immediate_spell_order(self, order, toggle);
     ability_t const *ability = FindAbilityByOrder(order);
     if (ability) {
-        /* Mana Flare remains the only permitted command while its status is
-         * active. Pass the concrete ability code so S_AbilityMessage's
-         * active-status gate does not mistake its on/off orders for another
-         * ability (an order-only item previously had code == 0). */
-        uint32_t code = (ability->proc == CAbilityManaFlare ||
-                         ability->proc == CAbilityReplenishLife ||
-                         ability->proc == CAbilityReplenishMana) ?
+        uint32_t code = (ability->proc == CAbilityReplenishLife || ability->proc == CAbilityReplenishMana) ?
             G_UnitSpellForOrder(self, order) : 0;
         abilityitem_t item = MAKE(abilityitem_t, .code = code, .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .order = order);
@@ -2422,6 +2419,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
     }
     /* A map callback must see the old slot gone and may apply a new one. */
     if (source && S_SpellIsAliveTarget(ent)) S_StatusClosingEvent(ent, source, origin);
+    S_ManaFlareEnded(ent, origin, reason);
 }
 
 void unit_removestatus(edict_t *ent, heroabilitystatus_t *status, status_remove_reason_t reason) {

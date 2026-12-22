@@ -107,28 +107,13 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
     uint32_t const hint = call && call->item ? call->item->code : 0;
     uint32_t code = 0, normal = 0, burrowed = 0;
     switch (msg) {
-    case A_COMMAND: {
-        gameClient_t *client;
-        uint32_t subgroup;
-        bool executed = false;
-        if (!ent || !call || !call->entity || !(client = call->entity->client)) return false;
-        subgroup = ent->class_id;
-        FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
-            uint32_t unit_code = 0;
-            if (unit->class_id != subgroup || !crypt_fiend_burrow_can_cast(unit, hint, &unit_code, NULL, NULL))
-                continue;
-            if (S_CastNoTargetSpell(unit, unit_code)) executed = true;
-        }
-        if (executed) G_RefreshCommandCardPreservingMode(call->entity);
-        return executed;
-    }
+    case A_COMMAND:
+        return ent && call && call->entity && call->entity->client && crypt_fiend_burrow_can_cast(ent, hint, &code, NULL, NULL) &&
+            S_FormCommand(call->entity, ent, code);
+    /* Fix (#3293): the order goes to the shared cast, which runs under it (unit_immediate_spell_order). Taken here, it
+     * cast without one: no order event, and CHANNEL to ENDCAST read 0 where 1.29.2's read `burrow`. */
     case A_ORDER:
-        if (!call || !call->order || !crypt_fiend_burrow_can_cast(ent, hint, &code, &normal, &burrowed))
-            return false;
-        if (!strcmp(call->order, "burrow") && ent->class_id != normal) return false;
-        if (!strcmp(call->order, "unburrow") && ent->class_id != burrowed) return false;
-        if (strcmp(call->order, "burrow") && strcmp(call->order, "unburrow")) return false;
-        return S_CastNoTargetSpell(ent, code);
+        return false;
     case A_TOGGLE_ON:
         return crypt_fiend_burrow_types(ent, hint, NULL, &normal, &burrowed) && ent->class_id == burrowed;
     case A_VALIDATE:

@@ -105,6 +105,16 @@ void order_stop_queued(edict_t *ent) {
     order_stop_state(ent, true);
 }
 
+/* `stop` during a morph's hold waits for its end, as a move does (unit_issue_point_order). Fix (#3293): 1.29.2 took one
+ * 0.3 s into a Gargoyle's takeoff at once, kept `unstoneform` current and issued the stop on the frame of ENDCAST
+ * (spell-end-moments.j); ours stood the unit and ended the morph's order. True when it waits; its queue entry names the
+ * order's id, so its event fires as it starts. */
+bool S_StopWaits(edict_t *ent) {
+    if (!S_SpellIsHeld(ent)) return false;
+    G_ClearUnitOrderQueue(ent);
+    return G_QueueUnitOrder(ent, "stop", UNIT_ORDER_TARGET_NONE, NULL, NULL, ent->s.player, 0.0f, G_OrderId("stop"));
+}
+
 static void AbilityStop_Command(edict_t *clent);
 
 BZ_ABILITY_PROC(CAbilityStop) {

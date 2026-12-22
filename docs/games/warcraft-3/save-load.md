@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 316 (browser 176) saves what a spell without a target still holds: a takeoff's hold (`CAST_RISE` in
+`channel_t.phase`), the cast of a burning [Mana Flare](mana-flare.md#its-order), and a `stop` that waits for a hold, a
+queued Stop entry with its `order_id` set (#3293).
+Regression: `wc3_spell_end_moments.a_save_keeps_a_takeoffs_hold_and_a_flares_order`.
+
 Version 315 (browser 175) saves the attack rate a running cooldown was set for (`unitState_t.attack_rate`), so a change
 of that rate still finds its old value after a load ([a swing under way](attack-swing-rate.md#a-rate-that-changes-during-a-swing))
 (#3280). Regression: `wc3_save.field_attack_rate_round_trip`.

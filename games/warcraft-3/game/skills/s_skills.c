@@ -64,7 +64,7 @@ static ability_t abilitylist[] = {
     { "Aamk", CAbilityAttributeModSkill, AB_SPELL },  /* Attribute Bonus */
     { "ACtn", CAbilitySpawnTentacle, AB_SPELL, SPELL_TARGET_POINT },  /* Spawn Tentacle */
     { "ACs7", CAbilitySpiritWolf, AB_SPELL },  /* Feral Spirit (Akama) */
-    { "ANav", CAbilityAvatarCampaign, AB_SPELL },  /* Avatar */
+    { "ANav", CAbilityAvatarCampaign, AB_SPELL | AB_INSTANT },  /* Avatar */
     { "ANdc", CAbilityDarkConversion, AB_SPELL, SPELL_TARGET_UNIT },  /* Malganis - Dark Conversion */
     { "SNdc", CAbilityDarkConversion, AB_SPELL, SPELL_TARGET_UNIT },  /* Dark Conversion (Fast) */
     { "ANsh", CAbilityShockwaveCampaign, AB_SPELL, SPELL_TARGET_POINT },  /* Shockwave */
@@ -72,9 +72,9 @@ static ability_t abilitylist[] = {
     { "ANr2", CAbilityReincarnationCampaign, AB_SPELL },  /* Reincarnation */
     { "Afbb", CAbilityFeedbackCampaign, AB_SPELL | AB_TOGGLE },  /* Feedback (campaign toggle) */
     { "Andm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
-    { "Asb1", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
-    { "Asb2", CAbilitySubmergeRoyalGuard, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
-    { "Asb3", CAbilitySubmergeSnapDragon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
+    { "Asb1", CAbilitySubmergeMyrmidon, AB_SPELL, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
+    { "Asb2", CAbilitySubmergeRoyalGuard, AB_SPELL, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
+    { "Asb3", CAbilitySubmergeSnapDragon, AB_SPELL, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "ANha", CAbilityHarvest, AB_COMMAND },  /* Harvest */
     { "ANen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare */
     { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor */
@@ -509,7 +509,7 @@ static ability_t abilitylist[] = {
 
     /* NightElfAbilityStrings.txt */
     { "Avng", CAbilityVengeance, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Spirit of Vengeance */
-    { "Amfl", CAbilityManaFlare, AB_SPELL | AB_TOGGLE | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE, mana_flare_orders },  /* Mana Flare */
+    { "Amfl", CAbilityManaFlare, AB_SPELL | AB_CHANNEL | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE, mana_flare_orders },  /* Mana Flare */
     { "Apsh", CAbilityPhaseShift, AB_SPELL | AB_AUTOCAST },  /* Phase Shift */
     { "Aetl", CAbilityEthereal, AB_PASSIVE },  /* Ethereal */
     { "Agra", CAbilityGrabTree, AB_SPELL | AB_ENGINE_EVENTS, SPELL_TARGET_POINT, grabtree_orders },  /* War Club */
@@ -610,7 +610,7 @@ static ability_t abilitylist[] = {
     { "AIgu", CAbilityItemGlyphUpgrade, AB_ITEM | AB_POWERUP }, /* Glyph of Ultravision */
     { "AIgl", CAbilityItemGlyphUpgrade, AB_ITEM | AB_POWERUP }, /* Legacy Glyph alias */
     // TODO: AIrg a_unknown  /* Potion of Life Regen — CAbility [ITEM] other */
-    { "ANsu", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge (Myrmidon) */
+    { "ANsu", CAbilitySubmergeMyrmidon, AB_SPELL, SPELL_TARGET_NONE, submerge_orders },  /* Submerge (Myrmidon) */
     { "AOwd", CAbilitySerpentWard, AB_SPELL, SPELL_TARGET_POINT },  /* Shadow Hunter - Serpent Ward */
     { "Aimp", CAbilityPassive, AB_PASSIVE },  /* Impaling Bolt / Vorpal Blades (Repb) */
     { "Ansp", CAbilityPassive, AB_PASSIVE },  /* Neutral Spies */
@@ -772,7 +772,7 @@ static ability_t abilitylist[] = {
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */
     { "APwt", CAbilityItemWatcherWard, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT },  /* Rune of the Watcher (code=Aeye) */
-    { "AIxs", CAbilityAntiMagicShellInstant, AB_SPELL | AB_INSTANT },  /* Item Anti-magic Shield */
+    { "AIxs", CAbilityAntiMagicShellInstant, AB_SPELL | AB_INSTANT | AB_ITEM },  /* Item Anti-magic Shield */
     { "Amgr", CAbilityMoonGlaive, AB_PASSIVE | AB_INNATE },  /* Moon Glaive (Naisha) */
     { "Asds", CAbilitySelfDestruct, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Kaboom! */
     { "Asdg", CAbilitySelfDestruct, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Kaboom! (Clockwerk Goblins) */
@@ -1447,7 +1447,7 @@ BZ_ABILITY_PROC(S_AbilityMessage) {
                       msg == A_AUTOCAST_ACQUIRE || (msg == A_AUTOCAST_SET && call && call->enabled);
     if (activating && ability && (ability->flags & (AB_COMMAND | AB_SPELL | AB_AUTOCAST | AB_ITEM))) {
         uint32_t const code = call && call->item ? call->item->code : 0;
-        if (S_ManaFlareActive(ent) && code != MAKEFOURCC('A', 'm', 'f', 'l')) return false;
+        if (S_ManaFlareActive(ent) && G_AbilityCode(code) != MAKEFOURCC('A', 'm', 'f', 'l')) return false;
         /* Selecting an autocast is not casting it: the selection may be made while the research is pending (a
          * Shaman's default Bloodlust before Master Training) and takes effect once it completes. This used to
          * refuse the selection too, so such a default was dropped at spawn and never came back. */
@@ -1573,7 +1573,9 @@ void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     FOR_LOOP(i, code || player_type == kPlayerTypeHuman ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes)) {
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     }
-    if (!code || !G_SetUnitAutocast(ent, code, true)) return;
+    /* Fix (#3293): no order while the autocast waits for its research. 1.29.2's Shaman and Dryad made without theirs issued
+     * none, nor did a Crypt Fiend made or risen from its burrow without Web (autocast-pending-order.j); ours did. */
+    if (!code || !G_SetUnitAutocast(ent, code, true) || !G_UnitAutocastIsOn(ent, code)) return;
     /* Storm Crow (and custom w3u/w3a Talon pairs) takes its Faerie Fire default silently on takeoff.
      * Landing still issues faeriefireon (#1866, #2824). */
     if ((G_AbilityCode(code) == MAKEFOURCC('A','f','a','e') || code == MAKEFOURCC('A','f','a','2')) &&
@@ -1581,7 +1583,15 @@ void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
      * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
      * issued nothing. A trigger registered later does not hear it (#937). */
-    G_PublishIssuedImmediateOrder(ent, G_OrderId(S_ToggleOrder(code, true)), ent->s.player, S_ToggleOrder(code, true));
+    uint32_t const id = G_OrderId(S_ToggleOrder(code, true));
+    /* Fix (#3293): a form that turns back keeps its order. 1.29.2's landing Druid and rising Crypt Fiend read
+     * `unravenform` and `unburrow` at their autocast's order and to ENDCAST (spell-end-moments.j); ours ended it here. */
+    if (previous_type && G_GetCurrentOrderId(ent) && S_SpellIsHeld(ent)) {
+        G_PublishEventWithValue(ent, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
+        G_PublishEventWithValue(ent, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
+        return;
+    }
+    G_PublishIssuedImmediateOrder(ent, id, ent->s.player, S_ToggleOrder(code, true));
     G_EndCurrentOrder(ent);
 }
 

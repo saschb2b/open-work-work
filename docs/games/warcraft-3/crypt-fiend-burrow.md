@@ -37,8 +37,8 @@ engine, while 1.29.2 read all four invisible; that is #1813. Test: `games/warcra
 - Research Rubu at the Crypt and verify Burrow/Unburrow on one and multiple Fiends.
 - While burrowed check 5 HP/sec regardless of blight,
   disabled movement/attacks, damage from area spells, and save/load.
-- Both orders keep the old type for the row's `Dur` (1.45 s; 1.29.2 read the new
-  type at 1.5 s) and turn the Fiend at `A_MORPH_END`; see
+- Both orders keep the old type for the row's `Dur` (1.45 s) and turn the Fiend at `A_MORPH_END`. A click on the
+  button gives the same orders (`S_FormCommand`, #3293); see
   [when a unit morph changes type](spell-cast-phases.md#when-a-unit-morph-changes-type).
 - A Fiend a script creates burrowed lies under its mound from birth, see
   [units created in a second form](unit-animation-properties.md#units-created-in-a-second-form).

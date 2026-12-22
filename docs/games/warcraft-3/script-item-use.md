@@ -96,7 +96,8 @@ Paladin of Player 0) in 1.29.2:
 
 The spell is the item's own ability (`AIh1`), and its target the user; Mechanical Critter (`Amec`) and Moonstone
 (`AIct`) name nobody. Recorded for the potions of Healing, Mana, Clarity, Invulnerability and Invisibility, the scrolls of
-Healing and Protection, a Skeletal figurine, Mechanical Critter and Moonstone. A potion at full life or mana, a Scroll of
+Healing and Protection, a Skeletal figurine, Mechanical Critter and Moonstone, and for the Potion of Anti-magic in
+`spell-end-moments.j` (#3293). A potion at full life or mana, a Scroll of
 Resurrection without a corpse and a use during the cooldown return false and raise nothing, the order's event included.
 A rune raises none of these when it is picked up.
 
