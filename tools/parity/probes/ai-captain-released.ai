@@ -1,0 +1,31 @@
+// Imported by ai-captain-released.j. Command 1 forms the attack captain and sends it out; its size goes out as lumber.
+function size takes nothing returns nothing
+    loop
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, CaptainGroupSize())
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local real x
+    local real y
+    call InitAI()
+    call SetMeleeAI()
+    call CreateCaptains()
+    set x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, x, y)
+    call StartThread(function size)
+    loop
+        if CommandsWaiting() > 0 then
+            if GetLastCommand() == 1 then
+                call InitAssault()
+                call AddAssault(20, 'hfoo')
+                call Sleep(1.0)
+                call CaptainAttack(x * 0.25, y * 0.25)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

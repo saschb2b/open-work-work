@@ -1,0 +1,15 @@
+// Imported by ai-harvest-released.j. Every worker the engine offers goes to wood, once a second, then to gold.
+function main takes nothing returns nothing
+    call InitAI()
+    call SetMeleeAI()
+    call CreateCaptains()
+    loop
+        call ClearHarvestAI()
+        if CommandsWaiting() == 0 then
+            call HarvestWood(0, 20)
+        else
+            call HarvestGold(0, 20)
+        endif
+        call Sleep(1.0)
+    endloop
+endfunction

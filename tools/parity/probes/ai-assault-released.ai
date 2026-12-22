@@ -1,0 +1,17 @@
+// Imported by ai-assault-released.j. Each command forms the attack captain once from every Footman the engine offers.
+function main takes nothing returns nothing
+    call SetMeleeAI()
+    call CreateCaptains()
+    loop
+        if CommandsWaiting() > 0 then
+            call InitAssault()
+            if GetLastCommand() == 1 then
+                call AddAssault(20, 'hfoo')
+            else
+                call AddDefenders(20, 'hfoo')
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

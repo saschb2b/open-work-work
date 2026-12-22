@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "ai/bot_hit.h"
+#include "ai/bot_release.h"
 #include "ai/bot_save.h"
 #include "ai/bot_site.h"
 #include "ai/bot_threat.h"
@@ -1002,7 +1003,7 @@ edict_t *G_BotExpansionFoe(player_t *player) {
 static bool G_BotExpansionWorker(player_t *player, edict_t *worker) {
     return G_BotUnitAlive(worker) && worker->s.player == PLAYER_NUM(player) && !G_GetConstruction(worker) &&
         !G_UnitHasFlag(worker, UNIT_FLAG_TRAINING) && !(worker->orders ? worker->orders->build_project : 0) &&
-        !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) && !G_BuildingUpgradeActive(worker) &&
+        !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) && !G_BotGuardRemoved(worker) && !G_BuildingUpgradeActive(worker) &&
         S_HarvestGathers(worker, RETURN_RESOURCE_GOLD) && worker->data.UnitProfile && worker->data.UnitProfile->builds;
 }
 
@@ -1144,7 +1145,7 @@ static bool G_BotBuilder(player_t *player, edict_t *worker, uint32_t class_id) {
     return G_BotUnitAlive(worker) && worker->s.player == PLAYER_NUM(player) && !G_GetConstruction(worker) &&
         !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) &&
         !G_UnitHasFlag(worker, UNIT_FLAG_TRAINING) && !(worker->orders ? worker->orders->build_project : 0) &&
-        (!worker->currentmove || worker->currentmove->proc != CAbilityRepair) && !unit_is_walking(worker) &&
+        !G_BotWorkerBusy(worker) && !unit_is_walking(worker) &&
         G_WorkerCanBuild(worker, class_id);
 }
 
@@ -1360,8 +1361,6 @@ bool G_BotUpgrade(player_t *player, uint32_t upgrade_id) {
     return false;
 }
 
-static bool G_BotCaptainHasUnit(bot_t *, edict_t *);
-
 /* At work on the resource now. For gold that is also an Acolyte at its Haunted Mine and a Wisp inside its Entangled
  * Mine or walking to board it; for lumber also a Wisp at its tree. Only Harvest's own two moves counted before. */
 static bool G_BotHarvesting(edict_t *unit, returnResource_t resource) {
@@ -1402,8 +1401,8 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
-            (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
-            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
+            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) &&
+            !G_BotHarvesterReserved(bot, unit) && G_BotUnitFree(bot, unit)) {
             /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
              * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
              * worker nearest the town went first. */
@@ -1548,12 +1547,6 @@ void G_BotAttackMoveKill(player_t *player, edict_t *target) {
     if (published) G_RunEventsNow();
 }
 
-static bool G_BotCaptainHasUnit(bot_t *bot, edict_t *unit) {
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) FOR_EACH_ARRAY(edict_t *, member, bot->captains[i].units)
-        if (*member == unit) return true;
-    return false;
-}
-
 /* Script formation retries rebuild only the assault roster; the defense captain remains independent. */
 void G_BotInitAssault(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -1586,7 +1579,7 @@ static bool G_BotCaptainFill(player_t *player, botCaptainType_t type, int32_t qt
     FOR_EACH_ARRAY(edict_t *, unit, captain->units)
         if (G_BotUnitAlive(*unit) && (*unit)->class_id == class_id) have++;
     FILTER_EDICTS(unit, have < qty && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && !G_BotCaptainHasUnit(bot, unit)) {
+        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && G_BotUnitFree(bot, unit)) {
         G_BotCaptainAdd(captain, unit); have++;
     }
     return have >= qty;
@@ -1603,7 +1596,7 @@ static bool G_BotCaptainTakeAssault(player_t *player, int32_t qty, uint32_t clas
     if (!bot || qty <= 0 || !class_id) return qty <= 0;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
     FILTER_EDICTS(unit, added < qty && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && !G_BotCaptainHasUnit(bot, unit)) {
+        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && G_BotUnitFree(bot, unit)) {
         G_BotCaptainAdd(captain, unit); added++;
     }
     return added >= qty;
@@ -1803,7 +1796,7 @@ void G_BotFillGuardPosts(player_t *player) {
         post->unit = NULL;
         FILTER_EDICTS(unit, !post->unit && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
             unit->class_id == post->class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
-            !G_BotCaptainHasUnit(bot, unit) && !G_BotGuardHasUnit(bot, unit)) post->unit = unit;
+            G_BotUnitFree(bot, unit) && !G_BotGuardHasUnit(bot, unit)) post->unit = unit;
         if (post->unit) { post->replacement_pending = false; continue; }
         if (post->replacement_pending) {
             if (G_BotGuardReplacementTraining(player, post->class_id)) continue;
