@@ -221,7 +221,7 @@ Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include li
 
 `CreateCaptains` initializes bot-owned assault and defense captain state and discards prior membership when scripts recreate captains. A bounded ROC Human02 run now passes captain creation and reports `IgnoredUnits` as the next unresolved native while translating campaign defender requests into build totals.
 
-`CaptainInCombat(attack)` selects the assault or defense roster and returns true when any live member has a valid `combatentity`; stale, removed, or dead targets are cleared through `unit_affectingcombat`. A bounded ROC Human02 run now passes the defense economy check and reports `AddDefenders` as the next unresolved native.
+`CaptainInCombat(true)` answers for [the attack captain's own fight](player-ai-captain-fight.md), `CaptainInCombat(false)` for the defense roster: true when any live member has an enemy as its `combatentity`; stale, removed, or dead targets are cleared through `unit_affectingcombat`. A bounded ROC Human02 run now passes the defense economy check and reports `AddDefenders` as the next unresolved native.
 
 `AddDefenders(qty, id)` idempotently fills the defense captain from live, completed, owned units of the requested type without stealing members already assigned to either captain. `common.ai` separately owns the production request; the boolean result reports whether the requested roster quantity is currently satisfied. A bounded ROC Human02 run now passes defender assignment and reports `FillGuardPosts` as the next unresolved native.
 
@@ -1174,7 +1174,7 @@ this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than r
 
 The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
 (`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
-damage), while the captain is sent out or on its way back and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
+damage), while the captain fights 700 or more from its home and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
 power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
 times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
 event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
@@ -1183,9 +1183,10 @@ live members' combat targets and sends them toward the attack captain's `home`. 
 ahead of its group, is within 500 of that home, or when the script sends it out again
 ([the captain's walk](player-ai-captain-walk.md)).
 
-An attack captain sent at a goal runs home in the frame its last enemy there dies (`G_BotCaptainKilled`,
+An attack captain sent at a goal runs home in the frame its last enemy there dies (`G_BotCaptainLost`,
 `g_bot_captain.c`, hooked in `unit_die`), with `CaptainRetreating` true, as 1.29.2 does without a `CaptainGoHome`
-call ([measured](player-ai-captain-measured.md#home-after-a-cleared-goal), #1622).
+call ([measured](player-ai-captain-measured.md#home-after-a-cleared-goal), #1622). Whom it takes on and what else ends
+that is in [its fight](player-ai-captain-fight.md), which is also what `CaptainInCombat(true)` answers for.
 
 A script calls `SetCaptainHome` once and `InitAssault` before each wave, so `InitAssault` keeps the home. A
 memset there once sent every retreat to map (0, 0) (#1621).
@@ -1207,7 +1208,8 @@ the captain-retreat query has a real state producer. Exact retail disadvantage s
 ### Assault Captain Target Orders
 
 `AttackMoveKill(unit)` activates the attack captain and issues a point `AImove` (851988) toward the target's current
-position for each member that takes the order. The point listeners run before the AI call returns and see 851988 as the
+position for each member that takes the order, unless the group [is in a fight](player-ai-captain-fight.md#its-natives-in-a-fight).
+The point listeners run before the AI call returns and see 851988 as the
 current order, with the destination in the event point. In the seated 1.29.2 control, all three Footmen received the
 point at (100, -340) during the direct call ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 In stock `common.ai`, `AttackMoveKillA` calls the native once, then

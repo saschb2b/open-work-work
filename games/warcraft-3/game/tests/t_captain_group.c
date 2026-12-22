@@ -10,23 +10,6 @@
 
 static botCaptain_t *cgr_captain(void) { return level.bots[CAPT_BOT].captains + BOT_CAPTAIN_ATTACK; }
 
-/* The orders `unit` got since queue index `from`, by id, each once and with its x for one on a widget. */
-static cstring_t cgr_orders(edict_t const *unit, uint32_t from) {
-    static char text[128];
-    text[0] = '\0';
-    for (uint32_t i = from; i < level.events.write; i++) {
-        gameEvent_t const *evt = G_QueuedEvent(i);
-        char one[32] = "";
-        if (evt->edict != unit) continue;
-        if (evt->type == EVENT_UNIT_ISSUED_ORDER) snprintf(one, sizeof(one), "%d ", evt->value);
-        if (evt->type == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER)
-            snprintf(one, sizeof(one), "%d@%d ", evt->value, (int)evt->point.x);
-        if (evt->type == EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER) snprintf(one, sizeof(one), "%d:widget ", evt->value);
-        strlcat(text, one, sizeof(text));
-    }
-    return text;
-}
-
 TEST(wc3_captain_group, init_assault_keeps_the_group_and_its_march) {
     player_t *player = capt_camp(4);
     G_BotCaptainAttack(player, 1200, 0);
@@ -91,20 +74,20 @@ TEST(wc3_captain_group, add_assault_calls_the_new_ones_to_the_captain) {
     uint32_t from = level.events.write;
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, 2, CAPT_FOOT));
-    T_STREQ(cgr_orders(near, from), "851974 851986:widget ");
-    T_STREQ(cgr_orders(old, from), "");
-    T_STREQ(cgr_orders(far, from), "");
+    T_STREQ(capt_orders(near, from), "851974 851986:widget ");
+    T_STREQ(capt_orders(old, from), "");
+    T_STREQ(capt_orders(far, from), "");
     capt_run(1000);
-    T_STREQ(cgr_orders(near, from), "851974 851986:widget 851986@-1200 ");
-    T_STREQ(cgr_orders(old, from), "851986@-1200 ");
+    T_STREQ(capt_orders(near, from), "851974 851986:widget 851986@-1200 ");
+    T_STREQ(capt_orders(old, from), "851986@-1200 ");
     capt_run(5000);
     T_ASSERT(Vector2_distance(&near->s.origin2, &MAKE(vec2_t, CAPT_BASE, 0)) < 200);
     from = level.events.write;
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, 2, CAPT_FOOT));
     capt_run(1000);
-    T_STREQ(cgr_orders(near, from), "");
-    T_STREQ(cgr_orders(old, from), "");
+    T_STREQ(capt_orders(near, from), "");
+    T_STREQ(capt_orders(old, from), "");
 }
 
 /* A captain rests up to 500 from its home. With a new member it goes along to within 200, and only then (1.29.2,
@@ -136,8 +119,8 @@ TEST(wc3_captain_group, a_new_member_follows_a_captain_that_is_out) {
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, 3, CAPT_FOOT));
     capt_run(1000);
-    T_STREQ(cgr_orders(late, from), "851974 851986:widget 851988@1200 ");
-    T_STREQ(cgr_orders(cgr_captain()->units[0], from), "");
+    T_STREQ(capt_orders(late, from), "851974 851986:widget 851988@1200 ");
+    T_STREQ(capt_orders(cgr_captain()->units[0], from), "");
     T_EQ(G_GetCurrentOrderId(late), G_OrderId("AImove"));
 }
 
@@ -159,7 +142,7 @@ TEST(wc3_captain_group, a_hidden_member_stays_where_it_is) {
     capt_run(3000);
     G_BotCaptainGoHome(player);
     capt_run(1000);
-    T_STREQ(cgr_orders(hidden, from), "851974 ");
+    T_STREQ(capt_orders(hidden, from), "851974 ");
     T_ASSERT(Vector2_distance(&hidden->s.origin2, &at) < 1);
     T_EQ(G_BotCaptainGroupSize(player), 2u);
 }

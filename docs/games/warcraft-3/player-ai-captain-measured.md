@@ -1,8 +1,8 @@
 # Attack captain and allied defence, measured
 
 What 1.29.2's engine does with a computer's attack captain and with `SetDefendPlayer`, measured on 2026-12-14 (#584).
-Where the captain itself is, and what its natives answer and change, is in [its walk](player-ai-captain-walk.md).
-The engine side lives in `games/warcraft-3/game/ai/g_bot_captain.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
+Where the captain itself is, and what its natives answer and change, is in [its walk](player-ai-captain-walk.md), whom it
+fights and until when in [its fight](player-ai-captain-fight.md). The engine side lives in `games/warcraft-3/game/ai/g_bot_captain.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
 
 ## How it was measured
 
@@ -42,7 +42,9 @@ count: against 5 they would have tipped the sums on contact, and retail fought o
 
 When the enemy chases, the group turns and attack-moves at it, then retreats again every 2 to 3 s while the ratio
 holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `InitAssault` cleared the home
-`SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621; `t_captain_retreat.c`); the chase-and-turn is not (#1633).
+`SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621;
+`t_captain_retreat.c`). It turns only [away from its home](player-ai-captain-fight.md#how-it-ends): within 700 of it a
+group fights on however outweighed it is, and a retreating one that is hit there turns on its pursuer (#1633).
 
 For [#1633](https://github.com/saschb2b/open-work-work/issues/1633), four Footmen at 200 of 2000 life faced one
 Rifleman. After his first weapon hit the map paused him and placed him 350 west of the same victim before each
@@ -60,14 +62,15 @@ scripted hit, first 1.5 s later to start the retreat, then once at the offset be
 All four members attacked the shooter's point on either side of the quiet control's flag change.
 Halving speed changed progress without changing the clear time: the captain runs home ahead of its group and the flag
 clears when it is within 500 of its home ([its walk](player-ai-captain-walk.md#in-a-fight)). Delaying setup changed
-formation too, so it does not isolate an absolute AI tick. These runs give no fixed delay for accepting a hit.
+formation too, so it does not isolate an absolute AI tick. The captain answered the hit at +1.95 s because it was within
+700 of its home by then ([whom it takes](player-ai-captain-fight.md#whom-it-takes)).
 
 ## Home after a cleared goal
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame
 (after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. Ours now walks home in
-the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`), if the captain itself
-[had taken an enemy](player-ai-captain-walk.md#in-a-fight). The point attack at death names the lost foe's last
+the frame of the last kill (#1622, `G_BotCaptainLost`, `t_captain_goal_cleared.c`), if the captain itself
+[had taken that enemy](player-ai-captain-fight.md#how-it-ends). The point attack at death names the lost foe's last
 position, as the separated targets below show.
 
 ## Order events
@@ -95,8 +98,8 @@ to the same nearby position in three layouts with reversed enemy creation and sw
 the initial `AImove`. When the foe there died, the group issued `attack` at the dead foe's last point and resumed
 `AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. The choice is the
 captain's: at a look every 0.5 s it takes an enemy within about 470 of itself
-([its walk](player-ai-captain-walk.md#in-a-fight)). Ours leaves it to the units until the captain arrives
-([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
+([its fight](player-ai-captain-fight.md#whom-it-takes),
+[#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 
 **Target loss in 1.29.2.** On an empty map, Player 1 (computer, playing, AI lumber marker 41) sent three Footmen
 from home (-900, 0) toward (400, 0) at 2.200 s. Pause two hostile Footmen at (-160, -220) and (-100, 220).
@@ -105,11 +108,15 @@ Each immediately issued 851974 then point attack at (-160, -220), including the 
 All three then issued point AImove to (400, 0). At 8.505 s they attacked the second position. Killing that foe
 at 13.000 s gave each 851974 and point attack at (-100, 220), then the group moved home. Current matched issued.
 
-`G_BotCaptainKilled` runs after the corpse flag is set and before the death events. Only a member fighting that
-target under the captain's AImove reports the loss. Keep track of which point orders came from that response
-because a separate point attack can have acquired the very same foe. Recheck the order after each listener
-before reporting the retained route or sending the member home. `t_captain_target_loss.c` covers both scopes,
-replacement orders, a nested kill and a lethal hit through the scheduler.
+**A trigger that answers one of these orders** (`ai-captain-replaced.j`): member 1 is sent to (-1100, 250) with `move`
+from the event of its 851974, from that of its `attack`, or two seconds before the kill. Its `move` survives the group's
+`move` home, and after one in the event of the 851974 its `attack` is not issued any more. With another enemy left the
+group's `AImove` calls it back. Home at its point it has no order, and the captain calls it in that tick or 0.1 s later.
+
+`G_BotCaptainLost` runs after the corpse flag is set and before the death events. Only a member that fights the
+captain's enemy on a group order reports the loss, not one with an attack of its own at him. The order is asked again
+after each listener. `t_captain_target_loss.c` covers these, a nested kill, a lethal hit through the scheduler and an
+enemy that is removed, turned invulnerable or given up.
 
 ## Allied defence
 

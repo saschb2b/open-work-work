@@ -1450,17 +1450,6 @@ uint32_t G_BotIgnoredUnits(player_t *player, uint32_t class_id) {
     return count;
 }
 
-/* Combat belongs to members, not formation state; validating each target also clears stale combat links. */
-bool G_BotCaptainInCombat(player_t *player, bool attack) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    if (!bot) return false;
-    captain = bot->captains + (attack ? BOT_CAPTAIN_ATTACK : BOT_CAPTAIN_DEFENSE);
-    FOR_EACH_ARRAY(edict_t *, unit, captain->units)
-        if (G_BotUnitAlive(*unit) && unit_affectingcombat(*unit)) return true;
-    return false;
-}
-
 /* Blizzard scores heroes and ordinary units separately so one healthy category cannot hide the other's losses. */
 int32_t G_BotCaptainReadiness(player_t *player, bool mana) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -2171,7 +2160,7 @@ static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
  * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
  * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
-    G_BotCaptainHit(unit); /* the group's turn home comes before a unit's own step back (#1621) */
+    G_BotCaptainHit(unit, attacker); /* the group's turn home comes before a unit's own step back (#1621) */
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     float const hundred = floorf(life / 100.0f) * 100.0f;
     bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&

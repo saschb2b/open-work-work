@@ -20,7 +20,8 @@ class Compare(unittest.TestCase):
             target.touch()
 
             def game(name, cmd, timeout, env):
-                self.assertIn("+com_frame_limit", cmd)
+                # A frame is 0.1 s of game time. A probe of 432 s used to end at 360 without its result.
+                self.assertEqual((cmd[cmd.index("+com_frame_limit") + 1], timeout), ("6000", 600))
                 self.assertIn("com_cmdfile", cmd)
                 commands = Path(cmd[cmd.index("com_cmdfile") + 1])
                 trace = work / "warcraft-3/CustomMapData/result.txt"
@@ -33,7 +34,7 @@ class Compare(unittest.TestCase):
                 self.assertEqual(commands.read_text(encoding="utf-8"), "quit\n")
 
             with patch.object(parity, "invoke", side_effect=game):
-                self.assertEqual(parity.native(work, work, target, "result.txt"), ["idle 0"])
+                self.assertEqual(parity.native(work, work, target, "result.txt", 600.0), ["idle 0"])
 
     def test_prepare_calls_plain_probe_and_replay_does_not_start_retail(self):
         source = "globals\nendglobals\nfunction main takes nothing returns nothing\nendfunction\n"

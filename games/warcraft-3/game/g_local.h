@@ -3513,8 +3513,8 @@ void G_BotClearHarvest(player_t *);
 void G_BotHarvest(player_t *, int32_t, int32_t, bool);
 void G_BotCreateCaptains(player_t *);
 void G_BotInitAssault(player_t *);
-void G_BotCaptainHit(edict_t *unit); /* g_bot_captain.c */
-void G_BotCaptainKilled(edict_t *dead); /* g_bot_captain.c; unit_die */
+void G_BotCaptainHit(edict_t *unit, edict_t *attacker); /* g_bot_captain.c */
+void G_BotCaptainLost(edict_t *foe, bool killed); /* g_bot_captain.c; unit_die, G_DeferScriptUnitRemoval */
 uint32_t G_BotIgnoredUnits(player_t *, uint32_t);
 bool G_BotCaptainInCombat(player_t *, bool);
 void G_BotAttackMoveKill(player_t *, edict_t *);

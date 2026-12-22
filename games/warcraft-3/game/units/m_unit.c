@@ -511,7 +511,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
         G_PublishEvent(self, EVENT_WIDGET_DEATH);
     } else {
         if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
-        G_BotCaptainKilled(self);
+        G_BotCaptainLost(self, true);
         G_PublishUnitDeath(self, attacker);
     }
     S_UnitAbilityEvent(self, A_DEATH);

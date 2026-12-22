@@ -131,16 +131,21 @@ static void captain_kill_expect(int32_t count) {
     T_ASSERT(jass_popboolean(level.vm));
 }
 
+/* Whether the captain's AImove has this member on its way. It is a plain walk: nobody on it takes an enemy by itself
+ * (player-ai-captain-fight.md). */
+static bool captain_kill_walks(edict_t *unit) {
+    return G_GetCurrentOrderId(unit) == G_OrderId("AImove") && unit->currentmove &&
+        unit->currentmove->proc == CAbilityMove && !S_AttackMoveWalking(unit);
+}
+
 TEST(wc3_attack_move_kill_event, publishes_each_live_members_point_order_before_returning_to_ai) {
     captainKillTest_t const scene = captain_kill_begin(false);
     if (!scene.player) return;
     G_BotRunNow(scene.player);
     T_EQ(scene.player->stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
-    T_ASSERT(S_AttackMoveWalking(scene.first));
-    T_ASSERT(S_AttackMoveWalking(scene.second));
-    T_EQ(G_GetCurrentOrderId(scene.first), G_OrderId("AImove"));
-    T_EQ(G_GetCurrentOrderId(scene.second), G_OrderId("AImove"));
-    T_NULL(scene.dead->orders->attackmove_waypoint);
+    T_ASSERT(captain_kill_walks(scene.first));
+    T_ASSERT(captain_kill_walks(scene.second));
+    T_ASSERT(!captain_kill_walks(scene.dead));
     captain_kill_expect(1);
 
     scene.player->stats[PLAYERSTATE_RESOURCE_LUMBER] = 4;
@@ -156,7 +161,7 @@ TEST(wc3_attack_move_kill_event, publishes_each_live_members_point_order_before_
     scene.captain->state = BOT_CAPTAIN_RETREATING;
     G_BotAttackMoveKill(scene.player, scene.target);
     captain_kill_expect(2);
-    T_NULL(scene.dead->orders->attackmove_waypoint);
+    T_ASSERT(!captain_kill_walks(scene.dead));
 }
 
 TEST(wc3_attack_move_kill_event, the_callback_can_replace_the_first_members_order) {
@@ -165,8 +170,7 @@ TEST(wc3_attack_move_kill_event, the_callback_can_replace_the_first_members_orde
     G_BotRunNow(scene.player);
     T_EQ(scene.player->stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
     T_EQ(G_GetCurrentOrderId(scene.first), G_OrderId("move"));
-    T_ASSERT(S_AttackMoveWalking(scene.second));
-    T_EQ(G_GetCurrentOrderId(scene.second), G_OrderId("AImove"));
+    T_ASSERT(captain_kill_walks(scene.second));
     captain_kill_expect(1);
 }
 #endif

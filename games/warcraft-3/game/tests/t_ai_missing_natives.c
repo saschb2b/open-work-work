@@ -69,6 +69,13 @@ static bool mn_run(cstring_t script, vec2_t const *stage) {
     return bot->vm && !jass_rterror_pending(bot->vm);
 }
 
+/* Whether the captain's AImove sent this unit to (x, y). Each member walks to its own place round that point. */
+static bool mn_sent(edict_t const *unit, float x, float y) {
+    vec2_t at;
+    return G_GetCurrentOrderId(unit) == G_OrderId("AImove") && G_GetIssuedOrderPoint(unit, &at) &&
+        Vector2_distance(&at, &MAKE(vec2_t, x, y)) < 0.01f;
+}
+
 TEST(wc3_ai_natives, every_registered_native_runs_to_the_next_sleep) {
     T_ASSERT(mn_run("test_missing_natives.ai", NULL));
 }
@@ -82,19 +89,19 @@ TEST(wc3_ai_natives, suicide_player_units_attacks_units_and_passes_buildings) {
     edict_t *hall = mn_building(128, 0, MN_FOE), *enemy = mn_unit(MN_FOOT, 512, 0, MN_FOE);
     vec2_t const stage = { 900, 0 };
 
+    level.time = FRAMETIME; /* between two looks of the captain, which would take an enemy this near before the script runs */
     mn_unit(MN_FOOT, 2000, 2000, PLAYER_NEUTRAL_AGGRESSIVE); /* the script also asks CreepsOnMap */
     T_ASSERT(mn_run("test_suicide_player_units.ai", NULL));
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
     T_EQ(captain->target, enemy);
     T_FEQ(captain->goal.x, enemy->s.origin2.x, 0.001f);
-    T_EQ(G_GetCurrentOrderId(first), G_OrderId("AImove"));
-    T_EQ(G_GetCurrentOrderId(second), G_OrderId("AImove"));
-    T_FEQ(first->orders->attackmove_origin.x, enemy->s.origin2.x, 0.001f);
+    T_ASSERT(mn_sent(first, enemy->s.origin2.x, enemy->s.origin2.y));
+    T_ASSERT(mn_sent(second, enemy->s.origin2.x, enemy->s.origin2.y));
 
     /* The building is the nearer target, and SuicidePlayer, which takes buildings too, picks it. */
     T_ASSERT(G_BotSuicidePlayer(player, MN_FOE, false));
     T_EQ(captain->target, hall);
-    T_FEQ(first->orders->attackmove_origin.x, hall->s.origin2.x, 0.001f);
+    T_ASSERT(mn_sent(first, hall->s.origin2.x, hall->s.origin2.y));
 
     /* With no unit left the wave goes to the staged point rather than at the building. */
     enemy->health.value = 0;
@@ -102,8 +109,7 @@ TEST(wc3_ai_natives, suicide_player_units_attacks_units_and_passes_buildings) {
     T_NULL(captain->target);
     T_NOT_NULL(first->goalentity);
     T_ASSERT(first->goalentity != hall);
-    T_EQ(first->orders->attackmove_waypoint, first->goalentity);
-    T_FEQ(first->goalentity->s.origin2.x, stage.x, 0.001f);
+    T_ASSERT(mn_sent(first, stage.x, stage.y));
 }
 
 /* u08x02.ai's attack_move: the group leaves for the point, and CaptainAtGoal has a goal to measure against. */
@@ -117,11 +123,8 @@ TEST(wc3_ai_natives, attack_move_xy_sends_the_attack_captain_to_the_point) {
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
     T_FEQ(captain->goal.x, point.x, 0.001f);
     T_FEQ(captain->goal.y, point.y, 0.001f);
-    T_NOT_NULL(first->goalentity);
-    T_EQ(first->orders->attackmove_waypoint, first->goalentity);
-    T_FEQ(first->goalentity->s.origin2.x, point.x, 0.001f);
-    T_FEQ(first->goalentity->s.origin2.y, point.y, 0.001f);
-    T_NOT_NULL(second->orders->attackmove_waypoint);
+    T_ASSERT(mn_sent(first, point.x, point.y));
+    T_ASSERT(mn_sent(second, point.x, point.y));
     T_ASSERT(!G_BotCaptainAtGoal(&game.clients[MN_BOT].ps));
 
     FOR_LOOP(i, MN_STEPS) {
@@ -149,7 +152,7 @@ TEST(wc3_ai_natives, attack_move_xy_turns_a_retreating_captain_round) {
     T_NOT_NULL(level.bots[MN_BOT].vm);
     T_ASSERT(!jass_rterror_pending(level.bots[MN_BOT].vm));
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    T_NOT_NULL(unit->orders->attackmove_waypoint);
+    T_ASSERT(mn_sent(unit, 512, 256));
     T_ASSERT(Vector2_distance(&captain->goal, &MAKE(vec2_t, 512, 256)) < 1.0f);
 }
 

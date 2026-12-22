@@ -19,6 +19,7 @@
 #include "s_move_idle.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
+#include "../units/bare_order.h"
 #include "../units/moving_building.h"
 #include "../units/point_order.h"
 #include "../units/script_order.h"
@@ -4533,7 +4534,8 @@ bool S_MoveSmartClick(edict_t *clent, vec2_t const *location) { return move_play
  * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. Fix: the attack went
  * unit by unit to the bare point, so 12 Footmen ended packed 102 from it on Lost Temple, 192 across; 1.29.2's stood in
  * the move's grid, 224 from it and 571 across (tools/parity/probes/group-attack-spread.j), and two attack-moved
- * blocks met on a front that narrow (docs/games/warcraft-3/crowd-melee.md#the-front). */
+ * blocks met on a front that narrow (docs/games/warcraft-3/crowd-melee.md#the-front). "AImove", the order of a
+ * computer's captain, is such a move too, and the native answers false to it (aimove-group.j, #2139). */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
@@ -4543,7 +4545,8 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     moveFormation_t form;
     float speed;
     bool any = false;
-    cstring_t const name = order == G_StringOrderId("move") ? "move" : order == G_StringOrderId("attack") ? "attack" : NULL;
+    bool const captains = order == ORDER_ID_AI_MOVE;
+    cstring_t const name = captains || order == G_StringOrderId("move") ? "move" : order == G_StringOrderId("attack") ? "attack" : NULL;
 
     FOR_LOOP(i, name ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
         member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]) && !S_GoldMineWorkerIsInside(group[i]);
@@ -4572,7 +4575,8 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
         }
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
-        any |= G_IssueGroupPointOrder(units[i], name, &target, false, units[i]->s.player, speed, group_id, point);
+        any |= unit_issue_point_order(units[i], name, &MAKE(pointOrderParams_t, .point = &target, .issuer_player = units[i]->s.player,
+            .group_speed = speed, .group_move_id = group_id, .group_goal = point, .movement_event_id = captains ? order : 0)) && !captains;
     }
     return any;
 }
