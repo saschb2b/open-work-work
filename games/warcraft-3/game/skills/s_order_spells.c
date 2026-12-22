@@ -131,7 +131,8 @@ bool S_IssueOrderSpells(spellOrder_t const *o) {
 
 /* The button of a form: every selected unit of the subgroup gets the order that turns it to its other form. Fix (#3293):
  * the click of Burrow, Submerge and Stone Form cast without an order, so its spell events read none. True when a unit
- * took it. */
+ * took it. Fix (#3313): with none, the player reads why the lead cannot cast ("Not enough mana."); the order alone
+ * says nothing. */
 bool S_FormCommand(edict_t *clent, edict_t *lead, uint32_t code) {
     uint32_t const type = lead->class_id; /* read first: the lead may turn before the others */
     cstring_t const order = S_ToggleOrder(code, type != S_SpellUnitId(code, MAX(1u, S_SpellLevel(lead, code))));
@@ -139,6 +140,7 @@ bool S_FormCommand(edict_t *clent, edict_t *lead, uint32_t code) {
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, unit)
         if (unit->class_id == type && G_UnitAbilityLevel(unit, code)) any |= unit_issueimmediateorder(unit, order);
     if (any) G_RefreshCommandCardPreservingMode(clent);
+    else S_SpellReportRefusal(clent, lead, code);
     return any;
 }
 

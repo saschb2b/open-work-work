@@ -58,6 +58,11 @@ BZ_ABILITY_PROC(CAbilityStoneForm) {
     case A_ORDER:
         /* Immediate orders use shared cast validation, preserving ownership and cooldown checks. */
         return false;
+    /* Fix (#3313): a statue's button is Gargoyle Form (Unart, Untip); it showed the Stone Form the unit already has. */
+    case A_TOGGLE_ON: {
+        uint32_t base, stone;
+        return ent && stone_form_types(code, &base, &stone) && ent->class_id == stone;
+    }
     case A_VALIDATE:
         return stone_form_can_transform(ent, code);
     /* A landing (stoneform) keeps the Gargoyle until the morph's hold ends (S_SpellMorphMs, #1670); a takeoff

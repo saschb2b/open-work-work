@@ -516,13 +516,14 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     button->y = y == UINT_MAX ? 255 : (uint8_t)MIN(y, 2);
     button->research = research ? 1 : 0;
     button->level = level;
-    button->toggled = !research && toggle_on;
+    /* Fix (#3313): a taken form counted as a switch that is on, so a bear's or crow's way back never turned blue. */
+    button->toggled = !research && toggle_on && !S_SpellIsUnitForm(query_code);
     button->queueable = !research && ability && (ability->flags & AB_QUEUEABLE);
     G_LightCommandButton(ent, query_code, ability, button);
     if (query_code) {
         button->manacost = S_SpellUnitCost(ent, query_code, text_level);
         /* Low mana affects the icon. The input still reaches the spell's refusal path. */
-        button->mana_dimmed = !research && !toggle_on && button->manacost > 0 && ent->mana.value < button->manacost;
+        button->mana_dimmed = !research && !button->toggled && button->manacost > 0 && ent->mana.value < button->manacost;
     }
     if (!button->art[0]) {
         /* Measured in 1.29.2: a hero skill learn button without Researchart does not fall back to Art,
@@ -865,25 +866,12 @@ static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *butt
     }
 }
 
-/* Unit morph commands are available only on their authored source form. Some
- * destination unit rows retain the shared morph ability in UnitAbilities;
- * don't expose an unusable button after the transform has completed. */
-static bool G_AbilityCommandMatchesMorphSource(edict_t const *ent, uint32_t rawcode,
-                                               ability_t const *ability) {
-    if (!ability || ability->proc != CAbilityMetamorphosis) return true;
-    AbilityData_t const *data = G_AbilityData(rawcode);
-    uint32_t const source_id = data ? data->level[0].data[0].id : 0;
-    uint32_t const target_id = data ? data->level[0].unitID : 0;
-    UnitBalance_t const *source;
-    UnitBalance_t const *target;
-
-    if (!ent || !source_id || !target_id) return true;
-    source = G_UnitBalance(source_id);
-    target = G_UnitBalance(target_id);
-    /* Non-morph abilities may use DataA and UnitID independently. Treat them
-     * as morph metadata only when both references identify actual unit rows. */
-    if (!source || source->id != source_id || !target || target->id != target_id) return true;
-    return ent->class_id == source_id;
+/* Destroyer Form has no way back, but the Destroyer's row still names it: only the Obsidian Statue has its button. Fix
+ * (#3313): this hid the button of every form that shares Metamorphosis' procedure, so a player's bear had none and
+ * never turned back. 1.29.2 keeps each of them on the card in the form (input-form-buttons.j). */
+static bool G_OneWayFormTaken(edict_t const *ent, uint32_t rawcode) {
+    uint32_t const source = G_AbilityCode(rawcode) == MAKEFOURCC('A','a','v','e') ? S_SpellDataId(rawcode, 1, 1) : 0;
+    return source && ent->class_id != source;
 }
 
 static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons,
@@ -920,7 +908,7 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
     /* Channel's DataC option bit 1 is "Visible"; maps hide dummy-cast channels. */
     if (ability->proc == CAbilityChannel &&
         !((int)S_SpellData(rawcode, S_SpellLevel(ent, rawcode), 3) & CHANNEL_VISIBLE)) return;
-    if (!G_AbilityCommandMatchesMorphSource(ent, rawcode, ability)) return;
+    if (G_OneWayFormTaken(ent, rawcode)) return;
     if (!G_IsUnitAbilityAvailable(ent, rawcode)) {
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-unavailable", ability, false, false);
         return;

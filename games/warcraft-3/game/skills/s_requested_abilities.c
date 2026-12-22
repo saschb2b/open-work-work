@@ -1583,6 +1583,10 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         return CAbilitySimpleSpell(ent, msg, call) &&
             destroyer_form_cost(ent, code, &target, &gold, &lumber, &food);
     }
+    /* Fix (#3313): one click turns every selected Druid of the subgroup, by the order that leaves its form. The shared
+     * cast's click turned the lead alone, and from the bear it issued `bearform`. */
+    if (msg == A_COMMAND && base == ID_BEAR_FORM_ABILITY)
+        return ent && call->entity && call->entity->client && S_FormCommand(call->entity, ent, code);
     /* A bear has its tag from birth (#3221): the model has no clip for the `alternateex` its type asks for. */
     if ((msg == A_TOGGLE_ON || msg == A_UNIT_INIT) && base == ID_BEAR_FORM_ABILITY) {
         uint32_t bear = 0;

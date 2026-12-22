@@ -1,0 +1,41 @@
+# The script of input-form-buttons.j at 1024x768: a form's button with its tooltip, and the card after a click on it.
+wait 2
+move 500 150; console s1; wait 5; move 982 745; wait 1; shot 01-bear
+click 982 745; wait 4; shot 01-bear-after
+move 500 150; console s2; wait 5; move 815 745; wait 1; shot 02-stone
+click 815 745; wait 4; shot 02-stone-after
+move 500 150; console s3; wait 5; move 982 745; wait 1; shot 03-demon
+click 982 745; wait 4; shot 03-demon-after
+move 500 150; console s4; wait 5; move 871 745; wait 1; shot 04-rage
+click 871 745; wait 4; shot 04-rage-after
+move 500 150; console s5; wait 5; move 982 745; wait 1; shot 05-destroyer
+click 982 745; wait 4; shot 05-destroyer-after
+move 500 150; console s6; wait 5; move 982 745; wait 1; shot 06-medivh
+click 982 745; wait 4; shot 06-medivh-after
+move 500 150; console s7; wait 5; move 982 745; wait 1; shot 07-crow
+click 982 745; wait 4; shot 07-crow-after
+move 500 150; console s8; wait 5; move 982 745; wait 1; shot 08-made-bear
+click 982 745; wait 4; shot 08-made-bear-after
+move 500 150; console s9; wait 5; move 815 745; wait 1; shot 09-made-stone
+click 815 745; wait 4; shot 09-made-stone-after
+move 500 150; console s10; wait 5; move 982 745; wait 1; shot 10-made-destroyer
+click 982 745; wait 4; shot 10-made-destroyer-after
+move 500 150; console s11; wait 5; move 982 745; wait 1; shot 11-made-crow
+click 982 745; wait 4; shot 11-made-crow-after
+move 500 150; console s12; wait 5; move 982 745; wait 1; shot 12-two-druids
+click 982 745; wait 4; shot 12-two-druids-after
+move 500 150; console s13; wait 5; move 982 745; wait 1; shot 13-two-bears
+click 982 745; wait 4; shot 13-two-bears-after
+move 500 150; console s14; wait 5; move 815 745; wait 1; shot 14-two-statues
+click 815 745; wait 4; shot 14-two-statues-after
+move 500 150; console s15; wait 5; move 982 745; wait 1; shot 15-two-walkers
+click 982 745; wait 4; shot 15-two-walkers-after
+move 500 150; console s16; wait 5; move 982 745; wait 1; shot 16-two-ghosts
+click 982 745; wait 4; shot 16-two-ghosts-after
+move 500 150; console s17; wait 5; move 982 745; wait 1; shot 17-poor-bear
+click 982 745; wait 1; shot 17-poor-bear-after
+wait 3; move 500 150; console s18; wait 5; move 982 745; wait 1; shot 18-poor-crow
+click 982 745; wait 1; shot 18-poor-crow-after
+wait 3; move 500 150; console s19; wait 5; move 815 745; wait 1; shot 19-stone-again
+click 815 745; wait 1; shot 19-stone-again-after
+wait 3

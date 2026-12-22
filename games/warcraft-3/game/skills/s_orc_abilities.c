@@ -83,18 +83,12 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
     bool to_ethereal = false;
     bool const resolved = spirit_walker_form_info(ent, hint, &active_code, &target, &to_ethereal);
     switch (msg) {
+    /* Fix (#3313): the click cast without an order. Both stock forms hold Acpf, so 1.29.2's click issues its
+     * `uncorporealform` for the one in the flesh, whose card shows Aetf, and `corporealform` for the ethereal one. */
     case A_COMMAND: {
-        gameClient_t *client;
-        uint32_t subgroup;
-        bool any = false;
-        if (!ent || !call || !call->entity || !(client = call->entity->client) || !resolved) return false;
-        subgroup = ent->class_id;
-        FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
-            if (unit->class_id != subgroup || !G_UnitAbilityLevel(unit, active_code)) continue;
-            if (S_CastNoTargetSpell(unit, active_code)) any = true;
-        }
-        if (any) G_RefreshCommandCardPreservingMode(call->entity);
-        return any;
+        if (!resolved || !call || !call->entity || !call->entity->client) return false;
+        bool const holds = active_code == SPIRIT_WALKER_ETHEREAL_SPELL && G_UnitAbilityLevel(ent, SPIRIT_WALKER_CORPOREAL_SPELL);
+        return S_FormCommand(call->entity, ent, holds ? SPIRIT_WALKER_CORPOREAL_SPELL : active_code);
     }
     case A_VALIDATE:
         /* S_CastNoTargetSpell commits mana/cooldown before A_EXECUTE.

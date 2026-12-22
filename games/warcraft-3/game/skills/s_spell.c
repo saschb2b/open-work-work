@@ -1211,6 +1211,11 @@ bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ign
     return spell_activation_check(NULL, caster, code, level, ignore_cooldown, NULL);
 }
 
+/* Tells the player why `caster` cannot cast `code` now: silence, cooldown or mana. Says nothing when it can. */
+void S_SpellReportRefusal(edict_t *clent, edict_t *caster, uint32_t code) {
+    (void)spell_activation_check(clent, caster, code, S_SpellLevel(caster, code), false, NULL);
+}
+
 /* Shared validation for unit-target spells, retaining the normal target/range path. */
 static bool spell_validate(edict_t *clent, edict_t *caster, uint32_t code, uint32_t level,
                            edict_t *target, float range, edict_t *source_item) {
@@ -1582,6 +1587,9 @@ static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
     return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow || spell_submerge(spell) ||
         spell->proc == CAbilityRavenForm || spell_caster_morph(spell, code));
 }
+
+/* Whether both ways of `code` are casts of a unit's form: the way back costs its mana too, unlike a switch's off. */
+bool S_SpellIsUnitForm(uint32_t code) { return spell_unit_morph(S_SpellAbilityForCode(code), code); }
 
 /* A Hero's own morph (Metamorphosis, Chemical Rage, Robo-Goblin): it too takes hold at its morph's end (A_MORPH_END).
  * Fix (#1830): 1.29.2's form, buff and bonuses came Dur after the effect (hero-morphs.j: Metamorphosis 1.5 s, Chemical
