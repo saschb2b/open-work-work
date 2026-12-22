@@ -246,5 +246,12 @@ TEST(replay_playback, the_menu_lists_and_reads_replays_by_name) {
     T_ASSERT(!CL_ReplayReadHeader("../" BZ_REPLAY_DIR "/Named Game", &hdr));
     T_ASSERT(!CL_ReplayReadHeader(path, &hdr)); /* a whole path is the console's, not the menu's */
     T_ASSERT(!CL_ReplayReadHeader("", &hdr));
+    /* The same replay from a release that spoke another protocol, whose number follows the magic and the format. */
+    out = fopen(path, "r+b");
+    T_ASSERT(out && !fseek(out, 2 * sizeof(uint32_t), SEEK_SET) && fputc(BZ_PROTOCOL_VERSION - 1, out) != EOF);
+    if (out) fclose(out);
+    T_ASSERT(!CL_ReplayStart("Named Game"));
+    T_ASSERT(!CL_ReplayReadHeader("Named Game", &hdr)); /* the menu says so, and offers no button that does nothing */
+    T_EQ(hdr.protocol, BZ_PROTOCOL_VERSION - 1u);
     remove(path);
 }

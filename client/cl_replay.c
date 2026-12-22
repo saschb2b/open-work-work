@@ -131,11 +131,13 @@ uint32_t CL_ReplayList(cstring_t dir, string_t out, uint32_t out_size) {
     return FS_ListUserFiles(rel, BZ_REPLAY_EXTENSION, out, out_size);
 }
 
-/* The menu's replay pane (mi.ReadReplay): one listed replay's header; a name in the replays folder, never a path. */
+/* The menu's replay pane (mi.ReadReplay): one listed replay's header; a name in the replays folder, never a path. One
+ * of another protocol is refused, as playing it is (Replay_Load): the menu offered it, and nothing played. */
 bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr) {
     PATHSTR path;
     if (!CL_ReplayInFolder(name)) return false;
-    return CL_ReplayPath(name, path, sizeof(path)) && Replay_ReadHeader(path, hdr);
+    return CL_ReplayPath(name, path, sizeof(path)) && Replay_ReadHeader(path, hdr) &&
+           hdr->protocol == BZ_PROTOCOL_VERSION;
 }
 
 /* `replay [file]`: watch a replay, a name in <home>/replays (its folders too) or a path; LastReplay.owr without one. */
