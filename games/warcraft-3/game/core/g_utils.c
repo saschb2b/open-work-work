@@ -144,6 +144,8 @@ void G_FreeEdict(edict_t *ent) {
     S_DevourUnitExit(ent);
     G_ClearUnitResponses(ent);
     bool const script_removal = G_CancelDeferredFree(ent);
+    /* RemoveUnit has ended its number already, which can be another object's by now. */
+    if ((ent->s.flags & EF_UNIT) && !script_removal) G_EndJassUnitNumber(ent);
     /* An accepted-build indicator may be removed independently of its worker. */
     if (ent->owner && ent->owner->inuse && ent->owner->orders &&
         ent->owner->orders->build_preview == ent)
@@ -222,7 +224,10 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
 void G_DeferFreeEdict(edict_t *ent) { G_QueueDeferredFree(ent, false); }
 
 void G_DeferScriptUnitRemoval(edict_t *ent) {
-    if (!G_IsDeferredFree(ent)) S_AttackTargetRemoved(ent); /* its attackers walk on to where it stands now (#1737) */
+    if (!G_IsDeferredFree(ent)) {
+        S_AttackTargetRemoved(ent); /* its attackers walk on to where it stands now (#1737) */
+        G_EndJassUnitNumber(ent);
+    }
     G_QueueDeferredFree(ent, true);
 }
 
@@ -693,6 +698,7 @@ void G_FreeJassGroup(ggroup_t *group) {
         slot->trigger_ordinal = -1;
     }
     if (group->units) gi.MemFree(group->units);
+    G_EndJassNumber(group->script_id);
     *group = MAKE(ggroup_t, .handle_id = index, .serial = group->serial); /* keeps the lifetime its handles hold */
     if (index < level.first_free_group) level.first_free_group = index;
     jass_group_debug_full_reported = false;
@@ -744,6 +750,22 @@ void G_ClearRegionRegistry(void) {
     FOR_LOOP(i, level.num_regions) G_FreeRegionAreas(&level.regions[i]);
     memset(level.regions, 0, sizeof(level.regions));
     level.num_regions = 0;
+}
+
+void G_RemoveRegion(handle_t handle) {
+    region_t *region = G_RegionFromHandle(handle);
+    if (!region) return;
+    G_EndJassNumber(region->script_id);
+    region->inuse = false;
+    G_FreeRegionAreas(region);
+    if (region->generation == REGION_HANDLE_GENERATION_MAX) region->exhausted = true;
+    else region->generation++;
+    FOR_LOOP(i, MAX_EVENTS) {
+        event_t *event = &level.events.handlers[i];
+        if (!event->inuse || event->region != handle) continue;
+        event->region = NULL;
+        G_RetireEvent(event);
+    }
 }
 
 region_t *G_RegionFromHandle(handle_t handle) {
@@ -825,7 +847,7 @@ trigger_t *G_AllocJassTrigger(void) {
     else if (level.num_triggers < MAX_TRIGGERS)
         trigger = &level.triggers[level.num_triggers++];
     if (!trigger) return NULL;
-    DELETE_LIST(gTriggerAction_t, trigger->actions, gi.MemFree);
+    G_LoseTriggerActions(trigger);
     DELETE_LIST(gTriggerCondition_t, trigger->conditions, gi.MemFree);
     uint32_t const lifetime = trigger->lifetime_serial + 1;
     memset(trigger, 0, sizeof(*trigger));
@@ -868,7 +890,9 @@ quest_t *G_MakeQuest(void) {
     return NULL;
 }
 
+/* DestroyQuest gives back its items' numbers and never the quest's own (handle-reuse-events.j "quest and multiboard"). */
 static void DeleteQuestItem(questItem_t *questitem) {
+    G_EndJassNumber(questitem->script_id);
     free(questitem->description);
     memset(questitem, 0, sizeof(*questitem));
 }

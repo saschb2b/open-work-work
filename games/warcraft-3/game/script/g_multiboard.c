@@ -98,6 +98,7 @@ void G_FreeMultiboard(multiboard_t *board) {
     }
     level.multiboard_dirty_clients |= board->displayed_clients;
     if (board->cells) gi.MemFree(board->cells);
+    G_EndJassNumber(board->script_id);
     memset(board, 0, sizeof(*board));
 }
 
@@ -219,6 +220,7 @@ void G_MultiboardReleaseItem(multiboardItem_t *item) {
     if (!item || ptr < base || ptr >= base + span ||
         (ptr - base) % sizeof(*item) != 0 || !item->inuse) return;
     if (item->refs > 1) { item->refs--; return; }
+    G_EndJassNumber(item->script_id);
     memset(item, 0, sizeof(*item));
 }
 

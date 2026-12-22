@@ -13,6 +13,7 @@ typedef enum {
 /* gameEvent_t.value of a region event until events_drain has moved it behind the other queued events. */
 #define REGION_EVENT_NEW 1 // any value but 0, which a moved event has
 
+void G_RemoveRegion(handle_t handle);
 void G_LookForUnitsInRange(void);
 bool G_RangeFinds(edict_t const *ent);
 float G_RangeEdge(edict_t const *ent);

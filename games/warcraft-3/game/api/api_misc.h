@@ -492,10 +492,14 @@ uint32_t GetStartLocationLoc(jass_t *j) {
 }
 
 uint32_t CreateTimer(jass_t *j) {
-    uint32_t const script_id = G_UpcomingJassObjectId(j);
+    uint32_t script_id = G_AllocJassObjectId(j);
     gtimer_t *timer = G_AllocJassTimer();
-    if (!timer) { jass_rterror(j, "CreateTimer: timer registry is full"); return 0; }
-    timer->script_id = level.last_jass_object_id = script_id;
+    if (!timer) {
+        G_ReturnNewestJassObjectId(&script_id);
+        jass_rterror(j, "CreateTimer: timer registry is full");
+        return 0;
+    }
+    timer->script_id = script_id;
     return jass_pushlighthandle(j, timer, "timer");
 }
 uint32_t DestroyTimer(jass_t *j) {
@@ -562,7 +566,7 @@ uint32_t ForceClear(jass_t *j) {
 /* A destroyed force is dead for every variable holding it, as a removed location is: ForceAddPlayer and
  * IsPlayerInForce read it as null. Emptying it alone left a force that took players again. */
 uint32_t DestroyForce(jass_t *j) {
-    jass_invalidateownedhandle(j, 1, "force");
+    jass_destroyownedhandle(j, 1, "force");
     return 0;
 }
 /* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: humans, computers and the four built-in neutrals play.
@@ -735,10 +739,16 @@ uint32_t Condition(jass_t *j) {
     jassFunc_t const *func = jass_checkcode(j, 1);
     return jass_pushboolexpr(j, func, "conditionfunc");
 }
-uint32_t DestroyCondition(jass_t *j) {
-    //handle_t c = jass_checkhandle(j, 1, "conditionfunc");
+/* The function's next Condition() or Filter() is a new object with a new number. 1.29.2 gives the old one to another
+ * object only when DestroyBoolExpr ended it (handle-reuse-when.j "bool-"). All three did nothing here. */
+static uint32_t destroy_expression(jass_t *j, bool reuse) {
+    jassNumber_t const number = jass_handlenumber(j, 1);
+    uint32_t *const slot = jass_functionnumber(jass_checkhandle(j, 1, "boolexpr"));
+    if (slot && *slot == number.id && jass_numbers.Life(number.id) == number.life) *slot = 0;
+    if (reuse) jass_endhandlenumber(j, 1);
     return 0;
 }
+uint32_t DestroyCondition(jass_t *j) { return destroy_expression(j, false); }
 uint32_t Filter(jass_t *j) {
     /* Like Condition(): wrap the code as a boolexpr handle so enumeration
      * natives (GroupEnumUnitsInRect, ForceEnum*, etc.) can evaluate it per
@@ -748,14 +758,8 @@ uint32_t Filter(jass_t *j) {
     jassFunc_t const *func = jass_checkcode(j, 1);
     return jass_pushboolexpr(j, func, "filterfunc");
 }
-uint32_t DestroyFilter(jass_t *j) {
-    //handle_t f = jass_checkhandle(j, 1, "filterfunc");
-    return 0;
-}
-uint32_t DestroyBoolExpr(jass_t *j) {
-    //handle_t e = jass_checkhandle(j, 1, "boolexpr");
-    return 0;
-}
+uint32_t DestroyFilter(jass_t *j) { return destroy_expression(j, false); }
+uint32_t DestroyBoolExpr(jass_t *j) { return destroy_expression(j, true); }
 uint32_t GetEventGameState(jass_t *j) {
     return jass_pushnullhandle(j, "gamestate");
 }
@@ -1557,6 +1561,7 @@ uint32_t HaveStoredString(jass_t *j) {
 }
 uint32_t FlushGameCache(jass_t *j) {
     G_GameCacheFlush(jass_checkhandle(j, 1, "gamecache"));
+    jass_endhandlenumber(j, 1);
     return 0;
 }
 uint32_t FlushStoredMission(jass_t *j) {
@@ -1642,7 +1647,7 @@ uint32_t CreateUnitPool(jass_t *j) {
     return 1;
 }
 uint32_t DestroyUnitPool(jass_t *j) {
-    //handle_t whichPool = jass_checkhandle(j, 1, "unitpool");
+    jass_destroyownedhandle(j, 1, "unitpool");
     return 0;
 }
 uint32_t UnitPoolAddUnitType(jass_t *j) {
@@ -1674,7 +1679,6 @@ typedef struct {
 } jassItemPoolEntry_t;
 
 typedef struct {
-    bool destroyed;
     uint32_t count;
     jassItemPoolEntry_t entries[WC3_ITEM_POOL_MAX_TYPES];
 } jassItemPool_t;
@@ -1686,11 +1690,7 @@ uint32_t CreateItemPool(jass_t *j) {
     return 1;
 }
 uint32_t DestroyItemPool(jass_t *j) {
-    jassItemPool_t *pool = jass_checkhandle(j, 1, "itempool");
-    if (pool) {
-        pool->destroyed = true;
-        pool->count = 0;
-    }
+    jass_destroyownedhandle(j, 1, "itempool");
     return 0;
 }
 uint32_t ItemPoolAddItemType(jass_t *j) {
@@ -1698,7 +1698,7 @@ uint32_t ItemPoolAddItemType(jass_t *j) {
     uint32_t type_id = (uint32_t)jass_checkinteger(j, 2);
     float weight = jass_checknumber(j, 3);
     uint32_t i;
-    if (!pool || pool->destroyed || !type_id || !isfinite(weight) || weight <= 0)
+    if (!pool || !type_id || !isfinite(weight) || weight <= 0)
         return 0;
     for (i = 0; i < pool->count; ++i) {
         if (pool->entries[i].type_id == type_id) {
@@ -1715,7 +1715,7 @@ uint32_t ItemPoolRemoveItemType(jass_t *j) {
     jassItemPool_t *pool = jass_checkhandle(j, 1, "itempool");
     uint32_t type_id = (uint32_t)jass_checkinteger(j, 2);
     uint32_t i;
-    if (!pool || pool->destroyed) return 0;
+    if (!pool) return 0;
     for (i = 0; i < pool->count; ++i) {
         if (pool->entries[i].type_id == type_id) {
             memmove(&pool->entries[i], &pool->entries[i + 1],
@@ -1733,7 +1733,7 @@ uint32_t PlaceRandomItem(jass_t *j) {
     double total = 0, roll;
     uint32_t i, selected = 0;
     edict_t *item;
-    if (!pool || pool->destroyed) return jass_pushnullhandle(j, "item");
+    if (!pool) return jass_pushnullhandle(j, "item");
     for (i = 0; i < pool->count; ++i) {
         /* Invalid types must not consume probability mass. */
         ItemData_t const *data = G_ItemData(pool->entries[i].type_id);

@@ -113,7 +113,7 @@ static void jass_startfunction(jass_t *j, uint32_t args, jassFunc_t const *func)
     uint32_t argnum = 1;
     FOR_EACH_LIST(jassarg_t const, arg, func->args) {
         jassdict_t *local = JASSALLOC(jassdict_t);
-        *local = (jassdict_t){ .key = arg->name, .value.type = arg->type };
+        *local = (jassdict_t){ .key = arg->name, .value.type = arg->type, .argument = true };
         *tail = local;
         tail = &local->next;
         if (argnum <= args) jass_copy(j, &local->value, jass_slot(j, frame->base + argnum));
@@ -310,6 +310,10 @@ static void jass_finishassign(jass_t *j, jassEvalFrame_t *frame) {
         float const before = jass_numbervalue(a->dest);
         jass_assign(j, a->dest, jass_topvalue(j), a->lanewrite);
         jass_discard(j, count);
+        /* 1.29.2 does not count what a globals block sets, but takes one off when the script first sets that global to
+         * something else. So `timer t = CreateTimer()` gives its living timer's number to the next object right then,
+         * and Random Farm TD, which reads the version from such a number, blacked the screen without it (#2897). */
+        if (frame->token->type == TT_GLOBAL) jass_countvar(a->dest, false);
         if (!frame->token->index && a->name && jass_host.VariableChanged && jass_getvarbasetype(a->dest) == jasstype_real)
             jass_host.VariableChanged(a->name, before, jass_numbervalue(a->dest));
     } else jass_discard(j, count);

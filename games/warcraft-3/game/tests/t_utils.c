@@ -233,6 +233,7 @@ void reset_test_state(void) {
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
+    G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     S_TestChannelEnd = NULL;
@@ -328,7 +329,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
     string_t buf = gi.MemAlloc(len + 1);
     memcpy(buf, src, len + 1);
 
-    if (level.vm) { jass_close(level.vm); level.vm = NULL; }
+    if (level.vm) { G_ClearJassNumbers(); jass_close(level.vm); level.vm = NULL; }
 
     jass_sethost(&MAKE(jassHost_t,
         .MemAlloc         = gi.MemAlloc,
@@ -343,10 +344,8 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
         .HandleId         = G_JassHandleId,
-        .HostObjectId     = G_JassHostObjectId,
+        .Numbers          = &jass_numbers,
         .IsZeroHandle     = G_JassIsZeroHandle,
-        .NewOwnedObjectId = G_NewJassOwnedId,
-        .ObjectIdValid    = G_JassObjectIdValid,
         .HandleSerial     = G_JassHandleSerial,
         .VariableChanged  = G_JassVariableChanged,
     ));

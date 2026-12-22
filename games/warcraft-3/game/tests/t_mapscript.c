@@ -73,9 +73,7 @@ TEST(wc3_mapscript, jass_dobuffer_null_returns_false) {
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
-        .HostObjectId = G_JassHostObjectId,
-        .NewOwnedObjectId = G_NewJassOwnedId,
-        .ObjectIdValid = G_JassObjectIdValid,
+        .Numbers = &jass_numbers,
         .VariableChanged = G_JassVariableChanged,
     ));
     j = jass_newstate();

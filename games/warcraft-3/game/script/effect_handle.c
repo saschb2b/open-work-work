@@ -16,13 +16,16 @@ edict_t *G_EffectArt(scriptEffect_t const *handle) {
 
 static uint32_t EffectTime(void) { return level.timer_at ? level.timer_at : G_Time(); }
 
+/* The art of an effect on a unit may have gone with that unit. Destroying the effect still gives back its number. */
 void G_DestroyScriptEffect(scriptEffect_t *handle) {
     edict_t *art = G_EffectArt(handle);
-    if (!art) return;
-    handle->last = art->s.origin;
+    if (!handle || handle->entity == UINT32_MAX) return;
+    G_EndJassEffectNumber(handle->script_id);
     handle->entity = UINT32_MAX;
     handle->destroyed_at = EffectTime();
     handle->timer_order = level.last_timer_start_order;
+    if (!art) return;
+    handle->last = art->s.origin;
     /* M_MoveFrame truncates the step. Once detached, no script can unfreeze the final sequence. */
     if (FRAMETIME * art->animation_speed < 1.0f) art->animation_speed = 1.0f;
     G_DestroyEffect(art);

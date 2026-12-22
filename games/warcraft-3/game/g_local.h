@@ -1574,8 +1574,9 @@ typedef struct {
     char handle_type[MAX_HASHTABLE_TYPE]; /* HT_HANDLE only; SaveUnitHandle vs SaveItemHandle */
     /* HT_HANDLE only: G_JassHandleSerial of the value when it was saved (an edict's lifetime, 0 for other handles).
      * Load*Handle pushes it with the pointer, so a removed unit's entry names the removed unit, not its slot's next
-     * occupant. Runtime only: the save writes such an entry as null and a load takes the restored edict's serial. */
-    uint32_t serial, script_id; /* runtime-only lifetime serial and public GetHandleId captured at Save*Handle */
+     * occupant. Runtime only: the save writes such an entry as null and a load takes the restored edict's serial.
+     * `script_id` and `life` are the public number (jassNumber_t) the handle had then, which the entry holds. */
+    uint32_t serial, script_id, life;
     union {
         int32_t integer;
         float real;
@@ -3887,7 +3888,6 @@ void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
-void G_FreeHashtable(hashtable_t *table);
 void G_ClearHashtableRegistry(void);
 bool G_HashtableIndex(hashtable_t const *table, uint32_t *index);
 bool G_HashtableReserve(hashtable_t *table, uint32_t need);

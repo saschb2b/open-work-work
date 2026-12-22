@@ -50,12 +50,6 @@ hashtable_t *G_AllocHashtable(void) {
     return NULL;
 }
 
-void G_FreeHashtable(hashtable_t *table) {
-    if (hashtable_index(table) < 0) return;
-    if (table->entries) gi.MemFree(table->entries);
-    memset(table, 0, sizeof(*table));
-}
-
 void G_ClearHashtableRegistry(void) {
     FOR_LOOP(i, MAX_HASHTABLES) {
         if (level.hashtables[i].entries) gi.MemFree(level.hashtables[i].entries);
