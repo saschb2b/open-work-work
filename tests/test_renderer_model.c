@@ -3989,6 +3989,7 @@ TEST(renderer_shader, failed_compile_or_link_never_returns_a_model_fallback) {
         T_EQ(shader_test.logs, 1); T_ASSERT(!model_shader_loaded);
         free(shader_test.memory);
     }
+    reset_shader(); /* a later test's program must not fail too: it would jump back into this frame, which is gone */
 }
 
 TEST(renderer_shader, instanced_link_failure_is_fatal_without_palette_upload) {
@@ -3998,6 +3999,7 @@ TEST(renderer_shader, instanced_link_failure_is_fatal_without_palette_upload) {
     }
     T_EQ(shader_test.exitcode, EXIT_FAILURE); T_EQ(shader_test.uses, 0); T_EQ(shader_test.uploads, 0);
     T_ASSERT(!instanced_shader_loaded); free(shader_test.memory);
+    reset_shader();
 }
 
 TEST(renderer_shader, failures_remain_fatal_without_a_driver_log_buffer) {
@@ -4010,6 +4012,7 @@ TEST(renderer_shader, failures_remain_fatal_without_a_driver_log_buffer) {
         T_EQ(shader_test.exitcode, EXIT_FAILURE); T_EQ(shader_test.logs, 0); T_EQ(shader_test.uses, 0);
         free(shader_test.memory);
     }
+    reset_shader();
 }
 
 TEST(renderer_texture, red_blue_swap_preserves_other_channels) {

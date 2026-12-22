@@ -59,6 +59,7 @@ static GLuint pixels_texture(void) {
 #include "tests/test_terrain_relief.inc"
 #include "tests/test_scene_fog_pixels.inc"
 #include "tests/test_splat_fog_pixels.inc"
+#include "tests/test_mark_pixels.inc"
 #include "tests/test_ribbon_pixels.inc"
 #include "tests/test_water_depth_pixels.inc"
 #include "tests/test_ground_shade_pixels.inc"

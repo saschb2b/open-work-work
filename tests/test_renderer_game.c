@@ -32,6 +32,7 @@
  * or flat geometry, without needing a GL context. */
 #define R_GetEntityMatrix R_TestEntityMatrixFromEnts
 #include "../renderer/r_ents.c"
+#include "../renderer/r_marks.c"
 #include "../renderer/r_shadow.c"
 #undef R_GetEntityMatrix
 #undef R_BeginSplatBatch
@@ -527,9 +528,20 @@ void R_RenderRectSplatUV(rectSplatParams_t const *params) {
     test_splat_mins = *params->mins; test_splat_maxs = *params->maxs;
 }
 
+/* The rings of a pass in the order they were drawn; `ring` is a mark's own, as its program had it at that moment. */
+typedef struct { vec2_t at; float half, z; bool flat; color32_t color; vec3_t ring; } testRing_t;
+static testRing_t test_rings[16];
+static uint32_t test_ring_count;
+static void R_TestNoteRing(testRing_t ring, splat_shader_t const *shader) {
+    if (shader == R_SPLAT_SHADER(&mark_shader)) ring.ring = mark_shader.state.ring;
+    if (test_ring_count < sizeof(test_rings) / sizeof(*test_rings)) test_rings[test_ring_count] = ring;
+    test_ring_count++;
+}
+
 void R_RenderSplat(vec2_t const *position, float radius, texture_t const *texture,
                    splat_shader_t *shader, color32_t color) {
-    (void)texture; (void)shader;
+    (void)texture;
+    R_TestNoteRing((testRing_t){ .at = *position, .half = radius, .color = color }, shader);
     test_splat_count++;
     test_immediate_splats++;
     test_last_immediate_splat = ++test_ground_draw_order;
@@ -554,7 +566,9 @@ void R_RenderSplatVertices(vertex_t const *vertices, uint32_t count, texture_t c
 
 void R_RenderFlatRectSplat(vec2_t const *mins, vec2_t const *maxs, float z,
                            texture_t const *texture, splat_shader_t *shader, color32_t color) {
-    (void)mins; (void)maxs; (void)texture; (void)shader; (void)color;
+    (void)texture;
+    R_TestNoteRing((testRing_t){ .at = { (mins->x + maxs->x) / 2, (mins->y + maxs->y) / 2 }, .half = (maxs->x - mins->x) / 2,
+                                 .z = z, .flat = true, .color = color }, shader);
     test_flat_splat_count++;
     test_flat_splat_z = z;
 }
@@ -2186,6 +2200,7 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
     memcpy(tr.ring_color, saved, sizeof(saved));
 }
 
+#include "test_renderer_marks.inc"
 #include "test_renderer_minimap_misc_colors.inc"
 #include "test_renderer_minimap_border.inc"
 #include "test_renderer_minimap_cutoff.inc"

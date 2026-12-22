@@ -486,22 +486,27 @@ static bool R_EntityRingIsFlat(renderEntity_t const *entity) {
     return R_EntityNeedsSupportedOverlay(entity) || R_EntityRingLift(entity) > 0;
 }
 
-/* One ring under an entity, from the texture of its size; one that is not flat follows the terrain. */
+/* The square of a ring around an entity; one that is not flat follows the terrain. The viewer's own ring and the marks
+ * outside it (r_marks.c) both come here, so they always lie at one height. */
+void R_RenderRing(renderEntity_t const *entity, ringDraw_t const *ring) {
+    vec2_t const at = { entity->origin.x, entity->origin.y };
+    if (R_EntityRingIsFlat(entity)) {
+        vec2_t const mins = { at.x - ring->radius, at.y - ring->radius };
+        vec2_t const maxs = { at.x + ring->radius, at.y + ring->radius };
+        R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity) + R_EntityRingLift(entity), ring->texture,
+                              ring->shader, ring->color);
+    } else {
+        R_RenderSplat(&at, ring->radius, ring->texture, ring->shader, ring->color);
+    }
+}
+
+/* One of the viewer's own rings under an entity, from the texture of its size. */
 static void R_RenderEntityRing(renderEntity_t const *entity, color32_t color) {
-    bool const flat = R_EntityRingIsFlat(entity);
     float const radius = R_SelectionRadius(entity);
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         if ((radius * 2) > selCircles[i]) continue;
-        texture_t const *texture = tr.texture[TEX_SELECTION_CIRCLE+i];
-        if (flat) {
-            vec2_t const mins = { entity->origin.x - radius, entity->origin.y - radius };
-            vec2_t const maxs = { entity->origin.x + radius, entity->origin.y + radius };
-            R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity) + R_EntityRingLift(entity), texture,
-                                  R_SPLAT_SHADER(&tr.shader_splat), color);
-        } else {
-            R_RenderSplat(&(vec2_t){ entity->origin.x, entity->origin.y }, radius, texture,
-                          R_SPLAT_SHADER(&tr.shader_splat), color);
-        }
+        R_RenderRing(entity, &(ringDraw_t){ .radius = radius, .texture = tr.texture[TEX_SELECTION_CIRCLE+i],
+                                            .shader = R_SPLAT_SHADER(&tr.shader_splat), .color = color });
         break;
     }
 }
@@ -545,6 +550,7 @@ void R_DrawEntityOverlays(void) {
         R_RenderHoverHighlight(entity);
         R_RenderEntityIndicator(entity);
     }
+    R_DrawMarks();
     FOR_LOOP(i, tr.viewDef.num_decals) {
         renderDecal_t const *decal = tr.viewDef.decals + i;
         if (!decal->texture || decal->radius <= 0.0f || !decal->supported) continue;

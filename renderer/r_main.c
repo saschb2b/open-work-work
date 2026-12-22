@@ -1071,6 +1071,7 @@ void R_ShutdownRenderer(void) {
     R_ShutdownFogOfWar();
     R_ShutdownShadows();
     R_ShutdownParticles();
+    R_ShutdownMarks();
     R_DrawCinematicFrame(NULL);
     R_ShutdownDrawBuffers();
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
