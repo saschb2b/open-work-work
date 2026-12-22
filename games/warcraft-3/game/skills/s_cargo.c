@@ -4,6 +4,7 @@
 #include "hud/command_card_refresh.h"
 #include "s_cargo_turn.h"
 #include "s_cargo_query.h"
+#include "s_cargo_load.h"
 
 #define BZ_AMEL MAKEFOURCC('A','m','e','l')
 #define BZ_AMED MAKEFOURCC('A','m','e','d')
@@ -12,7 +13,6 @@
 static void cargo_unload_all(edict_t *transport);
 static umove_t cargo_move_unload = { "stand", cargo_unload_all, NULL, CAbilityCargoDrop };
 static bool cargo_unload_move_arrive(edict_t *, abilityCall_t const *);
-static bool cargo_board_target_valid(edict_t *unit, edict_t *transport);
 
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 
@@ -237,6 +237,16 @@ static uint32_t cargo_unload_interval_ms(edict_t *transport) {
     return (uint32_t)MAX((float)FRAMETIME, seconds * 1000.0f);
 }
 
+/* Fix (#3201): the timed unload raises Drop's spell events, naming no unit and the place of the order, before the first
+ * unit is let out (cargo-spell-events.j). Ours raised none. false: a trigger took the transport off it. */
+static bool cargo_unload_cast(edict_t *transport) {
+    uint32_t const drop = cargo_actor_ability_alias(transport, MAKEFOURCC('A','d','r','o'));
+    vec2_t at;
+    if (!drop || S_WorkCastActive(transport)) return true;
+    bool const placed = G_GetCurrentOrderId(transport) == G_OrderId("unloadall") && G_GetIssuedOrderPoint(transport, &at);
+    return S_WorkCastBegin(transport, drop, NULL, placed ? &at : NULL);
+}
+
 /* Unloading is the active order, so Stop/Move/death replace it and the
  * normal monster scheduler suspends it during pause/stun. An independent
  * thinker used to keep ejecting passengers after the order was cancelled. */
@@ -246,7 +256,11 @@ static void cargo_unload_all(edict_t *transport) {
     cargo_t *hold = G_GetCargo(transport);
     edict_t *unit;
     if (M_IsDead(transport) || G_Time() < transport->freetime) return;
-    if (!hold || hold->count == 0) { unit_stand(transport); return; }
+    if (!hold || hold->count == 0) {
+        if (S_WorkCastFinish(transport)) unit_stand(transport);
+        return;
+    }
+    if (!cargo_unload_cast(transport) || !hold->count) return; /* emptied by a trigger: it ends on the next think */
     unit = hold->units[0];
     if (unit && !S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
     S_CargoUnloadAt(transport, 0);
@@ -449,6 +463,8 @@ bool S_CargoTryLoad(edict_t *transport, edict_t *target) {
     return cargo_try_load(transport, target, false);
 }
 
+bool S_CargoTryLoadOrdered(edict_t *transport, edict_t *target) { return cargo_try_load(transport, target, true); }
+
 bool S_CargoIsEntangledHarvester(edict_t const *unit, edict_t *mine) {
     cargo_t const *hold = G_GetCargo(mine);
     if (!hold || !unit || !unit->orders || unit->orders->resource_goal != mine ||
@@ -564,58 +580,6 @@ static bool load_selecttarget(edict_t *clent, edict_t *target) {
     return S_CargoTryLoad(caster, target);
 }
 
-/* ---- Load order: the transport goes to the unit and takes it (#1687) ---- */
-
-/* 1.29.2 took the Footman 152 to 156 between centres (zeppelin-load.j): Load's own 80, not the hold's 160, beyond
- * both collisions (Zeppelin 48, Footman 31). */
-static float cargo_load_reach(edict_t *transport, edict_t *target) {
-    uint32_t const alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','l','o','a'));
-    float const range = alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->range) : 0.0f;
-    return range + transport->collision + target->collision;
-}
-
-static void cargo_order_end(edict_t *transport) {
-    transport->goalentity = NULL;
-    transport->orders->resource_goal = NULL;
-    unit_stand(transport);
-}
-
-static umove_t cargo_load_move_walk;
-
-/* The load order's walk: the unit stands where it is and the transport comes to it. The unit taken in gets a stop
- * and, with Defend, an undefend event, as 1.29.2's Footman did; the transport's load order then ends. */
-static void ai_cargo_load_walk(edict_t *transport) {
-    edict_t *target = transport->orders->resource_goal;
-
-    if (!cargo_board_target_valid(target, transport)) {
-        cargo_order_end(transport);
-        return;
-    }
-    transport->goalentity = target;
-    if (S_MoveToLoadRange(transport, cargo_load_reach(transport, target))) {
-        G_PublishIssuedImmediateOrder(target, G_OrderId("stop"), target->s.player, "stop");
-        if (S_UnitAbilityForOrder(target, "undefend", true))
-            G_PublishIssuedImmediateOrder(target, G_OrderId("undefend"), target->s.player, "undefend");
-        S_CargoTryLoad(transport, target);
-        cargo_order_end(transport);
-    }
-}
-
-static umove_t cargo_load_move_walk = { "walk", ai_cargo_load_walk, NULL, CAbilityCargoLoad, .travel = true };
-
-/* A script's load order on a unit (IssueTargetOrder(zeppelin, "load", unit)): 1.29.2 answered true for an own unit
- * at any distance and false for an enemy, with no event. A transport that cannot move takes only a unit in reach, as
- * its button does (TODO: a Burrow's script load is not measured). */
-static bool cargo_order_load(edict_t *transport, edict_t *target) {
-    if (!cargo_board_target_valid(target, transport)) return false;
-    if ((transport->aiflags & AI_IMMOBILE) || !S_UnitCanTranslate(transport)) return cargo_try_load(transport, target, true);
-    transport->orders->resource_goal = target;
-    transport->goalentity = target;
-    move_reset_progress(transport);
-    unit_setmove(transport, &cargo_load_move_walk);
-    return true;
-}
-
 BZ_ABILITY_PROC(CAbilityCargoLoad) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     bool const corpse_load = code && G_AbilityCode(code) == BZ_AMEL;
@@ -627,16 +591,13 @@ BZ_ABILITY_PROC(CAbilityCargoLoad) {
         /* Fix (#3037): a Zeppelin's Smart at a unit it can carry loads it, the order staying smart until then
          * (1.29.2); it only flew there. A transport that stands keeps its own Smart. */
         if (!strcmp(call->order, "smart") && !(ent->aiflags & AI_IMMOBILE) && S_UnitCanTranslate(ent) &&
-            cargo_board_target_valid(call->entity, ent))
-            return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
+            S_CargoBoardTargetValid(call->entity, ent))
+            return S_CargoOrderLoad(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
         if (G_OrderId(call->order) != G_OrderId("load"))
             return cargo_is_entangled_mine(ent) ? CAbilityCargoDrop(ent, msg, call) : ABILITY_ORDER_UNHANDLED;
-        return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
+        return S_CargoOrderLoad(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     case A_MOVE_LEAVE:
-        if (!ent || ent->currentmove != &cargo_load_move_walk || (call && call->next_move_proc == CAbilityCargoLoad))
-            return false;
-        ent->orders->resource_goal = NULL;
-        return true;
+        return S_CargoLoadMoveLeave(ent, call);
     case A_COMMAND: {
         edict_t *clent = call && call->entity ? call->entity : ent;
         if (corpse_load) {
@@ -668,7 +629,7 @@ static uint32_t battlestations_alias(edict_t *transport) {
     return cargo_actor_ability_alias(transport, MAKEFOURCC('A','b','t','l'));
 }
 
-static bool cargo_board_target_valid(edict_t *unit, edict_t *transport) {
+bool S_CargoBoardTargetValid(edict_t *unit, edict_t *transport) {
     if (!unit || !transport || unit == transport || M_IsDead(unit) || M_IsDead(transport)) return false;
     if (G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || G_UnitHasFlag(transport, UNIT_FLAG_PAUSED) || unit->s.player != transport->s.player) return false;
     if (!cargo_living_hold_alias(transport) || !cargo_has_capacity(transport, 1)) return false;
@@ -714,7 +675,7 @@ static void cargo_board_cancel(edict_t *unit) {
 static umove_t cargo_board_move_walk, cargo_board_move_wait;
 
 bool S_BoardFrameDeadline(edict_t *unit, uint64_t *remaining) {
-    return cargo_turning(unit) && cargo_board_target_valid(unit, unit->goalentity) &&
+    return cargo_turning(unit) && S_CargoBoardTargetValid(unit, unit->goalentity) &&
         cargo_target_in_range(unit->goalentity, unit) && cargo_turn_due(unit, remaining);
 }
 
@@ -730,7 +691,7 @@ static void ai_cargo_board_walk(edict_t *unit) {
     edict_t *transport = unit ? unit->orders->resource_goal : NULL;
     float distance, step;
 
-    if (!cargo_board_target_valid(unit, transport)) {
+    if (!S_CargoBoardTargetValid(unit, transport)) {
         cargo_board_cancel(unit);
         return;
     }
@@ -784,7 +745,7 @@ static umove_t cargo_board_move_walk = { "walk", ai_cargo_board_walk, NULL, CAbi
 static umove_t cargo_board_move_wait = { "stand", ai_cargo_board_walk, NULL, CAbilityBattlestations };
 
 bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
-    if (!cargo_board_target_valid(unit, transport)) return false;
+    if (!S_CargoBoardTargetValid(unit, transport)) return false;
     bool const near = cargo_target_in_range(transport, unit);
     if (near && !S_CargoIsBurrow(transport)) {
         if (cargo_is_entangled_mine(transport) && G_GetConstruction(transport)) {
@@ -820,7 +781,7 @@ bool S_CargoOrderNearestEntangledMine(edict_t *unit) {
 
     if (!unit) return false;
     FILTER_EDICTS(transport, transport != unit && cargo_is_entangled_mine(transport) &&
-                  cargo_board_target_valid(unit, transport)) {
+                  S_CargoBoardTargetValid(unit, transport)) {
         float const distance = Vector2_distance(&unit->s.origin2, &transport->s.origin2);
         if (distance >= best_distance || !S_HarvestAutoFinds(unit, transport)) continue;
         best = transport;
@@ -836,7 +797,7 @@ static bool battlestations_busy_allowed(uint32_t alias) {
 }
 
 static bool battlestations_candidate(edict_t *transport, edict_t *unit, uint32_t alias, uint32_t allowed_type, float area) {
-    if (!cargo_board_target_valid(unit, transport)) return false;
+    if (!S_CargoBoardTargetValid(unit, transport)) return false;
     if (allowed_type && unit->class_id != allowed_type) return false;
     if (!S_SpellAllowsTarget(alias, transport, unit)) return false;
     /* Skip Peons already boarding a Burrow so multiple selected Burrows split workers cleanly. */
@@ -941,7 +902,7 @@ static void drop_unit_think(edict_t *transport) {
         S_CargoPublishStop(unit);
         S_CargoUnloadAt(transport, (uint32_t)index);
     }
-    cargo_order_end(transport);
+    S_CargoOrderEnd(transport);
 }
 
 static umove_t cargo_move_unload_unit = { "stand", drop_unit_think, NULL, CAbilityCargoDrop };
@@ -968,6 +929,7 @@ BZ_ABILITY_PROC(CAbilityCargoDrop) {
         cargo_clear_pending_unload(ent);
         return true;
     }
+    if (msg == A_MOVE_LEAVE && ent && ent->currentmove == &cargo_move_unload) S_WorkCastCut(ent);
     if (msg == A_MOVE_LEAVE && ent && ent->currentmove == &cargo_move_unload_unit &&
         (!call || call->next_move_proc != CAbilityCargoDrop))
         ent->orders->resource_goal = NULL;

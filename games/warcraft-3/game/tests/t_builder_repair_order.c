@@ -30,6 +30,7 @@ typedef struct {
     UnitBalance_t balance;
     edict_t *worker, *site;
     uint32_t events; /* issued-target-order events of the worker for repair on the site, from the placement */
+    uint32_t casts;  /* Repair's CHANNEL, CAST and EFFECT after that order, naming the site but not its place (#3201) */
 } broRun_t;
 
 /* A Peasant with ABILS walks no farther than its site and places a Barracks. */
@@ -64,8 +65,10 @@ static void bro_place(broRun_t *r, cstring_t abils) {
     r->site = NULL;
     FILTER_EDICTS(ent, ent->inuse && ent->s.class_id == bro_barracks && ent != r->worker) r->site = ent;
     T_NOT_NULL(r->site);
-    for (r->events = 0; seen < level.events.write; seen++) {
+    for (r->events = r->casts = 0; seen < level.events.write; seen++) {
         gameEvent_t const *evt = G_QueuedEvent(seen);
+        r->casts += r->events && evt->type == EVENT_UNIT_SPELL_CHANNEL + r->casts && evt->edict == r->worker &&
+            evt->source == r->site && !evt->has_point && evt->value == (int32_t)MAKEFOURCC('A','h','r','p');
         r->events += evt->type == EVENT_UNIT_ISSUED_TARGET_ORDER && evt->edict == r->worker && r->site &&
             evt->source == r->site && evt->value == (int32_t)G_OrderId("repair");
     }
@@ -89,6 +92,7 @@ TEST(wc3_builder_repair_order, a_building_peasant_reads_repair) {
     T_ASSERT(r.site && G_GetConstruction(r.site));
     T_EQ(G_ScriptCurrentOrderId(r.worker), G_OrderId("repair"));
     T_EQ(r.events, 1u);
+    T_EQ(r.casts, 3u);
     bro_run();
     T_ASSERT(r.site && r.site->inuse && !G_GetConstruction(r.site)); /* built */
     T_EQ(G_ScriptCurrentOrderId(r.worker), 0u);
@@ -105,6 +109,7 @@ TEST(wc3_builder_repair_order, a_builder_without_repair_reads_nothing) {
     T_ASSERT(r.site && G_GetConstruction(r.site));
     T_EQ(G_ScriptCurrentOrderId(r.worker), 0u);
     T_EQ(r.events, 0u);
+    T_EQ(r.casts, 0u);
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }

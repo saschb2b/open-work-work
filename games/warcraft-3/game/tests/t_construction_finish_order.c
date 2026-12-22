@@ -251,6 +251,7 @@ static void cfo_setup(finishFixture_t *fx, constructionType_t type, cstring_t mo
         T_ASSERT(G_StartHumanConstruction(fx->worker, fx->building));
         T_ASSERT(repair_build_primary(fx->worker, fx->building));
         G_PublishIssuedTargetOrder(fx->worker, G_OrderId("repair"), fx->building, 0, "repair");
+        S_WorkStartNow(fx->worker); /* the build start raises Repair's CHANNEL, CAST and EFFECT (#3201) */
     } else {
         if (type == CONSTRUCTION_NIGHTELF) T_ASSERT(G_StartNightElfConstruction(fx->worker, fx->building));
         else T_ASSERT(G_StartOrcConstruction(fx->worker, fx->building));
@@ -301,11 +302,11 @@ TEST(wc3_construction_finish_order, a_callback_move_replaces_the_default_orders_
 TEST(wc3_construction_finish_order, the_peasant_repairs_during_both_finish_callbacks) {
     finishFixture_t fx;
     cfo_setup(&fx, CONSTRUCTION_HUMAN, NULL);
-    uint32_t const first = level.events.read;
     fx.worker->currentmove->think(fx.worker);
     T_EQ(G_GetCurrentOrderId(fx.worker), 0);
     T_NULL(fx.worker->build);
-    cfo_verify(&fx, "CheckNoOrder", first);
+    /* Repair's own FINISH runs the queue, but only after both finish callbacks: CheckNoOrder's trace has X last. */
+    cfo_verify(&fx, "CheckNoOrder", level.events.write);
 }
 
 TEST(wc3_construction_finish_order, the_wisp_stays_inside_until_both_finish_callbacks_run) {
@@ -420,12 +421,11 @@ TEST(wc3_construction_finish_order, the_replacement_in_the_buildings_slot_has_no
 TEST(wc3_construction_finish_order, a_peasant_does_not_keep_repairing_a_reused_building_slot) {
     finishFixture_t fx;
     cfo_setup(&fx, CONSTRUCTION_HUMAN, "RecycleBuilding");
-    uint32_t const first = level.events.read;
     cfo_reuse(fx.building, &fx);
     T_NULL(fx.worker->build);
     T_NULL(fx.worker->goalentity);
     T_EQ(G_GetCurrentOrderId(fx.worker), 0);
     fx.food_after = 10;
-    cfo_verify(&fx, "CheckRemovedBuilding", first);
+    cfo_verify(&fx, "CheckRemovedBuilding", level.events.write); /* Repair's FINISH has run the queue, as above */
 }
 #endif

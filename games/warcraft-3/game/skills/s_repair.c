@@ -13,6 +13,9 @@ static umove_t repair_legacy_move_work;
 
 static bool repair_autocast_is_on(edict_t *ent);
 
+/* The next repair_begin is the worker's own choice (its autocast, the site it just placed), which it takes back. */
+static bool repair_self_given;
+
 static void repair_code_string(uint32_t code, char out[5]) {
     memcpy(out, &code, 4);
     out[4] = '\0';
@@ -188,6 +191,7 @@ static void repair_release(edict_t *ent) {
     bool was_primary;
     buildwork_t *work = G_GetBuildwork(ent);
     if (!work) return;
+    S_WorkCastCut(ent); /* a repair that had not finished */
     repair_loop_sound(ent, false);
     building = ent->build;
     was_primary = work->primary;
@@ -271,6 +275,8 @@ static void repair_stop_reason(edict_t *ent, cstring_t reason) {
             ent && ent->currentmove && ent->currentmove->animation ? ent->currentmove->animation : "<none>",
             ent && ent->goalentity && g_edicts ? (long)(ent->goalentity - g_edicts) : -1L);
 #endif
+    /* The order is still current for these triggers, as in 1.29.2 (#3201); one of them may give the worker another. */
+    if (ent && !S_WorkCastFinish(ent)) return;
     if (ent) ent->goalentity = NULL;
     repair_release(ent);
     if (resume_harvest) {
@@ -418,6 +424,28 @@ static void repair_set_work(edict_t *ent) {
     repair_loop_sound(ent, true); /* after the move, whose pose ends the walk's movement loop */
 }
 
+/* The worker is at the building: Repair's spell events, once for the order (#3201). They name the building's place too,
+ * except where the worker gave itself the work. false: a trigger took it off the work. */
+static bool repair_cast_begin(edict_t *ent) {
+    edict_t *building = ent->build;
+    buildwork_t const *work = G_GetBuildwork(ent);
+    if (S_WorkCastActive(ent)) return true;
+    return S_WorkCastBegin(ent, work->ability, building, work->self_given ? NULL : &building->s.origin2) &&
+        ent->build == building;
+}
+
+/* 1.29.2 answers true to a script's second repair order at the building under repair and goes on without an event. */
+bool S_RepairGoesOn(edict_t const *ent, uint32_t order, edict_t const *building) {
+    buildwork_t const *work = G_GetBuildwork(ent);
+    return work && work->ability && S_WorkCastActive(ent) && ent->build == building && G_GetCurrentOrderId(ent) == order;
+}
+
+bool S_RepairStartNow(edict_t *ent) {
+    if (ent->currentmove != &repair_move_work && ent->currentmove != &repair_generic_move_work) return false;
+    repair_cast_begin(ent);
+    return true;
+}
+
 /* A candidate interaction point is claimed when another worker assigned to the
  * same building already stands on it or is walking to it.  Collect the claimed
  * positions once per slot search so the per-candidate check below is a tight
@@ -554,6 +582,7 @@ static void ai_repair_walk(edict_t *ent) {
     }
     if (repair_in_range(ent, building)) {
         repair_set_work(ent);
+        repair_cast_begin(ent);
         return;
     }
 
@@ -591,6 +620,11 @@ static void ai_repair(edict_t *ent) {
     if (S_UnitIsFreezingBreathFrozen(building)) return;
     if (!repair_in_range(ent, building)) {
         repair_set_walk(ent);
+        return;
+    }
+    /* Work no order call began: a queued order's. Its triggers may have changed the building, so look again. */
+    if (!S_WorkCastActive(ent)) {
+        if (repair_cast_begin(ent)) ai_repair(ent);
         return;
     }
 
@@ -757,6 +791,8 @@ bool S_RepairWorkerAdvancingHumanConstruction(edict_t const *worker, edict_t con
 }
 
 static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool primary) {
+    bool const self_given = repair_self_given;
+    repair_self_given = false;
     if (!ent || !building || !code || !repair_target_valid(ent, building, code, primary)) return false;
 #ifdef WC3_DEBUG_BUILD
     fprintf(stderr, "WC3_BUILD repair-begin worker=%ld building=%ld id=%.4s primary=%d origin=(%.1f,%.1f)\n",
@@ -774,7 +810,7 @@ static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool pr
                 building->health.value, building->health.max_value);
     }
     buildwork_t *work = G_AddBuildwork(ent);
-    *work = (buildwork_t){ .component = work->component, .ability = code, .primary = primary };
+    *work = (buildwork_t){ .component = work->component, .ability = code, .primary = primary, .self_given = self_given };
     move_reset_progress(ent);
 #ifdef WC3_DEBUG_AUTOCAST
     if (G_AutocastDebugLevel() >= 1) {
@@ -811,6 +847,7 @@ static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool pr
 bool repair_build_primary(edict_t *ent, edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     uint32_t code = repair_find_code(ent, CAbilityRepair, 0);
+    repair_self_given = code != 0;
     if (code && repair_begin(ent, building, code, true)) return true;
     /* A builder without Repair places the foundation and stands idle beside
      * it (order 0 in retail); the site waits for a Repair worker. */
@@ -873,6 +910,19 @@ bool S_RepairSmart(edict_t *ent, edict_t *target) {
     return S_OrderRepair(ent, target, 0);
 }
 
+/* The order of the worker's own ability: a Peasant's "repair", an Acolyte's "restoration", a Wisp's "renew". */
+static cstring_t repair_order(edict_t *ent) {
+    uint32_t const code = repair_find_code(ent, NULL, 0);
+    cstring_t const order = code ? S_AbilityOrder(ent, code) : NULL;
+    return order ? order : "repair";
+}
+
+/* Fix (#3201): only "repair" was taken, so a script's IssueTargetOrder(acolyte, "restoration", ziggurat) and a Wisp's
+ * "renew" answered false, which 1.29.2 takes. TODO: whether an Acolyte takes "repair" there was not measured. */
+bool S_RepairTakesOrder(edict_t *ent, cstring_t order) {
+    return !strcmp(order, "repair") || !strcmp(order, repair_order(ent));
+}
+
 #define REPAIR_AUTOCAST_MAX_TARGETS 256 // entities; bounded candidates considered by one Auto Repair acquisition scan
 
 static bool repair_autocast_is_on(edict_t *ent) {
@@ -932,6 +982,13 @@ static float repair_autocast_distance(edict_t const *ent, edict_t const *target)
 bool S_SetRepairAutocast(edict_t *ent, bool enabled) {
     if (!ent) return false;
     return G_SetUnitAutocast(ent, repair_find_code(ent, NULL, 0), enabled);
+}
+
+static bool repair_autocast_order(edict_t *ent, edict_t *target) {
+    repair_self_given = true;
+    bool const accepted = G_IssueUnitTargetOrder(ent, repair_order(ent), target, false, ent->s.player);
+    repair_self_given = false; /* an order refused before repair_begin leaves it set */
+    return accepted;
 }
 
 /* Repair uses Warsmash's NEARESTVALID autocast policy: acquisition range only
@@ -1047,7 +1104,7 @@ static bool repair_autocast_acquire(edict_t *ent) {
                 best->health.value, best->health.max_value);
     }
 #endif
-    if (!G_IssueUnitTargetOrder(ent, "repair", best, false, ent->s.player)) {
+    if (!repair_autocast_order(ent, best)) {
 #ifdef WC3_DEBUG_AUTOCAST
         if (G_AutocastDebugLevel() >= 1) {
             fprintf(stderr, "WC3_AUTOREPAIR order_failed worker=%ld target=%ld\n",
@@ -1086,7 +1143,7 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
     }
 
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        if (G_IssueUnitTargetOrder(ent, "repair", target,
+        if (G_IssueUnitTargetOrder(ent, repair_order(ent), target,
                                    clent->client->menu.order_queued,
                                    clent->client->ps.number)) {
             issued = true;

@@ -3,6 +3,7 @@
 A spell cast in Warcraft III is not one moment. The caster turns to its target, waits out its cast point, the
 spell takes effect, and the caster holds its backswing. This page holds what 1.29.2 does in each phase, as
 measured, and how `skills/s_spell.c` reproduces it, with the [trigger events](#trigger-events) each phase fires.
+Repairing, loading and unloading raise the same events ([work spell events](work-spell-events.md)).
 
 ## Measured in 1.29.2
 

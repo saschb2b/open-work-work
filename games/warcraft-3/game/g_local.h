@@ -1895,7 +1895,8 @@ typedef struct shopStockItem_s {
     X(38, TIMED_AURA_RECIPIENT, timed_aura_recipient, TimedAuraRecipient, timedAuraRecipient_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(39, DETECTION, detection, Detection, detection_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1907,6 +1908,7 @@ typedef enum {
 #include "skills/s_detection.h"
 #include "script/unit_rescue.h"
 #include "units/held_orders.h"
+#include "skills/s_work_cast.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2115,6 +2117,7 @@ typedef struct {
     component_t component;
     uint32_t ability;
     bool primary;
+    bool self_given; /* the worker's own: an autocast's or its building site's; the spell events name no place (#3201) */
     float gold_accum;
     float lumber_accum;
 } buildwork_t;

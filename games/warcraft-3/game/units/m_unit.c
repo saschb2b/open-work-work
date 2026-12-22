@@ -1067,9 +1067,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
          * trees were taken, so 1.29.2's IssueTargetOrder(wisp, "harvest", tree) was refused. */
         return target->targtype == TARG_TREE && !M_IsDead(target) && S_HarvestGather(self, target);
     }
-    if (!strcmp(order, "repair")) {
-        return S_OrderRepair(self, target, 0);
-    }
+    if (S_RepairTakesOrder(self, order)) return S_OrderRepair(self, target, 0);
     if (!strcmp(order, "smart")) {
         if (target == self) return false; /* 1.29.2 refuses it, though not a move at itself (remove-move-morph.j) */
         if (G_IsItem(target)) {
@@ -1185,6 +1183,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
     if (walk && (!S_UnitCanTranslate(self) || !G_CutChannelForOrder(self))) return false;
     if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
+    if (S_OrderAttacks(order) && S_WorkCastActive(self) && !G_CutChannelForOrder(self)) return false; /* #3201 */
 
     target = *point;
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
@@ -1300,7 +1299,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         unit_attack_order(self, G_GetCurrentOrderId(self), target))
         return true;
     if (queue && strcmp(order, "smart") && strcmp(order, "move") && !S_OrderAttacks(order) && strcmp(order, "patrol") &&
-        strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
+        !S_RepairTakesOrder(self, order) && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic
          * queued replay can then dispatch their concrete target order. */
         if (!FindAbilityByOrder(order)) return false;
@@ -1318,6 +1317,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             unit_set_active_order(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f);
             unit_publish_target_order(self, order, target, issuer_player);
             S_AttackSwingNow(self); /* a ready attacker swings in the order call (#1437) */
+            S_WorkStartNow(self); /* and a worker or transport in reach begins its work (#3201) */
         }
         return accepted;
     }

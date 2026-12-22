@@ -277,6 +277,8 @@ BZ_ABILITY_PROC(CAbilityReturn);
 BZ_ABILITY_PROC(CAbilityWispHarvest);
 BZ_ABILITY_PROC(CAbilityHarvestLumber);
 BZ_ABILITY_PROC(CAbilityRepairGeneric);
+bool S_RepairTakesOrder(edict_t *ent, cstring_t order); /* "repair", or its own ability's order */
+bool S_RepairGoesOn(edict_t const *ent, uint32_t order, edict_t const *building); /* the order it is at already */
 BZ_ABILITY_PROC(CAbilityRoot);
 void S_AncientBeginMorph(edict_t *, bool rooted);
 bool S_AncientTurnsRooted(edict_t const *);
@@ -899,6 +901,7 @@ uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
+void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
 void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);

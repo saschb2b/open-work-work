@@ -72,6 +72,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Detection | `s_detection.c` | timer birth or first [True Sight scan](invisibility.md#why-the-detection-rows-cycle-on-lost-temple) | entity teardown |
 | Rescue | `script/unit_rescue.c` | `SetUnitRescuable`, or birth in a [rescuable slot](rescue.md#rescuable-player-slots) | the frame after the rescue; entity teardown. Unmarking keeps it as `RESCUE_SHUT` |
 | Held order | `units/held_orders.c` | a script's order to a stunned unit, or `stop` to a paused one ([held orders](held-orders.md)) | the unit's first think free of both, which issues it; entity teardown |
+| Work cast | `skills/s_work_cast.c` | a repair, load or unload that has begun ([work spell events](work-spell-events.md)) | the work's end or cut, which raises its last events; entity teardown |
 
 - `G_GetComponent` and the typed getters (`G_GetWaygate`, `G_GetAvatar`,
   `G_GetPolymorph`, `G_GetRaven`, `G_GetEnsnare`, `G_GetArtillery`, `G_GetSleep`,

@@ -250,6 +250,7 @@ uint32_t RemoveUnit(jass_t *j) {
          * before the call returns and still read the caster and its order (#1388). The engine freed the channel with
          * the unit and fired nothing. Cut before the removal queues, which turns the unit's handle null. */
         if (S_SpellIsChanneling(whichUnit)) S_SpellCancelChannel(whichUnit), G_RunEventsNow();
+        else if (S_WorkCastCut(whichUnit)) G_RunEventsNow(); /* a repair, load or unload likewise (#3201) */
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
         G_DeferScriptUnitRemoval(whichUnit);
     }

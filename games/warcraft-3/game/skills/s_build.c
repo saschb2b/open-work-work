@@ -617,6 +617,7 @@ void build_build(edict_t *ent) {
         G_PublishIssuedTargetOrder(ent, G_OrderId("repair"), building, ent->s.player, "repair");
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(ent->s.player));
     Get_Portrait_f(G_GetPlayerEntityByNumber(ent->s.player));
+    if (repairing) S_WorkStartNow(ent); /* Repair's spell events follow the order (#3201); last, as triggers run in it */
 }
 
 /* The focused unit supplies the menu and payer. Sending every click to it used to replace
