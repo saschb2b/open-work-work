@@ -66,8 +66,9 @@ Insane against Easy of the same race with 1.29.2's own scripts, on `Maps/FrozenT
 Our computers hardly ever finish a game, and Insane is no stronger than Easy. Both say more about our
 [player AI](player-ai.md) than about the scripts, so its gaps come before a stronger script. The rows show the same
 gold mined on both sides for the first ten minutes: ours gives Insane no income of its own, and whether 1.29.2 does is
-not measured yet. The broken games are crashes of the game: Ensnare on a worker between two chops
-([#3179](https://github.com/saschb2b/open-work-work/issues/3179)) and a unit on its way into a Goblin Zeppelin.
+not measured yet. The broken games were crashes of the game, both fixed since: Ensnare on a worker between two chops
+([#3179](https://github.com/saschb2b/open-work-work/issues/3179)) and a Wisp that waited for its Entangled Gold Mine
+([race mechanics](race-mechanics.md#race-specific-gold-mining)).
 
 ## Tests
 
