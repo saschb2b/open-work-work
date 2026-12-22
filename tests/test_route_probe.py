@@ -64,6 +64,11 @@ class RouteProbe(unittest.TestCase):
         self.assertIn('    call Route_Start("lt")\nendfunction', main)
         self.assertIn("call CreateAllUnits", main)
 
+    def test_splice_with_melee_keeps_the_maps_own_game(self):
+        out = probe.splice(MAP, PROBE, melee=True)
+        main = out[out.index("function main"):out.index("function config")]
+        self.assertIn("call InitCustomTriggers(  )\n    call RunInitializationTriggers(  )\n    call Probe_Start()\n", main)
+
     def test_parse_reads_only_probe_lines(self):
         scenes = probe.parse_text(RETAIL)
         unit = scenes["s1"]["f0"]
