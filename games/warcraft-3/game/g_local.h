@@ -3442,7 +3442,6 @@ void G_RemoveUnitStock(edict_t *, uint32_t);
 void G_AddUnitStockAll(uint32_t, int32_t, int32_t);
 void G_RemoveUnitStockAll(uint32_t);
 gameEvent_t *G_PublishEvent(edict_t *, EVENTTYPE);
-static inline bool G_IsDeathEvent(EVENTTYPE type) { return type == EVENT_UNIT_DEATH || type == EVENT_PLAYER_UNIT_DEATH; }
 bool G_HasPendingDeathEvent(edict_t const *);
 void G_PublishEventResponse(edict_t *, EVENTTYPE, event_t *);
 gameEvent_t *G_PublishEventWithSource(edict_t *, EVENTTYPE, edict_t *);

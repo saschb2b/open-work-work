@@ -1,10 +1,10 @@
 /*
  * g_item_life.c -- the hit points of items (#2988, #3025).
  *
- * An item has ItemData's HP (75 in every stock row) and dies at the life a unit dies at. Its death event is a widget's,
- * EVENT_UNIT_DEATH here. One that lies on the map stays there dead: it plays its model's Death, nobody sees, picks up or
- * attacks it, and SetWidgetLife brings it back. A carried or hidden one is gone at once. Damage is taken whole, without
- * an attack type or armor. All measured in 1.29.2: docs/games/warcraft-3/item-life.md.
+ * An item has ItemData's HP (75 in every stock row) and dies under WIDGET_MIN_LIFE. Its death event is a widget's
+ * (widget-death-events.md). One that lies on the map stays there dead: it plays its model's Death, nobody sees, picks up
+ * or attacks it, and SetWidgetLife brings it back. A carried or hidden one is gone at once. Damage is taken whole,
+ * without an attack type or armor. All measured in 1.29.2: docs/games/warcraft-3/item-life.md.
  */
 #include "../g_local.h"
 #include "skills/s_skills.h"
@@ -60,7 +60,7 @@ void G_EndItemLife(edict_t *item, edict_t *carrier) {
     if (G_ItemIsDead(item)) return;
     item->health.value = 0.0f;
     if (item_is_shown(item)) item_look(item, false);
-    G_PublishEvent(item, EVENT_UNIT_DEATH);
+    G_PublishEvent(item, EVENT_WIDGET_DEATH);
     if (!carrier) return;
     G_PublishEventWithSource(carrier, EVENT_PLAYER_UNIT_DROP_ITEM, item);
     G_PublishEventWithSource(carrier, EVENT_UNIT_DROP_ITEM, item);
@@ -86,7 +86,7 @@ void G_ScriptRemoveItem(edict_t *item) {
 void G_SetItemLife(edict_t *item, float life) {
     if (!G_IsItem(item) || item->health.max_value <= 0.0f) return;
     life = MIN(life, item->health.max_value);
-    if (life > UNIT_MIN_LIFE) {
+    if (life >= WIDGET_MIN_LIFE) {
         bool const was_dead = G_ItemIsDead(item);
         item->health.value = life;
         if (was_dead) item_look(item, true);
@@ -99,7 +99,7 @@ void G_SetItemLife(edict_t *item, float life) {
  * native's G_RunEventsNow. */
 void G_DamageItem(edict_t *item, float damage) {
     if (!G_IsItem(item) || G_ItemIsDead(item) || damage <= 0.0f) return;
-    if (item->health.value - damage > UNIT_MIN_LIFE) item->health.value -= damage;
+    if (item->health.value - damage >= WIDGET_MIN_LIFE) item->health.value -= damage;
     else if (item_is_shown(item)) G_EndItemLife(item, NULL);
     else item_end_now(item, false);
 }

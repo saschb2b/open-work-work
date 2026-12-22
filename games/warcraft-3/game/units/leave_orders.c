@@ -44,15 +44,11 @@ uint32_t G_PublishLeaveOrders(edict_t *unit) {
 }
 
 /* The unit's removal, by RemoveUnit or its corpse's decay: 1.29.2 took the toggles away first, so a script reads level
- * 0, and the unit's type, owner and user data still answer. A living unit RemoveUnit took was killed first, without a
- * death event: its off orders came twice, reading level 1 and life 0, then level 0. */
+ * 0, and the unit's type, owner and user data still answer. A living unit RemoveUnit took had them a first time as its
+ * life ended, reading level 1 (G_PublishRemovedUnitDeath). */
 uint32_t G_RemoveLeaveToggles(edict_t *unit) {
     leaveToggle_t toggles[sizeof(leave_orders) / sizeof(leave_orders[0])];
     uint32_t const n = unit && unit->unit_state ? leave_toggles(unit, toggles) : 0;
-    uint32_t const serial = unit ? unit->serial : 0;
-    if (!n) return 0;
-    if (!M_IsDead(unit)) unit->health.value = 0.0f, leave_publish(unit, toggles, n), G_RunEventsNow();
-    if (!unit->inuse || unit->serial != serial) return n;
     FOR_LOOP(i, n) G_DeleteHeroAbility(unit, toggles[i].code);
     leave_publish(unit, toggles, n);
     return n;

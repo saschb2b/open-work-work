@@ -257,6 +257,7 @@ TEST(wc3_api, undead_race_and_unit_type_match_authored_unit_data) {
         if (g_edicts[i].inuse && g_edicts[i].class_id == MAKEFOURCC('u','g','h','o')) {
             undead = &g_edicts[i];
             undead->data.UnitData = &undead_data;
+            undead->health.max_value = 340.0f; /* the fixture's Ghoul has no HP, and SetWidgetLife gives no more */
         }
     T_NOT_NULL(undead);
     T_EQ(WC3_RaceFromString(undead->data.UnitData->race), RACE_UNDEAD);
@@ -8922,7 +8923,7 @@ static void death_events_before_corpse_removal(bool queued) {
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
         "  set victim = CreateUnit(Player(0), 'hfoo', 64.0, 64.0, 0.0)\n"
-        "  call TriggerRegisterDeathEvent(t, victim)\n"
+        "  call TriggerRegisterUnitEvent(t, victim, EVENT_UNIT_DEATH)\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_DEATH, null)\n"
         "  call TriggerAddAction(t, function on_death)\n"
         "endfunction\n"));
@@ -9044,7 +9045,7 @@ TEST(wc3_api, death_event_exposes_trigger_widget_and_killing_unit) {
         "  local trigger t = CreateTrigger()\n"
         "  set victim = CreateUnit(Player(0), 'hfoo', 64.0, 64.0, 0.0)\n"
         "  set killer = CreateUnit(Player(0), 'hpea', 128.0, 64.0, 0.0)\n"
-        "  call TriggerRegisterDeathEvent(t, victim)\n"
+        "  call TriggerRegisterUnitEvent(t, victim, EVENT_UNIT_DEATH)\n"
         "  call TriggerAddAction(t, function onDeath)\n"
         "endfunction\n"));
 

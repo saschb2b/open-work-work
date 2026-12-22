@@ -180,10 +180,11 @@ each retain fractional damage through save and load. Tests `wc3_jass_target_dama
 
 ## Death events from a script kill
 
-`KillUnit` and a lethal `UnitDamageTarget` run the unit's death triggers (`EVENT_UNIT_DEATH`,
-`EVENT_PLAYER_UNIT_DEATH`) before the native returns, through `G_RunEventsNow` (`api_unit.h`). A trigger disabled
-around the call never runs, and one enabled only for the call does. A 1.29.2 probe map, with four kills and a log
-line after each:
+`KillUnit` and a lethal `UnitDamageTarget` run the unit's death triggers (`EVENT_WIDGET_DEATH` of
+`TriggerRegisterDeathEvent`, `EVENT_PLAYER_UNIT_DEATH`, `EVENT_UNIT_DEATH`) before the native returns, through
+`G_RunEventsNow` (`api_unit.h`). What each names, and the deaths of trees and items, are on
+[their page](widget-death-events.md). A trigger disabled around the call never runs, and one enabled only for the call
+does. A 1.29.2 probe map, with four kills and a log line after each:
 
 ```text
 1.29.2:            1 2 3 | B 4 | C 5 | E 6
@@ -198,7 +199,8 @@ at the start. A death in the simulation (combat, spells) queues and reaches its 
 On Lost Temple, `KillUnit`, a zero `SetWidgetLife` on a live unit, a lethal `SetUnitState` life write and
 a nonpositive `BlzSetUnitMaxHP` all ran player-unit death first and unit death second before returning. Both
 callbacks saw zero life and a dead unit. The Blz setter had already installed its new maximum. Each native uses
-its regular death callback, then `G_RunJassUnitDeathEventsNow` delivers that unit's pair in the measured order.
+its regular death callback, which queues the events in this order for every kill (`G_PublishUnitDeath`), and
+`G_RunJassUnitDeathEventsNow` runs them. A blow's unit death used to come before the player's.
 Repeated writes to the corpse produce no repeat death. Tests `wc3_jass_script_death_order.*` and
 `wc3_jass_unit_state_limits.*` check the order, unit cleanup, and the life boundary.
 

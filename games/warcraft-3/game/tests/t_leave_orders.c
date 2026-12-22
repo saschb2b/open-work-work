@@ -4,6 +4,7 @@
  * order 851973 for every unit (tools/parity/probes/undefend-events.j, owner-pause-events.j). Ours raised them only for
  * a unit a transport took in. Each order event appends its letter (U undefend, I unimmolation, S stop, P 851973), the
  * unit's Defend and Immolation level, its owner, "x" when it reads dead and "!" when its user data no longer answers.
+ * W is the unit's death as a widget and D the one its player hears: the orders fall between them (remove-order.j).
  * See docs/games/warcraft-3/issued-target-order-events.md#off-orders-as-a-unit-goes. */
 #include "t_utils.h"
 
@@ -80,9 +81,15 @@ static cstring_t const lo_script =
     "  call lo_watch(Player(0))\n"
     "  call lo_watch(Player(1))\n"
     "endfunction\n"
+    "function lo_widget takes nothing returns nothing\n"
+    "  set seen = seen + \"W \"\n"
+    "endfunction\n"
     "function lo_make takes integer id returns nothing\n"
+    "  local trigger t = CreateTrigger()\n"
     "  set u = CreateUnit(Player(0), id, 0.0, 0.0, 0.0)\n"
     "  call SetUnitUserData(u, 7)\n"
+    "  call TriggerRegisterDeathEvent(t, u)\n"
+    "  call TriggerAddAction(t, function lo_widget)\n"
     "  set seen = \"\"\n"
     "endfunction\n"
     "function lo_check takes string expected returns nothing\n"
@@ -91,16 +98,30 @@ static cstring_t const lo_script =
     "function lo_kill takes nothing returns nothing\n"
     "  call lo_make('hfoo')\n"
     "  call KillUnit(u)\n"
-    "  call lo_check(\"U10x D \")\n"
+    "  call lo_check(\"W U10x D \")\n"
     "endfunction\n"
     "function lo_remove takes nothing returns nothing\n"
     "  call RemoveUnit(u)\n"
-    "  call lo_check(\"U10x D \")\n"
+    "  call lo_check(\"W U10x D \")\n"
     "endfunction\n"
     "function lo_remove_living takes nothing returns nothing\n"
     "  call lo_make('hfoo')\n"
     "  call RemoveUnit(u)\n"
     "  call lo_check(\"\")\n"
+    "endfunction\n"
+    "function lo_own_order takes nothing returns nothing\n"
+    "  set seen = seen + \"u\" + I2S(GetUnitAbilityLevel(GetTriggerUnit(), 'Adef')) + \" \"\n"
+    "endfunction\n"
+    "function lo_remove_heard takes nothing returns nothing\n"
+    "  local trigger t = CreateTrigger()\n"
+    "  call lo_make('hfoo')\n"
+    "  call TriggerRegisterUnitEvent(t, u, EVENT_UNIT_ISSUED_ORDER)\n"
+    "  call TriggerAddAction(t, function lo_own_order)\n"
+    "  call RemoveUnit(u)\n"
+    "  call lo_check(\"\")\n"
+    "endfunction\n"
+    "function lo_after_heard takes nothing returns nothing\n"
+    "  call lo_check(\"W U10x u1 U00x u0 \")\n"
     "endfunction\n"
     "function lo_owner takes nothing returns nothing\n"
     "  call lo_make('hfoo')\n"
@@ -136,13 +157,13 @@ static cstring_t const lo_script =
     "  call lo_make('hpea')\n"
     "  call BJassAssert(UnitAddAbility(u, 'AEim'), \"added\")\n"
     "  call KillUnit(u)\n"
-    "  call lo_check(\"I10x D \")\n"
+    "  call lo_check(\"W I10x D \")\n"
     "endfunction\n"
     "function lo_plain takes nothing returns nothing\n"
     "  call lo_make('hpea')\n"
     "  call KillUnit(u)\n"
     "  call RemoveUnit(u)\n"
-    "  call lo_check(\"D \")\n"
+    "  call lo_check(\"W D \")\n"
     "endfunction\n"
     "function lo_defend_on takes nothing returns nothing\n"
     "  call lo_make('hfoo')\n"
@@ -162,13 +183,16 @@ static cstring_t const lo_script =
     "function lo_kill_on takes nothing returns nothing\n"
     "  call KillUnit(u)\n"
     "  call RemoveUnit(u)\n"
-    "  call lo_check(\"U10x D \")\n"
+    "  call lo_check(\"W U10x D \")\n"
     "endfunction\n"
     "function lo_after_kill takes nothing returns nothing\n"
-    "  call lo_check(\"U10x D U00x \")\n"
+    "  call lo_check(\"W U10x D W U00x \")\n"
+    "endfunction\n"
+    "function lo_after_decay takes nothing returns nothing\n"
+    "  call lo_check(\"W U10x D U00x \")\n"
     "endfunction\n"
     "function lo_after_living takes nothing returns nothing\n"
-    "  call lo_check(\"U10x U00x \")\n"
+    "  call lo_check(\"W U10x U00x \")\n"
     "endfunction\n"
     "function lo_after_owner takes nothing returns nothing\n"
     "  call lo_check(\"S10 U11 \")\n"
@@ -183,7 +207,7 @@ static cstring_t const lo_script =
     "  call lo_check(\"\")\n"
     "endfunction\n"
     "function lo_after_death takes nothing returns nothing\n"
-    "  call lo_check(\"D \")\n"
+    "  call lo_check(\"W D W \")\n"
     "endfunction\n";
 
 static void lo_call(cstring_t function) {
@@ -215,6 +239,11 @@ TEST(wc3_leave_orders, killunit_issues_undefend_before_the_death_and_removeunit_
 
 TEST(wc3_leave_orders, removing_a_living_unit_issues_it_twice_after_the_script) {
     lo_case("lo_remove_living", NULL, "lo_after_living");
+}
+
+/* remove-own-events.j: a trigger on the unit itself hears both, after its player's. Ours dropped them for it. */
+TEST(wc3_leave_orders, the_removed_units_own_trigger_hears_both) {
+    lo_case("lo_remove_heard", NULL, "lo_after_heard");
 }
 
 TEST(wc3_leave_orders, an_owner_change_stops_for_the_old_owner_then_issues_it_for_the_new) {
@@ -294,7 +323,7 @@ TEST(wc3_leave_orders, a_decayed_corpse_issues_it_at_level_0_while_its_data_answ
     if (foot) unit_begin_decay(foot);
     while (foot && frames++ < 100 && foot->inuse && foot->serial == serial) lo_frame();
     T_ASSERT(foot && (!foot->inuse || foot->serial != serial));
-    lo_call("lo_after_kill");
+    lo_call("lo_after_decay"); /* its widget dies once (widget-death-end.j) */
     game.constants.decayTime = decay, game.constants.boneDecayTime = bones;
     lo_done(&fix);
 }

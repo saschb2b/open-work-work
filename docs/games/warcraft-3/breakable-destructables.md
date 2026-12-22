@@ -145,7 +145,7 @@ Lethal damage performs one built-in transition:
 3. Leave combat and switch to its death pathing state.
 4. Start the model's `death` animation when present.
 5. Rebuild static obstacles from the unchanged terrain baseline.
-6. Publish `EVENT_UNIT_DEATH` and invoke an optional compatibility callback.
+6. Publish `EVENT_WIDGET_DEATH` and invoke an optional compatibility callback.
 
 The `dead` guard is set before events or callbacks, so overlapping hits cannot
 repeat death processing. A missing death callback or animation does not prevent
@@ -200,21 +200,20 @@ into item-level/class selections.
 
 ## Events And Scripted Lifecycle
 
-Death events retain both the dying widget and the damage source. Widget death
-registrations still receive the destructable through `GetTriggerWidget()`, while
-`GetKillingUnit()` returns the attacking unit or null for a scripted kill. The
-same source propagation is used for ordinary unit death events.
+A destructable's death is a [widget's](widget-death-events.md#a-destructables-death): it names the destructable
+(`GetTriggerWidget()`, `GetTriggerDestructable()`) and neither a unit nor a killer. That page has what 1.29.2 does with
+each native's life, and when the triggers run.
 
 All destructable lifecycle natives now use the authoritative transitions:
 
 - `KillDestructable` performs death animation, pathing replacement, loot, and
   one death event.
-- `RemoveDestructable` unlinks and frees the object without death, loot, or a
-  death event, then rebuilds static pathing.
-- `SetDestructableLife` kills at zero and restores a dead object when assigned
+- `RemoveDestructable` reports a death, then unlinks and frees the object without
+  loot and rebuilds static pathing.
+- `SetDestructableLife` kills under 0.401 and restores a dead object when assigned
   positive life.
-- `DestructableRestoreLife` restores targetability, alive pathing, and either
-  the birth or stand animation.
+- `DestructableRestoreLife` restores a dead one's targetability, alive pathing,
+  and either the birth or stand animation.
 - `CreateDeadDestructable` and its Z variant create the dead presentation
   without processing a gameplay death.
 
@@ -307,6 +306,6 @@ make WC3_DEBUG_ROUTING=1 test-wc3-engine WC3_PATTERN='wc3_destructable.*'
 ```
 
 Scripted-lifecycle tests cover silent dead creation, kill versus remove,
-zero-life death, positive-life restoration, birth/stand animation selection,
-second death after restoration, and JASS `GetTriggerWidget()` / `GetKillingUnit()`
-context.
+zero-life death, positive-life restoration, birth/stand animation selection and
+second death after restoration. `wc3_widget_death_events.*` covers what the
+death event names and when it runs.

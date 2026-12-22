@@ -104,9 +104,16 @@ uint32_t CreateDeadDestructableZ(jass_t *j) {
                                          DEG2RAD(face), scale, variation);
     return jass_pushlighthandle(j, d, "destructable");
 }
+/* 1.29.2 tells of the destructable's death before it goes, a fallen one's again, and its triggers read the life it has
+ * and can remove it themselves (tree-removed-in-removal.j). It went without a word here. */
 uint32_t RemoveDestructable(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
-    if (d) jass_endhandlenumber(j, 1);
+    if (!G_IsDestructable(d)) return 0;
+    uint32_t const serial = d->serial;
+    G_PublishEvent(d, EVENT_WIDGET_DEATH);
+    G_RunEventsNow();
+    if (!d->inuse || d->serial != serial) return 0;
+    jass_endhandlenumber(j, 1);
     G_RemoveDestructable(d);
     return 0;
 }
@@ -122,9 +129,11 @@ uint32_t SetDestructableVertexColor(jass_t *j) {
     }
     return 0;
 }
+/* Its death triggers have run when it returns, as KillUnit's have. They waited for the frame's pass. */
 uint32_t KillDestructable(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     G_KillDestructable(d, NULL);
+    G_RunEventsNow();
     return 0;
 }
 /* Ghidra: SetDestructableInvulnerable=FUN_003f83a0 sets an invuln flag bit on
@@ -194,6 +203,7 @@ uint32_t SetDestructableLife(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     float life = jass_checknumber(j, 2);
     G_SetDestructableLife(d, life);
+    G_RunEventsNow();
     return 0;
 }
 uint32_t GetDestructableLife(jass_t *j) {
@@ -203,12 +213,7 @@ uint32_t GetDestructableLife(jass_t *j) {
 uint32_t SetDestructableMaxLife(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     float max = jass_checknumber(j, 2);
-    if (d) {
-        d->health.max_value = MAX(0.0f, max);
-        if (d->health.value > d->health.max_value || d->health.max_value <= 0.0f) {
-            G_SetDestructableLife(d, d->health.max_value);
-        }
-    }
+    if (G_IsDestructable(d)) G_SetDestructableMaxLife(d, max);
     return 0;
 }
 uint32_t GetDestructableMaxLife(jass_t *j) {
@@ -233,11 +238,13 @@ uint32_t GetDestructableOccluderHeight(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     return jass_pushnumber(j, G_IsDestructable(d) ? G_GetDestructable(d)->occluder_height : 0.0f);
 }
+#define DESTRUCTABLE_RESTORE_MIN 0.5f // life points; a dead tree got it for -5, 0.3 and 0.41 (tree-restore.j)
+/* 1.29.2 reads a life of 0 as all of it. Ours left the destructable dead for 0 and less. */
 uint32_t DestructableRestoreLife(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     float life = jass_checknumber(j, 2);
     bool birth = jass_checkboolean(j, 3);
-    G_RestoreDestructable(d, life, birth);
+    if (d) G_RestoreDestructable(d, life == 0.0f ? d->health.max_value : MAX(life, DESTRUCTABLE_RESTORE_MIN), birth);
     return 0;
 }
 uint32_t QueueDestructableAnimation(jass_t *j) {

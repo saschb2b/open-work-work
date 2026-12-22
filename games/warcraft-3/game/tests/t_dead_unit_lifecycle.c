@@ -220,7 +220,7 @@ TEST(wc3_dead_unit_lifecycle, dead_unit_cannot_stand_acquire_or_attack) {
     T_FEQ(enemy->health.value, enemy_hp, 0.01f);
 }
 
-/* #2803: SetWidgetLife uses 0.405 for units (0.0 for destructables),
+/* #2803: SetWidgetLife uses 0.405 for units (0.401 for destructables, t_widget_death_events.c),
  * BlzSetUnitRealField(UNIT_RF_HP) kills at <= 0.405, and Unholy Frenzy drain
  * kills cleanly instead of leaving HP <= 0 without calling unit_die. */
 TEST(wc3_dead_unit_lifecycle, widget_life_blz_hp_and_unholy_frenzy_kill_cleanly) {

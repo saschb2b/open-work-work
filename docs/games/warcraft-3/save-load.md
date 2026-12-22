@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 328 (browser 188) has the registrations of `TriggerRegisterDeathEvent` as `EVENT_WIDGET_DEATH`, the event trees,
+items and units [now raise for it](widget-death-events.md). The layout is as before, but a registration of an older save
+is of the unit's death event, which no tree and no item raises any more.
+Regression: `wc3_widget_death_events.a_saved_registration_hears_the_tree`.
+
 Version 327 (browser 187) saves each player's tenths of gold and lumber (`playerScript_t.tenths`): what
 [upkeep](food-and-upkeep.md#what-upkeep-takes) left of the last gains beyond whole ones, 0 to 9, which the next gain adds
 to (#2139). Regression: `wc3_save.tenths_of_gold_round_trip`.

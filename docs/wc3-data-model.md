@@ -408,8 +408,9 @@ The single-unit info panel remains a server-baked `svc_layout` snapshot, but the
 
 ## JASS Event Matching
 
-- `EVENT_UNIT_DEATH` — widget-specific death triggers (`TriggerRegisterDeathEvent`/`UnitEvent`).
-- `EVENT_PLAYER_UNIT_DEATH` — owner's player-unit-death triggers (`TriggerRegisterPlayerUnitEvent`); both must be published on `unit_die`.
+- `EVENT_WIDGET_DEATH` — a widget's own death triggers (`TriggerRegisterDeathEvent`), for units, destructables and items ([their order](games/warcraft-3/widget-death-events.md)).
+- `EVENT_UNIT_DEATH` — a unit's own death triggers (`TriggerRegisterUnitEvent`).
+- `EVENT_PLAYER_UNIT_DEATH` — owner's player-unit-death triggers (`TriggerRegisterPlayerUnitEvent`); `G_PublishUnitDeath` publishes all three on `unit_die`.
 - `EVENT_PLAYER_UNIT_*` handlers registered with a **player** as subject fire for any of that player's units (match by owner, not unit identity); the triggering unit is passed as trigger context.
 - Hero progression publishes both `EVENT_PLAYER_HERO_LEVEL` and `EVENT_UNIT_HERO_LEVEL` once per level gained (loop from oldLevel+1 to newLevel); `GetLevelingUnit()` resolves to that Hero.
 

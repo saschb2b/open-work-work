@@ -1,0 +1,5 @@
+[Misc]
+DecayTime=1
+BoneDecayTime=1
+StructureDecayTime=1
+DissipateTime=1
