@@ -125,7 +125,7 @@ TEST(wc3_income, a_script_that_adds_to_the_gathered_gold_adds_to_the_mined) {
     T_STREQ(inc_counts(client), "7 107 110 107 3");
 }
 
-/* The tenths are in a save (version 325). */
+/* The tenths are in a save (version 327). */
 TEST(wc3_save, tenths_of_gold_round_trip) {
     PATHSTR filename;
     gameClient_t *client = inc_client(70);

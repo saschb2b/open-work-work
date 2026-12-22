@@ -327,7 +327,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 184 saves what holds each handle number and which numbers are free (native 324). */
 /* Browser version 185 has what a hashtable holds in the script machine's snapshot (native 325). */
 /* Browser version 186 saves the fight of a computer's attack captain (native 326). */
-static uint32_t const save_version = 186;
+/* Browser version 187 saves each player's tenths of gold and lumber (native 327). */
+static uint32_t const save_version = 187;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -590,7 +591,8 @@ static uint32_t const save_version = 186;
 /* Version 324 appends G_JassNumberSnapshot and keeps the handle number of every hashtable entry (#2897). */
 /* Version 325 has what a hashtable holds in the script machine's snapshot, and from when it gives null for an object. */
 /* Version 326 has botCaptain_t's foe, foe_born, foe_at, blow, turned and apart, for engaged: a captain's fight (#2139). */
-static uint32_t const save_version = 326;
+/* Version 327 adds playerScript_t.tenths: what upkeep left of a player's gains beyond whole gold and lumber (#2139). */
+static uint32_t const save_version = 327;
 
 #endif
 
