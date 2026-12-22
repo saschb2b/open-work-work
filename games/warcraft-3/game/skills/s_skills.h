@@ -838,6 +838,8 @@ float S_BarkskinArmorBonus(edict_t const *unit);
 float S_ManaFlareArmorBonus(edict_t const *unit);
 bool S_ManaFlareActive(edict_t const *unit);
 bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order);
+bool S_ManaFlareOff(edict_t *unit, uint32_t code, cstring_t order);
+void S_ManaFlareEnded(edict_t *unit, uint32_t buff, status_remove_reason_t reason);
 
 /* Channel's (ANcl) Options, its DataC bits, as UnitEditorData.txt's [channelFlags] names them; what each does in
  * play is in spell-cast-phases.md#channel-options. Read by s_spell.c's target rules and hud_unit.c's command card. */
@@ -910,6 +912,7 @@ void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
 edict_t *S_SpellSelfTarget(edict_t *caster, uint32_t code); /* whom the events of a cast without a target name, or NULL */
 void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
+void S_SpellPublishFinish(edict_t *caster, uint32_t code); /* a channel's end, or FINISH alone once it was cut */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);
 float S_SpellHeroDuration(uint32_t code, uint32_t level, edict_t const *target);
@@ -1030,6 +1033,7 @@ typedef struct {
 void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out);
 void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
 bool S_IssueOrderSpells(spellOrder_t const *o);
+bool S_FormCommand(edict_t *clent, edict_t *lead, uint32_t code);
 bool S_OrderCastGoesOn(edict_t *unit, uint32_t order); /* the order again, while the cast it began lasts */
 bool S_SpellOrderedAgain(edict_t *caster, uint32_t order, bool *accepted); /* as above, for every other spell; s_spell.c */
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
@@ -1098,6 +1102,7 @@ float S_SpellCorpseReach(edict_t *caster);
 bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
 bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);
 bool S_SpellIsHeld(edict_t const *unit); /* a morph holds its order to the end of its Dur */
+bool S_StopWaits(edict_t *ent); /* s_stop.c: a stop given meanwhile is queued for that end */
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);
 edict_t *S_SpellChannelThinker(edict_t *caster, uint32_t code);

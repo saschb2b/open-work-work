@@ -74,11 +74,12 @@ BZ_VALIDATED_SPELL_PROC(AbilityAntiMagicShell, anti_magic_shell_validate, anti_m
 
 /* Item Instant AMS (Aami/AIxs): same Bams/Bam2 DataC path; distinct TFT class, not an Aams alias. The drinker is the
  * target: 1.29.2 drinks an Anti-magic Potion at the click and refuses it on a unit (item-aims.j, #2995). It asked for
- * a unit here. */
+ * a unit here. Fix (#3293): a carried potion is used as the other potions are (AB_ITEM, G_UseItemNow), under its slot's
+ * order, which its spell events read; ours cast it with no order. */
 BZ_ABILITY_PROC(CAbilityAntiMagicShellInstant) {
     spellTarget_t const drinker = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ent);
     if (msg == A_VALIDATE) return anti_magic_shell_validate(ent, drinker, call ? call->item : NULL);
-    if (msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
+    if (msg != A_EXECUTE && msg != A_ITEM_USE) return CAbilitySimpleSpell(ent, msg, call);
     anti_magic_shell_execute(ent, drinker, call ? call->item : NULL);
     return true;
 }

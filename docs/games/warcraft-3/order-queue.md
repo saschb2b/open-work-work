@@ -124,6 +124,8 @@ entry's event; `CAbilityBuild` publishes a queued build's (the building rawcode,
 `G_ExecuteBuildOrder` takes it at `A_QUEUE_ORDER_START`. An entry that is dropped before it starts fires nothing.
 Measured for point orders (Smart on the ground, build); target orders go through the same FIFO and are not measured
 separately. Immediate orders queued with Shift (Stop, Hold Position) still publish at the click and are not measured.
+A `stop` given during a [morph](spell-cast-phases.md#orders-given-during-a-morph) waits in the FIFO with its order id
+and publishes when it starts (#3293).
 See [Issued Target and Point Order Events](issued-target-order-events.md).
 
 ## Move and formation behavior

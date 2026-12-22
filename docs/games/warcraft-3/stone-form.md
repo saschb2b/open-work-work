@@ -8,7 +8,7 @@ The visible statue form also requires the model's `alternate` animation property
 
 The procedure validates that the current unit is one endpoint, transforms the same edict with `G_TransformUnitType`, then clears movement goals/progress and returns it to Stand. A landing (`stoneform`) does so at `A_MORPH_END`, 1.0 s after the order (`DataD` + `Dur`), and a takeoff (`unstoneform`) at once, neither waiting the castpt; see [when a unit morph changes type](spell-cast-phases.md#when-a-unit-morph-changes-type). This preserves script and selection identity while the shared transform path rebinds authored unit data. Immediate orders reach the shared spell path, which checks ability ownership before execution.
 
-A command-card Stone Form click is a focused-subgroup command. If several Gargoyles of the active unit type are selected, the command is cast independently by every controllable member of that focused type subgroup. Other selected unit types are not transformed. The subgroup rawcode is captured before the first transform because `G_TransformUnitType` changes each Gargoyle's `class_id` in place.
+A command-card Stone Form click is a focused-subgroup command. If several Gargoyles of the active unit type are selected, every controllable member of that focused type subgroup gets the order (`S_FormCommand`, #3293; the click used to cast without one, so its spell events read no order). Other selected unit types are not transformed. The subgroup rawcode is captured before the first transform because `G_TransformUnitType` changes each Gargoyle's `class_id` in place.
 
 ## Cooldown
 

@@ -6,26 +6,19 @@
 has no `Amfl` row. It is **not** FrostNova (`AHfn` / `CAbilityFrostNova`);
 ignore `ability_map.c` and the old TODO comment.
 
-No-target toggle spell (`AB_SPELL | AB_TOGGLE | AB_UPDATE`, `SPELL_TARGET_NONE`).
+No-target channel (`AB_SPELL | AB_CHANNEL | AB_UPDATE`, `SPELL_TARGET_NONE`) that burns on when its channel is cut.
 Activation preflights the first `BuffID` token (`Bmfl` in stock data) against
 status capacity before any mana or cooldown commit. A full 16-slot status list
-rejects activation without spending resources, while an already active Mana
-Flare can still be toggled off at capacity. Successful activation spends Cost
+rejects activation without spending resources, while a burning Mana
+Flare can still be switched off at capacity. Successful activation spends Cost
 and applies `Bmfl` for `Dur`/`HeroDur` seconds. While `Bmfl` is active, the Faerie Dragon is immobile and every command
 button except Mana Flare is disabled. Movement and other orders are rejected
 without removing the status; clicking Mana Flare again ends it early. Natural
 status expiry restores movement and commands. The shared no-target cast path
 recognizes a running Mana Flare before resource/cooldown validation: turning it
-off runs only the status-removal callback, without a second spell commit, cast
-event, mana cost, or cooldown reset. Explicit immediate orders
-`manaflareon` (852512) and `manaflareoff` (852513) are idempotent: an already
-active on-order and an already inactive off-order do not change resources.
-Activation by `manaflareon` still uses the normal cast checks and commit, and
-both orders require the unit to possess `Amfl`. `IssueImmediateOrderById`
-resolves the same two names through `G_OrderId2String`. The immediate-order
-resolver must pass the resolved `Amfl` ability code to `S_AbilityMessage`:
-an order payload with code zero would otherwise be rejected by the active
-Mana Flare command lock before `A_ORDER` could switch it off.
+off (`S_ManaFlareOff`) costs no mana and starts no cooldown. `manaflareon` (852512) uses the normal cast checks and
+commit, and both orders require the unit to possess `Amfl`. `IssueImmediateOrderById`
+resolves the same two names through `G_OrderId2String`.
 `Bmfa` (`CBuffManaFlareAoe`,
 parent `BAOE`) is presentation-only and is not required for damage or armor.
 Phase Shift (`Apsh`) is rejected during the active status without spending mana.
@@ -54,6 +47,27 @@ binding. Stock `DataE=12` matches the documented armor bonus, and stock
 `Cast=0.75` matches the documented flare interval, so runtime treats
 `DataE` as armor and `Cast` as the fire cooldown.
 
+## Its order
+
+`tools/parity/probes/spell-end-moments.j` ([#3293](https://github.com/saschb2b/open-work-work/issues/3293)) on 1.29.2. The
+dragon keeps `manaflareon` from the order to the buff's end, 30.0 s after the effect, where `FINISH` and `ENDCAST`
+read it:
+
+| While the flare burns | Answer | Events, with the order they read |
+| --- | --- | --- |
+| nothing until its end | | `FINISH` and `ENDCAST` (852512), then no order |
+| `stop` | true | `ENDCAST` (852512), `stop` (851972). **The flare burns on** without an order; `FINISH` (0) at its end |
+| `manaflareoff` | true | `ENDCAST` (852512) unless a stop had cut it, the order (852513), `FINISH` (852513) |
+| the dragon dies | | `ENDCAST` (852512) unless cut, `FINISH` (0), the death (0) |
+| `move`, `holdposition`, `phaseshiftinstant`, `manaflareon` | false, after a `stop` too | none |
+| `manaflareoff` without a flare | false | none |
+
+Ours ended the cast right after its effect, so `ENDCAST` came 30 s early with no order and nothing at the end; it
+refused the `stop`, and took `manaflareon` and `manaflareoff` for the state the flare was already in. `S_ManaFlareEnded`
+(`s_mana_flare.c`) closes the cast as the buff goes. Not measured: the card's Stop button during a flare (it stays
+greyed), a flare that is dispelled or whose dragon is stunned, and `RemoveUnit` (no event here).
+Test: `games/warcraft-3/game/tests/t_spell_end_moments.c`.
+
 ## Data Flow
 
 ```text
@@ -61,7 +75,8 @@ AbilityData.slk (Amfl)
   -> Cost, Cool, Area, Rng, Cast, Dur, DataA-F, BuffID, targs
 CAbilityManaFlare
   -> S_CastNoTargetSpell / A_EXECUTE: attributed timed Bmfl status
-  -> toggle off / disable: strip Bmfl
+  -> manaflareoff / its button: strip Bmfl
+  -> the status's end: S_ManaFlareEnded raises FINISH, and ENDCAST while the order stands
   -> A_UPDATE: maintain channel animation while Bmfl exists
 spell_commit (successful cast)
   -> S_ManaFlareOnCast(caster, code, level)
@@ -75,7 +90,7 @@ G_UnitArmorValue
 ## Registry
 
 ```c
-{ "Amfl", CAbilityManaFlare, AB_SPELL | AB_TOGGLE | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE },
+{ "Amfl", CAbilityManaFlare, AB_SPELL | AB_CHANNEL | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE },
 ```
 
 ## Persistence and remaining parity
@@ -104,14 +119,14 @@ make test-wc3-engine WC3_PATTERN='wc3_spell.mana_flare*'
 Focused tests cover procedure registration, authored non-stock DataA damage,
 enemy-cast trigger, out-of-area ignore, friendly-cast ignore, armor bonus,
 Cast interval gating, toggle/expiry cleanup, order lockout and button state,
-splash mana-pool filter, time-zero cooldown, status retaliation without a spell
-channel, and Phase Shift rejection without mana loss.
+splash mana-pool filter, time-zero cooldown, status retaliation, and Phase Shift
+rejection without mana loss.
 
 The full-status-slot regression uses non-stock `Cool=5` to confirm rejection
 leaves both mana and cooldown unchanged; freeing one slot permits activation.
 The toggle-off regression fills the other 15 slots after activation and
 confirms the original status can still be removed. Additional regressions
 confirm direct deactivation with zero mana and a running cooldown, stable
-cooldown and mana on repeated on/off orders, rejection of on-orders during
+cooldown and mana on refused repeats of on/off orders, rejection of on-orders during
 cooldown and when the unit has no Mana Flare ability, and the Warcraft order
 IDs for the string and `ById` JASS paths.

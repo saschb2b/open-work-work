@@ -56,8 +56,9 @@ the ability the unit carries for that value through
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
 glow synchronized. A morph runs the same spawn, so the new form's default
 applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`). In `unit-morphs.j` the Druid takes off
-without issuing `faeriefireon`. The order fires once on landing. A newly created crow still uses
-the normal creation path (#1866).
+without issuing `faeriefireon`. The order fires once on landing, under the form's own order: its event reads
+`unravenform` as the current order, which stays to the landing's `ENDCAST` (`spell-end-moments.j`, #3293). A newly
+created crow still uses the normal creation path (#1866).
 
 ### The default names the base rawcode
 
@@ -174,6 +175,12 @@ exist and for later ones, with no hook on the research and no extra saved
 state. The selection is the only memory of the default: a toggle (command card,
 order or script) replaces or clears it, and a cleared one does not come back
 with the research.
+
+A unit made while the research is missing issues no on order. `tools/parity/probes/autocast-pending-order.j` (#3293)
+made a Shaman, a Dryad and a Crypt Fiend for Player 0 before their research, and none issued one, nor did the Fiend as
+it rose from its burrow; made after it, all three did, and the Fiend issued `webon` (852212) on rising. Ours issued it
+every time. In 1.29.2 the research itself makes the standing Fiend and Shaman issue the order; ours issues none
+([#3296](https://github.com/saschb2b/open-work-work/issues/3296), with a crow made as one that lands).
 
 ### Illusions
 

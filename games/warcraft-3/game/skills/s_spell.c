@@ -36,8 +36,9 @@ typedef struct {
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
  * the caster into range, turns it to its target, waits out its cast point, then holds its backswing, or a morph's
- * order for its Dur whatever the caster does meanwhile (CAST_HOLD, S_SpellMorphMs). */
-typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD } castPhase_t;
+ * order for its Dur whatever the caster does meanwhile (CAST_HOLD, S_SpellMorphMs). A takeoff's hold is CAST_RISE: the
+ * unit has its other type since the effect (spell_rise_ms). */
+typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD, CAST_RISE } castPhase_t;
 
 /* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
  * cut by its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
@@ -1049,6 +1050,14 @@ static void spell_channel_close(edict_t *caster, bool finished) {
 
 void S_SpellCancelChannel(edict_t *caster) { spell_channel_close(caster, false); }
 
+/* The end of a channel its caster's own state ends (Mana Flare's buff, #3293): FINISH and ENDCAST, and FINISH alone
+ * when an order has cut the channel and had its ENDCAST. */
+void S_SpellPublishFinish(edict_t *caster, uint32_t code) {
+    channel_t const *cast = G_GetChannel(caster);
+    if (cast && cast->code == code) spell_channel_close(caster, true);
+    else S_SpellPublish(spell_event(caster, code, NULL), EVENT_PLAYER_UNIT_SPELL_FINISH);
+}
+
 /* Delayed ability helpers that retain edict pointers use channel_t as a save-safe
  * identity carrier even when they are not gameplay channels.  Capture both
  * pointer generations in one place so slot reuse cannot retarget a live thinker. */
@@ -1240,7 +1249,7 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
 /* #1709: both effects end the cast without FINISH. Starting the cooldown at
  * commit exposed it to ENDCAST triggers, which read zero in 1.29.2. */
 static bool spell_cools_after_end(ability_t const *spell) {
-    return spell && (spell->proc == CAbilityAvatar || spell->proc == CAbilityMirrorImage);
+    return spell && (spell->proc == CAbilityAvatar || spell->proc == CAbilityAvatarCampaign || spell->proc == CAbilityMirrorImage);
 }
 
 /* Retire any cast thinker before running triggers that may order another spell. */
@@ -1534,6 +1543,8 @@ static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, u
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
+static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code);
+
 /* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler pays and commits
  * only once the rider has been created (S_SpellCommitCast). */
 static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
@@ -1547,6 +1558,7 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     if (!held) return SPELL_CUT;
     if (!couple) spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code, &st);
+    if (spell_effect_cast) spell_hold_start(spell_effect_cast, caster, code);
     executed = spell_message(caster, A_EXECUTE, &item, &st);
     if (executed && source_item) G_CompleteItemUse(caster, source_item);
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
@@ -1586,8 +1598,8 @@ static bool spell_type_flies(uint32_t type) {
 
 /* How long a unit morph takes, from the caster's present form to its other one: a landing (air to ground: stoneform,
  * unravenform) its Landing Delay Time (DataD) and Dur, 0.5 + 0.5 s and 1 + 0.6 s, which 1.29.2's 0.1 s reads saw at
- * 1.1 s and 1.7 s; a takeoff (unstoneform, ravenform) none, the type changed at the first read; any other morph its
- * Dur (Bear Form and Burrow 1.45 s, read at 1.5 s). */
+ * 1.1 s and 1.7 s; a takeoff (unstoneform, ravenform) none, the type changed at the first read, though it holds its
+ * order (spell_rise_ms); any other morph its Dur (Bear Form and Burrow 1.45 s, read at 1.5 s). */
 static uint32_t spell_unit_morph_ms(edict_t const *caster, uint32_t code) {
     uint32_t const level = MAX(1u, S_SpellLevel(caster, code)), normal = S_SpellDataId(code, level, 1);
     uint32_t const other = caster->class_id == normal ? S_SpellUnitId(code, level) : normal;
@@ -1595,6 +1607,15 @@ static uint32_t spell_unit_morph_ms(edict_t const *caster, uint32_t code) {
     float const dur = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, level));
     float const sec = to_air && !from_air ? 0.0f : dur + (from_air && !to_air ? MAX(0.0f, S_SpellData(code, level, 4)) : 0.0f);
     return (uint32_t)(sec * 1000.0f + 0.5f);
+}
+
+/* How long a unit about to take off keeps the order after its turn (CAST_RISE), its row's Dur; 0 for any other cast.
+ * Fix (#3293): 1.29.2's `ravenform` and `unstoneform` turn the unit at the order and end 0.60 s and 0.50 s later, under
+ * it; an order given meanwhile waits (spell-end-moments.j). Ours ended them inside the order, whose FINISH and ENDCAST
+ * read 0, and carried out the next order at once. */
+static uint32_t spell_rise_ms(edict_t const *caster, uint32_t code) {
+    if (!spell_unit_morph(S_SpellAbilityForCode(code), code) || spell_unit_morph_ms(caster, code)) return 0;
+    return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, MAX(1u, S_SpellLevel(caster, code)))) * 1000.0f + 0.5f);
 }
 
 /* A morph's hold in ms, its row's Dur; 0 for any other spell. Fix (#1382, #1383): 1.29.2's Metamorphosis, Robo-Goblin,
@@ -1624,10 +1645,11 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     uint32_t hold;
 
     if (item) return 0;
-    /* Fix (#1670): a unit morph has no cast point either way. 1.29.2's unstoneform took effect at the order, a takeoff
-     * with no hold (a cast at once, spell_cast_now); the engine waited the Gargoyle's castpt 0.5 s. Through
-     * that thinker the hold would be read after the turn, a landing, and A_MORPH_END would turn it back to stone. */
-    if ((hold = S_SpellMorphMs(caster, code)) || spell_unit_morph(spell, code)) return backswing ? hold : 0;
+    /* Fix (#1670): a unit morph has no cast point either way. 1.29.2's unstoneform took effect at the order; the engine
+     * waited the Gargoyle's castpt 0.5 s. A takeoff's hold is counted before its turn, after which it would read as a
+     * landing's and A_MORPH_END would turn the unit back to stone (CAST_RISE). */
+    if ((hold = S_SpellMorphMs(caster, code)) || spell_unit_morph(spell, code))
+        return backswing ? MAX(hold, spell_rise_ms(caster, code)) : 0;
     if (spell && (spell->flags & AB_INSTANT)) {
         S_SpellCodeString(code, name);
         anim = FindConfigValue(name, "Animnames");
@@ -1656,10 +1678,23 @@ static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
 
-/* Whether a morph holds `unit`'s order (CAST_HOLD), whatever move it is in. */
+static bool spell_phase_holds(channel_t const *cast) { return cast->phase == CAST_HOLD || cast->phase == CAST_RISE; }
+
+/* A morph is about to take effect: its hold runs from here. Fix (#3293): it began after the effect, so a takeoff's turn,
+ * or the stand of a model without a Morph clip, ended the order first (unit_install_stand_move).
+ * #2193, #1890: a timer can give the order between frames, so a unit morph's Dur and Chemical Rage's count from the
+ * EFFECT; 1.29.2's Burrow ended 1.45 s after its order (spell-end-moments.j), ours with the frame at 1.5 s. */
+static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code) {
+    uint32_t const hold = S_SpellMorphMs(caster, code), ms = hold ? hold : spell_rise_ms(caster, code);
+    bool const timed = G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') || spell_unit_morph(S_SpellAbilityForCode(code), code);
+    channel_t *cast = G_GetChannel(thinker);
+    if (ms) cast->phase = hold ? CAST_HOLD : CAST_RISE, cast->phase_end = (timed ? S_CastTime() : G_Time()) + ms;
+}
+
+/* Whether a morph holds `unit`'s order (CAST_HOLD, CAST_RISE), whatever move it is in. */
 bool S_SpellIsHeld(edict_t const *unit) {
     FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
-        if (G_GetChannel(thinker)->phase == CAST_HOLD) return true;
+        if (spell_phase_holds(G_GetChannel(thinker))) return true;
     return false;
 }
 
@@ -1738,22 +1773,34 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
 
+/* The caster's current order when it is one of the morph `code`'s, which the morph's end ends; 0 for another one.
+ * Fix (#2023): the way back's too (unrobogoblin): 1.29.2's Tinker read no order a second after turning back, as after
+ * the way out (hero-morphs.j). Fix (#3293): and those its registry row names. A Spirit Walker carries Acpf and takes
+ * `uncorporealform`, Aetf's, which ours kept until it next stood. */
+static uint32_t spell_hold_order(edict_t *caster, uint32_t code) {
+    uint32_t const id = G_GetCurrentOrderId(caster);
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    if (!id || id == G_OrderId(S_AbilityOrder(caster, code)) || id == G_OrderId(S_ToggleOrder(code, false))) return id;
+    for (cstring_t const *name = spell ? spell->orders : NULL; name && *name; name++) if (G_OrderId(*name) == id) return id;
+    return 0;
+}
+
 /* The end of a morph's hold (CAST_HOLD): FINISH and ENDCAST, and the order is over. A caster still in its cast pose
  * (Metamorphosis takes no Morph move) leaves it as after a backswing. 1.29.2's Chemical Rage fired ENDCAST alone. */
 static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     uint32_t const code = thinker->class_id;
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool const alive = caster && caster->inuse && !M_IsDead(caster);
-    uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
-    uint32_t const unorder = alive ? G_OrderId(S_ToggleOrder(code, false)) : 0; /* the way back's, "unrobogoblin" */
+    uint32_t const held = alive ? spell_hold_order(caster, code) : 0;
     uint32_t const waiting = alive ? G_UnitQueuedOrderCount(caster) : 0; /* orders given during the hold (#1474) */
     bool const rage = G_AbilityCode(code) == MAKEFOURCC('A','N','c','r');
     uint32_t const rank = alive && rage ? S_SpellLevel(caster, code) : 0, serial = alive ? caster->serial : 0;
     abilityitem_t const item = S_AbilityItem(code);
 
     /* A unit morph changes the unit's type now, at its end (spell_unit_morph, #1670); orders wait for the hold (#1474),
-     * so only a death leaves the unit in the form it had. */
-    if (alive && (spell_unit_morph(item.ability, code) || spell_hero_morph(item.ability, code)))
+     * so only a death leaves the unit in the form it had. A takeoff turned at its effect. */
+    if (alive && G_GetChannel(thinker)->phase == CAST_HOLD &&
+        (spell_unit_morph(item.ability, code) || spell_hero_morph(item.ability, code)))
         spell_message(caster, A_MORPH_END, &item, &none);
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
@@ -1765,10 +1812,7 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
         G_RunEventsNow();
     }
     if (rank && caster->serial == serial) S_ApplyChemicalRageBuff(caster, code, rank);
-    /* Fix (#2023): a way back cast by its Unorder (unrobogoblin) kept that order after the hold, since only the base
-     * order ended it; 1.29.2's Tinker read no order a second after turning back, as after the way out (hero-morphs.j). */
-    if (alive && order && (G_GetCurrentOrderId(caster) == order || G_GetCurrentOrderId(caster) == unorder))
-        G_EndCurrentOrder(caster);
+    if (held && caster->inuse && G_GetCurrentOrderId(caster) == held) G_EndCurrentOrder(caster);
     /* Fix (#1474): an order given during the hold waited for its end; 1.29.2 issued it on the frame of ENDCAST, and
      * its triggers run in that frame too. */
     if (waiting && caster->inuse && !M_IsDead(caster)) G_UnitIssueHeldOrder(caster, waiting), G_RunEventsNow();
@@ -1780,22 +1824,14 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
     abilityCooldownWindow_t cool;
-    uint32_t hold;
 
     /* Fix (#1496): what the effect published (Resurrection's and Animate Dead's SUMMON) runs its triggers now, in the
      * effect's frame, as 1.29.2 ran them; they waited for the next frame's event pass. */
     G_RunEventsNow();
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
+    if (spell_phase_holds(cast)) return; /* a morph's hold runs since its effect (spell_hold_start) */
     if (spell && (spell->flags & AB_CHANNEL)) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
-        return;
-    }
-    if (caster->inuse && !M_IsDead(caster) && (hold = S_SpellMorphMs(caster, thinker->class_id))) {
-        /* #2193, #1890. A timer can give the order between frames. Count Dur from its EFFECT. */
-        bool const timed = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r') ||
-                           spell_caster_morph(spell, thinker->class_id);
-        uint32_t const at = timed ? S_CastTime() : G_Time();
-        cast->phase = CAST_HOLD, cast->phase_end = at + hold;
         return;
     }
     /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
@@ -1830,7 +1866,7 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
     channel_t *cast = G_GetChannel(thinker);
     spellTarget_t st;
 
-    if (cast->phase == CAST_HOLD) {
+    if (spell_phase_holds(cast)) {
         if (!caster || M_IsDead(caster) || G_Time() >= cast->phase_end) spell_hold_end(thinker, caster);
         return false;
     }
@@ -1953,11 +1989,13 @@ static bool spell_cast_now(spellCast_t const *c) {
     else
         take = spell_execute_no_target(caster, c->code, level, c->item);
     spell_effect_cast = outer;
-    bool const stands = caster->inuse && !M_IsDead(caster) && caster->currentmove == move &&
-        spell_interrupter != caster && !(spell->flags & AB_CHANNEL);
+    bool const lone = caster->inuse && !M_IsDead(caster) && spell_interrupter != caster && !(spell->flags & AB_CHANNEL);
+    bool const stands = lone && caster->currentmove == move;
     /* Fix (#3282): a cast given as an order ends under it. 1.29.2's Divine Shield reads `divineshield` at FINISH and
-     * ENDCAST, inside the call (spell-target-self.j); ours stood the caster first, so they read 0. */
-    bool const under_order = stands && (c->order || c->order_id);
+     * ENDCAST, inside the call (spell-target-self.j); ours stood the caster first, so they read 0. Fix (#3293): so do
+     * a click's cast and Bladestorm, whose effect puts the Blademaster in a move of his own; his events ran after the
+     * order had ended. */
+    bool const under_order = lone && !c->item && (c->order || c->order_id || c->clent);
     uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
     if (stands && !under_order) unit_stand(caster);
     /* An interrupting cast that issued its order gives the interrupted one back at once, issued again (#1610). */
@@ -1973,8 +2011,10 @@ static bool spell_cast_now(spellCast_t const *c) {
         spell_publish_end(caster, c->code, take == SPELL_TOOK && !M_IsDead(caster) ? NULL : &st);
     if (under_order) {
         G_RunEventsNow(); /* a trigger that gave the caster another order, killed or removed it, owns it from there */
-        if (caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
-            caster->currentmove == move && G_GetCurrentOrderId(caster) == order) unit_stand(caster);
+        bool const over = caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
+            G_GetCurrentOrderId(caster) == order;
+        if (over && stands && caster->currentmove == move) unit_stand(caster);
+        else if (over && spell->proc == CAbilityWhirlwind) G_EndCurrentOrder(caster);
     }
     return take != SPELL_REFUSED;
 }
@@ -2128,8 +2168,12 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
     }
     bool const late = !cast->source_item && spell_cools_after_end(spell);
     if (spell_execute_no_target(caster, item.code, level, cast->source_item) == SPELL_TOOK && late) {
+        /* Fix (#3293): ENDCAST reads the order, over right after it; the Blademaster's vanishing had ended it before. */
+        uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
         G_FreeEdict(thinker);
         spell_end_before_cooldown(caster, item.code, level);
+        if (order && caster->inuse && caster->serial == serial && !G_IsDeferredFree(caster) &&
+            G_GetCurrentOrderId(caster) == order && !spell_cast_holds(caster)) G_EndCurrentOrder(caster);
         return;
     }
     spell_cast_after(thinker, caster);
@@ -2304,9 +2348,9 @@ bool S_CastFrameDeadline(edict_t *ent, uint64_t *remaining) {
     channel_t const *cast = G_GetChannel(ent);
     if (!cast) return false;
     bool const revert = ent->think == morph_end;
-    bool const turning = !revert && cast->phase == CAST_HOLD &&
-        spell_caster_morph(S_SpellAbilityForCode(ent->class_id), ent->class_id);
-    if (revert || cast->phase == CAST_HOLD) {
+    bool const turning = !revert && spell_phase_holds(cast) &&
+        spell_unit_morph(S_SpellAbilityForCode(ent->class_id), ent->class_id);
+    if (revert || spell_phase_holds(cast)) {
         if (!turning && G_AbilityCode(ent->class_id) != MAKEFOURCC('A','N','c','r')) return false;
     } else if (cast->phase != CAST_POINT && cast->phase != CAST_BACKSWING) return false;
     uint32_t const due = revert ? (ent->freetime ? ent->freetime : ent->spawn_time) : cast->phase_end;
@@ -2808,6 +2852,21 @@ static void spell_no_target_execute(edict_t *clent) {
 
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) { return S_CastOrderedNoTargetSpell(caster, code, NULL); }
 
+/* Whether `order` asks a unit morph for the form the unit has. Fix (#3293): 1.29.2 refuses it and raises nothing:
+ * `unburrow` on a standing Crypt Fiend, `unravenform`, `unstoneform`, `unsubmerge`, `unbearform` (spell-end-moments.j).
+ * The cast turns a unit to the form it is not in, so ours burrowed on `unburrow`; Storm Crow Form's was taken as done.
+ * A Spirit Walker's two forms name each other's orders through two abilities, which he has one at a time. */
+static bool spell_form_kept(edict_t const *caster, uint32_t code, cstring_t order) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    uint32_t const level = MAX(1u, S_SpellLevel(caster, code));
+    if (!spell_unit_morph(spell, code) || spell->proc == CAbilitySpiritWalkerForm) return false;
+    switch (S_ToggleOrderState(code, order)) {
+    case 0: return caster->class_id == S_SpellDataId(code, level, 1);
+    case 1: return caster->class_id == S_SpellUnitId(code, level);
+    default: return false;
+    }
+}
+
 /* A no-target cast that a script's `order` asked for (IssueImmediateOrder): the cast issues that order as it starts
  * (spell_cast_begin), so its triggers run ahead of the cast's. */
 bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order) {
@@ -2832,15 +2891,10 @@ bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order)
                     (unsigned)(spell && S_AbilityHasCommand(spell)));
         return false;
     }
-    /* A running Mana Flare is a cancellable stance, not a new cast. It must
-     * remain possible to turn it off while the original cooldown is active
-     * or current mana is insufficient. Do not publish a spell event, break
-     * channels or run spell_commit for the deactivation. */
-    if (spell->proc == CAbilityManaFlare && S_ManaFlareActive(caster)) {
-        if (!S_SpellIsAliveTarget(caster) || !spell_message(caster, A_EXECUTE, &item, &target)) return false;
-        if (order) G_PublishIssuedImmediateOrder(caster, G_OrderId(order), caster->s.player, order); /* no cast */
-        return true;
-    }
+    /* Turning a Mana Flare off is no cast: it works on cooldown and without mana. */
+    if (spell->proc == CAbilityManaFlare && (S_ManaFlareActive(caster) || (order && !S_ToggleOrderState(code, order))))
+        return S_ManaFlareOff(caster, code, order);
+    if (order && spell_form_kept(caster, code, order)) return false;
     level = S_SpellLevel(caster, code);
     if (!spell_validate(NULL, caster, code, level, NULL, 0, NULL)) {
         if (WC3_MISHA_DEBUG_ENABLED() && code == MAKEFOURCC('A','r','s','g'))
@@ -3758,33 +3812,22 @@ void spell_cmd(edict_t *clent) {
         return;
     }
 
-    /* Anti-Magic Potion is an inventory self-use item. Its shared AIxs spell
-     * implementation is unit-targeted for the Aami ability variant, but a
-     * carried potion applies directly to its hero on the inventory click. */
-    if (code == MAKEFOURCC('A','I','x','s') && clent->client->menu.ability_item &&
-        spell_item_source_valid(caster, clent->client->menu.ability_item,
-                                clent->client->menu.ability_item_spawn_time)) {
-        uint32_t const level = S_SpellLevel(caster, code);
-        spellTarget_t self = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = caster);
-        if (!spell_validate(clent, caster, code, level, caster, 0.0f, clent->client->menu.ability_item) ||
-            !S_SpellAllowsTarget(code, caster, caster) ||
-            !spell_message(caster, A_VALIDATE, &item, &self)) return;
-        spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code, .target = caster,
-                               .item = clent->client->menu.ability_item,
-                               .item_spawn = clent->client->menu.ability_item_spawn_time));
+    if (spell->proc == CAbilityCoupleHippogryph || spell->proc == CAbilityCoupleArcher) {
+        if (S_CastNearestCouplePartner(caster, code)) spell_order_accepted(caster, spell);
         return;
     }
 
-    if (spell->proc == CAbilityCoupleHippogryph || spell->proc == CAbilityCoupleArcher) {
-        if (S_CastNearestCouplePartner(caster, code)) spell_order_accepted(caster, spell);
+    /* Fix (#3293): a running Mana Flare's button gives its off order, which ends it with its events. */
+    if (spell->proc == CAbilityManaFlare && S_ManaFlareActive(caster)) {
+        unit_issueimmediateorder(caster, S_ToggleOrder(code, false));
+        G_RefreshCommandCardPreservingMode(clent);
         return;
     }
 
     /* Toggle abilities bypass the normal pipeline. */
     if ((spell->flags & AB_TOGGLE) && code != MAKEFOURCC('A','f','a','k') &&
         spell->proc != CAbilityFlamingArrows &&
-        spell->proc != CAbilityColdArrows && spell->proc != CAbilityBlackArrow && spell->proc != CAbilityIncinerate &&
-        (spell->proc != CAbilityManaFlare || S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call))) {
+        spell->proc != CAbilityColdArrows && spell->proc != CAbilityBlackArrow && spell->proc != CAbilityIncinerate) {
         spellTarget_t target = { .type = SPELL_TARGET_NONE };
         bool const on = !S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call);
         /* Lighting an instant toggle (Immolation, Mana Shield) is its on order's instant cast, with its events, cost
