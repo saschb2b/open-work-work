@@ -11,6 +11,7 @@
 #include "client/client.h"
 #include "client/cl_process.h"
 #include "client/cl_update.h"
+#include "common/lan_share.h"
 #include "common/wc3data.h"
 
 /* The window's measures and fonts, set from the window each frame by CL_SetupLayout. Sizes are FDF units (screen
@@ -274,6 +275,25 @@ void CL_SetupUseFolder(cstring_t path);
 void CL_SetupRescan(void);
 bool CL_SetupHovering(void);
 void CL_SetupClearHover(void);
+rect_t CL_SetupDialog(cstring_t title, cstring_t subtitle, color32_t subtitle_color, float *y);
+void CL_SetupPickDest(void); /* the copy view's Change Folder: the system's picker, or the game's browser */
+
+/* cl_launcher_share.c: copying the game files between the player's computers (docs/launcher-lan-share.md) */
+bool CL_ShareInit(void);
+void CL_ShareFrame(wc3Data_t const *install, bool chooser);
+void CL_ShareShutdown(void);
+uint32_t CL_ShareSearch(lanSharePeer_t *out, uint32_t max);
+bool CL_ShareHostLine(string_t out, size_t size);
+cstring_t CL_ShareSettingHint(void);
+bool CL_ShareAsking(void);
+bool CL_ShareAskDraw(float W);
+bool CL_ShareAskEvent(SDL_Event const *event);
+void CL_ShareCopyOpen(lanSharePeer_t const *peer);
+bool CL_ShareCopyDraw(float W);
+bool CL_ShareCopyEvent(SDL_Event const *event);
+void CL_ShareSetDest(cstring_t folder);
+bool CL_ShareHovering(void);
+void CL_ShareClearHover(void);
 
 /* cl_launcher_statistics.c */
 bool CL_StatsVisible(void);

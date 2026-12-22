@@ -43,4 +43,9 @@ bool WC3Data_ArchivePath(cstring_t dir, cstring_t name, string_t out, size_t out
 /* One line for the player about what a probed folder can run, e.g. "Reign of Chaos + The Frozen Throne (1.29.2)". */
 void WC3Data_Describe(wc3Data_t const *data, string_t out, size_t out_size);
 
+/* Whether a launcher shares one file of a Warcraft III folder with another on the local network
+ * (docs/launcher-lan-share.md): `rel` is '/' separated inside the folder. The archives the check above reads,
+ * .build.info for the version, and what is under Maps and Movies; executables, Battle.net's files and the rest stay. */
+bool WC3Data_IsShareable(cstring_t rel);
+
 #endif

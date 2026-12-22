@@ -66,14 +66,16 @@ static bool upd_join(string_t out, cstring_t a, cstring_t b) {
 }
 static bool upd_exists(cstring_t path) { struct stat st; return !stat(path, &st); }
 
-/* A release archive's entry as a path inside the install: '/' separated, no '.', '..', drive or absolute part,
- * under one of upd_dirs, a top-level .exe/.dll, or the top-level recomplauncher.json RecompLauncher reads beside the
- * program (docs/recomplauncher.md). False refuses the entry and with it the archive. */
-bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
-    char part[MAX_PATHLEN], first[MAX_PATHLEN] = "";
+/* A relative path from another machine as one inside a folder: '/' separated, without '.' parts; false for a '..',
+ * drive, absolute or control-character part. `first` gets its first part and `parts` their count. The updater's
+ * archive entries and a LAN share's manifest (lan_share.c) both come from elsewhere and go through it. */
+bool UPD_NormalizeEntry(cstring_t name, string_t out, size_t size, string_t first, size_t first_size,
+                        uint32_t *parts) {
+    char part[MAX_PATHLEN];
     size_t len = 0, n;
-    uint32_t parts = 0;
-    if (!name || *name == '/' || *name == '\\' || strchr(name, ':')) return false;
+    *parts = 0, *first = '\0';
+    if (!name || *name == '/' || *name == '\\' || strchr(name, ':') || !size) return false;
+    *out = '\0';
     for (cstring_t p = name; *p; p += n + (p[n] != '\0')) {
         n = strcspn(p, "/\\");
         if (n >= sizeof(part)) return false;
@@ -83,10 +85,21 @@ bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
         if (!strcmp(part, "..")) return false;
         FOR_LOOP(i, n)
             if ((unsigned char)part[i] < ' ') return false;
-        if (!parts++) strlcpy(first, part, sizeof(first));
+        if (!(*parts)++) strlcpy(first, part, first_size);
         if (len + n + 2 > size) return false;
         len += (size_t)snprintf(out + len, size - len, "%s%s", len ? "/" : "", part);
     }
+    return *parts != 0;
+}
+
+/* A release archive's entry as a path inside the install (UPD_NormalizeEntry), under one of upd_dirs, a top-level
+ * .exe/.dll, or the top-level recomplauncher.json RecompLauncher reads beside the program (docs/recomplauncher.md).
+ * False refuses the entry and with it the archive. */
+bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
+    char first[MAX_PATHLEN];
+    size_t n;
+    uint32_t parts;
+    if (!UPD_NormalizeEntry(name, out, size, first, sizeof(first), &parts)) return false;
     if (parts == 1) {
         n = strlen(first);
         return (n > 4 && (!strcasecmp(first + n - 4, ".exe") || !strcasecmp(first + n - 4, ".dll"))) ||
@@ -97,8 +110,8 @@ bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
     return false;
 }
 
-/* The folders above a file. */
-static void upd_mkdirs(cstring_t file) {
+/* The folders above a file ('/' separated); a LAN share's copy (lan_share.c) makes its folders with it too. */
+void UPD_MakeDirs(cstring_t file) {
     PATHSTR path;
     strlcpy(path, file, sizeof(path));
     for (char *p = path + 1; *p; p++)
@@ -107,7 +120,7 @@ static void upd_mkdirs(cstring_t file) {
 
 static FILE *upd_create(cstring_t dest, cstring_t rel, string_t path) {
     if (!upd_join(path, dest, rel)) return NULL;
-    upd_mkdirs(path);
+    UPD_MakeDirs(path);
     return fopen(path, "wb");
 }
 
@@ -347,9 +360,9 @@ static bool upd_swap(cstring_t root, updMove_t *moves, uint32_t count, string_t 
     for (; done < count; done++) {
         updMove_t *m = &moves[done];
         if (!upd_join(from, staged, m->rel) || !upd_join(to, root, m->rel) || !upd_join(aside, old, m->rel)) break;
-        upd_mkdirs(to);
+        UPD_MakeDirs(to);
         if ((m->replaced = upd_exists(to))) {
-            upd_mkdirs(aside);
+            UPD_MakeDirs(aside);
             remove(aside);
             if (rename(to, aside)) { m->replaced = false; break; }
         }
