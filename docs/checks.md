@@ -67,10 +67,12 @@ Don't add to a baseline to get a change through. Split the function, include wha
 Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; `.claude/rules/` files (their
 `paths:`, 8,192 UTF-8 bytes per guide or rule, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
 frontmatter and `.agents/skills.json`; `AGENTS.md` over its size budget; `design-system`, everything `tools/oww.py design`
-checks ([how it is kept](design/index.md#how-it-is-kept)); and `game-layout`, a new top-level source in
+checks ([how it is kept](design/index.md#how-it-is-kept)); `game-layout`, a new top-level source in
 `games/warcraft-3/game/` or one moved into a folder other than its row in the
-[layout map](games/warcraft-3/game-module-layout.md). A finding prints what to do about it. For `file-size` and `function-size` that is never
-packing lines: put the new code in a new file, or split the function.
+[layout map](games/warcraft-3/game-module-layout.md); and `client-tables`, a picture, model or font the client looks up
+by a number from the server without a check ([what a host sends](architecture/network.md#what-a-host-sends)). A finding
+prints what to do about it. For `file-size` and `function-size` that is never packing lines: put the new code in a new
+file, or split the function.
 
 ## CI is the gate
 

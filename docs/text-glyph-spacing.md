@@ -107,8 +107,8 @@ protocol 70 because the font size rounds it (size 20 is height 0.046: font 28, 3
 pair) from the reference font at the screen's pixels, then scales it by the tag's em in whole screen pixels over the
 reference em in whole screen pixels and rounds. A glyph from a fallback font, and the pair across it, steps by the
 plain rule. Measuring, wrapping and drawing all step through `R_RunStep`. Tests:
-`tests/test_renderer_font_reference_steps.c`, `client_tent.a_texttag_steps_from_the_reference_size`,
-`menu_kern_pairs.text_tags_step_from_the_005_tag`.
+`tests/test_renderer_font_reference_steps.c`, `client_tent.a_floating_text_steps_from_the_reference_size`,
+`menu_kern_pairs.text_tags_step_from_the_005_tag`. The game's own "+10" steps the same way since #2139, to its font's em.
 
 The bitmap must fit the same small em. A Battle Tanks label at 0.0085 on a 960-line screen
 steps at 8 pixels. Its requested font size is 5, which `R_LoadFont` used to raise to 9, giving

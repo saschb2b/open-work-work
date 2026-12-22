@@ -6,6 +6,7 @@
  * expansion reads, the Town Hall's 16 by 16 footprint, and a 4096-unit map with a tree line between the main base and
  * the expansion. */
 #include "t_utils.h"
+#include "../ai/bot_enemy.h"
 #include "shared/test.h"
 
 void unit_stand(edict_t *self);

@@ -8,8 +8,6 @@
 #include "ui_layout.h"
 #include "cl_pointer.h"
 
-#define WINDOW_WIDTH 1024
-#define WINDOW_HEIGHT 768
 #include "common/ui_constants.h"
 #define MAX_CLIENT_ENTITIES MAX_GAME_ENTITIES
 #define MAX_CONSOLE_MESSAGES 256
@@ -81,6 +79,7 @@ struct client_state {
     sizeBuf_t loading;        /* compressed loading-screen chunks; released after decode or disconnect */
     float loading_progress;   /* client-owned normalized loading progress [0,1] */
     bool precache_ready;       /* complete media table received after the loading-only batch */
+    uint32_t told_tables;      /* a bit per clTable_t: a number past that table was told (cl_tables.h reads them) */
     model_t *models[MAX_MODELS];
     model_t *portraits[MAX_MODELS];
     model_t *minimap_model;
@@ -256,7 +255,6 @@ void CON_KeyEvent(int key, bool down);
 void V_UpdateSceneFog(viewDef_t *view, bool world);
 
 // cl_view.c
-//void Matrix4_getLightMatrix(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output);
 void Matrix4_getCameraMatrix(mat4_t *output);
 /* Paused views retain the last scene and render time. Zero delta is required
  * because model renderers emit effects while submitting cached entities. */
@@ -385,6 +383,7 @@ void CL_ParseUnitUI(sizeBuf_t *msg);
 
 bool CL_ParseUIEntityStats(sizeBuf_t *msg);
 extern struct client_state cl;
+#include "cl_tables.h" /* CL_Pic, CL_Model, CL_Font and the like: cl's tables by a number from the server */
 extern struct client_static cls;
 extern refExport_t re;
 extern menuExport_t menu;

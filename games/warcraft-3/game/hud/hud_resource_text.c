@@ -1,8 +1,12 @@
 #include "../g_local.h"
+#include "units/effect_draw.h"
 
-#define RESOURCE_TEXT_WORLD_Z_OFFSET 10.0f /* world units; current Warsmash TextTag constructor lift */
-#define RESOURCE_TEXT_VELOCITY_Y 0.03f     /* share of the viewport height per second; stock Gold/LumberTextVelocity */
-#define RESOURCE_TEXT_FONT_SCALE 500.0f    /* px per WC3 UI-height unit; Warsmash uses TextHeight * 0.5 */
+#define RESOURCE_TEXT_VELOCITY_Y 0.03f   // share of the viewport height per second; stock Gold/LumberTextVelocity
+#define RESOURCE_TEXT_FONT_SCALE 600.0f  // font units (thousandths of the UI) per *TextHeight, a share of the viewport's
+                                         // height, 0.6 UI units: 0.024 is 14 px at 768 lines (input-gain-text.j, #2139),
+                                         // as G_TextTagPresentation has it; Warsmash's 500 drew it 5/6 as large
+#define WISP_LUMBER_TEXT_LIFT 100.0f     // world units; 1.29.2 drew a Wisp's "+5" this high over it, and its harvest is
+                                         // the one that hands the text a height (input-gain-place.j's s13, #2139)
 
 static uint8_t resource_text_byte(int value) {
     return (uint8_t)MAX(0, MIN(255, value));
@@ -63,7 +67,6 @@ static bool resource_text_style(uint32_t resource_state, bool bounty, miscText_t
  * it; each viewer gets a message of its own and the coordinates are never multicast. */
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count) {
     char field[64];
-    vec3_t origin;
     color32_t color;
     float lifetime, fade_start, height;
     vec2_t vel;
@@ -71,7 +74,7 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     uint32_t color_bits, lifetime_ms, fade_start_ms, font_size;
     int32_t font;
 
-    if (!tag || !tag->source || !tag->text || !viewer_count) return; /* Leave no unsent payload in gi.Write. */
+    if (!tag || !tag->text || !viewer_count) return; /* Leave no unsent payload in gi.Write. */
     if (!gi.Write || !gi.unicast || !gi.RegisterMedia) return;
 
     snprintf(field, sizeof(field), "%sTextColor", tag->name);
@@ -98,8 +101,6 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), font_size);
     if (font <= 0 || font >= MAX_FONTSTYLES) return;
 
-    origin = tag->source->s.origin;
-    origin.z += RESOURCE_TEXT_WORLD_Z_OFFSET;
     color_bits = resource_text_color_bits(color);
 
     /* gi.unicast() drains the shared temporary-message buffer; re-encode the
@@ -107,7 +108,7 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     FOR_LOOP(i, viewer_count) {
         gi.Write(PF_BYTE, &(int32_t){ svc_temp_entity });
         gi.Write(PF_BYTE, &(int32_t){ TE_FLOATING_TEXT });
-        gi.Write(PF_POSITION, &origin);
+        gi.Write(PF_POSITION, &tag->origin);
         gi.Write(PF_STRING, tag->text);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)color_bits });
         gi.Write(PF_SHORT, &font);
@@ -147,8 +148,11 @@ static void resource_gain_text(edict_t *source, uint32_t resource_state, int32_t
         viewers[viewer_count++] = ent;
     }
     snprintf(text, sizeof(text), "+%d", (int)amount);
-    style.source = source;
     style.text = text;
+    /* Every text was on the source's position, ten above it (Warsmash's lift, which 1.29.2 has not, #2139). */
+    style.origin = G_UnitDrawPlace(source);
+    if (!bounty && resource_state == PLAYERSTATE_RESOURCE_LUMBER && S_WispHarvestCanLumber(source))
+        style.origin.z += WISP_LUMBER_TEXT_LIFT;
     G_MiscFloatingText(&style, viewers, viewer_count);
 }
 

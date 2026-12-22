@@ -63,6 +63,21 @@ static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     return cap->claimed <= ARRAY_COUNT(cap->units) && (uint32_t)cap->state <= BOT_CAPTAIN_RETREATING;
 }
 
+static bool bot_unit(botSave_t *io, botUnit_t *it) {
+    if (!bot_ref(io, &it->unit)) return false;
+    BOT_FIELD(it->serial);
+    return true;
+}
+
+static bool bot_enemies(botSave_t *io, botEnemies_t *enemies) {
+    BOT_ARRAY(enemies->left);
+    FOR_EACH_ARRAY(botUnit_t, it, enemies->left) if (!bot_unit(io, it)) return false;
+    BOT_FIELD(enemies->next);
+    BOT_FIELD(enemies->search);
+    BOT_FIELD(enemies->walk);
+    return bot_unit(io, &enemies->base) && bot_unit(io, &enemies->mega) && enemies->next <= ARRAY_COUNT(enemies->left);
+}
+
 static bool bot_homing(botSave_t *io, botHoming_t *list, uint32_t count) {
     FOR_LOOP(i, count) {
         botHoming_t *entry = list + i;
@@ -121,9 +136,7 @@ static bool bot_policy(botSave_t *io, bot_t *bot) {
     BOT_FIELD(bot->town_spot);
     BOT_FIELD(bot->town_spot_valid);
     BOT_FIELD(bot->expansion);
-    if (!bot_ref(io, &bot->alliance_target) || !bot_ref(io, &bot->enemy_base_target)) return false;
-    BOT_FIELD(bot->enemy_base_ready_time);
-    BOT_FIELD(bot->enemy_base_search_active);
+    if (!bot_ref(io, &bot->alliance_target) || !bot_enemies(io, &bot->enemies)) return false;
     BOT_FIELD(bot->flags);
     BOT_FIELD(bot->replacement_count);
     BOT_FIELD(bot->hero_id);

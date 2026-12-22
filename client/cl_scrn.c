@@ -141,8 +141,8 @@ static void SCR_DrawCursor(void) {
         cursor.game = cls.state == ca_active;
         uint16_t const model = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL];
         uint16_t const image = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_IMAGE];
-        cursor.model = cursor.game && model && model < MAX_MODELS ? cl.models[model] : NULL;
-        cursor.skin = cursor.game && image && image < MAX_IMAGES ? cl.pics[image] : NULL;
+        cursor.model = cursor.game && model ? CL_Model(model) : NULL;
+        cursor.skin = cursor.game && image ? CL_Pic(image) : NULL;
         cursor.interaction = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_INTERACTION];
         if (!CL_GameplayInputReady() || CL_MouseCaptured()) {
             cursor.interaction = 0;
@@ -430,7 +430,7 @@ static uint32_t local_notification_end_ms;
 static font_t const *SCR_LocalNotificationFont(void) {
     font_t const *fallback = NULL;
     FOR_LOOP(i, MAX_FONTSTYLES) {
-        font_t const *font = cl.fonts[i];
+        font_t const *font = CL_Font(i);
         cstring_t spec = cl.configstrings[CS_FONTS + i];
         cstring_t size = spec ? strchr(spec, ',') : NULL;
         if (!font) continue;
@@ -756,10 +756,6 @@ static rect_t get_uvrect(uint8_t const *tc) {
     return (rect_t){ tc[0], tc[2], tc[1]-tc[0], tc[3]-tc[2] };
 }
 
-static texture_t const *SCR_LayoutPic(RESOURCE image) {
-    return image && image < MAX_IMAGES ? cl.pics[image] : NULL;
-}
-
 static texture_t const *SCR_LayoutGetDynamicTexture(cstring_t resource) {
     if (!resource || !*resource || !strcmp(resource, " ")) return NULL;
 
@@ -866,7 +862,7 @@ void SCR_LayoutDrawSegmentedStatusbar(uiFrame_t const *frame, rect_t const *scre
         if (!image) continue;
         segment.x += (float)i * (width + gap);
         segment.w = width;
-        re.DrawImage(cl.pics[image], &segment, &uv, occupied ? frame->color : empty);
+        re.DrawImage(CL_Pic(image), &segment, &uv, occupied ? frame->color : empty);
     }
 }
 
@@ -921,10 +917,10 @@ void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen) {
     screen2.w *= value;
     uv2.w    *= value;
     rect_t const suv2 = Rect_div(&uv2, 0xff);
-    re.DrawImage(cl.pics[frame->tex.index], &screen2, &suv2, tint);
+    re.DrawImage(CL_Pic(frame->tex.index), &screen2, &suv2, tint);
     if (frame->tex.index2 > 0) {
         rect_t const suv = Rect_div(&uv, 0xff);
-        re.DrawImage(cl.pics[frame->tex.index2], screen, &suv, COLOR32_WHITE);
+        re.DrawImage(CL_Pic(frame->tex.index2), screen, &suv, COLOR32_WHITE);
     }
 }
 
@@ -937,7 +933,7 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
      * drops at value 0 because that snapshot means the unit is dead. */
     if (has ? (value <= 0.0f && frame->stat != UI_STAT_CONTEXT_MANA) : ctx) return;
     if (!frame->tex.index) return;  /* unresolved texture — skip to avoid drawing cl.pics[0] */
-    texture_t const *tex = cl.pics[frame->tex.index];
+    texture_t const *tex = CL_Pic(frame->tex.index);
     if (frame->stat >= MAX_STATS && frame->stat - MAX_STATS < PLAYERTEXT_COUNT) {
         cstring_t resource = cl.playerstate.texts[frame->stat - MAX_STATS];
         texture_t const *dyn = SCR_LayoutGetDynamicTexture(resource);
@@ -962,7 +958,7 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
 
 static void SCR_LayoutDrawHighlightData(uiHighlight_t const *h, rect_t const *screen) {
     texture_t const *texture;
-    if (!h || !screen || !(texture = SCR_LayoutPic(h->alphaFile))) return;
+    if (!h || !screen || !(texture = CL_Pic(h->alphaFile))) return;
     re.DrawImageEx(&MAKE(drawImage_t,
         .texture   = texture,
         .alphamode = h->alphaMode,
@@ -984,10 +980,10 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
     bool const hovered = SCR_LayoutFrameIsHovered(frame);
     bool const pushed = enabled && hovered && layout_left_down;
     uiSimpleButtonState_t const *state = !enabled ? &b->disabled : pushed ? &b->pushed : &b->normal;
-    texture_t const *texture = SCR_LayoutPic(state->texture);
+    texture_t const *texture = CL_Pic(state->texture);
     if (!texture) {
         state = &b->normal;
-        texture = SCR_LayoutPic(state->texture);
+        texture = CL_Pic(state->texture);
     }
     if (texture) {
         rect_t const uv = get_uvrect((uint8_t *)&state->texcoord);
@@ -999,7 +995,7 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
     if (!frame->text) return;
     re.DrawText(&MAKE(drawText_t,
         .rect      = *screen,
-        .font      = cl.fonts[state->font],
+        .font      = CL_Font(state->font),
         .text      = frame->text,
         .color     = state->fontcolor,
         .textWidth = screen->w));
@@ -1009,8 +1005,8 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
 static void SCR_LayoutDrawBackdropSpan(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd, float span) {
     texture_t const *background, *edge;
     if (!bd || !screen || screen->w <= 0 || screen->h <= 0) return;
-    background = SCR_LayoutPic(bd->Background);
-    edge = SCR_LayoutPic(bd->EdgeFile);
+    background = CL_Pic(bd->Background);
+    edge = CL_Pic(bd->EdgeFile);
     if (!background && !edge) return;
     re.DrawBackdrop(&MAKE(drawBackdrop_t,
         .screen        = *screen,
@@ -1059,7 +1055,7 @@ static void SCR_LayoutDrawBackdropPart(uiFrame_t const *frame, rect_t const *scr
 /* Sliders with compact cropped textures skip backdrop drawing; FDF scrollbars keep it. */
 static bool SCR_LayoutDrawScrollImage(RESOURCE texture, uint8_t const *texcoord, rect_t const *screen) {
     rect_t uv, suv;
-    texture_t const *image = SCR_LayoutPic(texture);
+    texture_t const *image = CL_Pic(texture);
     if (!image) return false;
     uv = get_uvrect(texcoord); suv = Rect_div(&uv, 0xff);
     re.DrawImage(image, screen, &suv, COLOR32_WHITE);
@@ -1100,7 +1096,7 @@ float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame) {
     drawText_t measure;
     cstring_t value;
 
-    if (!frame || frame->flags.type != FT_TEXTAREA || !frame->buffer.data || !re.GetTextSize)
+    if (!frame || frame->flags.type != FT_TEXTAREA || frame->buffer.size < sizeof(*ta) || !re.GetTextSize)
         return 0.0f;
     ta = frame->buffer.data;
     view = SCR_LayoutTextAreaView(frame, SCR_LayoutRect(frame));
@@ -1311,6 +1307,7 @@ void SCR_LayoutGlueTextButton(uiFrame_t const *frame, rect_t const *screen) {
 
 static void SCR_LayoutDrawGlueTextButtonHighlight(uiFrame_t const *frame) {
     uiGlueTextButton_t const *gb = frame->buffer.data;
+    if (frame->buffer.size < sizeof(*gb)) return;
     if (SCR_LayoutFrameHasClickCommand(frame) && SCR_LayoutFrameIsHovered(frame))
         SCR_LayoutDrawHighlightData(&gb->highlight, SCR_LayoutRect(frame));
 }
@@ -1367,7 +1364,7 @@ void SCR_LayoutDrawBuildQueue(uiFrame_t const *frame, rect_t const *scrn) {
     for (uint32_t i = active + 1; i < numitems; i++) {
         uiBuildQueueItem_t const item = SCR_ReadBuildQueueItem(frame, i);
         if (food_blocked || active_paused || cl.time < item.endtime) {
-            re.DrawImage(cl.pics[item.image], &screen, &uv, frame->color);
+            re.DrawImage(CL_Pic(item.image), &screen, &uv, frame->color);
             screen.x += queue.itemoffset;
         }
     }
@@ -1381,17 +1378,17 @@ static void SCR_LayoutDrawMessageQueue(uiFrame_t const *frame, rect_t const *scr
         return;
     }
     if (message->flags & UI_MESSAGE_UNREAD) {
-        texture_t const *icon = SCR_LayoutPic(message->image);
+        texture_t const *icon = CL_Pic(message->image);
         if (icon) re.DrawImage(icon, screen, &uv, COLOR32_WHITE);
     }
     if (message->flags & UI_MESSAGE_OPEN) {
         rect_t title = MAKE(rect_t, screen->x + 0.04f, screen->y + 0.02f, screen->w - 0.08f, 0.04f);
         rect_t body = MAKE(rect_t, screen->x + 0.06f, screen->y + 0.07f, screen->w - 0.12f, screen->h - 0.09f);
         re.DrawFill(screen, MAKE(color32_t, 10, 8, 5, 245));
-        re.DrawText(&MAKE(drawText_t, .font = cl.fonts[message->title_font], .text = frame->text,
+        re.DrawText(&MAKE(drawText_t, .font = CL_Font(message->title_font), .text = frame->text,
                           .rect = title, .color = MAKE(color32_t, 255, 215, 120, 255),
                           .textWidth = title.w, .halign = FONT_JUSTIFYCENTER, .valign = FONT_JUSTIFYMIDDLE));
-        re.DrawText(&MAKE(drawText_t, .font = cl.fonts[message->body_font], .text = frame->tooltip,
+        re.DrawText(&MAKE(drawText_t, .font = CL_Font(message->body_font), .text = frame->tooltip,
                           .rect = body, .color = MAKE(color32_t, 240, 230, 205, 255),
                           .textWidth = body.w, .lineHeight = body.h, .flags = DRAW_WORD_WRAP,
                           .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYTOP));
@@ -1445,18 +1442,19 @@ void SCR_LayoutUpdateBuildQueue(uiFrame_t const *frame, rect_t const *screen) {
 #define HP_BAR_HEIGHT_RATIO  0.175f
 #define HP_BAR_SPACING_RATIO 0.02f
 
-static uint32_t SCR_LayoutMultiselectEntityAt(uiFrame_t const *frame, vec2_t const *point) {
-    uiMultiselect_t const *ms;
-    uint32_t count;
+/* The tiles a selection panel really holds: it says how many, and its payload ends where the host ended it. The drawer
+ * took the panel's word and read up to 65535 tiles from behind the payload. */
+static uint32_t SCR_MultiselectCount(uiFrame_t const *frame) {
+    uiMultiselect_t const *ms = frame->buffer.data;
+    if (!ms || frame->buffer.size < sizeof(*ms)) return 0;
+    return MIN((uint32_t)ms->numitems, (uint32_t)((frame->buffer.size - sizeof(*ms)) / sizeof(*ms->items)));
+}
 
-    if (!frame || frame->flags.type != FT_MULTISELECT || !point ||
-        !frame->buffer.data || frame->buffer.size < sizeof(uiMultiselect_t)) {
-        return 0;
-    }
-    ms = frame->buffer.data;
-    if (!ms->numcolumns) return 0;
-    count = (frame->buffer.size - sizeof(uiMultiselect_t)) / sizeof(uiMultiselectItem_t);
-    count = MIN((uint32_t)ms->numitems, count);
+static uint32_t SCR_LayoutMultiselectEntityAt(uiFrame_t const *frame, vec2_t const *point) {
+    if (!frame || frame->flags.type != FT_MULTISELECT || !point) return 0;
+    uiMultiselect_t const *ms = frame->buffer.data;
+    uint32_t const count = SCR_MultiselectCount(frame);
+    if (!count || !ms->numcolumns) return 0;
     FOR_LOOP(i, count) {
         rect_t cell = *SCR_LayoutRect(frame);
         uint32_t column = i % ms->numcolumns;
@@ -1476,14 +1474,14 @@ static void SCR_DrawMultiselectBar(rect_t const *bar, uint16_t texture, uint16_t
     float const inset = bar->h * 0.14f;
     rect_t const fill = { bar->x + inset, bar->y + inset, (bar->w - inset * 2) * fraction, bar->h - inset * 2 };
     rect_t const progress_uv = { 0, 0, fraction, 1 };
-    re.DrawImage(cl.pics[texture], bar, &uv, COLOR32_BLACK);
-    if (fraction > 0) re.DrawImage(cl.pics[texture], &fill, &progress_uv, tint);
-    if (border) re.DrawImage(cl.pics[border], bar, &uv, COLOR32_WHITE);
+    re.DrawImage(CL_Pic(texture), bar, &uv, COLOR32_BLACK);
+    if (fraction > 0) re.DrawImage(CL_Pic(texture), &fill, &progress_uv, tint);
+    if (border) re.DrawImage(CL_Pic(border), bar, &uv, COLOR32_WHITE);
 }
 
 static void SCR_DrawFramedMultiselectCell(uiFrame_t const *frame, rect_t const *cell,
                                          uiMultiselect_t const *ms, uiMultiselectItem_t const *item) {
-    entityState_t const *ent = &cl.ents[item->entity].current;
+    entityState_t const *ent = CL_EntityState(item->entity);
     rect_t const uv = { 0, 0, 1, 1 };
     float const gap = frame->value * 0.28f;
     bool const has_mana = (ent->flags & EF_OVERLAY_MANA) != 0;
@@ -1493,11 +1491,11 @@ static void SCR_DrawFramedMultiselectCell(uiFrame_t const *frame, rect_t const *
     if (focused && ms->focus_highlight) {
         float const edge = frame->value * 0.56f;
         rect_t const glow = { bounds.x - edge, bounds.y - edge, bounds.w + edge * 2, bounds.h + edge * 2 };
-        re.DrawImage(cl.pics[ms->focus_highlight], &glow, &uv, MAKE(color32_t, 255, 255, 0, 255));
+        re.DrawImage(CL_Pic(ms->focus_highlight), &glow, &uv, MAKE(color32_t, 255, 255, 0, 255));
     }
-    re.DrawImage(cl.pics[ms->hp_bar], &bounds, &uv, COLOR32_BLACK);
-    re.DrawImage(cl.pics[item->image], cell, &uv, frame->color);
-    re.DrawImage(cl.pics[frame->tex.index], cell, &uv, COLOR32_WHITE);
+    re.DrawImage(CL_Pic(ms->hp_bar), &bounds, &uv, COLOR32_BLACK);
+    re.DrawImage(CL_Pic(item->image), cell, &uv, frame->color);
+    re.DrawImage(CL_Pic(frame->tex.index), cell, &uv, COLOR32_WHITE);
     float const hp = BYTE2FLOAT(ent->stats[ENT_HEALTH]);
     SCR_DrawMultiselectBar(&bar, ms->hp_bar, frame->tex.index2, hp, SCR_HealthFractionColor(hp));
     if (has_mana) {
@@ -1505,7 +1503,7 @@ static void SCR_DrawFramedMultiselectCell(uiFrame_t const *frame, rect_t const *
         SCR_DrawMultiselectBar(&bar, ms->mana_bar, frame->tex.index2,
                                BYTE2FLOAT(ent->stats[ENT_MANA]), MAKE(color32_t, 0, 255, 255, 255));
     }
-    if (focused) re.DrawImage(cl.pics[frame->tex.index], &bounds, &uv, COLOR32_WHITE);
+    if (focused) re.DrawImage(CL_Pic(frame->tex.index), &bounds, &uv, COLOR32_WHITE);
 }
 
 static void SCR_DrawUnframedMultiselectCell(uiFrame_t const *frame, rect_t const *screen,
@@ -1518,27 +1516,27 @@ static void SCR_DrawUnframedMultiselectCell(uiFrame_t const *frame, rect_t const
             screen->w * 1.37f,
             screen->h * 1.75f
         };
-        re.DrawImage(cl.pics[ms->focus_highlight], &highlight, &uv, MAKE(color32_t, 255, 255, 0, 255));
+        re.DrawImage(CL_Pic(ms->focus_highlight), &highlight, &uv, MAKE(color32_t, 255, 255, 0, 255));
     }
-    re.DrawImage(cl.pics[item->image], screen, &uv, frame->color);
-    entityState_t const *ent = &cl.ents[item->entity].current;
+    re.DrawImage(CL_Pic(item->image), screen, &uv, frame->color);
+    entityState_t const *ent = CL_EntityState(item->entity);
     float const hp = BYTE2FLOAT(ent->stats[ENT_HEALTH]);
     float const mana = BYTE2FLOAT(ent->stats[ENT_MANA]);
     rect_t bar = { screen->x, screen->y + screen->h * (1 + HP_BAR_SPACING_RATIO),
                    screen->w * hp, screen->h * HP_BAR_HEIGHT_RATIO };
     uv.w = hp;
-    re.DrawImage(cl.pics[ms->hp_bar], &bar, &uv, SCR_HealthFractionColor(hp));
+    re.DrawImage(CL_Pic(ms->hp_bar), &bar, &uv, SCR_HealthFractionColor(hp));
     uv.w = mana;
     bar.w = screen->w * mana;
     bar.y += screen->h * (HP_BAR_HEIGHT_RATIO + HP_BAR_SPACING_RATIO);
-    re.DrawImage(cl.pics[ms->mana_bar], &bar, &uv, MAKE(color32_t, 0, 255, 255, 255));
+    re.DrawImage(CL_Pic(ms->mana_bar), &bar, &uv, MAKE(color32_t, 0, 255, 255, 255));
 }
 
 void SCR_LayoutDrawMultiSelect(uiFrame_t const *frame, rect_t const *scrn) {
     rect_t screen = *scrn;
     uiMultiselect_t const *ms = frame->buffer.data;
     uint32_t column = 0;
-    FOR_LOOP(i, ms->numitems) {
+    FOR_LOOP(i, SCR_MultiselectCount(frame)) {
         uiMultiselectItem_t const *item = &ms->items[i];
         if (frame->tex.index && frame->value > 0) SCR_DrawFramedMultiselectCell(frame, &screen, ms, item);
         else SCR_DrawUnframedMultiselectCell(frame, &screen, ms, item);
@@ -1560,10 +1558,8 @@ void SCR_LayoutDrawPortrait(uiFrame_t const *frame, rect_t const *screen) {
         screen->w / canvas_w,
         screen->h / UI_BASE_HEIGHT
     };
-    uint32_t const model_index = frame->tex.index;
-    model_t const *port = model_index < MAX_MODELS ? cl.portraits[model_index] : NULL;
-    model_t const *model = model_index < MAX_MODELS ? cl.models[model_index] : NULL;
-    model_t const *draw  = port ? port : model;
+    model_t const *port = CL_Portrait(frame->tex.index);
+    model_t const *draw = port ? port : CL_Model(frame->tex.index);
     cstring_t anim = (frame->text && *frame->text) ? frame->text : "Portrait";
     if (!draw) return;
 
@@ -1610,12 +1606,12 @@ void SCR_LayoutDrawLoadingBar(uiFrame_t const *frame, rect_t const *screen) {
     uv.w *= cl.loading_progress;
     rect_t suv = Rect_div(&uv, 0xff);
     /* This frame declares an image. Model and image indices are independent namespaces. */
-    re.DrawImage(SCR_LayoutPic(frame->tex.index), &fill, &suv, frame->color);
+    re.DrawImage(CL_Pic(frame->tex.index), &fill, &suv, frame->color);
 }
 
 static void SCR_LayoutDrawSpriteWithScope(uiFrame_t const *frame, rect_t const *screen,
                                          void const *scope) {
-    model_t const *model = cl.models[frame->tex.index];
+    model_t const *model = CL_Model(frame->tex.index);
     cstring_t anim = (frame->text && *frame->text) ? frame->text : "Stand";
     char sequence_anim[96];
     char phased_anim[96];
@@ -1708,7 +1704,7 @@ static void SCR_DrawCommandButtonArt(uiFrame_t const *frame, rect_t const *scree
     rect_t const uv = get_uvrect(frame->tex.coord);
     float const shade = SCR_CommandButtonRadialShade(frame);
     re.DrawImageEx(&MAKE(drawImage_t,
-        .texture      = cl.pics[frame->tex.index],
+        .texture      = CL_Pic(frame->tex.index),
         .screen       = *screen,
         .uv           = Rect_div(&uv, 0xff),
         .color        = SCR_CommandButtonColor(frame),
@@ -1716,7 +1712,7 @@ static void SCR_DrawCommandButtonArt(uiFrame_t const *frame, rect_t const *scree
         .uRadialShade = shade));
     if (!lit || !frame->tex.index2 || frame->tex.index2 >= MAX_IMAGES) return;
     re.DrawImageEx(&MAKE(drawImage_t,
-        .texture      = cl.pics[frame->tex.index2],
+        .texture      = CL_Pic(frame->tex.index2),
         .screen       = *screen,
         .uv           = { 0, 0, 1, 1 },
         .color        = COLOR32_WHITE,
@@ -1775,6 +1771,7 @@ static void SCR_LayoutApplyPushedTextOffset(uiFrame_t const *frame, rect_t *scre
     if (parent->flags.type != FT_GLUETEXTBUTTON && parent->flags.type != FT_GLUEBUTTON) return;
     if (!SCR_LayoutFrameHasClickCommand(parent) || !SCR_LayoutGlueTextButtonIsPushed(parent)) return;
     uiGlueTextButton_t const *b = parent->buffer.data;
+    if (parent->buffer.size < sizeof(*b)) return;
     screen->x += b->pushedTextOffset.x;
     screen->y -= b->pushedTextOffset.y;
 }
@@ -1873,7 +1870,7 @@ uint32_t SCR_LayoutEditCaretAt(uiFrame_t const *frame, cstring_t value, float x)
     if (edit->font) label.font = edit->font;
     dt = SCR_GetDrawText(text_frame, rect.w, value, &label);
     dt.rect = rect;
-    dt.font = edit->font ? cl.fonts[edit->font] : dt.font;
+    dt.font = edit->font ? CL_Font(edit->font) : dt.font;
     dt.halign = FONT_JUSTIFYLEFT;
     target = MAX(0.0f, x - rect.x);
     len = MIN(strlen(value), sizeof(prefix) - 1);
@@ -1935,7 +1932,7 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
 
     dt = SCR_GetDrawText(text_frame, text_rect.w, value, &label);
     dt.rect = text_rect;
-    dt.font = edit->font ? cl.fonts[edit->font] : dt.font;
+    dt.font = edit->font ? CL_Font(edit->font) : dt.font;
     dt.color = edit->textColor.a ? edit->textColor : COLOR32_WHITE;
     dt.halign = FONT_JUSTIFYLEFT;
     dt.flags |= DRAW_CLIP;
@@ -2037,7 +2034,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
                          MAKE(color32_t,32,64,180,128));
         }
         re.DrawText(&MAKE(drawText_t,
-            .font       = cl.fonts[lb->text.font],
+            .font       = CL_Font(lb->text.font),
             .text       = line,
             .color      = frame->color.a ? frame->color : COLOR32_WHITE,
             .halign     = FONT_JUSTIFYLEFT,
@@ -2142,7 +2139,13 @@ void SCR_LayoutDrawTooltip(uiFrame_t const *frame, rect_t const *scrn) {
     SCR_DrawAuthoredTooltip(frame, scrn, &active_tooltip_source, active_tooltip);
 }
 
-typedef struct { FRAMETYPE type; void (*func)(uiFrame_t const *, rect_t const *); } drawer_t;
+/* What draws a frame of a type. */
+typedef struct {
+    FRAMETYPE type;
+    void (*func)(uiFrame_t const *, rect_t const *);
+    uint32_t payload; /* what `func` reads of the frame's payload without a look at its size; 0: it looks, or needs none */
+    bool told;        /* a frame with a shorter payload was reported */
+} drawer_t;
 
 static drawer_t updaters[] = {
     { FT_BUILDQUEUE, SCR_LayoutUpdateBuildQueue },
@@ -2150,21 +2153,21 @@ static drawer_t updaters[] = {
 
 static drawer_t drawers[] = {
     { FT_TEXTURE,        SCR_LayoutDrawTexture },
-    { FT_HIGHLIGHT,      SCR_LayoutDrawHighlight },
-    { FT_BACKDROP,       SCR_LayoutDrawBackdrop },
+    { FT_HIGHLIGHT,      SCR_LayoutDrawHighlight, sizeof(uiHighlight_t) },
+    { FT_BACKDROP,       SCR_LayoutDrawBackdrop, sizeof(uiBackdrop_t) },
     { FT_SIMPLESTATUSBAR,SCR_LayoutDrawStatusbar },
     { FT_SEGMENTED_STATUSBAR, SCR_LayoutDrawSegmentedStatusbar },
     { FT_LOADING_BAR,    SCR_LayoutDrawLoadingBar },
     { FT_COMMANDBUTTON,  SCR_LayoutDrawCommandButton },
     { FT_STRING,         SCR_LayoutDrawString },
-    { FT_NAMETAG,        SCR_LayoutDrawNameTag },
+    { FT_NAMETAG,        SCR_LayoutDrawNameTag, sizeof(uiNameTag_t) },
     { FT_TEXT,           SCR_LayoutDrawString },
-    { FT_TEXTAREA,       SCR_LayoutDrawTextArea },
+    { FT_TEXTAREA,       SCR_LayoutDrawTextArea, sizeof(uiTextArea_t) },
     { FT_EDITBOX,        SCR_LayoutDrawEditBox },
     { FT_GLUEEDITBOX,    SCR_LayoutDrawEditBox },
     { FT_SLASHCHATBOX,   SCR_LayoutDrawEditBox },
-    { FT_LISTBOX,        SCR_LayoutDrawListBox },
-    { FT_MENU,           SCR_LayoutDrawListBox }, /* popup rows; the client places and opens it (cl_window.c) */
+    { FT_LISTBOX,        SCR_LayoutDrawListBox, sizeof(uiListBox_t) },
+    { FT_MENU,           SCR_LayoutDrawListBox, sizeof(uiListBox_t) }, /* popup rows; cl_window.c places and opens it */
     { FT_SCROLLBAR,      SCR_LayoutDrawScrollBar },
     { FT_SLIDER,         SCR_LayoutDrawScrollBar },
     { FT_TOOLTIPTEXT,    SCR_LayoutDrawTooltip },
@@ -2175,17 +2178,30 @@ static drawer_t drawers[] = {
     { FT_BUILDQUEUE,     SCR_LayoutDrawBuildQueue },
     { FT_MESSAGE_QUEUE,  SCR_LayoutDrawMessageQueue },
     { FT_MULTISELECT,    SCR_LayoutDrawMultiSelect },
-    { FT_CHECKBOX,       SCR_LayoutCheckBox },
-    { FT_GLUECHECKBOX,   SCR_LayoutCheckBox },
-    { FT_SIMPLECHECKBOX, SCR_LayoutCheckBox },
-    { FT_SIMPLEBUTTON,   SCR_LayoutSimpleButton },
-    { FT_BUTTON,         SCR_LayoutGlueTextButton },
-    { FT_TEXTBUTTON,     SCR_LayoutGlueTextButton },
-    { FT_POPUPMENU,      SCR_LayoutGlueTextButton },
-    { FT_GLUEPOPUPMENU,  SCR_LayoutGlueTextButton },
-    { FT_GLUETEXTBUTTON, SCR_LayoutGlueTextButton },
-    { FT_GLUEBUTTON,     SCR_LayoutGlueTextButton },
+    { FT_CHECKBOX,       SCR_LayoutCheckBox, sizeof(uiCheckBox_t) },
+    { FT_GLUECHECKBOX,   SCR_LayoutCheckBox, sizeof(uiCheckBox_t) },
+    { FT_SIMPLECHECKBOX, SCR_LayoutCheckBox, sizeof(uiCheckBox_t) },
+    { FT_SIMPLEBUTTON,   SCR_LayoutSimpleButton, sizeof(uiSimpleButton_t) },
+    { FT_BUTTON,         SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
+    { FT_TEXTBUTTON,     SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
+    { FT_POPUPMENU,      SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
+    { FT_GLUEPOPUPMENU,  SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
+    { FT_GLUETEXTBUTTON, SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
+    { FT_GLUEBUTTON,     SCR_LayoutGlueTextButton, sizeof(uiGlueTextButton_t) },
 };
+
+/* A frame whose payload ends before its type's does cannot be drawn. The drawers read the missing part from the next
+ * frame's bytes, and the last frame's from behind the layout: art and texts of any address, from a tampered host. */
+static void SCR_LayoutRunDrawer(drawer_t *drawer, uiFrame_t const *frame, rect_t const *screen) {
+    if (frame->buffer.size >= drawer->payload) {
+        drawer->func(frame, screen);
+        return;
+    }
+    if (!drawer->told)
+        fprintf(stderr, "SCR_LayoutDrawFrame: frame %u of type %u has %u bytes of its %u, so it is not drawn\n",
+                (unsigned)frame->number, (unsigned)drawer->type, (unsigned)frame->buffer.size, (unsigned)drawer->payload);
+    drawer->told = true;
+}
 
 void SCR_LayoutDrawFrame(uiFrame_t const *frame) {
     rect_t const *screen = SCR_LayoutRect(frame);
@@ -2194,7 +2210,7 @@ void SCR_LayoutDrawFrame(uiFrame_t const *frame) {
     if (!SCR_LayoutContextFrameVisible(frame) || !SCR_LayoutFrameRowsVisible(frame)) return;
     FOR_LOOP(j, sizeof(drawers)/sizeof(*drawers)) {
         if (drawers[j].type == frame->flags.type) {
-            drawers[j].func(frame, screen);
+            SCR_LayoutRunDrawer(&drawers[j], frame, screen);
             break;
         }
     }
@@ -2282,14 +2298,10 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
             };
         }
     }
-    if (layout_current_layer == LAYER_INFOPANEL && frame->flags.type == FT_MULTISELECT &&
-        frame->buffer.data && frame->buffer.size >= sizeof(uiMultiselect_t)) {
+    if (layout_current_layer == LAYER_INFOPANEL && frame->flags.type == FT_MULTISELECT && SCR_MultiselectCount(frame)) {
         uiMultiselect_t const *multi = frame->buffer.data;
         rect_t const *rect = SCR_LayoutRect(frame);
-        uint32_t available = (frame->buffer.size - sizeof(uiMultiselect_t)) /
-                             sizeof(uiMultiselectItem_t);
-        uint32_t items = MIN((uint32_t)multi->numitems, available);
-        if (rect && multi->numcolumns) FOR_LOOP(i, items) {
+        if (rect && multi->numcolumns) FOR_LOOP(i, SCR_MultiselectCount(frame)) {
             uiMultiselectItem_t const *item = &multi->items[i];
             if (!item->entity || gamepad_status_cell_count >= MAX_SELECTED_ENTITIES) break;
             uint32_t index = gamepad_status_cell_count++;
@@ -2329,7 +2341,7 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
     }
     if (frame->flags.type != FT_COMMANDBUTTON) return;
     gamepad_radial_diag.command_buttons++;
-    if (!frame->tex.index || frame->tex.index >= MAX_IMAGES || !cl.pics[frame->tex.index]) {
+    if (!frame->tex.index || !CL_Pic(frame->tex.index)) {
         gamepad_radial_diag.missing_art++;
         return;
     }
@@ -2504,7 +2516,7 @@ static void SCR_GamepadRadialDraw(void) {
         rect_t const image = { p.x - icon * 0.5f, p.y - icon * 0.5f, icon, icon };
         gamepadRadialItem_t const *entry = &gamepad_radial[page][slot];
         if (!entry->present) continue;
-        if (entry->frame.tex.index >= MAX_IMAGES || !cl.pics[entry->frame.tex.index]) {
+        if (!CL_Pic(entry->frame.tex.index)) {
             missing_texture++;
             continue;
         }
@@ -2531,7 +2543,7 @@ static void SCR_GamepadRadialDraw(void) {
         if (report_draws)
             fprintf(stderr, "[GAMEPAD_RADIAL] draw page=%u sector=%u frame=%u image=%u texture=%p pixel_rect=%.1f,%.1f,%.1f,%.1f ui_rect=%.4f,%.4f,%.4f,%.4f uv=%.3f,%.3f,%.3f,%.3f glow=%d command=\"%s\"\n",
                     page + 1, slot, entry->frame.number, entry->frame.tex.index,
-                    (void *)cl.pics[entry->frame.tex.index], image.x, image.y, image.w, image.h,
+                    (void *)CL_Pic(entry->frame.tex.index), image.x, image.y, image.w, image.h,
                     ui_image.x, ui_image.y, ui_image.w, ui_image.h,
                     uv.x, uv.y, uv.w, uv.h, entry->lit, entry->command);
     }
@@ -2671,13 +2683,9 @@ uint32_t SCR_GamepadFocusedSubgroup(uint32_t *entities, uint32_t capacity) {
         SCR_Clear(layout);
         FOR_LOOP(i, SCR_NumFrames()) {
             uiFrame_t const *frame = SCR_Frame(i);
-            if (!frame || frame->flags.type != FT_MULTISELECT || !frame->buffer.data ||
-                frame->buffer.size < sizeof(uiMultiselect_t)) continue;
+            if (!frame || frame->flags.type != FT_MULTISELECT) continue;
             uiMultiselect_t const *multi = frame->buffer.data;
-            uint32_t available = (frame->buffer.size - sizeof(uiMultiselect_t)) /
-                                 sizeof(uiMultiselectItem_t);
-            uint32_t items = MIN((uint32_t)multi->numitems, available);
-            FOR_LOOP(j, items) {
+            FOR_LOOP(j, SCR_MultiselectCount(frame)) {
                 uiMultiselectItem_t const *item = &multi->items[j];
                 if (!(item->flags & UI_MULTISELECT_ITEM_FOCUSED) || !item->entity) continue;
                 bool duplicate = false;

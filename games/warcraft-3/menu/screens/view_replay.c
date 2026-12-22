@@ -152,9 +152,8 @@ static void ViewReplay_Show(void) {
     uiMapListItem_t const *sel = vr.list.selected < vr.list.count ? &vr.list.items[vr.list.selected] : NULL;
     uiMapListItem_t const *row = sel && sel->kind == UI_MAP_ITEM_MAP ? sel : NULL;
     cstring_t note = NULL;
-    char text[4096], when[64];
+    char text[4096], when[64] = "";
     PATHSTR preview = "";
-    time_t date;
     vr.readable = row && mi.ReadReplay(row->path, &vr.hdr);
     memset(&vr.map, 0, sizeof(vr.map));
     if (vr.readable) snprintf(vr.map.path, sizeof(vr.map.path), "%s", vr.hdr.map);
@@ -179,8 +178,10 @@ static void ViewReplay_Show(void) {
     ViewReplay_Text(vr.f.NumPlayersValue, vr.readable ? text : NULL);
     ViewReplay_FormatLength(text, sizeof(text), vr.hdr.duration);
     ViewReplay_Text(vr.value[VR_ROW_LENGTH], vr.readable ? text : NULL);
-    date = (time_t)vr.hdr.date;
-    if (!vr.readable || !strftime(when, sizeof(when), "%Y-%m-%d %H:%M", localtime(&date))) when[0] = '\0';
+    /* localtime() has no answer for a date billions of years away, as a damaged file may hold; the game crashed on it. */
+    time_t const date = (time_t)vr.hdr.date;
+    struct tm const *const local = vr.readable ? localtime(&date) : NULL;
+    if (local) strftime(when, sizeof(when), "%Y-%m-%d %H:%M", local);
     ViewReplay_Text(vr.value[VR_ROW_DATE], when);
     ViewReplay_FormatPlayers(text, sizeof(text));
     ViewReplay_Text(vr.players, vr.readable ? text : NULL);

@@ -194,6 +194,11 @@ Cast during an order (an attack, a move), it also leaves the hold every such ins
 (`build/retail/tsc5.j`,
 [the hold after an instant cast](instant-cast-acquire-hold.md)).
 
+The blow that ends it shows its bonus over him in the critical strike's style, "40!" at rank 1
+(`tools/parity/probes/input-gain-place.j`'s s11, #2139). It showed nothing here. The buff's code (0xc36d40) prints Data C
+without a test for 0, so a copy without a bonus shows "0!", read there and not seen on the screen. A blow that takes no
+bonus, as on a building, has no text. Test: `wc3_combat_text.a_strike_out_of_wind_walk_shows_its_bonus`.
+
 ### The fade before Wind Walk hides
 
 **1.29.2 gives the caster `BOwk` and its speed at the cast but hides him only when DataA ("Transition Time (seconds)",

@@ -235,6 +235,23 @@ def check_function_size(files):
                 name, start = None, None
 
 
+# The client's tables of pictures, models and fonts: read through this header, filled and freed by these sources.
+CLIENT_TABLE_OWNERS = ("client/cl_tables.h", "client/cl_configstrings.c", "client/cl_main.c")
+CLIENT_TABLE_READ = re.compile(r"\bcl\.(?:pics|models|portraits|fonts)\[(?!\d+\])")
+
+
+def check_client_tables(files):
+    """A number from the server reads the client's tables only through client/cl_tables.h, which checks it against the
+    table's size: 69 places read them directly, about half without a check, and there a tampered host had the client draw
+    what stands behind the table. A number written into the source, as the tests' are, needs no check."""
+    for path in c_sources(files, (".c", ".h", ".inc")):
+        if not path.startswith("client/") or path in CLIENT_TABLE_OWNERS or path.endswith("_test.inc"):
+            continue
+        for n, line in enumerate((read_text(path) or "").splitlines(), 1):
+            if CLIENT_TABLE_READ.search(line):
+                yield f"{path}:{n}: reads one of the client's tables without a check of the number"
+
+
 def header_include_flags():
     flags = ["-I.", "-Ishared", "-Ishared/types", "-Igames/warcraft-3", "-Igames/warcraft-3/common",
              "-Igames/warcraft-3/game", "-Igames/warcraft-3/game/api", "-Igames/warcraft-3/game/skills",
@@ -448,6 +465,7 @@ CHECKS = {
     "design-system": (check_design_system, False),
     "agent-rules": (check_agent_rules, False),
     "game-layout": (check_game_layout, False),
+    "client-tables": (check_client_tables, False),
     "large-files": (check_large_files, True),
     "doc-paths": (check_doc_paths, True),
     "file-size": (check_file_size, True),
@@ -472,6 +490,8 @@ HINTS = {
                    "Skills under .claude/skills/ need frontmatter `name`/`description` and .agents/skills.json.",
     "game-layout": "see docs/games/warcraft-3/game-module-layout.md: a new source goes into its domain folder, a "
                    "moved one into the folder its row names; a new domain adds a row there.",
+    "client-tables": "read it with CL_Pic(), CL_Model(), CL_Portrait() or CL_Font() (client/cl_tables.h): the number is "
+                     "the server's, and the host of a joined game can send any.",
     "large-files": "keep tracked files under 1 MiB: shrink the picture (JPEG, 1280 px wide) or generate the data.",
     "doc-paths": "fix the path or link; a path that is only an example needs a <placeholder> in it.",
     "file-size": "put the new code in a new file beside this one (a new test file, a new ed_<feature>.c/.h); sources "

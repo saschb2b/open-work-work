@@ -167,5 +167,31 @@ class FunctionSizeTest(unittest.TestCase):
         self.assertEqual(self.findings(f"void f(int a,\n       int b) {{ x++; }}\n\ncommand_t table[] = {{\n{rows}}};\n"), [])
 
 
+class ClientTablesTest(unittest.TestCase):
+    def findings(self, path, line):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / path
+            p.parent.mkdir(parents=True)
+            p.write_text(f"/* a line above */\n{line}\n", encoding="utf-8", newline="\n")
+            old_root, lint.ROOT = lint.ROOT, Path(tmp)
+            lint.read_text.cache_clear()
+            try:
+                return list(lint.check_client_tables([path]))
+            finally:
+                lint.ROOT = old_root
+                lint.read_text.cache_clear()
+
+    def test_a_number_that_is_not_written_there_is_reported(self):
+        for read in ("cl.pics[frame->tex.index]", "cl.models[i]", "cl.portraits[model]", "cl.fonts[MAX_FONTSTYLES]"):
+            self.assertEqual(self.findings("client/cl_new.c", f"    re.Draw({read});"),
+                             ["client/cl_new.c:2: reads one of the client's tables without a check of the number"])
+
+    def test_the_header_the_sources_that_fill_the_tables_and_tests_may_read_them(self):
+        for path in (*lint.CLIENT_TABLE_OWNERS, "client/cl_new_test.inc", "server/sv_new.c"):
+            self.assertEqual(self.findings(path, "cl.pics[i] = tex;"), [])
+        for line in ("cl.pics[0]", "CL_Pic(i)", ".icons = cl.pics,", "cl.pics_loaded[i]"):
+            self.assertEqual(self.findings("client/cl_new.c", line), [])
+
+
 if __name__ == "__main__":
     unittest.main()

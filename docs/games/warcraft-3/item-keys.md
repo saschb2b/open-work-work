@@ -1,7 +1,7 @@
 # Item Keys
 
 The number pad uses the items of the selected Hero ([#2961](https://github.com/saschb2b/open-work-work/issues/2961)).
-Measured in 1.29.2 with `tools/parity/probes/input-number-pad.j` and `input-no-control.j`.
+Measured in 1.29.2 with `tools/parity/probes/input-number-pad.j`, `input-no-control.j` and `input-potion-aim.j`.
 
 | Pad key, NumLock on | Slot (`UnitItemInSlot`) |
 |---|---|
@@ -27,6 +27,23 @@ puts the cursor away with nothing spent.
 | Chat open | The digit goes into the line |
 | Game Menu open, or the map's `PauseGame` | Nothing, also not later |
 | The script holds control | Nothing ([below](#while-the-script-holds-control)) |
+
+## While a command waits for its target
+
+A Mountain King opens Storm Bolt's crosshair, an item is used, then the player clicks an enemy
+(`tools/parity/probes/input-potion-aim.j`, [#3302](https://github.com/saschb2b/open-work-work/issues/3302)):
+
+| Item in 1.29.2 | Result |
+|---|---|
+| A Potion of Healing by its key | It is drunk and the crosshair stays: the click throws the bolt. Under Attack's crosshair the click attacks |
+| The same at full life | Refused as ever, and the crosshair stays |
+| The potion by its key, then Escape | The crosshair is gone: the click selects |
+| A Wand of Negation by its key | The wand's crosshair takes the spell's place: the click uses the wand |
+| The potion by a click on its slot | The spell takes the item for its target and refuses it (`Noitem`). Nothing is drunk and the crosshair stays |
+
+So here a key is not a click on the slot. Ours does the same by key (`wc3_potion_while_aiming.*`); a click on the slot
+still drinks the potion, as its key does, and leaves the crosshair. Not measured: the click under Attack, Move and the
+other crosshairs.
 
 ## Where it lives
 
@@ -56,7 +73,7 @@ The menus, chat and the Message Log pass too; 1.29.2 is not measured for them.
 ## Tests
 
 `client_input.number_pad_*`, `client_windows.an_edit_box_keeps_the_number_pads_digits`, `keys.number_pad_digits_have_names`,
-`wc3_item_keys.*`, `wc3_control_lock.*`. The scene against 1.29.2:
+`wc3_item_keys.*`, `wc3_control_lock.*`, `wc3_potion_while_aiming.*`. The scene against 1.29.2:
 
 ```sh
 python3 tools/parity/probes/input-probe.py tools/parity/probes/input-number-pad.j tools/parity/probes/input-number-pad.txt
