@@ -27,6 +27,7 @@ struct jass_missing { jassmissing_t *next; char name[]; };
 struct jass_chatstr { jassChatStr_t *next; char text[]; };
 
 #define BZ_JASS_HASH_SIZE 4096 // buckets; keeps lookup chains near one entry; used for root globals/functions
+#define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 
 struct jass_var {
     jassType_t const *type;
@@ -46,7 +47,7 @@ struct jass_var {
         bool lane_frame;     /* function slot: called in one player's context, so its locals are that player's alone */
     } env;
     jassArrayTable_t *_array;
-    /* Per-player value (JASS_LANES entries, lane k for player number k) when the value differs per local player, as
+    /* Per-player value (BZ_JASS_LANES entries, lane k for player number k) when the value differs per local player, as
      * GetLocalPlayer() and what is computed from it do; value is then NULL. NULL for a shared value. Owned. */
     jassVar_t *lanes;
 };
@@ -54,7 +55,7 @@ struct jass_var {
 /* Shared handle metadata distinguishes VM-owned payloads from native light handles. */
 struct jass_ref {
     uint32_t refs, size, id;
-    uint32_t script_id;
+    jassNumber_t number; /* what GetHandleId gives; {0}: the host's HandleId answers */
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
     bool tracked_item;
     /* The host object's lifetime when the host pushed it (jassHost_t.HandleSerial): a unit's edict serial. Once the
@@ -111,6 +112,7 @@ struct jass_dict {
     jassdict_t *hash_next;
     cstring_t key;
     jassVar_t value;
+    bool argument; /* its hold on a handle's number ends with the call, unlike a declared local's (jass_deletelocals) */
 };
 
 typedef enum {
@@ -133,6 +135,10 @@ struct jass_coroutine_frame {
     uint32_t condition_mask; /* JASS_FRAME_IF_CONDITION: players (bit k = lane k) whose condition was true */
 };
 
+/* What a thread answers its event with, however long it sleeps: 1.29.2 keeps the number of either from the next object
+ * until the thread ends, even when the object is long gone. */
+enum { JASS_HELD_TRIGGER, JASS_HELD_UNIT, JASS_HELD_COUNT };
+
 struct jass_coroutine {
     jasscoroutine_t *next;
     jass_t *state;
@@ -145,6 +151,7 @@ struct jass_coroutine {
     bool yielded;
     bool resuming; /* the current slice follows a yield, including a restored suspended coroutine */
     bool done;
+    jassNumber_t held[JASS_HELD_COUNT]; /* numbers of its destroyed trigger and removed unit; {0} while they live */
     int32_t loop_a_index;
     bool loop_a_index_valid;
     /* Runtime error abort: set by jass_rterror(), caught in jass_resumecoroutine(). */
@@ -241,6 +248,20 @@ void jass_free_coroutine(jasscoroutine_t *co);
 /* jarray.c: an array's element at index, NULL when it has none; and the element, made when missing. */
 jassVar_t *jass_arrayfind(jassArrayTable_t const *table, uint32_t index);
 jassVar_t *jass_arrayensure(jassVar_t *array, uint32_t index);
+
+static inline bool jass_samenumber(jassNumber_t a, jassNumber_t b) { return a.id == b.id && a.life == b.life; }
+
+/* jnumber.c: what the VM holds of the numbers GetHandleId gives (jassNumbers_t, #2897). */
+jassNumber_t jass_objectnumber(handle_t value, cstring_t type);
+jassNumber_t jass_newnumber(jass_t *j, cstring_t type);
+void jass_holdnumber(jassVar_t const *var);
+void jass_dropnumber(jassVar_t const *var);
+void jass_countvar(jassVar_t const *var, bool hold);
+void jass_holdanswer(jasscoroutine_t *co, uint32_t what, jassNumber_t number);
+void jass_inheritholds(jasscoroutine_t *co, jasscoroutine_t const *outer);
+void jass_endthread(jasscoroutine_t *co);
+
+extern jassHost_t jass_host; /* what jass_sethost was given. Defined in jdo.c. */
 
 /* Primitive type table — indexed by JASSTYPEID. Defined in jdo.c. */
 extern jassType_t jass_types[];

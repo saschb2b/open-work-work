@@ -36,7 +36,9 @@ uint32_t BlzCreateItemWithSkin(jass_t *j) {
 }
 uint32_t RemoveItem(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");
-    if (whichItem) G_ScriptRemoveItem(whichItem);
+    if (!whichItem) return 0;
+    jass_endhandlenumber(j, 1);
+    G_ScriptRemoveItem(whichItem);
     return 0;
 }
 uint32_t GetItemPlayer(jass_t *j) {

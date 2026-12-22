@@ -1207,10 +1207,8 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
-        .HostObjectId       = G_JassHostObjectId,
+        .Numbers            = &jass_numbers,
         .IsZeroHandle       = G_JassIsZeroHandle,
-        .NewOwnedObjectId   = G_NewJassOwnedId,
-        .ObjectIdValid      = G_JassObjectIdValid,
         .HandleSerial       = G_JassHandleSerial,
     ));
 
@@ -1311,6 +1309,7 @@ static void G_ShutdownGame(void) {
     G_PreloadReset();
     UI_ResetHud();
     gi.SetPaused(false);
+    G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();

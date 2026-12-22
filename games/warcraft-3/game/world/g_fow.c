@@ -1399,11 +1399,11 @@ fogModifier_t *G_FogModifierCreate(uint32_t player, uint32_t state, bool use_sha
     return NULL;
 }
 
-uint32_t G_FogModifierScriptId(handle_t value) {
+uint32_t *G_FogModifierScriptId(handle_t value) {
     uintptr_t const addr = (uintptr_t)value, base = (uintptr_t)g_fog_modifier_pool;
     if (addr < base || addr - base >= sizeof(g_fog_modifier_pool) || (addr - base) % sizeof(fogModifier_t))
-        return 0;
-    return ((fogModifier_t const *)value)->script_id;
+        return NULL;
+    return g_fog_modifier_used[(addr - base) / sizeof(fogModifier_t)] ? &((fogModifier_t *)value)->script_id : NULL;
 }
 
 void G_FogModifierDestroy(fogModifier_t *mod) {

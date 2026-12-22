@@ -135,7 +135,7 @@ uint32_t jass_pushnull(jass_t *j);
 uint32_t jass_pushinteger(jass_t *j, int32_t value);
 uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type);
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
-uint32_t jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, uint32_t script_id);
+uint32_t jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, jassNumber_t number);
 uint32_t jass_pushboolexpr(jass_t *j, jassFunc_t const *func, cstring_t type);
 uint32_t jass_pushnumber(jass_t *j, float value);
 uint32_t jass_pushboolean(jass_t *j, bool value);
@@ -150,6 +150,7 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type);
 handle_t jass_alloc(long size);
 void jass_free(handle_t ptr);
 jassContext_t const *jass_getcontext(jass_t *j);
+edict_t *jass_triggerunit(jassContext_t const *context); /* GetTriggerUnit */
 bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_callchattrigger_now(jass_t *j, trigger_t *trigger, uint32_t player, cstring_t text, cstring_t matched);

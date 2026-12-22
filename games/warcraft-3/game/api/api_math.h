@@ -33,7 +33,7 @@ uint32_t RectFromLoc(jass_t *j) {
 /* As RemoveLocation: every variable holding the rect holds a removed one, read as null (GetRectCenterX 0). It was a
  * no-op, so a removed rect still enumerated and moved. */
 uint32_t RemoveRect(jass_t *j) {
-    jass_invalidateownedhandle(j, 1, "rect");
+    jass_destroyownedhandle(j, 1, "rect");
     return 0;
 }
 uint32_t SetRect(jass_t *j) {
@@ -115,19 +115,7 @@ uint32_t CreateRegion(jass_t *j) {
     return jass_pushlighthandle(j, G_RegionHandle(i), "region");
 }
 uint32_t RemoveRegion(jass_t *j) {
-    handle_t handle = jass_checkhandle(j, 1, "region");
-    region_t *region = G_RegionFromHandle(handle);
-    if (!region) return 0;
-    region->inuse = false;
-    G_FreeRegionAreas(region);
-    if (region->generation == REGION_HANDLE_GENERATION_MAX) region->exhausted = true;
-    else region->generation++;
-    FOR_LOOP(i, MAX_EVENTS) {
-        event_t *event = &level.events.handlers[i];
-        if (!event->inuse || event->region != handle) continue;
-        event->region = NULL;
-        G_RetireEvent(event);
-    }
+    G_RemoveRegion(jass_checkhandle(j, 1, "region"));
     return 0;
 }
 static float region_cell_start(float coord) { return floorf(coord / REGION_CELL_SIZE) * REGION_CELL_SIZE; }
@@ -163,7 +151,7 @@ uint32_t Location(jass_t *j) {
     return 1;
 }
 uint32_t RemoveLocation(jass_t *j) {
-    jass_invalidateownedhandle(j, 1, "location");
+    jass_destroyownedhandle(j, 1, "location");
     return 0;
 }
 uint32_t MoveLocation(jass_t *j) {

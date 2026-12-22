@@ -91,6 +91,7 @@ void G_FreeTimerDialog(timerdialog_t *dialog) {
     uint32_t dirty;
     if (!dialog || !dialog->inuse) return;
     dirty = dialog->visible_clients;
+    G_EndJassNumber(dialog->script_id);
     memset(dialog, 0, sizeof(*dialog));
     level.timer_dialog_dirty_clients |= dirty;
     G_TimerDialogsHidden(dirty);
@@ -199,6 +200,7 @@ void G_TimerResume(gtimer_t *timer) {
 
 void G_TimerDestroy(gtimer_t *timer) {
     if (!timer || timer->destroyed) return;
+    G_EndJassNumber(timer->script_id);
     timer->generation++;
     timer->running = false;
     timer->paused = true;

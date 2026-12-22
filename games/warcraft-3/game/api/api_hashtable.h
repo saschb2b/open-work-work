@@ -78,8 +78,15 @@ static hashtableEntry_t *hashtable_ensure(hashtable_t *table, int32_t parent, in
     return e;
 }
 
+/* An entry holds its handle's number like a variable (#2897) until it is removed or overwritten. */
+static void hashtable_let_go(hashtableEntry_t const *e) {
+    if (e->type == HT_HANDLE && e->script_id)
+        jass_numbers.Drop((jassNumber_t){ e->script_id, e->life }, e->value.handle, e->handle_type);
+}
+
 static void hashtable_remove_at(hashtable_t *table, uint32_t index) {
     if (!table || index >= table->num_entries) return;
+    hashtable_let_go(table->entries + index);
     table->entries[index] = table->entries[table->num_entries - 1];
     table->num_entries--;
 }
@@ -162,14 +169,17 @@ static bool hashtable_save_handle(jass_t *j, int32_t parent, int32_t child, cstr
     hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
     handle_t value = jass_checkhandle(j, 4, type);
     cstring_t actual = jass_handletypename(j, 4);
+    jassNumber_t const number = jass_handlenumber(j, 4); /* the entry keeps it, also when the slot is another object's */
     hashtableEntry_t *e;
     if (!table || !value) return false;
     e = hashtable_ensure(table, parent, child, HT_HANDLE);
     if (!e) return false;
     if (actual) type = actual;
+    hashtable_let_go(e); /* the argument still holds the new one when both are the same */
     e->value.handle = value;
     e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
-    e->script_id = jass_handlestoredid(j, 4); /* keep the original public ID even after slot reuse */
+    e->script_id = number.id, e->life = number.life;
+    jass_numbers.Hold(number);
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
 }
@@ -254,7 +264,9 @@ uint32_t RemoveSavedHandle(jass_t *j) {
 
 uint32_t FlushParentHashtable(jass_t *j) {
     hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    if (table && table->inuse) {
+    if (table && table->inuse && !table->retired) {
+        FOR_LOOP(i, table->num_entries) hashtable_let_go(table->entries + i);
+        G_EndJassNumber(table->script_id);
         if (table->entries) gi.MemFree(table->entries);
         table->entries = NULL;
         table->num_entries = table->capacity = 0;
@@ -288,7 +300,7 @@ uint32_t Load##Name##Handle(jass_t *j) { \
     if (!value) return jass_pushnullhandle(j, Type); \
     cstring_t actual = hashtable_load_handle_type(e); \
     if (!jass_handletypeis(j, actual, Type)) return jass_pushnullhandle(j, Type); \
-    return jass_pushidentifiedhandle(j, value, actual, e->serial, e->script_id); \
+    return jass_pushidentifiedhandle(j, value, actual, e->serial, (jassNumber_t){ e->script_id, e->life }); \
 }
 
 HT_SAVE_HANDLE(Player, "player")

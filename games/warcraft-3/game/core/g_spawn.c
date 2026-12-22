@@ -170,10 +170,8 @@ void G_InitJassHost(void) {
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
-        .HostObjectId = G_JassHostObjectId,
+        .Numbers = &jass_numbers,
         .IsZeroHandle = G_JassIsZeroHandle,
-        .NewOwnedObjectId = G_NewJassOwnedId,
-        .ObjectIdValid = G_JassObjectIdValid,
         .HandleSerial = G_JassHandleSerial,
         .CoroutineTrace = G_JassCoroutineTrace,
         .FunctionTrace = G_JassFunctionTrace,
@@ -1019,6 +1017,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     uint32_t local_player = G_LocalMapPlayerNumber(mapinfo);
 
     /* Map replacement must release script roots before level pointers are cleared. */
+    G_ClearJassNumbers();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearSaveRegistries();

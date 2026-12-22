@@ -671,6 +671,7 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
 }
 uint32_t DestroyFogModifier(jass_t *j) {
     fogModifier_t *whichFogModifier = jass_checkhandle(j, 1, "fogmodifier");
+    if (whichFogModifier) G_EndJassNumber(whichFogModifier->script_id);
     G_FogModifierDestroy(whichFogModifier);
     return 0;
 }

@@ -50,14 +50,15 @@ uint32_t CreateGroup(jass_t *j) {
             trigger_ordinal = (int32_t)(context->trigger - level.triggers);
         }
     }
-    uint32_t const script_id = G_UpcomingJassObjectId(j);
+    uint32_t script_id = G_AllocJassObjectId(j);
     group = G_AllocJassGroup();
     if (!group) {
         if (debug) G_DumpJassGroupDebug(creator, chain, trigger_ordinal);
+        G_ReturnNewestJassObjectId(&script_id);
         jass_rterror(j, "CreateGroup: group allocation failed");
         return 0;
     }
-    group->script_id = level.last_jass_object_id = script_id;
+    group->script_id = script_id;
     if (debug) G_SetJassGroupDebugContext(group, creator, chain, trigger_ordinal);
     return jass_pushlighthandle(j, group, "group");
 }
