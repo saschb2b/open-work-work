@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/income.h"
 
 #define ALCHEMIST_ACID_BUFF MAKEFOURCC('B','N','a','b')
 
@@ -248,21 +249,27 @@ static void transmute_resolve(edict_t *caster, edict_t *target, uint32_t code, u
     uint32_t const serial = target->serial;
     UnitBalance_t const *bal = target->data.UnitBalance;
     gameClient_t *client = G_GetPlayerClientByNumber(caster->s.player);
-    float const gold_factor = S_SpellData(code, rank, 1);
-    float const lumber_factor = S_SpellData(code, rank, 2);
-    int32_t gold, lumber;
+    bool const bounty = S_SpellData(code, rank, 4) > 0.0f;
+    int32_t gold = 0, lumber = 0;
+    /* #2139: in 1.29.2 this gold is the share of the price and a bounty in one, "+89" for a Gnoll worth 84 and 4 to 6,
+     * and the death pays another bounty. Upkeep taxes it though the text shows all of it, styled as a bounty's, and it is
+     * not mined (upkeep-gains.j, input-gain-text.j). Ours paid one bounty, counted the rest as mined and showed what came
+     * in. */
     if (client && !(target->aiflags & AI_ILLUSION)) {
-        gold = (int32_t)(MAX(0, bal->goldCost) * gold_factor);
-        lumber = (int32_t)(MAX(0, bal->lumberCost) * lumber_factor);
-        if (gold > 0) G_CreditResourceIncome(&client->ps, target, PLAYERSTATE_RESOURCE_GOLD, gold);
-        if (lumber > 0) G_CreditResourceIncome(&client->ps, target, PLAYERSTATE_RESOURCE_LUMBER, lumber);
+        if (bounty) G_KillBounty(target, caster, &gold, &lumber);
+        gold += (int32_t)(MAX(0, bal->goldCost) * S_SpellData(code, rank, 1));
+        lumber += (int32_t)(MAX(0, bal->lumberCost) * S_SpellData(code, rank, 2));
+        G_CreditTaxedGain(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
+        G_CreditTaxedGain(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
+        G_BountyGainEvent(target, caster->s.player, PLAYERSTATE_RESOURCE_GOLD, gold);
+        G_BountyGainEvent(target, caster->s.player, PLAYERSTATE_RESOURCE_LUMBER, lumber);
     }
     G_SpawnAbilityEffectAtPoint(FS_SLKKey("BNtm"), WC3_EFFECT_SPECIAL, 0, &target->s.origin2, true);
     /* Transmute turns the target to gold, leaving no raisable corpse.
      * Custom DataD=0 suppresses ordinary death bounty while retaining the
      * separate transmuted-gold income and all native death/XP events. */
     target->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
-    if (S_SpellData(code, rank, 4) <= 0.0f) target->aiflags |= AI_TRANSMUTE_NO_BOUNTY;
+    if (!bounty) target->aiflags |= AI_TRANSMUTE_NO_BOUNTY;
     G_SetHealth(target, 0);
     if (target->die) target->die(target, caster);
     else unit_die(target, caster);

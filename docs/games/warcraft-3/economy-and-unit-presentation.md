@@ -876,9 +876,10 @@ non-lethal chops, and both sides of the immobility contract. The in-engine fixtu
 
 Gold and lumber stop at **9999999** and never go below 0, whatever changes them: `SetPlayerState`, mined income,
 bounty, refunds, Bundle of Gold/Lumber, item sales, the `give` cheat. `RESOURCE_MAX` and `G_ClampResource` /
-`G_AddResource` in `g_local.h` hold the rule; every site that adds or assigns gold or lumber goes through them
-(spending sites subtract after an affordability check and cannot cross either end). Other player states have no cap:
-`playerState_t.stats` is 32-bit (protocol 33, save 176) as retail's player states are.
+`G_AddResource` in `g_local.h` hold the rule, and `income_add` in `units/g_income.c` does for
+[what upkeep taxes](food-and-upkeep.md#what-upkeep-takes), which it adds in tenths. Every site that adds or assigns gold
+or lumber goes through one of them (spending sites subtract after an affordability check and cannot cross either end).
+Other player states have no cap: `playerState_t.stats` is 32-bit (protocol 33, save 176) as retail's player states are.
 
 Retail evidence, 1.29.2 (`Warcraft III.exe`, Game.dll built in): gold and lumber are stored in tenths, and the three
 paths that change them clamp the stored value to `[0, 0x5F5E0F6]` (99999990 tenths, 9999999 whole):
@@ -912,7 +913,7 @@ retains its previous maximum when used food is negative. The regression is `wc3_
 
 ## Unit-kill bounty
 
-A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty is credited in full, bypassing the upkeep income rate (retail upkeep taxes only mined gold; see `bounty_clamps_to_resource_cap_and_bypasses_upkeep` in `t_combat.c`), clamps at the [resource cap](#resource-cap), and emits recipient-local `Bounty`/`LumberBounty` labels, plus one GoldCredit effect for any award. See [resource-gain-text.md](resource-gain-text.md). Transmute's `allowBounty` field and special kill-replacement semantics still need a retail-confirmed follow-up.
+A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty [pays upkeep](food-and-upkeep.md#what-upkeep-takes) (see `bounty_pays_upkeep_and_clamps_to_resource_cap` in `t_combat.c`), clamps at the [resource cap](#resource-cap), and emits recipient-local `Bounty`/`LumberBounty` labels, plus one GoldCredit effect for any award. See [resource-gain-text.md](resource-gain-text.md). A [transmuted](transmute.md) creep pays it twice.
 
 ### Human Construction Birth Emission
 

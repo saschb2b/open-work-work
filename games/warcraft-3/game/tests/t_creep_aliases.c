@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_gain_text.h"
 #include "../skills/s_skills.h"
 
 #define BZ_ACCB MAKEFOURCC('A', 'C', 'c', 'b')
@@ -643,6 +644,21 @@ TEST(wc3_spell, pillage_only_primary_hits_and_completed_structures_pay) {
     fix.building->s.flags |= EF_BUILDING;
     S_PillageOnAttackDamage(fix.attacker, fix.building, 100);
     T_EQ(fix.owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 12);
+    pillage_teardown(fix);
+}
+
+/* #2139: upkeep taxes the gold, which 1.29.2 does not count as mined (upkeep-gains.j) and shows no text for
+ * (input-gain-text.j). Ours counted and showed it. */
+TEST(wc3_spell, pillage_pays_upkeep_and_is_not_mined) {
+    pillageFixture_t fix = pillage_setup("Zsal", false);
+    fix.owner->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
+    gtx_begin();
+    S_PillageOnAttackDamage(fix.attacker, fix.building, 100);
+    T_STREQ(gtx_end(), "");
+    T_EQ(fix.owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 8); /* 12 less 30% */
+    T_EQ(fix.owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 7);
+    T_EQ(fix.owner->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL], 0);
+    T_EQ(fix.owner->ps.stats[PLAYERSTATE_GOLD_GATHERED], 0);
     pillage_teardown(fix);
 }
 

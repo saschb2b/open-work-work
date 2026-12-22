@@ -7,6 +7,7 @@
  * 100 with 1 of 3 charges: 16). The engine answered false and kept the item. */
 
 #include "t_drop_item_pawn.h"
+#include "t_gain_text.h"
 
 /* Runs the scheduler until the Hero no longer carries the item; returns the frames used. */
 static uint32_t dip_run(dipFix_t *f) {
@@ -64,6 +65,25 @@ TEST(wc3_drop_item_pawn, a_part_used_item_pays_its_charges_rounded_down) {
     T_ASSERT(run_test_jass(dip_script));
     T_NULL(G_InventoryItem(f.hero, 0)); /* within the reach: sold at once */
     T_EQ(dip_gold(&f), 16);
+}
+
+/* #2139: upkeep taxes the price. Boots of Speed (250) sold for 125 gold gave 87 at Low Upkeep in 1.29.2
+ * (tools/parity/probes/upkeep-gains.j), here all of it. The text is the whole price, styled as a bounty's
+ * (input-gain-text.j), so lumber has none (#2903). Here a sale had no text. */
+TEST(wc3_drop_item_pawn, a_sold_item_pays_upkeep) {
+    dipFix_t f;
+    dip_setup(&f, DIP_GIVE_REACH - 10.0f, 250, 0, 0);
+    f.data.lumbercost = 40;
+    f.hero->facing = M_PI; /* Face the shop for the immediate sale. */
+    f.clent->client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
+    f.clent->client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
+    f.clent->client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+    gtx_begin();
+    T_ASSERT(run_test_jass(dip_script));
+    T_STREQ(gtx_end(), "+125");
+    T_NULL(G_InventoryItem(f.hero, 0));
+    T_EQ(dip_gold(&f), 87);
+    T_EQ(f.clent->client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 20);
 }
 
 #endif

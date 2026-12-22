@@ -120,6 +120,7 @@ Warcraft III assets and game data, plus the repository's own checks.
     [retail measurement](../docs/retail-measurement.md)), at High detail (`oww_retail_video.py`).
     `tests/test_oww_retail.py`, `tests/test_oww_retail_video.py`. `--clicks NAME` clicks what
     the map asks for in its PreloadGenEnd file NAME (`oww_clicks.py`). `tests/test_oww_clicks.py`.
+    `retail MAP --menu --do-file FILE` starts at the main menu with MAP in its list, for what only a lobby sets.
     `retail [MAP] --lan --driver CMD`: a host and a guest instance on one LAN, each in a network namespace of its own
     ([two instances](../docs/retail-measurement.md#two-instances-on-one-lan)). `--video FILE` and `--audio FILE`
     record the screen (ffmpeg) and the game's sound (a PipeWire sink of the run's own)

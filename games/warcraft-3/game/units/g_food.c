@@ -245,33 +245,3 @@ bool G_ReserveTrainingFood(edict_t *unit) {
     G_SetUnitFoodUsed(unit, cost);
     return true;
 }
-
-int32_t G_ApplyResourceIncome(player_t *player, uint32_t resource_state, int32_t gross_amount) {
-    int32_t rate = 100;
-
-    if (!player || gross_amount <= 0) return 0;
-    if (resource_state == PLAYERSTATE_RESOURCE_GOLD) {
-        rate = player->stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
-    } else if (resource_state == PLAYERSTATE_RESOURCE_LUMBER) {
-        rate = player->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];
-    }
-    rate = MAX(0, rate);
-    return (gross_amount * rate) / 100;
-}
-
-/* Commit an income transaction before publishing its presentation event.
- * Callers use the returned net amount when they need the credited value; the
- * existing G_ApplyResourceIncome helper remains pure for previews/tests. */
-int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resource_state, int32_t gross_amount) {
-    int32_t const credited = G_ApplyResourceIncome(player, resource_state, gross_amount);
-
-    if (!player || resource_state >= MAX_STATS || gross_amount <= 0) return 0;
-    G_PlayerScoreResourceIncome(player, resource_state, gross_amount, credited);
-    if (credited <= 0) return 0;
-    G_AddResource(player, resource_state, credited); /* it wrapped past 65535 before; retail clamps (0x4b59b0) */
-    if (resource_state == PLAYERSTATE_RESOURCE_GOLD ||
-        resource_state == PLAYERSTATE_RESOURCE_LUMBER)
-        G_MarkMultiboardPlayerDirty(player->number);
-    G_ResourceGainEvent(source, player->number, resource_state, credited);
-    return credited;
-}

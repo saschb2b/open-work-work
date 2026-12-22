@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/income.h"
 
 #define MILITIA_BUFF "Bmil"
 

@@ -753,6 +753,7 @@ typedef struct {
     bool removed;
     bool left; /* gave up a LAN slot nobody reclaimed (PLAYER_CONNECTION_GONE): GetPlayerSlotState says LEFT */
     uint8_t pending_game_result; /* 0 = none, PLAYER_GAME_RESULT_* + 1 while fallback UI is deferred */
+    uint8_t tenths[2]; /* of gold and of lumber, 0-9: what upkeep left beyond the whole ones in ps.stats (g_income.c) */
     uint32_t pending_game_result_event; /* level.events.read must reach this write ordinal before fallback UI */
     uint32_t removed_hero_tiers; /* completed heroes removed by JASS still advance altar requirements */
     char name[MAX_PATHLEN];
@@ -4063,8 +4064,6 @@ void G_PlayerScoreItemGained(edict_t *unit);
 void G_PlayerScoreMercenaryHired(gameClient_t *client);
 void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state, int32_t gross_amount, int32_t credited_amount);
 bool G_GetPlayerScoreValue(gameClient_t const *client, uint32_t score, int32_t *value);
-int32_t G_ApplyResourceIncome(player_t *player, uint32_t resource_state, int32_t gross_amount);
-int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resource_state, int32_t gross_amount);
 #define RESOURCE_MAX 9999999 // gold or lumber; 1.29.2 clamps its stored tenths to [0, 99999990] on every change
                              // (SetPlayerState 0x4a9800, adding 0x4bde70, income 0x4b59b0); see economy doc
 /* Gold or lumber as retail stores any change to them: never below 0, never past RESOURCE_MAX, whatever the source. */

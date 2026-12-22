@@ -375,8 +375,9 @@ returns it as an `aidifficulty` handle; AI-script `MeleeDifficulty()` returns it
 `common.ai` integer scale. Do not return the handle payload from `MeleeDifficulty`: the enum values are
 `AI_DIFFICULTY_NEWBIE/NORMAL/INSANE = 0/1/2`, while `common.ai` uses `MELEE_NEWBIE/NORMAL/INSANE = 1/2/3`. The
 difficulty-dependent behaviour is Blizzard's own: `common.ai` and the race scripts branch on `MeleeDifficulty()`
-(`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches); the engine adds
-nothing of its own per level. AI difficulty is
+(`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches). The engine adds one
+thing, as 1.29.2's does: an Insane computer's workers bring
+[twice the gold and lumber](food-and-upkeep.md#what-upkeep-takes) (#2139). AI difficulty is
 independent from map difficulty; do not derive the former from the latter, nor from race or team.
 `aidifficulty` is a value-like JASS enum handle and must remain in the VM's payload-comparison type table.
 `wc3_bot.melee_difficulty_uses_common_ai_integer_scale`, `wc3_api.ai_difficulty_answers_each_players_lobby_level` and

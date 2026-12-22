@@ -24,7 +24,8 @@
   **attacking player**. For each whole step of eligible HP damage, grant
   `buildingCost * DataA * completedDamage / targetMaxHealth` for each resource,
   carrying fractional payouts between hits. Gold/lumber use
-  `G_CreditResourceIncome`, preserving standard upkeep and resource events.
+  `G_CreditTaxedGain`: they [pay upkeep](food-and-upkeep.md#what-upkeep-takes) but
+  do not count as mined, as measured in 1.29.2 (#2139).
 - Repairs do not award anything, but damage inflicted afterward qualifies.
   No once-per-building cap or frame polling is used.
 

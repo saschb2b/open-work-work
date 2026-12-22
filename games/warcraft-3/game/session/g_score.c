@@ -192,7 +192,8 @@ void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state,
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_GOLD_MINED_TOTAL, gross);
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_GOLD_MINED_UPKEEP, credited);
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_GOLD_LOST_UPKEEP, lost);
-        G_PlayerScoreAddGatheredState(player, PLAYERSTATE_GOLD_GATHERED, gross);
+        /* #2139: 1.29.2's gathered gold grows by what upkeep leaves (upkeep-gains.j); ours grew by all of it. */
+        G_PlayerScoreAddGatheredState(player, PLAYERSTATE_GOLD_GATHERED, credited);
     } else if (resource_state == PLAYERSTATE_RESOURCE_LUMBER) {
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_LUMBER_TOTAL, gross);
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_LUMBER_LOST_UPKEEP, lost);

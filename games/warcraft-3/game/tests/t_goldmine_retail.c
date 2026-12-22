@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "core/map_control.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);
@@ -21,36 +22,43 @@ static char const goldmine_retail_slk[] =
     "C;X1;Y7;K\"A0hr\"\nC;X2;K\"Ahar\"\nC;X3;K1\nC;X4;K10\nC;X5;K25\nC;X6;K0\n"
     "E\n";
 
-TEST(wc3_goldmine_retail, haunted_mine_scales_linearly_with_acolyte_count_and_collapses_on_depletion) {
-    slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
-    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+/* A Haunted Gold Mine of player 0 on a Gold Mine with `gold` left, with `acolytes` at work since time 0. */
+static edict_t *gmr_haunted(int32_t gold, uint32_t acolytes) {
     static UnitAbilities_t const ab_gld = { .abilList = "Agld" };
     static UnitAbilities_t const ab_bgm = { .abilList = "Abgm" };
     static UnitAbilities_t const ab_aha = { .abilList = "Aaha" };
     gameClient_t *client = &game.clients[0];
-    edict_t *parent, *haunted, *acos[3];
+    edict_t *parent, *haunted, *aco;
 
     reset_entities(); setup_test_world(); level.time = 0;
     parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 0, 0);
     haunted = alloc_test_unit(MAKEFOURCC('u','g','o','l'), 0, 0);
-    parent->data.UnitAbilities = &ab_gld; parent->resources = 20; parent->health.value = parent->health.max_value = 9600.0f;
+    parent->data.UnitAbilities = &ab_gld; parent->resources = gold; parent->health.value = parent->health.max_value = 9600.0f;
     haunted->data.UnitAbilities = &ab_bgm; haunted->s.player = client->ps.number;
     haunted->health.value = haunted->health.max_value = 1000.0f;
     T_ASSERT(S_MineOverlayBind(haunted, parent));
 
-    FOR_LOOP(i, 3) {
-        acos[i] = alloc_test_unit(MAKEFOURCC('u','a','c','o'), 0, 0);
-        acos[i]->data.UnitAbilities = &ab_aha;
-        acos[i]->s.player = client->ps.number;
-        acos[i]->stand = unit_stand; acos[i]->collision = 16.0f; acos[i]->unitinfo.MoveSpeed = 100.0f;
-        unit_stand(acos[i]);
-        T_ASSERT(S_AcolyteHarvestOrder(acos[i], haunted));
-        acos[i]->currentmove->think(acos[i]);
-        T_ASSERT(S_AcolyteHarvestIsActive(acos[i]));
+    FOR_LOOP(i, acolytes) {
+        aco = alloc_test_unit(MAKEFOURCC('u','a','c','o'), 0, 0);
+        aco->data.UnitAbilities = &ab_aha;
+        aco->s.player = client->ps.number;
+        aco->stand = unit_stand; aco->collision = 16.0f; aco->unitinfo.MoveSpeed = 100.0f;
+        unit_stand(aco);
+        T_ASSERT(S_AcolyteHarvestOrder(aco, haunted));
+        aco->currentmove->think(aco);
+        T_ASSERT(S_AcolyteHarvestIsActive(aco));
     }
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    return haunted;
+}
+
+TEST(wc3_goldmine_retail, haunted_mine_scales_linearly_with_acolyte_count_and_collapses_on_depletion) {
+    slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+    gameClient_t *client = &game.clients[0];
+    edict_t *haunted = gmr_haunted(20, 3), *parent = G_GetMineOverlay(haunted)->parent;
 
     /* 3 Acolytes out of 5: retail interval = 1000ms * 5 / 3 = 1667ms (6 g/s), NOT 1000ms (10 g/s). */
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
     level.time = 1666;
     blight_mine_think(haunted);
     T_EQ(parent->resources, 20);
@@ -68,6 +76,27 @@ TEST(wc3_goldmine_retail, haunted_mine_scales_linearly_with_acolyte_count_and_co
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 20);
     T_ASSERT(M_IsDead(haunted));
     T_ASSERT(M_IsDead(parent));
+
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
+/* #2139: an Insane computer gets 20 gold for each 10 that its mine loses, and 10 for the last 5 (insane-income.j). */
+TEST(wc3_goldmine_retail, an_insane_computers_mine_loses_the_ordinary_gold) {
+    slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+    gameClient_t *client = &game.clients[0];
+    edict_t *haunted = gmr_haunted(15, 5), *parent = G_GetMineOverlay(haunted)->parent;
+    client->jass.controller = MAP_CONTROL_COMPUTER;
+    client->jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
+
+    level.time = 1000;
+    blight_mine_think(haunted);
+    T_EQ(parent->resources, 5);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 20);
+    level.time = 2000;
+    blight_mine_think(haunted);
+    T_EQ(parent->resources, 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 30);
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
