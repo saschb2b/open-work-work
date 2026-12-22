@@ -394,7 +394,7 @@ void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]) { Sha_Final(s, upd_sha256_
 
 /* Its buffer is the call's own: the update thread and the map browser's thread (client/cl_mapsite.c) hash files at
  * the same time. */
-bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size) {
+bool UPD_Sha256FileUntil(cstring_t path, uint8_t out[32], uint64_t *size, atomic_bool const *stop) {
     enum { UPD_HASH_CHUNK = 65536 };
     updSha256_t s;
     size_t n;
@@ -403,12 +403,17 @@ bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size) {
     if (!f) return free(buf), false;
     UPD_Sha256Init(&s);
     *size = 0;
-    while ((n = fread(buf, 1, UPD_HASH_CHUNK, f)) > 0) UPD_Sha256Update(&s, buf, n), *size += n;
-    bool const ok = !ferror(f);
+    while (!atomic_load(stop) && (n = fread(buf, 1, UPD_HASH_CHUNK, f)) > 0) UPD_Sha256Update(&s, buf, n), *size += n;
+    bool const ok = !ferror(f) && !atomic_load(stop);
     fclose(f);
     free(buf);
     UPD_Sha256Final(&s, out);
     return ok;
+}
+
+bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size) {
+    static atomic_bool const never = false;
+    return UPD_Sha256FileUntil(path, out, size, &never);
 }
 
 /* The downloaded file is the release's: its size and SHA-256 are update.json's. */

@@ -49,6 +49,11 @@ typedef int lsSocket_t;
 #define ls_seek(f, offset) fseeko((f), (off_t)(offset), SEEK_SET)
 #endif
 
+#ifdef MSG_NOSIGNAL
+#define LS_SEND_FLAGS MSG_NOSIGNAL // send(2) flag; a closed connection fails the send, without SIGPIPE (ls_prepare)
+#else
+#define LS_SEND_FLAGS 0 // send(2) flags; none: Windows has no SIGPIPE, macOS takes a socket option (ls_prepare)
+#endif
 #define LS_BLOCK      65536  // bytes; one read or write of a file and one socket send
 #define LS_HELLO_MS   10000  // ms a host waits for a receiver's hello after it connected
 #define LS_IDLE_MS    30000  // ms a host waits for a receiver's next request before it closes the connection
@@ -145,12 +150,20 @@ static void ls_startup(void) {
 #endif
 }
 
-static void ls_nonblocking(lsSocket_t s) {
+/* Every socket here is non-blocking: a send to a computer that went to sleep would otherwise hold its worker thread, and
+ * the window that stops it. One accept() returned is so on macOS and Windows already, on Linux not. And a send to a
+ * computer that hung up fails instead of ending the program: SDL blocks SIGPIPE in the threads it starts, but macOS
+ * sends the signal to the whole process, where another thread takes it. */
+static void ls_prepare(lsSocket_t s) {
 #ifdef _WIN32
     u_long on = 1;
     ioctlsocket(s, FIONBIO, &on);
 #else
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+#endif
+#ifdef SO_NOSIGPIPE /* macOS; elsewhere MSG_NOSIGNAL in ls_send_all says the same */
+    int const quiet = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof(quiet));
 #endif
 }
 
@@ -170,7 +183,7 @@ static lsSocket_t ls_open(int type, uint16_t port) {
         ls_close(s);
         return LS_NO_SOCKET;
     }
-    ls_nonblocking(s);
+    ls_prepare(s);
     return s;
 }
 
@@ -204,7 +217,7 @@ static bool ls_send_all(lsSocket_t s, void const *data, size_t size, atomic_bool
     char const *p = data;
     while (size) {
         if (atomic_load(stop) || !ls_wait_write(s, LS_DATA_MS, stop)) return false;
-        int const n = (int)send(s, p, (int)MIN(size, (size_t)LS_BLOCK), 0);
+        int const n = (int)send(s, p, (int)MIN(size, (size_t)LS_BLOCK), LS_SEND_FLAGS);
         if (n <= 0) return false;
         p += n, size -= (size_t)n;
     }
@@ -317,9 +330,11 @@ static bool ls_hash_all(void) {
     PATHSTR full;
     FOR_LOOP(i, ls_host.count) {
         uint64_t size = 0;
+        bool const ok = ls_join(full, ls_host.install, ls_host.files[i].rel) &&
+                        UPD_Sha256FileUntil(full, ls_host.files[i].sha, &size, &ls_host.stop) &&
+                        size == ls_host.files[i].size;
         if (atomic_load(&ls_host.stop)) return false;
-        if (!ls_join(full, ls_host.install, ls_host.files[i].rel) || !UPD_Sha256File(full, ls_host.files[i].sha, &size) ||
-            size != ls_host.files[i].size) {
+        if (!ok) {
             fprintf(stderr, "LAN share: %s changed or cannot be read; sharing stops\n", ls_host.files[i].rel);
             return false;
         }
@@ -420,6 +435,7 @@ static int SDLCALL ls_host_main(void *data) {
         if (!ls_wait(ls_host.tcp, false, LS_POLL_MS)) continue;
         lsSocket_t const s = accept(ls_host.tcp, (struct sockaddr *)&from, &len);
         if (s == LS_NO_SOCKET) continue;
+        ls_prepare(s);
         if (LS_LocalAddress(from.sin_addr.s_addr)) ls_serve(s, from.sin_addr.s_addr);
         ls_close(s);
     }
@@ -659,12 +675,13 @@ static bool ls_read_manifest(lsConn_t *conn) {
            ls_copy_fail("The other computer's list of files ended early.");
 }
 
-/* Whether the file at `path` is `file` whole: its size and SHA-256. */
+/* Whether the file at `path` is `file` whole: its size and SHA-256. False too when the copy stops meanwhile, which says
+ * nothing about the file. */
 static bool ls_same(cstring_t path, lsFile_t const *file) {
     uint8_t sha[32];
     uint64_t size = 0;
-    return ls_file_size(path) == file->size && UPD_Sha256File(path, sha, &size) && size == file->size &&
-           !memcmp(sha, file->sha, sizeof(sha));
+    return ls_file_size(path) == file->size && UPD_Sha256FileUntil(path, sha, &size, &ls_copy.stop) &&
+           size == file->size && !memcmp(sha, file->sha, sizeof(sha));
 }
 
 /* Fetch one file into <path>.part from where a cut copy stopped, check it and give it its name. */
@@ -694,6 +711,7 @@ static bool ls_fetch(lsConn_t *conn, uint32_t index, cstring_t path) {
         }
         if (fclose(f) || !ok) return ls_copy_fail("The copy of %s broke off.", file->rel);
         if (ls_same(part, file)) return rename(part, path) ? ls_copy_fail("Cannot name %s.", path) : true;
+        if (atomic_load(&ls_copy.stop)) return false; /* the piece stays: Copy Again checks it and goes on */
         atomic_fetch_sub(&ls_copy.done, file->size);
         remove(part); /* a wrong byte: fetched once more from the start, then the copy stops */
     }
@@ -710,7 +728,7 @@ static int SDLCALL ls_copy_main(void *data) {
     ls_startup();
     conn = (lsConn_t){ .sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) };
     if (conn.sock == LS_NO_SOCKET) return ls_copy_fail("No network socket."), 0;
-    ls_nonblocking(conn.sock);
+    ls_prepare(conn.sock);
     connect(conn.sock, (struct sockaddr *)&to, sizeof(to));
     int error = 1;
     socklen_t error_size = sizeof(error);
@@ -775,8 +793,8 @@ void LS_CopyStatus(lanShareCopyStatus_t *out) {
 
 void LS_CopyCancel(void) { atomic_store(&ls_copy.stop, true); }
 
-/* The launcher closing: sharing and the search end, and a running copy stops and is waited for (a second or two
- * at most, inside a hash of one file); its .part files stay for the next copy to go on from. */
+/* The launcher closing: sharing and the search end, and a running copy stops and is waited for (LS_POLL_MS or one
+ * block of a file); its .part files stay for the next copy to go on from. */
 void LS_Shutdown(void) {
     LS_HostStop();
     LS_SearchStop();

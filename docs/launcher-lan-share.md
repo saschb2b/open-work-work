@@ -90,6 +90,10 @@ The receiver writes only paths `LS_SafePath` accepts: relative, no `..`, and sha
 as `<name>.part` and takes its name once its size and SHA-256 match the manifest. A file that fails its hash is fetched
 again once, then the copy stops and says which file is wrong.
 
+A hash of a whole archive takes seconds, so both sides hash with `UPD_Sha256FileUntil`, which ends when sharing is
+switched off, the copy is cancelled or the launcher closes: the window waits for the worker thread then. A check cut
+short this way says nothing about the file, so its `.part` stays for the next copy.
+
 A file already there with the right content is kept and not fetched. One of the same name with other content is the
 player's own, such as another patch's `War3.mpq`: it is never written over. The copy stops and asks for another folder.
 
@@ -100,12 +104,17 @@ The finished folder goes through `WC3Data_Probe`, the check a picked folder goes
 Windows, Linux, macOS and the Steam Deck. Windows asks the player to let the launcher through its firewall when
 sharing is first switched on; the settings row's hint says so. When the port is taken, the hint says that instead.
 
+A send to a computer that hung up raises SIGPIPE. SDL blocks it in the threads it starts, which is enough on Linux, but
+macOS sends it to the whole process, and it ended the launcher there. Every socket therefore goes through `ls_prepare`
+(`SO_NOSIGPIPE`), and sends pass `MSG_NOSIGNAL` where the system has it.
+
 ## Tests
 
 - `make test-lan-share` (`tests/test_lan_share.c`): both ends in one process over loopback, with made-up files under
   `build/tests/`. It covers the answers, a declined and a cancelled request, always allowed computers, a resumed copy, a
-  damaged file, a file of the player's own, and hosts and receivers that hang up, stall, ask for files that are not
-  listed or send a path outside the folder.
+  damaged file, a file of the player's own, a stop inside a long hash, and hosts and receivers that hang up, stall, ask
+  for files that are not listed or send a path outside the folder. Its files stay at 1 MB: CI's sanitizer job hashes and
+  writes many times slower, and 48 MB files ran into the time limits there.
 - `launcher.copies_the_files_from_a_launcher_on_the_network` and
   `launcher.asks_before_another_computer_copies_its_files` (`games/warcraft-3/tests/test_launcher_share.c`,
   `make test-commands`): the rows, the copy view, the prompt and the settings row through the launcher's real input.
