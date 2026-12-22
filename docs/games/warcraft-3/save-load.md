@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 330 (browser 190) saves what a computer is told [of its enemies](player-ai-enemy-targets.md#in-the-engine): whom
+a running `StartGetEnemyBase` still has to look at, the nearest so far with the length of its way, and the mega target
+of the last look (`botEnemies_t`, #2139). Until then it was one unit and the time at which it was to be known.
+Regression: `wc3_bot_enemy.the_search_goes_on_after_a_load`.
+
 Version 328 (browser 188) has the registrations of `TriggerRegisterDeathEvent` as `EVENT_WIDGET_DEATH`, the event trees,
 items and units [now raise for it](widget-death-events.md). The layout is as before, but a registration of an older save
 is of the unit's death event, which no tree and no item raises any more.

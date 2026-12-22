@@ -9,6 +9,7 @@
  */
 #include "../g_local.h"
 #include "t_utils.h"
+#include "../ai/bot_enemy.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
 
