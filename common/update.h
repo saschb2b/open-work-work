@@ -12,6 +12,8 @@
 #include "shared.h"
 #include "sha.h"
 
+#include <stdatomic.h>
+
 #ifndef BZ_VERSION
 #define BZ_VERSION "dev" /* the Makefile's OWW_VERSION: X.Y.Z at a release tag, else dev */
 #endif
@@ -111,6 +113,8 @@ void UPD_Sha256Init(updSha256_t *s);
 void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size);
 void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]);
 bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size);
+/* The same for a worker thread that may have to end inside a long file: false once *stop is set. */
+bool UPD_Sha256FileUntil(cstring_t path, uint8_t out[32], uint64_t *size, atomic_bool const *stop);
 bool UPD_VerifyFile(cstring_t path, updManifest_t const *manifest, string_t err, size_t errsz);
 
 bool UPD_NormalizeEntry(cstring_t name, string_t out, size_t size, string_t first, size_t first_size,

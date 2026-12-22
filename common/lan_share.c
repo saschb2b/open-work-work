@@ -317,9 +317,11 @@ static bool ls_hash_all(void) {
     PATHSTR full;
     FOR_LOOP(i, ls_host.count) {
         uint64_t size = 0;
+        bool const ok = ls_join(full, ls_host.install, ls_host.files[i].rel) &&
+                        UPD_Sha256FileUntil(full, ls_host.files[i].sha, &size, &ls_host.stop) &&
+                        size == ls_host.files[i].size;
         if (atomic_load(&ls_host.stop)) return false;
-        if (!ls_join(full, ls_host.install, ls_host.files[i].rel) || !UPD_Sha256File(full, ls_host.files[i].sha, &size) ||
-            size != ls_host.files[i].size) {
+        if (!ok) {
             fprintf(stderr, "LAN share: %s changed or cannot be read; sharing stops\n", ls_host.files[i].rel);
             return false;
         }
@@ -659,12 +661,13 @@ static bool ls_read_manifest(lsConn_t *conn) {
            ls_copy_fail("The other computer's list of files ended early.");
 }
 
-/* Whether the file at `path` is `file` whole: its size and SHA-256. */
+/* Whether the file at `path` is `file` whole: its size and SHA-256. False too when the copy stops meanwhile, which says
+ * nothing about the file. */
 static bool ls_same(cstring_t path, lsFile_t const *file) {
     uint8_t sha[32];
     uint64_t size = 0;
-    return ls_file_size(path) == file->size && UPD_Sha256File(path, sha, &size) && size == file->size &&
-           !memcmp(sha, file->sha, sizeof(sha));
+    return ls_file_size(path) == file->size && UPD_Sha256FileUntil(path, sha, &size, &ls_copy.stop) &&
+           size == file->size && !memcmp(sha, file->sha, sizeof(sha));
 }
 
 /* Fetch one file into <path>.part from where a cut copy stopped, check it and give it its name. */
@@ -694,6 +697,7 @@ static bool ls_fetch(lsConn_t *conn, uint32_t index, cstring_t path) {
         }
         if (fclose(f) || !ok) return ls_copy_fail("The copy of %s broke off.", file->rel);
         if (ls_same(part, file)) return rename(part, path) ? ls_copy_fail("Cannot name %s.", path) : true;
+        if (atomic_load(&ls_copy.stop)) return false; /* the piece stays: Copy Again checks it and goes on */
         atomic_fetch_sub(&ls_copy.done, file->size);
         remove(part); /* a wrong byte: fetched once more from the start, then the copy stops */
     }
@@ -775,8 +779,8 @@ void LS_CopyStatus(lanShareCopyStatus_t *out) {
 
 void LS_CopyCancel(void) { atomic_store(&ls_copy.stop, true); }
 
-/* The launcher closing: sharing and the search end, and a running copy stops and is waited for (a second or two
- * at most, inside a hash of one file); its .part files stay for the next copy to go on from. */
+/* The launcher closing: sharing and the search end, and a running copy stops and is waited for (LS_POLL_MS or one
+ * block of a file); its .part files stay for the next copy to go on from. */
 void LS_Shutdown(void) {
     LS_HostStop();
     LS_SearchStop();

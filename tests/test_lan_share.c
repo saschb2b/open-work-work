@@ -27,7 +27,11 @@
 #define lst_close(s) close(s)
 #endif
 
-#define LST_WAIT_MS 15000 // ms a step of the loopback copy may take before the test gives up
+#define LST_WAIT_MS 60000 // ms a step of the loopback copy may take before the test gives up; long only when it fails
+#define LST_STOP_MS 2000  // ms a stop may take on a busy computer; a step between two looks at the stop takes far less
+#define LST_BIG 1000000   // bytes of a file asked for LST_GETS times; small, as a sanitizer build hashes it for long
+#define LST_GETS 100      // requests of a receiver that reads nothing: LST_BIG each, more than the sockets' buffers hold
+#define LST_LONG 2000000000 // bytes of a sparse file whose hash takes longer than LST_STOP_MS in any build
 
 static uint32_t lst_ipv4(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
     return htonl(((uint32_t)a << 24) | ((uint32_t)b << 16) | ((uint32_t)c << 8) | (uint32_t)d);
@@ -316,15 +320,31 @@ static int lst_connect(lstFix_t const *fix, cstring_t text) {
     return s;
 }
 
+/* A receiver that asks for the first file LST_GETS times and reads nothing, once the host sends to it. */
+static int lst_connect_stalled(lstFix_t const *fix) {
+    lanShareHostStatus_t status = { 0 };
+    char text[64 + LST_GETS * 8] = "hello 1 bbbbbbbbbbbbbbbb\nSTALLED\n";
+    FOR_LOOP(i, LST_GETS) strlcat(text, "get 0 0\n", sizeof(text));
+    int const s = lst_connect(fix, text);
+    for (uint32_t start = SDL_GetTicks(); !(status.active && status.sent) && SDL_GetTicks() - start < LST_WAIT_MS;) {
+        SDL_Delay(5);
+        LS_HostStatus(&status);
+    }
+    T_ASSERT(status.active && status.sent > 0 && status.sent < (uint64_t)LST_GETS * LST_BIG);
+    return s;
+}
+
 /* The receiver goes before the manifest, or stops in the middle of a file: the host's next send meets a closed
  * connection (EPIPE; SDL blocks SIGPIPE in the threads it starts). The host goes on and serves the next copy. */
 TEST(lan_share, a_receiver_that_hangs_up_leaves_the_host_running) {
     lstFix_t fix;
     lanSharePeer_t peer;
     lst_setup(&fix);
-    lst_write(fix.install, "War3Local.mpq", 48000000, 6); /* more than the sockets' buffers hold */
+    UPD_RemoveTree(fix.install);
+    lst_write(fix.install, "War3Local.mpq", LST_BIG, 6); /* the one file: index 0 */
     T_ASSERT(LS_HostStart(&fix.host, fix.install, "Reign of Chaos", "bbbbbbbbbbbbbbbb", fix.port));
     FOR_LOOP(i, 3) lst_close(lst_connect(&fix, "hello 1 bbbbbbbbbbbbbbbb\nGONE\n"));
+    lst_close(lst_connect_stalled(&fix));
     T_ASSERT(lst_find(&fix, &peer));
     T_ASSERT(LS_CopyStart(&fix.receiver, &peer, fix.dest));
     lst_until(LSC_COPYING, false);
@@ -401,22 +421,28 @@ TEST(lan_share, a_host_sends_only_what_it_listed) {
     lst_done(&fix);
 }
 
-/* A host of the test's own: its answer "allowed" shows at once, before the hashes of a whole install are ready, and a
- * manifest with a path outside the folder ends the copy with nothing written. */
+/* A host of the test's own, for answers this launcher's never gives: starts a copy from it, returns the connection. */
+static int lst_accept(lstFix_t const *fix) {
+    lanSharePeer_t const peer = { .addr = lst_ipv4(127, 0, 0, 1), .port = fix->port, .size = 3, .name = "OTHER" };
+    struct sockaddr_in const at = { .sin_family = AF_INET, .sin_port = htons(fix->port),
+                                    .sin_addr.s_addr = lst_ipv4(127, 0, 0, 1) };
+    int const on = 1, door = (int)socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(door, SOL_SOCKET, SO_REUSEADDR, (char const *)&on, sizeof(on));
+    T_ASSERT(!bind(door, (struct sockaddr const *)&at, sizeof(at)) && !listen(door, 1));
+    T_ASSERT(LS_CopyStart(&fix->receiver, &peer, fix->dest));
+    int const s = (int)accept(door, NULL, NULL);
+    lst_close(door);
+    return s;
+}
+
+/* The answer "allowed" shows at once, before the hashes of a whole install are ready, and a manifest with a path
+ * outside the folder ends the copy with nothing written. */
 TEST(lan_share, a_receiver_knows_it_was_allowed_and_takes_no_path_outside) {
     lstFix_t fix;
     lanShareCopyStatus_t status;
-    lanSharePeer_t peer = { .addr = lst_ipv4(127, 0, 0, 1), .size = 3, .name = "EVIL" };
-    struct sockaddr_in at = { .sin_family = AF_INET, .sin_addr.s_addr = lst_ipv4(127, 0, 0, 1) };
     char line[256];
-    int on = 1;
     lst_setup(&fix);
-    peer.port = fix.port, at.sin_port = htons(fix.port);
-    int const door = (int)socket(AF_INET, SOCK_STREAM, 0);
-    setsockopt(door, SOL_SOCKET, SO_REUSEADDR, (char const *)&on, sizeof(on));
-    T_ASSERT(!bind(door, (struct sockaddr *)&at, sizeof(at)) && !listen(door, 1));
-    T_ASSERT(LS_CopyStart(&fix.receiver, &peer, fix.dest));
-    int const s = (int)accept(door, NULL, NULL);
+    int const s = lst_accept(&fix);
     lst_until(LSC_WAITING, false);
     LS_CopyStatus(&status);
     T_EQ(status.state, LSC_WAITING);
@@ -430,7 +456,7 @@ TEST(lan_share, a_receiver_knows_it_was_allowed_and_takes_no_path_outside) {
     LS_CopyStatus(&status);
     T_EQ(status.state, LSC_FAILED);
     T_ASSERT(!lst_exists(fix.root, "War3.mpq") && !lst_exists(fix.dest, "War3.mpq"));
-    lst_close(s), lst_close(door);
+    lst_close(s);
     lst_done(&fix);
 }
 
@@ -438,23 +464,106 @@ TEST(lan_share, a_receiver_knows_it_was_allowed_and_takes_no_path_outside) {
 TEST(lan_share, sharing_stops_at_once_beside_a_stalled_receiver) {
     lstFix_t fix;
     lanShareHostStatus_t status = { 0 };
-    uint32_t start;
     lst_setup(&fix);
     UPD_RemoveTree(fix.install);
-    lst_write(fix.install, "War3.mpq", 48000000, 6); /* the one file: index 0 */
+    lst_write(fix.install, "War3.mpq", LST_BIG, 6); /* the one file: index 0 */
     T_ASSERT(LS_HostStart(&fix.host, fix.install, "Reign of Chaos", "bbbbbbbbbbbbbbbb", fix.port));
-    int const s = lst_connect(&fix, "hello 1 bbbbbbbbbbbbbbbb\nSTALLED\nget 0 0\nget 0 0\nget 0 0\n");
-    for (start = SDL_GetTicks(); !(status.active && status.sent) && SDL_GetTicks() - start < LST_WAIT_MS; SDL_Delay(5))
-        LS_HostStatus(&status);
+    int const s = lst_connect_stalled(&fix);
     SDL_Delay(500); /* the sockets' buffers fill and the host waits to send more */
     LS_HostStatus(&status);
-    T_ASSERT(status.active && status.sent > 0 && status.sent < 48000000);
-    start = SDL_GetTicks();
+    T_ASSERT(status.active && status.sent > 0 && status.sent < (uint64_t)LST_GETS * LST_BIG);
+    uint32_t const start = SDL_GetTicks();
     LS_HostStop();
-    T_ASSERT(SDL_GetTicks() - start < 2000);
+    T_ASSERT(SDL_GetTicks() - start < LST_STOP_MS);
     lst_close(s);
     lst_done(&fix);
 }
+
+TEST(lan_share, a_stopped_hash_reads_no_further) {
+    lstFix_t fix;
+    char path[MAX_PATHLEN * 2];
+    uint8_t whole[32], sha[32];
+    uint64_t size = 0;
+    atomic_bool stop = false;
+    lst_setup(&fix);
+    snprintf(path, sizeof(path), "%s/War3.mpq", fix.install);
+    T_ASSERT(UPD_Sha256File(path, whole, &size));
+    T_ASSERT(UPD_Sha256FileUntil(path, sha, &size, &stop));
+    T_ASSERT(size == 200000 && !memcmp(sha, whole, sizeof(sha)));
+    atomic_store(&stop, true);
+    T_ASSERT(!UPD_Sha256FileUntil(path, sha, &size, &stop));
+    T_EQ(size, 0ull);
+    lst_done(&fix);
+}
+
+#ifndef _WIN32 /* a file with a hole takes no room and no time to write here; NTFS would write all of its zeros */
+static void lst_hole(cstring_t dir, cstring_t rel, long size) {
+    char path[MAX_PATHLEN * 2];
+    snprintf(path, sizeof(path), "%s/%s", dir, rel);
+    UPD_MakeDirs(path);
+    FILE *f = fopen(path, "wb");
+    T_ASSERT(f && !fseek(f, size - 1, SEEK_SET) && fputc(0, f) == 0);
+    if (f) fclose(f);
+}
+
+static long lst_size(cstring_t dir, cstring_t rel) {
+    char path[MAX_PATHLEN * 2];
+    snprintf(path, sizeof(path), "%s/%s", dir, rel);
+    FILE *f = fopen(path, "rb");
+    long const size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
+    if (f) fclose(f);
+    return size;
+}
+
+/* A game archive takes seconds to hash. Switching sharing off and closing the launcher wait for the host's thread, so
+ * the window stood still until the archive it was on was done. */
+TEST(lan_share, sharing_stops_at_once_while_it_hashes_a_long_file) {
+    lstFix_t fix;
+    char got[16] = "";
+    lst_setup(&fix);
+    UPD_RemoveTree(fix.install);
+    lst_hole(fix.install, "War3.mpq", LST_LONG);
+    T_ASSERT(LS_HostStart(&fix.host, fix.install, "Reign of Chaos", "bbbbbbbbbbbbbbbb", fix.port));
+    int const s = lst_connect(&fix, "hello 1 bbbbbbbbbbbbbbbb\nLAPTOP\n");
+    T_EQ((int)recv(s, got, 8, 0), 8);
+    T_STREQ(got, "allowed\n");
+    SDL_Delay(200); /* the host starts to hash after that line */
+    uint32_t const start = SDL_GetTicks();
+    LS_HostStop();
+    T_ASSERT(SDL_GetTicks() - start < LST_STOP_MS);
+    lst_close(s);
+    lst_done(&fix);
+}
+
+/* Cancel while the receiver checks a file that arrived whole: the copy ends at once, and the piece stays for Copy
+ * Again. A check cut short says nothing about the file, so it is not the damaged piece that goes. */
+TEST(lan_share, a_copy_cancelled_while_it_checks_a_file_keeps_the_piece) {
+    lstFix_t fix;
+    lanShareCopyStatus_t status;
+    char text[256], got[256] = "";
+    int n, used = 0;
+    lst_setup(&fix);
+    lst_hole(fix.dest, "War3.mpq.part", LST_LONG);
+    int const s = lst_accept(&fix);
+    int const size = snprintf(text, sizeof(text), "allowed\nmanifest 1\n%d %064d War3.mpq\nend\n", LST_LONG, 0);
+    T_EQ((int)send(s, text, size, 0), size);
+    while (!strstr(got, "get 0 2000000000\n") && (n = (int)recv(s, got + used, (int)sizeof(got) - 1 - used, 0)) > 0)
+        used += n;
+    T_ASSERT(strstr(got, "get 0 2000000000\n") != NULL); /* the whole piece is there: only the check is left */
+    T_EQ((int)send(s, "data 0\n", 7, 0), 7);
+    SDL_Delay(200); /* the receiver reads that and starts the check */
+    uint32_t const start = SDL_GetTicks();
+    LS_CopyCancel();
+    lst_until(LSC_DONE, false);
+    T_ASSERT(SDL_GetTicks() - start < LST_STOP_MS);
+    LS_CopyStatus(&status);
+    T_EQ(status.state, LSC_CANCELLED);
+    T_EQ(lst_size(fix.dest, "War3.mpq.part"), (long)LST_LONG);
+    T_ASSERT(!lst_exists(fix.dest, "War3.mpq"));
+    lst_close(s);
+    lst_done(&fix);
+}
+#endif
 
 TEST(lan_share, a_computer_has_a_one_line_name) {
     char name[LS_NAME_SIZE];
