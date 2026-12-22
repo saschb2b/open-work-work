@@ -69,7 +69,9 @@ static void ssv_game(void) {
     NET_StringToAdr("192.168.7.9", PORT_SERVER, &svs.clients[1].netchan.remote_address);
 }
 
-/* The first machine to begin on a player is its view 0, the next view 1; another player's machine is its own view 0. */
+/* The host's machine is view 0 of its player even when a guest has loaded sooner: the game has that view speak under the
+ * player's name (G_ClientViewName) and skip a cinematic (player/g_cinematic_skip.c). The first machine to begin took it,
+ * so such a guest went by the host's name and could skip the scene. Another player's machine is its own view 0. */
 TEST(server_shared_seat_view, each_machine_on_a_seat_begins_as_a_view_of_its_own) {
     ssv_game();
     svs.num_clients = 3;
@@ -78,16 +80,27 @@ TEST(server_shared_seat_view, each_machine_on_a_seat_begins_as_a_view_of_its_own
     SV_Begin_f(&svs.clients[1], 1, (cstring_t[]){ "begin" });
     SV_Begin_f(&svs.clients[0], 1, (cstring_t[]){ "begin" });
     SV_Begin_f(&svs.clients[2], 1, (cstring_t[]){ "begin" });
-    T_EQ(svs.clients[1].view, 0);
-    T_EQ(svs.clients[0].view, 1);
+    T_EQ(svs.clients[1].view, 1);
+    T_EQ(svs.clients[0].view, 0);
     T_EQ(svs.clients[2].view, 0);
     T_EQ(ssv.begins, 3);
     /* each begin ran in its machine's view, so what the game sends at begin reaches that machine */
-    T_EQ(ssv.events[0].view, 0);
+    T_EQ(ssv.events[0].view, 1);
     T_EQ(ssv.events[0].event, CLIENT_VIEW_ENTER);
     T_EQ(ssv.events[1].event, CLIENT_VIEW_EXIT);
-    T_EQ(ssv.events[2].view, 1);
+    T_EQ(ssv.events[2].view, 0);
     T_EQ(ssv.events[2].event, CLIENT_VIEW_ENTER);
+}
+
+/* Two guests on a player the host does not play: nobody keeps view 0 free, so it is the first one's to begin. */
+TEST(server_shared_seat_view, without_the_host_the_first_machine_to_begin_is_view_0) {
+    ssv_game();
+    svs.clients[0].netchan.remote_address = svs.clients[1].netchan.remote_address;
+    FOR_LOOP(i, 2) svs.clients[i].state = cs_connected, svs.clients[i].view = 7, svs.clients[i].edict = NULL;
+    SV_Begin_f(&svs.clients[1], 1, (cstring_t[]){ "begin" });
+    SV_Begin_f(&svs.clients[0], 1, (cstring_t[]){ "begin" });
+    T_EQ(svs.clients[1].view, 0);
+    T_EQ(svs.clients[0].view, 1);
 }
 
 /* A client tells the player's preferences before "begin", in one message with it (client/cl_view.c, CL_SendBegin), and
@@ -100,15 +113,15 @@ TEST(server_shared_seat_view, what_a_guest_says_before_begin_is_its_own_views) {
 
     FOR_LOOP(first, 2) {
         ssv_game();
-        guest->state = cs_connected, guest->view = first; /* a new connection's, then the one it had on the map before */
+        guest->state = cs_connected, guest->view = 2 * first; /* a new connection's, then one it had on the map before */
         if (first) svs.clients[0].state = cs_connected; /* on this one the guest has loaded sooner than the host */
         SZ_Init(&msg, buf, sizeof(buf));
         MSG_WriteByte(&msg, clc_stringcmd), MSG_WriteString(&msg, "userinfo cl_share_plans \"0\"");
         MSG_WriteByte(&msg, clc_stringcmd), MSG_WriteString(&msg, "begin");
         SV_ParseClientMessage(&msg, guest);
         T_EQ(guest->state, cs_spawned);
-        T_EQ(guest->view, first ? 0 : 1);
-        T_EQ(ssv.command_view, first ? 0 : 1);
+        T_EQ(guest->view, 1);
+        T_EQ(ssv.command_view, 1);
     }
 }
 
