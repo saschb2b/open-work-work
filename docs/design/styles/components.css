@@ -1,0 +1,136 @@
+/* The look the examples share: the game's Options dialog and its battlefield marks, drawn in CSS.
+ *
+ * Colors, sizes and distances are the design system's tokens (tokens.css). The game's are shares of the screen, so
+ * --unit turns them into pixels: 1200 for one is a window 720 lines high, and a phone gets the same dialog smaller.
+ * What is no token is the texture of the game's own frames, which nobody has to write anew: it is named once here.
+ * The game itself draws from Warcraft III's files. Nothing of this reaches it. */
+.specimen {
+  --unit: min(1200px, 300vw);
+  --stone: #64676a;
+  --metal: #c39a26;
+  --metal-light: #f3d95a;
+  --metal-dark: #6d4a0c;
+  --glass: #03101a;
+  --glass-box: #060d2c;
+  --glass-lit: #1b2f7a;
+  --glass-off: #2e2d2c;
+  --gem: #3b5cf0;
+  --grass: #1d3a17;
+  --caption: #aab2bd;
+  --step: calc(var(--layout-check-step) * var(--unit));
+  box-sizing: border-box;
+  margin: 0;
+  padding: calc(.016 * var(--unit));
+  overflow: hidden;
+  background: #0b0d11;
+  color: var(--colors-value);
+  font: calc(var(--type-label) * var(--unit)) / 1.2 "Friz Quadrata TT", "Friz Quadrata", Marcellus, Optima, Candara, "Noto Sans", sans-serif;
+  text-shadow: calc(.001 * var(--unit)) calc(.001 * var(--unit)) 0 var(--colors-shadow);
+}
+
+/* Examples beside each other, or a state with its name before it. The names are ours, so they have no look of the game. */
+.wc3-side { display: flex; flex-wrap: wrap; gap: calc(.02 * var(--unit)); }
+.wc3-states { display: grid; grid-template-columns: auto 1fr; gap: calc(.01 * var(--unit)) calc(.03 * var(--unit)); align-items: center; justify-items: start; }
+.wc3-caption { margin: 0; color: var(--caption); font: 14px/1.45 Inter, "Noto Sans", sans-serif; text-shadow: none; }
+
+/* ---- The dialog ---- */
+.wc3-dialog {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(var(--layout-dialog-width) * var(--unit));
+  height: calc(var(--layout-dialog-height) * var(--unit));
+  padding: calc(.022 * var(--unit)) calc((var(--layout-dialog-inset) - .0115) * var(--unit)) 0;
+  border: calc(.0115 * var(--unit)) solid transparent;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--glass), var(--glass)) padding-box,
+    repeating-linear-gradient(90deg, #0009 0 3px, #fff1 3px 5px, transparent 5px 42px) border-box,
+    repeating-linear-gradient(0deg, #0009 0 3px, #fff1 3px 5px, transparent 5px 58px) border-box,
+    linear-gradient(160deg, #85888b, var(--stone) 40%, #3c3e41) border-box;
+  box-shadow: inset 0 0 0 2px var(--metal), inset 0 0 0 4px var(--metal-dark), inset 0 0 50px #000;
+}
+.wc3-dialog--short { height: auto; padding-bottom: calc(.022 * var(--unit)); }
+.wc3-title { margin: 0 0 calc(.004 * var(--unit)); font-size: calc(var(--type-title) * var(--unit)); text-align: center; }
+.wc3-foot { position: absolute; right: calc(.0175 * var(--unit)); bottom: calc(.0175 * var(--unit)); left: calc(.0175 * var(--unit)); display: flex; justify-content: space-between; }
+.wc3-foot > :only-child { margin-inline: auto; }
+
+/* ---- Its lines: words, a checkbox, a row with a control on the page's one column ---- */
+.wc3-heading, .wc3-note { margin: 0; line-height: calc(.016 * var(--unit)); }
+.wc3-heading { color: var(--colors-label); }
+.wc3-heading:not(:first-child, .wc3-title + *) { margin-top: calc(var(--layout-group-gap) * var(--unit)); }
+.wc3-note { margin-block: calc(.004 * var(--unit)); }
+.wc3-check, .wc3-row { display: flex; align-items: center; color: var(--colors-label); }
+.wc3-check { gap: calc(.009 * var(--unit)); min-height: var(--step); cursor: pointer; }
+.wc3-check input {
+  display: grid;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(.0185 * var(--unit));
+  height: calc(.0185 * var(--unit));
+  margin: 0 0 0 calc(.002 * var(--unit));
+  border: 2px solid var(--metal);
+  border-color: var(--metal-light) var(--metal) var(--metal-dark);
+  background: #000;
+  appearance: none;
+  place-content: center;
+}
+.wc3-check input::before { width: calc(.012 * var(--unit)); height: calc(.012 * var(--unit)); clip-path: polygon(0 52%, 14% 38%, 36% 64%, 86% 6%, 100% 18%, 38% 96%); content: ""; }
+.wc3-check input:checked::before { background: var(--colors-label); }
+.wc3-row { position: relative; box-sizing: border-box; justify-content: space-between; margin: 0; width: calc(var(--layout-line-width) * var(--unit)); max-width: 100%; height: calc(var(--layout-row-step) * var(--unit)); }
+.wc3-row--open { margin-bottom: calc(.045 * var(--unit)); }
+.wc3-row__label { flex: none; width: calc(var(--layout-label-width) * var(--unit)); }
+.wc3-row__value { margin-left: auto; color: var(--colors-value); }
+/* The old fault, for the example that shows it: a control hung from its label and ended on the frame. */
+.wc3-row--loose { width: calc((var(--layout-line-width) + .0365) * var(--unit)); max-width: none; }
+.wc3-popup, .wc3-list, .wc3-button { box-sizing: border-box; border: 2px solid var(--metal); border-color: var(--metal-light) var(--metal) var(--metal-dark); border-radius: calc(.004 * var(--unit)); color: inherit; font: inherit; text-shadow: inherit; }
+.wc3-popup {
+  width: calc(var(--layout-control-width) * var(--unit));
+  height: calc(.0195 * var(--unit));
+  padding: 0 calc(.018 * var(--unit)) 0 calc(.004 * var(--unit));
+  background:
+    linear-gradient(to top right, transparent 50%, var(--colors-label) 50%) right calc(.009 * var(--unit)) center / calc(.005 * var(--unit)) calc(.006 * var(--unit)) no-repeat,
+    linear-gradient(to top left, transparent 50%, var(--colors-label) 50%) right calc(.004 * var(--unit)) center / calc(.005 * var(--unit)) calc(.006 * var(--unit)) no-repeat,
+    var(--glass-box);
+  color: var(--colors-value);
+  appearance: none;
+}
+.wc3-popup:disabled { opacity: 1; }
+.wc3-popup option { background: var(--glass-box); }
+.wc3-list { width: calc(var(--layout-control-width) * var(--unit)); margin: 0; padding: 2px; background: var(--glass-box); color: var(--colors-value); list-style: none; }
+.wc3-row .wc3-list { position: absolute; top: 100%; right: 0; }
+.wc3-list li { padding: calc(.002 * var(--unit)) calc(.004 * var(--unit)); }
+.wc3-list__lit { background: var(--glass-lit); }
+.wc3-slider { width: calc(var(--layout-control-width) * var(--unit)); height: calc(.0135 * var(--unit)); margin: 0; background: none; appearance: none; }
+.wc3-slider::-webkit-slider-runnable-track { box-sizing: border-box; height: calc(.007 * var(--unit)); border: 2px solid var(--metal); border-color: var(--metal-light) var(--metal) var(--metal-dark); border-radius: calc(.0035 * var(--unit)); background: #000; }
+.wc3-slider::-moz-range-track { box-sizing: border-box; height: calc(.007 * var(--unit)); border: 2px solid var(--metal); border-radius: calc(.0035 * var(--unit)); background: #000; }
+.wc3-slider::-webkit-slider-thumb { box-sizing: border-box; width: calc(.0095 * var(--unit)); height: calc(.0095 * var(--unit)); margin-top: calc(-.0012 * var(--unit) - 2px); border: 1px solid var(--metal); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--gem) 45%, #0b1660); appearance: none; }
+.wc3-slider::-moz-range-thumb { box-sizing: border-box; width: calc(.0095 * var(--unit)); height: calc(.0095 * var(--unit)); border: 1px solid var(--metal); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--gem) 45%, #0b1660); }
+
+/* ---- Buttons ---- */
+.wc3-button { display: block; width: calc(.228 * var(--unit)); max-width: 100%; height: calc(.0285 * var(--unit)); padding: 0; background: var(--glass-box); color: var(--colors-label); font-size: calc(var(--type-button) * var(--unit)); }
+.wc3-button b { color: var(--colors-hotkey); font-weight: inherit; }
+.wc3-button--half { width: calc(.105 * var(--unit)); }
+.wc3-button--row { width: calc(.063 * var(--unit)); height: calc(.018 * var(--unit)); margin-left: auto; font-size: inherit; }
+/* A list button is wider than a page's line, and both stand in the middle of the dialog. */
+.wc3-menu { display: grid; gap: calc(.008 * var(--unit)); margin: calc(.016 * var(--unit)) calc(-.006 * var(--unit)) 0; }
+
+/* ---- Not now: the control goes grey and its words stay. A button has nothing but words, so they go grey ---- */
+.is-off { cursor: default; }
+.is-off > :is(input, .wc3-slider) { filter: grayscale(1); }
+.is-off > .wc3-popup, .wc3-button.is-off { background-color: var(--glass-off); }
+.wc3-button.is-off { color: var(--colors-disabled); }
+
+/* ---- The battlefield: a place, what stands on it, and the marks ---- */
+.wc3-field { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(.14 * var(--unit)), 1fr)); gap: calc(.012 * var(--unit)); margin: 0; }
+.wc3-spot { display: grid; justify-items: center; align-content: end; gap: calc(.004 * var(--unit)); min-height: calc(.12 * var(--unit)); margin: 0; padding: calc(.01 * var(--unit)); background: radial-gradient(circle at 50% 60%, #2f5a23, var(--grass)); }
+.wc3-spot > figcaption { max-width: 24ch; text-align: center; }
+.wc3-mine { width: calc(.06 * var(--unit)); height: calc(.035 * var(--unit)); border-radius: 48% 52% 30% 34%; background: radial-gradient(circle at 50% 95%, #000 28%, #7a6a4c 30%, #4a4031); }
+.wc3-unit { width: calc(.016 * var(--unit)); height: calc(.024 * var(--unit)); border-radius: 45% 45% 25% 25%; background: linear-gradient(#cfd6dd, #4f78c4 45%, #2a3d63); }
+.wc3-ring { display: grid; place-items: center; width: calc(.044 * var(--unit)); height: calc(.032 * var(--unit)); margin-top: calc(-.006 * var(--unit)); border: 2px solid #26e33c; border-radius: 50%; }
+.wc3-ring--ally { border: 2px dashed #3fd2e8; }
+.wc3-ghost { width: calc(.05 * var(--unit)); height: calc(.036 * var(--unit)); clip-path: polygon(50% 0, 100% 40%, 100% 100%, 0 100%, 0 40%); background: #3fd2e8; opacity: .45; }
+.wc3-pointer { width: calc(.014 * var(--unit)); height: calc(.02 * var(--unit)); clip-path: polygon(0 0, 100% 62%, 58% 66%, 78% 100%, 56% 100%, 38% 72%, 0 90%); background: #3fd2e8; }
+.wc3-count { font-size: calc(var(--type-mine-count) * .6 * var(--unit)); line-height: 1; }
+.wc3-word { color: var(--colors-denied); }
+.wc3-word--gone { opacity: .35; }
+.specimen :focus-visible { outline: 2px solid var(--launcher-focus); outline-offset: 2px; }

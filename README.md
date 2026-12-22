@@ -113,7 +113,7 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
     <td width="50%" valign="top">
       <img src="docs/images/v0.4.0/pr-235-orc03-16x9-after.jpg" alt="A 16:9 screen with the 4:3 console in the middle and the map beside it" /><br>
       <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the 4:3 console without stretching,
-      or switch to the optional Modern full-width HUD layout in Options → Gameplay.
+      or tick Modern HUD in Options → Interface, whose parts sit at the edges of the full width.
     </td>
   </tr>
   <tr>
@@ -186,7 +186,8 @@ Command-line options and settings are in [docs/architecture/runtime.md](docs/arc
 
 Report bugs and ideas through the [issue forms](https://github.com/saschb2b/open-work-work/issues/new/choose), and
 never attach game files. Pull requests go against `dev`; [AGENTS.md](AGENTS.md) has the rules, the build and test
-commands and a map of the documentation.
+commands and a map of the documentation. How menus, settings and everything else on the screen look and behave is in
+the [design system](docs/design/index.md).
 
 ## License
 

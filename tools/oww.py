@@ -9,6 +9,7 @@
   tools/oww.py trace SUITE [PATTERN] --at FILE:LINE [FORMAT] EXPR ...  print values at a line under gdb (oww_trace.py)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
+  tools/oww.py design [--write]                     docs/design/ against the code; --write what is made from it
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py shot [START] --do "wait 2; click 640 400; key Escape; shot a"  an input script; its shots by name
   tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
@@ -901,6 +902,8 @@ def main() -> int:
     x = sub.add_parser("linux", help="run make in CI's Linux image (Docker), with a build tree of its own")
     x.add_argument("what", nargs="*", default=["build"], help="make arguments, as for build; --reset drops the tree")
     sub.add_parser("docs", help="CI's strict docs build: every link names a page and a heading that exist")
+    ds = sub.add_parser("design", help="the design system (docs/design/) against the code it describes")
+    ds.add_argument("--write", action="store_true", help="first write what is made from it: CSS variables, settings table")
     t = sub.add_parser("test", help="build one suite and run it, or its tests matching a pattern")
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
@@ -1032,6 +1035,12 @@ def main() -> int:
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc, args.asan))
         print(text)
+        return 0 if ok else 1
+    if args.cmd == "design":
+        import design_system
+        ok, text = design_system.run(args.write)
+        log = keep_log("design", text)
+        print("\n".join([*text.split("\n")[:MAX_COMPLAINTS], f"log {display_path(log)}"]))
         return 0 if ok else 1
     if args.cmd == "trace":
         ok, text = oww_trace.run(args, extra)

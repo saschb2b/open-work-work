@@ -21,8 +21,8 @@ skin font `Fonts\FRIZQT__.TTF` (`MasterFont` in `UI\war3skins.txt`) has Latin on
 - Retail shows the list as the Options screen's **Chat Support** menu (`ChatSupportMenu` in the Gameplay panel,
   hidden when `ChatFontEnabled=0`): the player picks one face. `Warcraft III.exe` names no font but `FRIZQT__.TTF`;
   every other face comes from this list.
-- There is no Chat Support setting: the Gameplay page hides that row with retail's other dead rows
-  (`games/warcraft-3/menu/screens/options_gameplay_sound.c`).
+- There is no Chat Support setting: the Gameplay page hides that row
+  (`options_dead` in `games/warcraft-3/menu/screens/options_controls.c`).
 
 ## What the engine does
 

@@ -181,7 +181,7 @@ Do not add a special count value, a second uniform family, or a per-game shader 
 
 ## Real-time shadows
 
-`r_unit_shadows` (archived, `CVAR_UI`, the in-game **Options → Video → Unit Shadows** popup) picks one of three
+`r_unit_shadows` (archived, `CVAR_UI`, the **Options → Image Quality → Unit Shadows** popup) picks one of three
 looks, `shadowMode_t` in `renderer/r_local.h`:
 
 | Value | Row | What draws |

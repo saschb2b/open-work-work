@@ -12,12 +12,9 @@ readability floor and accessibility page's rule never to carry information on co
 
 ## The option
 
-| Row | Cvar | Values |
-|---|---|---|
-| Deny Indicator (Options, Interface, both screens) | `cl_deny_indicator` | OFF (0) or ON (1, the default); each player's own |
-
-It is a popup row in `gameplay_rows` (`games/warcraft-3/common/video_options.h`), below Game Timer, so the main
-menu and the Esc dialog both show it ([Gameplay and Sound options](../../gameplay-and-sound-options.md)).
+The checkbox **"Denied" over denied units** under Options, Interface, "Show during a game:" sets `cl_deny_indicator`, in
+the main menu and in the Esc dialog alike ([the settings](../../gameplay-and-sound-options.md)). It is ticked from the
+start (1), and each player's own.
 
 ## What decides a deny
 

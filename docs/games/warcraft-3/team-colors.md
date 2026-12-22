@@ -131,16 +131,16 @@ Focused in-engine coverage lives in `games/warcraft-3/game/tests/t_api.c`, `t_co
 
 ## Player color setting
 
-**Options → Interface → Player Colors** picks the RGB of the colours the HUD and the minimap draw as flat tints:
-**Classic** (1.29.2, the default) or **Reforged**. It is the archived cvar `r_player_colors` (`0` Classic, `1`
-Reforged), registered in `common/cvar.c` and offered in both Options screens (`gameplay_rows` in
-`games/warcraft-3/common/video_options.h`, below HUD Layout). It is each player's own display preference: it is never
+The checkbox **Reforged Player Colors** (Options, Interface, "Appearance:") picks the RGB of the colours the HUD and the
+minimap draw as flat tints: unticked **Classic**, 1.29.2's, ticked **Reforged**. It is the archived cvar
+`r_player_colors` (`0` Classic, the default, `1` Reforged), registered in `common/cvar.c` and on
+[both Options screens](../../options-pages.md). It is each player's own display preference: it is never
 sent to the server, saves do not store it, and in a LAN game every player sees their own choice. The renderer reads it
 on every lookup, so a change shows from the next frame, in game too.
 
 Classic became the default on 2026-12-13 (the owner's choice: 1.29.2's own colours out of the box); it was Reforged.
 `writeconfig` saves every archived cvar, so a `config.cfg` written before keeps `seta r_player_colors "1"` and stays
-on Reforged until the player picks Classic. Colours the game bakes into chat lines (`G_PlayerColorName`) and the
+on Reforged until the player clears the box. Colours the game bakes into chat lines (`G_PlayerColorName`) and the
 Alt-click ping use the default palette, whatever the viewer picked.
 
 Both tables are in `games/warcraft-3/common/player_colors.h` (`WC3_PlayerColorRGB(palette, index)`), 28 entries each,

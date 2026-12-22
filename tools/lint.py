@@ -431,6 +431,12 @@ def check_changelog_entries(files):
     yield from changelog.problems(str(ROOT))
 
 
+def check_design_system(files):
+    """docs/design/ says what the code does: names, colors, sizes and the table of settings (tools/design_system.py)."""
+    import design_system
+    yield from design_system.problems(ROOT)
+
+
 CHECKS = {
     # name: (function, has_baseline)
     "conflict-markers": (check_conflict_markers, False),
@@ -439,6 +445,7 @@ CHECKS = {
     "python-compiles": (check_python_compiles, False),
     "changelog-entries": (check_changelog_entries, False),
     "docs-links": (check_docs_links, False),
+    "design-system": (check_design_system, False),
     "agent-rules": (check_agent_rules, False),
     "game-layout": (check_game_layout, False),
     "large-files": (check_large_files, True),
@@ -456,6 +463,8 @@ HINTS = {
     "changelog-entries": "see changelog.d/README.md.",
     "docs-links": "link a file outside docs/ by its GitHub URL "
                   "(https://github.com/saschb2b/open-work-work/blob/dev/<path>), as mkdocs --strict requires.",
+    "design-system": "change the page with the code (docs/design/index.md, \"How it is kept\"), then run "
+                     "`python3 tools/oww.py design --write`.",
     "agent-rules": "AGENTS.md is read at the start of every session: move the rule into the .claude/rules/ file for "
                    "its paths, or into a doc, and leave one line. A rules file starts with `---`, `paths:`, one "
                    "`  - \"glob\"` per line, `---`, is linked from AGENTS.md's Rules by path, and has a matching "

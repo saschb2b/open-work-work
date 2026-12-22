@@ -92,6 +92,7 @@ Navigation is command-driven — buttons in FDF files have `OnClick = "menu_game
 | `menu_startserver` | Create LAN game |
 | `menu_lobby_leave` | A LAN guest's Cancel and Escape: back to the LAN game list |
 | `menu_disconnected` | The client ended the session: a LAN guest's closed lobby opens the LAN list with a box, anything else the main menu's box |
+| `menu_options`, `menu_options_<page>`, `menu_options_apply`, `menu_options_cancel` | Options, one of its pages, and its two ways out ([Options pages](../options-pages.md#in-the-main-menu)) |
 | `menu_ingame` | Release the standalone menu screen with `UI_SetScreen(NULL)` |
 
 Leaving a LAN lobby's screen for any other screen ends its session (`disconnect`): for a host that ends the server,

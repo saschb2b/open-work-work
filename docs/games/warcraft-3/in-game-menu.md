@@ -28,7 +28,7 @@ Menu/F10 -> MainPanel
 Save and Load are enabled in single-player when Blizzard's authored `EscMenuSaveGamePanel` is available. The Save panel accepts a
 name in `SaveGameFileEditBox`; the Load panel enumerates `.sav` files from the writable save directory and enables Load when at least
 one file has a readable Open Work Work map header. The legacy `quick.sav` row is displayed as `Quick Save`. Options opens the
-authored `EscMenuOptionsPanel` Sound page, whose checkboxes and sliders edit client audio cvars through
+list of six pages ([how they are built](../../options-pages.md#in-a-game)), whose controls edit client cvars through
 [server-authored cvar controls](../../architecture/client-windows.md#server-authored-cvar-controls); OK accepts, while Cancel
 and Escape restore the values from before the page was opened. Help and Tips are enabled, as in 1.29.2
 ([Help and Tips](#help-and-tips)). Open Work Work enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
@@ -168,7 +168,6 @@ from the following client frame after the callback has returned.
 ## Known Gaps
 
 - The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
-- Only the Sound page of Options is functional; its other pages and category toggles are disabled.
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
 - The single-player menu shows no Pause button: Return to Game resumes. The multiplayer menu's Pause Game and Resume
   Game follow 1.29.2 ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
@@ -269,8 +268,12 @@ command of the page's own back button, and `UI_GameMenuEscape` runs it:
 | Save Game, Load Game | Cancel: `menu` | yes |
 | Options categories | Previous Menu: `menu` | yes |
 | Gameplay, Video, Sound | Cancel: `wc3_menu_options`, after the client cancelled its cvar transaction | yes |
-| Graphics, Interface, Multiplayer, HDR Calibration | the same | 1.29.2 has no such page |
+| Interface, Multiplayer, Image Quality, HDR Calibration | the same | 1.29.2 has no such page |
 | Confirm Quit | Cancel: `menu_endgame` | yes |
+
+While a pop-up's list is open, Escape closes only the list and its setting stays, in a game and in the main menu
+(measured on 2026-12-22 on 1.29.2's Particles). Ours left the page. Tests:
+`net.window_command_popup_escape_closes_the_rows_first`, `menu_options_cancel.*`.
 
 F10 does the same on every page and closes the main panel
 ([what an open window changes](pause-and-modal-ui.md#what-an-open-window-changes)). OK and Cancel on an Options page

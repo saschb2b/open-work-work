@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options pages: sliders, pop-ups, checkboxes, groups</title>
+<link rel="stylesheet" href="../styles/tokens.css">
+<link rel="stylesheet" href="../styles/components.css">
+</head>
+<body class="specimen">
+<div class="wc3-side">
+<section class="wc3-dialog">
+<p class="wc3-title">Image Quality Options</p>
+<p class="wc3-note">Lower these if the game runs slowly.</p>
+<label class="wc3-row"><span class="wc3-row__label">Particles:</span> <select class="wc3-popup"><option>Low</option><option>Medium</option><option selected>High</option></select></label>
+<label class="wc3-row"><span class="wc3-row__label">Unit Shadows:</span> <select class="wc3-popup"><option>Off</option><option selected>Classic</option><option>Real-time</option></select></label>
+<label class="wc3-row"><span class="wc3-row__label">Texture Filter:</span> <select class="wc3-popup"><option selected>Off</option><option>2x</option><option>4x</option><option>8x</option><option>16x</option></select></label>
+<label class="wc3-row"><span class="wc3-row__label">Sharpening:</span> <select class="wc3-popup"><option selected>Off</option><option>Low</option><option>Medium</option><option>High</option></select></label>
+<label class="wc3-row"><span class="wc3-row__label">Render Scale:</span> <select class="wc3-popup"><option selected>100%</option><option>90%</option><option>80%</option><option>75%</option><option>67%</option><option>50%</option></select></label>
+<label class="wc3-check"><input type="checkbox"> FSR 1 Upscaling (below 100%)</label>
+<label class="wc3-check"><input type="checkbox"> Enhanced Lighting</label>
+<label class="wc3-check"><input type="checkbox"> Enhanced Water</label>
+<label class="wc3-check"><input type="checkbox"> Anti-aliasing (FXAA)</label>
+<div class="wc3-foot">
+<button type="button" class="wc3-button wc3-button--half"><b>O</b>K</button>
+<button type="button" class="wc3-button wc3-button--half"><b>C</b>ancel</button>
+</div>
+</section>
+<section class="wc3-dialog">
+<p class="wc3-title">Sound Options</p>
+<label class="wc3-row"><span class="wc3-row__label">Master:</span> <input class="wc3-slider" type="range" value="100"></label>
+<label class="wc3-row"><span class="wc3-row__label">Music:</span> <input class="wc3-slider" type="range" value="18"></label>
+<label class="wc3-row"><span class="wc3-row__label">Sound Effects:</span> <input class="wc3-slider" type="range" value="100"></label>
+<label class="wc3-row"><span class="wc3-row__label">Voice:</span> <input class="wc3-slider" type="range" value="100"></label>
+<label class="wc3-row"><span class="wc3-row__label">Ambience:</span> <input class="wc3-slider" type="range" value="100"></label>
+<label class="wc3-row"><span class="wc3-row__label">Interface:</span> <input class="wc3-slider" type="range" value="100"></label>
+<label class="wc3-row"><span class="wc3-row__label">Audio Mode:</span> <select class="wc3-popup"><option selected>Wide</option><option>Normal</option><option>Night</option></select></label>
+<label class="wc3-check"><input type="checkbox"> Mono Audio</label>
+<label class="wc3-check"><input type="checkbox" checked> Sound in Background</label>
+<label class="wc3-check"><input type="checkbox" checked> Subtitles</label>
+<label class="wc3-check"><input type="checkbox" checked> Unit Responses</label>
+<div class="wc3-foot">
+<button type="button" class="wc3-button wc3-button--half"><b>O</b>K</button>
+<button type="button" class="wc3-button wc3-button--half"><b>C</b>ancel</button>
+</div>
+</section>
+</div>
+</body>
+</html>

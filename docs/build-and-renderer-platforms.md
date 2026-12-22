@@ -66,7 +66,8 @@ object per source.
 - **Check an incremental build** with `python3 tools/oww.py build`, then
   `python3 tools/oww.py build -W games/warcraft-3/editor/ed_orig.h build`. Blanket prerequisites rebuilt all
   192 editor objects. Only `ed_doc.o` and `ed_orig.o` consume that header. `make test-test-build` checks
-  direct and transitive edits, a lost dependency file and a removed source in a private module. It also checks
+  direct and transitive edits, a lost dependency file and a removed source in a private module, and a renamed source
+  of a test binary, whose dependency file still names the old one. It also checks
   the web, iPad and (with CMake installed) Android production source lists. Keep `game/tests/` out of each
   runtime even when most files guard their code with `BZ_TESTS`. Android's smoke library selects its own test.
 - **Every source compiles on its own.** A shard holds an arbitrary subset of its module, so no file may lean on a
@@ -305,9 +306,9 @@ MSAA is fixed at build time because the sample count is part of SDL context crea
 
 ## Video Modes
 
-Android uses the WC3 resolution popup for `r_render_scale` (100/75/67 percent), keeping
-the drawable, UI and input native while reducing large 3D views. Desktop keeps its
-existing fixed/native mode list. See [Android](android.md) for framebuffer and MSAA limits.
+Android always fills the screen and has no Display setting. Its lever is Render Scale (`r_render_scale`), as on
+desktop: it keeps the drawable, UI and input native while reducing large 3D views. Desktop also has the
+fixed/native mode list. See [Android](android.md) for framebuffer and MSAA limits.
 
 `vid_mode` is a resolution-table index, not a window-style enum. The authoritative table is `common/video_modes.h` and is shared by client startup and the Warcraft III options menu. Mode 0 is 640x480 and is the safe default for the RG40XX display. Invalid indices resolve to mode 0 and the options menu applies changes through `vid_apply`. The Steam Deck's 1280x800 mode is appended to the table rather than inserted among the 1280-wide modes so archived numeric `vid_mode` values keep their existing meaning.
 

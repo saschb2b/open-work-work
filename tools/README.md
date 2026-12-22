@@ -10,6 +10,10 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
 - `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
 
+- `design_system.py` and `design_settings.py`: `oww.py design`, also part of `make lint`. They check the
+  [design system](../docs/design/index.md#how-it-is-kept) against the code: links, the names each page's header lists,
+  colors and sizes, the examples and the table of every setting. `--write` updates the CSS variables and that table.
+  `tests/test_design_system.py`, `make test-design-system`.
 - `ccache_cc.py`: the CC `oww.py` gives make when ccache is installed. It turns the Makefile's unity builds (sources
   on standard input) and compile-and-link calls into the one-source compiles ccache caches
   ([compiler cache](../docs/build-and-renderer-platforms.md#compiler-cache)). `tests/test_oww_ccache.py`.

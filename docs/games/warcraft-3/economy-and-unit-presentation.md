@@ -203,8 +203,8 @@ reservoir. Invulnerable mines continue to omit the health bar while retaining th
 ### Gold Mine Workers
 
 An addition beyond 1.29.2, Reforged 2.0's counter (issue #565): a white number over each mine says how many of the
-player's own workers harvest it. It is on until the player turns off Options, Interface, Mine Workers
-(`cl_mine_workers 0`), as the [owner decided](../../project-decisions.md#beyond-retail) for such additions.
+player's own workers harvest it. It is on until the player clears **Worker count over gold mines** under Options,
+Interface (`cl_mine_workers 0`), as the [owner decided](../../project-decisions.md#beyond-retail) for such additions.
 It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, which holds the one occupant at a time.
 `S_GoldMineOfWorker` (`s_goldmine.c`) names the mine a worker works:
 

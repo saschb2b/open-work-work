@@ -42,12 +42,13 @@ folder), the first file the client reads ([where it is read](custom-keys.md#wher
 the next map, as an edit of the file always did. The game data folder is never written.
 
 Design (the `game-design` skill): a page of its own one step below Gameplay, since key bindings are set once
-(`menus-and-screens.md`, "chunk by frequency and depth": bury what players set once deeper); no tab, since the right
-box holds five tabs and Interface took the fifth (a sixth sat on OK's box; owner decision on
-[PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)), and the Custom Keyboard Shortcuts row is where
+(`menus-and-screens.md`, "chunk by frequency and depth": bury what players set once deeper); no button in the column
+of pages, which its six pages fill ([the taller right box](../../options-pages.md#the-taller-right-box); owner decision
+on [PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)), and the Custom Keyboard Shortcuts row is where
 1.29.2 keeps hotkeys. A button beside the checkbox, not the row itself, so a click on the checkbox still only turns
 the option on or off (`menus-and-screens.md`, "design for the input": one target, one action). The button is a copy of
-OK's, shorter to fit the row (`HK_BuildButton`, `options_hotkeys.c`); glue page 5 gives the page its transition. A
+OK's, shorter to fit the row (`HK_BuildButton`, `options_hotkeys.c`); a glue page of its own (`OPTIONS_HOTKEYS`, after
+the six) gives the page its transition. A
 card-shaped view, since the Grid's point is that a key is where the
 button sits; act-then-warn on conflicts and a backup instead of a confirm dialog (`guidance-and-feedback.md`, undo
 beats confirm); a conflict is marked by colour and named in text, not by colour alone (`accessibility.md`).

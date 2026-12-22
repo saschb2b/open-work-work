@@ -33,6 +33,7 @@ nav:
   - Documentation: index.md
   - One More Game Trailer: trailer.md
   - Reading Map: reading-map.md
+  - Design System: design/index.md
   - Launcher and First-Run Setup: first-run-setup.md
   - Copy the Game Files From Another Launcher: launcher-lan-share.md
   - Usage Statistics: usage-statistics.md

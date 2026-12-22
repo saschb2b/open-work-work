@@ -159,7 +159,7 @@ about 3.3 dB below full gain.
 `VolumeGroupReset()` restored it to −26.9 dBFS, keeping the script value of 64. Each player keeps their own
 group setting across a save and reload. The local Music slider still supplies its own multiplier.
 
-The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to the Sound page (`hud_menu_sound.c`, [In-game Options](../../gameplay-and-sound-options.md#in-game-options)) by hiding the category/navigation frame. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values (a transaction over every cvar the window edits). This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls edit only cvars registered `CVAR_UI`, so a multiplayer server cannot select or overwrite unrelated local preferences. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
+The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to the [Sound page](../../options-pages.md#in-a-game) by hiding the category/navigation frame. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values (a transaction over every cvar the window edits). This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls edit only cvars registered `CVAR_UI`, so a multiplayer server cannot select or overwrite unrelated local preferences. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
 
 ## JASS Semantics Implemented
 
@@ -419,7 +419,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 | `client/cl_parse.c` | `svc_music` decode |
 | `client/cl_music.c` | playlist, menu source, user gain/enable, optional FFmpeg decode, seek/fade/EOF handling |
 | `games/warcraft-3/menu/menu_main.c` | `GlueMusic` / `ChatMusic` skin selection and menu-source lifecycle |
-| `games/warcraft-3/menu/screens/options_menu.c` | Music checkbox/slider -> archived client cvars |
+| `games/warcraft-3/menu/screens/options_controls.c` | Music slider -> the archived `s_musicvolume` |
 | `sound/s_local.h`, `sound/s_sound.c` | independent long-form PCM stream mixer |
 | `client/cl_movie.c` | movie/music suspend interaction |
 

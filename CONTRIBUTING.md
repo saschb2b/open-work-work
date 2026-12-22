@@ -9,6 +9,9 @@ Investigation findings are part of the contribution. Follow the
 code, game data, runtime logs, history, issues, or external references. Add focused documents to the nearest subsystem index so the
 next contributor can find the answer without repeating the lookup.
 
+Everything a player sees follows the [design system](docs/design/index.md): menus, settings, words, colors and the marks over
+the battlefield. Read its page before you change one, and change the page in the same pull request when a rule changes.
+
 ## Test-First Behavior Verification
 
 Prefer added regression tests over launching the game to verify gameplay functionality. Reproduce the situation that

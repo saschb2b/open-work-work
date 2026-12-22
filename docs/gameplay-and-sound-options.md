@@ -1,9 +1,13 @@
-# Gameplay and Sound options
+# Gameplay, Interface and Sound options
 
-The main menu's Options screen keeps only the Gameplay and Sound rows that change something. Every row sets one
-archived cvar that the client reads every frame, so a change applies at once; OK writes the config. The in-game Esc
-dialog offers the same rows except Game Port and Output Device ([In-game Options](#in-game-options)). The Video and
-Graphics pages are in [Video and Graphics options](video-and-graphics-options.md).
+What the settings on four of the six Options pages do: Gameplay, Interface, Multiplayer and Sound. Video and Image Quality
+are in [Video and Image Quality options](video-and-graphics-options.md). How a page is arranged is in the
+[design system](design/patterns/options-pages.md), how the pages are made in
+[How the Options pages are built](options-pages.md).
+
+Every row sets one archived cvar that the client reads every frame, so a change applies at once. OK writes the config,
+Cancel and Escape put everything back. The in-game Esc dialog has the same rows except Game Port and Output Device
+([In-game Options](#in-game-options)).
 
 | Page | Row | Cvar | Values |
 |---|---|---|---|
@@ -17,13 +21,13 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
-| Interface | HUD Layout | `ui_hud_mode` | Classic (0, the default) or Modern (1) |
-| Interface | Player Colors | `r_player_colors` | Classic (0, the default, 1.29.2's colours) or Reforged (1); below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
-| Interface | Game Timer | `cl_game_timer` | OFF (0, 1.29.2's HUD) or ON (1, the default): the elapsed game time under the day/night clock, as Reforged 2.0 added; below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
-| Interface | Deny Indicator | `cl_deny_indicator` | OFF (0) or ON (1, the default): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
-| Interface | Mine Workers | `cl_mine_workers` | OFF (0, 1.29.2's HUD) or ON (1, the default): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
-| Interface | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Mine Workers. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
-| Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, on by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides ([Multiplayer page](#multiplayer-page)) |
+| Interface | Elapsed game time | `cl_game_timer` | checkbox, on by default: h:mm:ss under the day/night clock, as Reforged 2.0 added; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
+| Interface | Worker count over gold mines | `cl_mine_workers` | checkbox, on by default: how many of your workers harvest each of your mines, as Reforged 2.0 added ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| Interface | "Denied" over denied units | `cl_deny_indicator` | checkbox, on by default: a floating "Denied" over a unit killed by its own side, each player's own ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
+| Interface | Modern HUD | `ui_hud_mode` | checkbox, off by default: Classic, 1.29.2's console ([UI canvas](architecture/ui-canvas.md)) |
+| Interface | Reforged Player Colors | `r_player_colors` | checkbox, off by default: 1.29.2's colours ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
+| Interface | Spell hotkeys cast at the cursor | `cl_quick_cast` | checkbox under "Quick Cast:", off by default, 1.29.2's confirming click: a targeted spell's hotkey casts at the cursor, an area spell when the key is let go. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
+| Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, on by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides |
 | Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, on by default: what each ally is about to order or to build, and where |
 | Multiplayer | What they have selected | `cl_ally_selections` | checkbox, on by default: a broken ring around what each ally has selected |
 | Multiplayer | My cursor, orders and selections | `cl_share_plans` | checkbox, on by default: off shows allies none of this player's |
@@ -35,85 +39,13 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Sound | Interface | `s_uivolume` | slider 0 to 1; clicks, alerts, error sounds |
 | Sound | Output Device | `s_device` | System Default (`""`) or a device by name; main menu only |
 | Sound | Audio Mode | `s_dynamics` | Wide (0, retail's mix), Normal (1), Night (2, for quiet listening) |
-| Sound | Mono Audio | `s_mono` | checked: both ears hear the same mono mix |
-| Sound | Sound in Background | `s_background` | unchecked: silence while the window is not focused |
-| Sound | Subtitles | `cl_subtitles` | Unchecked hides cinematic dialogue and the whole gameplay subtitle line unless the map forces it. The cinematic speaker name stays visible. |
-| Sound | Unit Responses | `s_responses` | unchecked: a unit's spoken reply to its player's selection or order is not played |
+| Sound | Mono Audio | `s_mono` | checkbox, off by default: ticked, both ears hear the same mono mix |
+| Sound | Sound in Background | `s_background` | checkbox, on by default: unticked, silence while the window is not focused |
+| Sound | Subtitles | `cl_subtitles` | checkbox, on by default: unticked hides cinematic dialogue and the whole gameplay subtitle line unless the map forces it. The cinematic speaker name stays visible. |
+| Sound | Unit Responses | `s_responses` | checkbox, on by default: unticked, a unit's spoken reply to its player's selection or order is not played |
 
-The checkbox and scroll-slider rows are the table `options_controls` in `games/warcraft-3/common/options_controls.h`,
-shared by both Options screens: each row's cvar, how the control maps to it (checked is 1, checked is 0, or a scroll
-speed from 200 to 2600) and the label of a relabelled or copied row. A new one is a row there, one `OPT_CONTROL` line in
-`games/warcraft-3/menu/screens/options_gameplay_sound.c` for its main-menu frame, its frame in game, and `CVAR_UI` where
-its cvar is registered (`common/cvar.c`; `test_gameplay_options_cvars.c` checks every row). The volume sliders
-and Audio Mode are `sound_volumes` and `sound_mode_row` in `games/warcraft-3/common/sound_options.h`, shared by both
-Options screens; the Sound page's layout is `options_sound.c` (main menu) and `hud_menu_sound.c` (in game). Game Port
-keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
-gone: a slider at zero is the off switch. The Interface rows are `gameplay_rows` in
-`games/warcraft-3/common/video_options.h`, on a page of their own in both Options screens
-([The Interface page](#the-interface-page)), so a new one is one row there. The Multiplayer page is one list too
-([Multiplayer page](#multiplayer-page)).
-
-## The Interface page
-
-The client's own presentation popups (HUD Layout, Player Colors, Game Timer, Deny Indicator, Mine Workers, Quick
-Cast) used to hang below Game Port on the main menu (copies of the dead Chat Support row) and below Difficulty in the
-Esc dialog. Six of them ran past the main menu's panel at 1280x720 and grew the Esc dialog past the top of the screen
-([#1214](https://github.com/saschb2b/open-work-work/issues/1214)). Shrinking the text was ruled out (OWW keeps its
-larger text for readability), and the panel has no room for a second column of popups.
-
-Decision (the `game-design` skill, `references/interface/menus-and-screens.md`, "chunk by frequency and depth"): they
-have a page of their own, **Interface**, the way Graphics was split from Video. Gameplay keeps retail's sliders and
-checkboxes. The page is a fifth copy of the Video panel's popup rows behind a tab between Graphics and Sound, built by
-the Graphics page's code (`opt_pages` in `options_graphics.c`, `esc_pages` in `hud_menu_video.c`; see
-[Options rows](video-and-graphics-options.md#options-rows)), so it has the Video page's seven slots at its pitch. Chat
-Support's row is hidden with the other dead rows.
-
-Limits a new row must keep:
-
-- **Seven rows**, six of them taken ([#2962](https://github.com/saschb2b/open-work-work/issues/2962)).
-  `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it needs another
-  page. The tab column is full with six (Gameplay, Video, Graphics, Interface, Multiplayer, Sound), in the
-  [tallest box](video-and-graphics-options.md#the-taller-right-box) there is above OK's. While it held five, the owner
-  kept the [hotkey editor](games/warcraft-3/hotkey-editor.md) off it: that opens from a Hotkeys button on Gameplay's
-  Custom Keyboard Shortcuts row (decision on [PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)). Glue
-  pages: Gameplay 0, Video 1, Sound 2, Graphics 3, Interface 4, Hotkeys 5, Multiplayer 6.
-- **Short labels.** The popup column hangs from the hidden Display label's right edge, so a label longer than "Deny
-  Indicator:" runs into its popup. "Gold Mine Workers:" did; the row says "Mine Workers:".
-
-The in-game Gameplay page is still taller than retail's dialog by `HUD_OPTIONS_GAMEPLAY_GROW` (0.048, `hud_menu.c`):
-the copied Automatically Save Replays row pushes Custom Keyboard Shortcuts and Difficulty down, and OWW's larger text
-needs the rest. With one checkbox's 0.024 alone, Difficulty sat on OK (Human02 from Campaign, 1280x720).
-
-Tests: `games/warcraft-3/tests/test_menu_options_layout.c` (`tools/oww.py test menu 'menu_options_layout*'`) lays the
-main menu out and checks that no shown control of the Gameplay page lies below its last retail row (Chat Support) and
-that every Interface row has its slot above the Video panel's last (Occlusion), and that the six tabs lie on no other
-tab and above OK's box (`every_tab_sits_above_ok`); `test_menu_hotkeys.c` opens the Hotkeys page from the Gameplay
-button; `t_options_video.c` checks the in-game
-page, its tab and that its anchors resolve on the wire.
-
-## Multiplayer page
-
-What a player is shown of its allies and shows them ([Ally Plans](games/warcraft-3/ally-plans.md)): three checkboxes
-under "Show me what my allies are planning:", one under "Show my allies what I am planning:" and below it a note,
-"Enemies and observers see none of it."
-
-Decision (the `game-design` skill, `references/interface/menus-and-screens.md`, "chunk by frequency and depth" and
-"settings are an accessibility surface"): one popup on the Interface page (OFF, Cursors, All) made a player take the
-cursors with the orders and had no place for an opt-out. It also stood among things that concern one's own screen only.
-Two groups with a sentence each say what one sees and what the others see. Later settings about other players belong
-here.
-
-- **One list for both screens.** `multiplayer_lines` in `games/warcraft-3/common/multiplayer_options.h`: a line is words
-  over a group, a checkbox (a row of `options_controls`) or a note. A new setting is a row there, a line here and
-  `CVAR_UI` where its cvar is registered. In a game a line ends at about 36 letters, and the panel has room for one more
-  group.
-- **No FDF has the page.** `OptionsLine_BuildPage` copies the Gameplay page's title, words and checkboxes and spaces them
-  as that page spaces its own (`UI_TakePlace`). The main menu's is `OptionsGfx_BuildLines` (`options_graphics.c`, route
-  `menu_options_multiplayer`), the in-game one `EscBuildLines` (`hud_menu_video.c`, `wc3_menu_options_multiplayer`). The
-  tab's key is M in both.
-
-Tests: `t_options_multiplayer.c` (`tools/oww.py test wc3-engine 'wc3_options_multiplayer.*'`) checks the page's words,
-boxes and tab in a game, `multiplayer_page_says_who_sees_whose_plans` in `test_menu_options_layout.c` the main menu's.
+Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are gone: a slider at zero is the off switch.
+Game Port has its own code in `options_menu.c`, every other row is one of `options_controls[]`.
 
 ## The mix
 
@@ -270,14 +202,9 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
 
 ## Removed retail rows
 
-Retail rows that set nothing the engine has are hidden. Every Gameplay row is live and keeps its FDF place; the Sound
-page places its own rows with `UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)).
-
-The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
-the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
-then the seven popup rows at AnimQuality's pitch. A slider row hides its popup and lays a copy of retail's
-`SoundVolumeSlider`, as wide as the popup, over it. Mono Audio and Sound in Background are retail's `EnviroCheckBox`
-and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles and Unit Responses follow below them.
+Retail rows that set nothing the engine has are hidden. Every other Gameplay row is live and keeps its FDF place. The
+Sound page keeps retail's title only and has lines of its own ([the builder](options-pages.md#the-builder)): retail's
+stack a checkbox, a label and a slider for each volume, too tall for six of them.
 
 | Row | Why it is gone |
 |---|---|
@@ -285,27 +212,20 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 | Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
 | Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |
 | Sound Provider | Chose Miles, EAX or Dolby drivers; the SDL mixer is the only backend. Its cvar `s_provider` is deleted. Output Device replaces it. |
-| Environmental Effects | EAX reverb on a sound card; obsolete. Its frame carries Mono Audio. |
-| 3D Positional Audio | Hardware 3D audio; the mixer always pans and attenuates by position (`S_SpatializeChannel`). Its frame carries Sound in Background. |
+| Environmental Effects | EAX reverb on a sound card; obsolete. |
+| 3D Positional Audio | Hardware 3D audio; the mixer always pans and attenuates by position (`S_SpatializeChannel`). |
 
 ## In-game Options
 
-Each control's action names its cvar (`local_cvar_slider`, `local_cvar_popup`, `local_cvar_checkbox`), built from
-`options_controls` by `UI_SetGameMenuOptionsControl` (`hud_menu_gameplay.c`); the client shows and sets it, and Cancel
-restores it ([Server-authored cvar controls](architecture/client-windows.md#server-authored-cvar-controls)).
+How the dialog and its controls' actions work is in [In a game](options-pages.md#in-a-game). Its Gameplay page
+(`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the main menu's rows:
 
-The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the main menu's rows:
-
-- **Scroll sliders.** `MouseScrollSlider` and `KeyScrollSlider` carry `local_cvar_slider <cvar> 0:200 1:2600`, the main
-  menu's linear scale, so either screen shows what the other set.
-- **Disable Mouse Scroll** carries `local_cvar_checkbox cl_camera_edge_scroll 1 0`: checked stores 0.
 - **Checkboxes.** Enhanced Tooltips, Subgroup order modifier key, the Formation toggle and Always show Health Bars
   keep their places. Automatically Save Replays is a copy of Health Bars below it, its label `AUTOSAVE_REPLAY`
   (retail's main-menu string).
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
-  original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`; nothing hangs below
-  Difficulty, so the dialog keeps retail's height ([The Interface page](#the-interface-page)). In 1.29.2 at 800×600 (measured 2026-12-13), Sentinels, Rise of the Naga started
+  original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`. In 1.29.2 at 800×600 (measured 2026-12-13), Sentinels, Rise of the Naga started
   from Campaign on Hard shows `Difficulty: Hard` below Custom Keyboard Shortcuts. Loading Human02 with `-loadfile`
   hides the row ([#1014](https://github.com/saschb2b/open-work-work/issues/1014)), as does a melee
   game ([#706](https://github.com/saschb2b/open-work-work/issues/706)). The Campaign screen sets `wc3_campaign_launch`
@@ -342,23 +262,11 @@ seconds, 800x600):
 | `SetMapFlag(MAP_LOCK_SPEED, true)`, dragged to Slow | moves to Slow | 10 (still 2) | Fast |
 
 So the slider is a request the game may refuse: `MAP_LOCK_SPEED` refuses it and the slider stays where the player
-left it until the page opens anew. A LAN game was not measured; there the slider stays disabled and the command does
-nothing, since the host chose the speed for everyone in the lobby (`BZ_COMPAT_GUESS` in `hud_menu_speed.c`). Tests:
-`games/warcraft-3/game/tests/t_game_speed_menu.c` and `tests/test_net_window_command_slider.c`.
+left it until the page opens anew. A LAN game was not measured. There the slider is grey (`EscMenuSliderDisabledBorder`
+and `EscMenuSliderDisabledThumbButton` in `war3skins.txt`) and the command does nothing, since the host chose the speed
+for everyone in the lobby (`BZ_COMPAT_GUESS` in `hud_menu_speed.c`). Tests:
+`games/warcraft-3/game/tests/t_game_speed_menu.c`, `t_slider_track.c` and `tests/test_net_window_command_slider.c`.
 
-The Sound page (`hud_menu_sound.c`) offers the six sliders, Audio Mode, then the main menu's four checkboxes in its
-order: Mono Audio and Sound in Background (copies of retail's Environmental Effects and 3D Positional Audio boxes,
-relabelled), Subtitles and Unit Responses. The page is taller than retail's dialog by the two added rows
-(`hud.options_sound_grow`).
-Retail's SoundPanel stacks "checkbox, label, slider below" rows, too tall for six sliders, so the page is a copy of
-VideoPanel: its four labels and three copies at Lights' pitch, the first in Gamma's place. The copy is taken after the
-Video page added FPS Display and HDR below Occlusion, so `EscSoundClear` hides everything in it but the title and those
-labels, whatever it is called ([#3040](https://github.com/saschb2b/open-work-work/issues/3040)). Each control sits where the
-FDF puts a read-only value (`ResolutionValue`: right-aligned 0.216 from its label's left edge), so the column lines up
-whatever the labels say; labels stay short ("Master:") to clear it. A window resolves an anchor only to a shown frame
-written before it, so every control is copied after the label it hangs from, and the page replaces
-`EscMenuOptionsPanel_t.SoundPanel` (retail's is hidden).
-
-Tests: `games/warcraft-3/game/tests/t_options_gameplay.c` and `t_options_sound.c` (`tools/oww.py test wc3-engine
+Tests of the page: `games/warcraft-3/game/tests/t_options_gameplay.c` (`tools/oww.py test wc3-engine
 'wc3_options_*'`); the inverted checkbox in `tests/test_net_window_checkbox.c` (`tools/oww.py test core
-'net.window_cvar*'`).
+'net.window_cvar*'`). The other pages' are in [How the Options pages are built](options-pages.md#verification).
