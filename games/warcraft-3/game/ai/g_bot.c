@@ -2275,27 +2275,10 @@ void G_BotUpdateDefendPlayer(player_t *player) {
     }
 }
 
-static void G_BotHeroChooseSkill(bot_t *bot, edict_t *hero) {
-    int32_t skill = 0;
-    if (!bot || !bot->vm || !bot->hero_levels || !hero || !G_BotUnitAlive(hero) ||
-        hero->s.player != PLAYER_NUM(bot->player) || !G_UnitIsHero(hero) || !hero->unit_state->hero.skillpoints) return;
-    bot->hero_id = hero->class_id;
-    bot->hero_level = hero->unit_state->hero.level;
-    if (jass_evaluateplayerinteger(bot->vm, bot->hero_levels, bot->player, &skill) && skill > 0)
-        (void)G_HeroLearnSkill(hero, jass_rawcode_swap((uint32_t)skill)); /* scripts return the big-endian rawcode */
-    bot->hero_id = 0;
-    bot->hero_level = 0;
-}
-
-void G_BotHeroLevelUp(edict_t *hero) {
-    bot_t *bot = hero && hero->s.player < MAX_PLAYERS ? G_BotState(hero->s.player) : NULL;
-    G_BotHeroChooseSkill(bot, hero);
-}
-
 void G_BotUnitReady(edict_t *unit) {
     bot_t *bot = unit && unit->s.player < MAX_PLAYERS ? G_BotState(unit->s.player) : NULL;
     G_BotApplyRepairToUnit(bot, unit);
-    if (G_UnitIsHero(unit)) G_BotHeroChooseSkill(bot, unit);
+    if (G_UnitIsHero(unit)) G_BotHeroSkills(unit);
     G_BotSendHome(unit);
 }
 

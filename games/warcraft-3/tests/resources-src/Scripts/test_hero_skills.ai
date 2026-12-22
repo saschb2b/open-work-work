@@ -1,0 +1,48 @@
+// tools/parity/probes/ai-hero-skills.ai on the minimal common.ai. Its lumber tells the test how often the callback was
+// asked and for which level last.
+native CreateGroup takes nothing returns group
+native DestroyGroup takes group whichGroup returns nothing
+native GroupRemoveUnit takes group whichGroup, unit whichUnit returns nothing
+native GroupEnumUnitsOfPlayer takes group whichGroup, player whichPlayer, boolexpr filter returns nothing
+constant native FirstOfGroup takes group whichGroup returns unit
+native SelectHeroSkill takes unit whichHero, integer abilcode returns nothing
+
+globals
+    integer asked = 0
+endglobals
+
+function own takes integer id returns unit
+    local group g = CreateGroup()
+    local unit u
+    call GroupEnumUnitsOfPlayer(g, Player(GetAiPlayer()), null)
+    loop
+        set u = FirstOfGroup(g)
+        exitwhen u == null or GetUnitTypeId(u) == id
+        call GroupRemoveUnit(g, u)
+    endloop
+    call DestroyGroup(g)
+    return u
+endfunction
+
+function pick takes nothing returns integer
+    local integer level = GetHeroLevelAI()
+    set asked = asked + 1
+    call SetPlayerState(Player(GetAiPlayer()), PLAYER_STATE_RESOURCE_LUMBER, 100 * asked + level)
+    if GetHeroId() == 'Hpal' then
+        if level == 6 then
+            return 'AHre'
+        elseif level == 2 or level == 4 then
+            return 'AHds'
+        endif
+        return 'AHhb'
+    elseif GetHeroId() == 'Hmkg' then
+        call SelectHeroSkill(own('Hmkg'), 'AHtb')
+        return 'AHtb'
+    endif
+    return 0
+endfunction
+
+function main takes nothing returns nothing
+    call SetHeroLevels(function pick)
+    call Sleep(1000.0)
+endfunction

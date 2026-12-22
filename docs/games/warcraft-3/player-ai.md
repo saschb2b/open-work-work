@@ -350,9 +350,17 @@ This phase is not part of Human02's definition of done.
 Full multiplayer melee AI is tracked by [upstream OpenRealm issue #215](https://github.com/corepunch/open-realm/issues/215). A two-player
 Booty Bay lobby with an Orc computer slot reaches `MeleeStartingAI`, starts the unchanged `Scripts/orc.ai`, and uses the
 same per-player VM as campaign AI. The first confirmed melee-only registration is `SetHeroLevels(function SkillArrays)`:
-the callback is retained as VM-owned bot policy rather than eagerly called during `StandardAI` startup. When an AI-owned
-Hero gains a level, the callback is evaluated synchronously once per crossed level with `GetHeroId()` and
-`GetHeroLevelAI()` set for that Hero/level; its returned ability rawcode enters ordinary `G_HeroLearnSkill` validation.
+the callback is retained as VM-owned bot policy rather than eagerly called during `StandardAI` startup. When a computer's
+Hero comes into play or has gained levels, all of them, the callback is asked for a skill (`G_BotHeroSkills`,
+`ai/g_bot_hero.c`), and again as long as the Hero has a point left and the last question took one, by its answer or by a
+`SelectHeroSkill` of its own. Both go through ordinary `G_HeroLearnSkill` validation. `GetHeroLevelAI()` is the level the
+next point stands for, the Hero's level minus its points plus one. So a script whose Hero could not learn the skill it
+named is asked for that same level again at the next one. Ours asked once a level gained and always for that level.
+
+`tools/parity/probes/ai-hero-skills.j` measures this in 1.29.2 with a Hero from an Altar and two from the map, gaining one
+level and three, and ours matches all 11 rows. `tools/parity/probes/ai-stock-heroes.j` shows the same for `human.ai`: its
+Hero had no point left at level 1 and at level 5. AMAI's notes say that the Heroes of 1.29 to 1.32.8 learn no skills,
+which these scenes do not show (#2139).
 
 Which heroes a melee computer trains is `common.ai`'s `PickMeleeHero`: it draws among four heroes per race when
 `VersionCompatible(VERSION_FROZEN_THRONE)` and among the first three otherwise, so the Blood Mage, Shadow Hunter,

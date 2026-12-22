@@ -1,0 +1,43 @@
+// Imported by ai-hero-skills.j. Its lumber tells the map how often the callback was asked and for which level last.
+globals
+    integer asked = 0
+endglobals
+
+function own takes integer id returns unit
+    local group g = CreateGroup()
+    local unit u
+    call GroupEnumUnitsOfPlayer(g, ai_player, null)
+    loop
+        set u = FirstOfGroup(g)
+        exitwhen u == null or GetUnitTypeId(u) == id
+        call GroupRemoveUnit(g, u)
+    endloop
+    call DestroyGroup(g)
+    return u
+endfunction
+
+function pick takes nothing returns integer
+    local integer level = GetHeroLevelAI()
+    set asked = asked + 1
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, 100 * asked + level)
+    if GetHeroId() == 'Hpal' then
+        if level == 6 then
+            return 'AHre'
+        elseif level == 2 or level == 4 then
+            return 'AHds'
+        endif
+        return 'AHhb'
+    elseif GetHeroId() == 'Hmkg' then
+        call SelectHeroSkill(own('Hmkg'), 'AHtb')
+        return 'AHtb'
+    endif
+    return 'AHbz'
+endfunction
+
+function main takes nothing returns nothing
+    call InitAI()
+    call SetHeroLevels(function pick)
+    loop
+        call Sleep(1.0)
+    endloop
+endfunction

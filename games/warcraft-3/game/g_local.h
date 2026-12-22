@@ -3532,7 +3532,7 @@ void G_BotRecycleGuardPosition(edict_t *);
 void G_BotRemoveAllGuardPositions(player_t *);
 void G_BotFillGuardPosts(player_t *);
 void G_BotReturnGuardPosts(player_t *);
-void G_BotHeroLevelUp(edict_t *);
+void G_BotHeroSkills(edict_t *); /* g_bot_hero.c */
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 bool G_BotGatherer(edict_t *, edict_t *target);
