@@ -512,12 +512,11 @@ uint32_t AttackMoveKill(jass_t *j) {
 }
 
 /* AttackMoveXY is AttackMoveKill for a point: u08x02.ai sends Illidan's group to a town slot with it, then waits
- * on CaptainAtGoal. common.ai declares whole world units. Like the other assault orders it leaves a retreating
- * captain alone. */
+ * on CaptainAtGoal. common.ai declares whole world units. Like the other assault orders it calls a retreating captain
+ * back in 1.29.2 (ai-captain-next.j); ours left it alone. */
 uint32_t AttackMoveXY(jass_t *j) {
-    player_t *player = jass_getcontext(j)->playerState;
     int32_t x = jass_checkinteger(j, 1), y = jass_checkinteger(j, 2);
-    if (!G_BotCaptainRetreating(player)) G_BotCaptainAttack(player, (float)x, (float)y);
+    G_BotCaptainAttack(jass_getcontext(j)->playerState, (float)x, (float)y);
     return 0;
 }
 

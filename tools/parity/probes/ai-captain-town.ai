@@ -1,0 +1,27 @@
+// Imported by ai-captain-town.j. No SetCaptainHome. InitAI is left out because its StopGathering makes new units walk
+// home by themselves.
+function main takes nothing returns nothing
+    local integer c
+    local real x
+    local real y
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    set x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call CreateCaptains()
+                call InitAssault()
+                call AddAssault(1, 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(x - 2300.0, y + 450.0)
+            elseif c == 3 then
+                call CaptainGoHome()
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

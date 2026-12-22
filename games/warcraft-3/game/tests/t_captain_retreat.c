@@ -12,9 +12,10 @@
 #define CR_FRAMES 600 // frames; 60 s, past 1.29.2's mid-fight retreat against five 25 s after the first hit
 
 /* What one fight showed: the frames from the first hit one of its Footmen took to the captain's turn home (-1 when it
- * fought on, -2 when it turned before any hit), and where it sent its Footmen. */
+ * fought on, -2 when it turned before any hit), the enemies left then (none after a fight it won, which 1.29.2's
+ * captain leaves with CaptainRetreating true as well), and where it sent its Footmen. */
 typedef struct {
-    int after_hit;
+    int after_hit, left;
     vec2_t walk_to;
 } crResult_t;
 
@@ -40,6 +41,7 @@ static crResult_t cr_fight(int foes, int creeps) {
         if (first_hit < 0 && cr_hit(captain)) first_hit = frame;
         if (captain->state != BOT_CAPTAIN_RETREATING) continue;
         result.after_hit = first_hit < 0 ? -2 : frame - first_hit;
+        FILTER_EDICTS(ent, ent->s.player == CAPT_FOE && G_BotUnitAlive(ent) && (ent->svflags & SVF_MONSTER)) result.left++;
         /* units[0] may already be dead when mid-fight losses trigger retreat; read a living member's home waypoint. */
         FOR_EACH_ARRAY(edict_t *, member, captain->units)
             if (!M_IsDead(*member) && (*member)->goalentity) { result.walk_to = (*member)->goalentity->s.origin2; break; }
@@ -66,17 +68,23 @@ TEST(wc3_captain_retreat, even_odds_and_a_half_turn_home_at_the_first_hit) {
 
 /* Against five it fights on at first and turns home once losses tip the sums (1.29.2: 831 vs 1374 life, 25 s in). */
 TEST(wc3_captain_retreat, five_turn_home_mid_fight) {
-    T_ASSERT(cr_fight(5, 0).after_hit > 50);
+    crResult_t result = cr_fight(5, 0);
+    T_ASSERT(result.after_hit > 50);
+    T_ASSERT(result.left > 1);
 }
 
 /* Two idle creeps near the fight do not count: against five with two Murlocs about 1000 away 1.29.2 fought on at
  * the first hits, where counting them would have tipped the sums. */
 TEST(wc3_captain_retreat, idle_creeps_near_the_fight_do_not_count) {
-    T_ASSERT(cr_fight(5, 2).after_hit > 50);
+    crResult_t result = cr_fight(5, 2);
+    T_ASSERT(result.after_hit > 50);
+    T_ASSERT(result.left > 1);
 }
 
-/* Against three Footmen it fights on. */
+/* Against three Footmen it fights on until none is left. */
 TEST(wc3_captain_retreat, outnumbering_its_foe_fights_on) {
-    T_EQ(cr_fight(3, 0).after_hit, -1);
+    crResult_t result = cr_fight(3, 0);
+    T_ASSERT(result.after_hit > 50);
+    T_EQ(result.left, 0);
 }
 #endif

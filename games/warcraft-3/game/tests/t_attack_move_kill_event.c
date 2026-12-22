@@ -140,19 +140,23 @@ TEST(wc3_attack_move_kill_event, publishes_each_live_members_point_order_before_
     T_ASSERT(S_AttackMoveWalking(scene.second));
     T_EQ(G_GetCurrentOrderId(scene.first), G_OrderId("AImove"));
     T_EQ(G_GetCurrentOrderId(scene.second), G_OrderId("AImove"));
-    T_NULL(scene.dead->goalentity);
+    T_NULL(scene.dead->orders->attackmove_waypoint);
     captain_kill_expect(1);
 
     scene.player->stats[PLAYERSTATE_RESOURCE_LUMBER] = 4;
     G_BotAttackMoveKill(scene.player, NULL);
     scene.target->health.value = 0.0f;
     G_BotAttackMoveKill(scene.player, scene.target);
-    scene.target->health.value = 500.0f;
-    scene.captain->state = BOT_CAPTAIN_RETREATING;
-    G_BotAttackMoveKill(scene.player, scene.target);
     G_RunEvents();
     jass_runevents(level.vm);
     captain_kill_expect(1);
+
+    /* 1.29.2's AttackMoveKill turns a retreating group round (#2139). */
+    scene.target->health.value = 500.0f;
+    scene.captain->state = BOT_CAPTAIN_RETREATING;
+    G_BotAttackMoveKill(scene.player, scene.target);
+    captain_kill_expect(2);
+    T_NULL(scene.dead->orders->attackmove_waypoint);
 }
 
 TEST(wc3_attack_move_kill_event, the_callback_can_replace_the_first_members_order) {

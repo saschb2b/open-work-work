@@ -225,11 +225,11 @@ Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include li
 
 `AddDefenders(qty, id)` idempotently fills the defense captain from live, completed, owned units of the requested type without stealing members already assigned to either captain. `common.ai` separately owns the production request; the boolean result reports whether the requested roster quantity is currently satisfied. A bounded ROC Human02 run now passes defender assignment and reports `FillGuardPosts` as the next unresolved native.
 
-`InitAssault` starts a fresh forming attack captain without disturbing the defense roster. Each `AddAssault(qty, id)` adds that request to the captain's desired total and idempotently reserves live, completed, owned units of the requested type without stealing defense members; its boolean result reports whether that typed request is currently filled. This matches `FormGroup`, which rebuilds the roster on every retry before testing captain fullness and readiness.
+`InitAssault` forgets the script's requests and leaves the attack captain, its group, its march and the defense roster alone ([measured](player-ai-captain-walk.md#what-its-natives-change)). Each `AddAssault(qty, id)` adds that request to the captain's desired total, counts the units of the type the captain already leads and then takes free ones, never a defense member; its boolean result reports whether that typed request got its units. `FormGroup` repeats both on every retry before testing captain fullness and readiness.
 
-`CaptainGroupSize`, `CaptainIsEmpty`, and `CaptainIsFull` inspect the attack captain and count only live roster members. Fullness compares that count with the accumulated desired total; a fresh zero-desire captain is therefore both empty and full, allowing Blizzard's zero-unit formation path to complete. Dead and removed members remain harmless stale references until the next `InitAssault` rebuild.
+`CaptainGroupSize` and `CaptainIsEmpty` count the attack captain's living members. `CaptainIsFull` is true when every `AddAssault` since the last `InitAssault` got its units, so a captain without requests is both empty and full, which lets Blizzard's zero-unit formation path complete, and later losses change nothing. A removed member leaves the roster in the next frame, a dead one once its corpse is gone.
 
-`SuicidePlayer(target, check_full)` launches the live attack captain against the target player's valid, visible units, falling back to the bot's staged point when no target is visible. Hidden live units are excluded before nearest-target selection; `S_AttackCanTarget` also rejects hidden targets, so both selection and ordinary order validation enforce player-relative invisibility. With `check_full`, an undersized captain remains forming and returns false so `common.ai` can retry. Once the deadline permits a partial wave, the same native launches any live roster members, records the staged goal when available, marks the captain active, and returns true. `wc3_bot.suicide_player_skips_nearest_hidden_target_for_visible_enemy` covers a hidden nearer enemy and a farther visible enemy; removing the visibility predicate makes it fail by selecting the hidden unit.
+`SuicidePlayer(target, check_full)` sends the attack captain and its whole group at the target player's visible unit or building nearest to the captain, by way of the bot's staged point, or to that point alone when nothing is visible. Hidden live units are excluded before nearest-target selection. With `check_full`, an undersized captain is not sent and the native returns false so `common.ai` can retry. Once the deadline permits a partial wave, the same native sends any living members, marks the captain active, and returns true. `wc3_bot.suicide_player_skips_nearest_hidden_target_for_visible_enemy` covers a hidden nearer enemy and a farther visible enemy; removing the visibility predicate makes it fail by selecting the hidden unit.
 
 ### Captain Readiness Provenance
 
@@ -514,7 +514,7 @@ riders that already exist to its melee waves and never researches it, so a melee
 - counts the player's live, finished `make` units, and the pairs already walking to each other
   (`S_CoupleApproach`); the shortfall to `qty` is how many pairs it may still order;
 - takes each free `a` unit with its nearest free `b` unit. Free means live, finished, not fighting, not already under a
-  couple order, and not a member of an attack wave that has left (captain `ACTIVE` or `RETREATING`); a wave still
+  couple order, and not a member of an attack wave that has left (its captain is not at rest); a wave still
   forming at home and the defense captain's units may mount, which is what makes a defender rider out of the
   defender Archer and Hippogryph;
 - finds the couple ability from the units themselves (`G_BotFindAbility` over the type's `abilList`, added abilities
@@ -1174,34 +1174,32 @@ this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than r
 
 The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
 (`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
-damage), while the captain is `BOT_CAPTAIN_ACTIVE` and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
+damage), while the captain is sent out or on its way back and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
 power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
 times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
 event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
 and with no persistence delay ([measured](player-ai-captain-measured.md#group-retreat)). Retreat clears
-live members' combat targets, sends them toward the authored attack-captain `home`, suppresses
-`AttackMoveKill`/`SuicidePlayer`/`SuicideUnit` assault refreshes, and returns the captain to `BOT_CAPTAIN_IDLE` once every
-surviving member is home (or the roster is empty).
+live members' combat targets and sends them toward the attack captain's `home`. It ends when the captain itself, running
+ahead of its group, is within 500 of that home, or when the script sends it out again
+([the captain's walk](player-ai-captain-walk.md)).
 
-An attack captain sent at a goal (goal not its home) walks home in the frame the last hostile fighting unit near its
-group dies (`G_BotCaptainKilled`, `g_bot_captain.c`, hooked in `unit_die`), as 1.29.2 does without a `CaptainGoHome`
+An attack captain sent at a goal runs home in the frame its last enemy there dies (`G_BotCaptainKilled`,
+`g_bot_captain.c`, hooked in `unit_die`), with `CaptainRetreating` true, as 1.29.2 does without a `CaptainGoHome`
 call ([measured](player-ai-captain-measured.md#home-after-a-cleared-goal), #1622).
 
-`InitAssault` rebuilds the attack captain's roster and keeps its home (`G_BotCaptainReset`, `g_bot_captain.c`): a
-script calls `SetCaptainHome` once and `InitAssault` before each wave, and 1.29.2 sends each wave back to that home. A
+A script calls `SetCaptainHome` once and `InitAssault` before each wave, so `InitAssault` keeps the home. A
 memset there once sent every retreat to map (0, 0) (#1621).
 
 The following values are deliberately `BZ_COMPAT_GUESS` because retail exposes the policy/state but not its internal
 battle-strength formula: nearby enemies are collected within 1200 world units of a captain member, Neutral Hostile
-creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); unit power is authored
-unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one unit type); and home
-arrival uses a 128-world-unit tolerance. These constants are isolated in `g_bot_captain.c` and `g_bot.c`. Do not replace the comparison with
+creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); and unit
+power is authored unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one
+unit type). These constants are isolated in `g_bot_captain.c`. Do not replace the comparison with
 `CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately from `CaptainRetreating()`, proving
 they are distinct escape conditions.
 
 With this lifecycle, every `common.ai` native in the previously inventoried stock melee-AI reachable set has a callback and
-the captain-retreat query has a real state producer. Exact retail disadvantage scoring and retreat-home tolerance still need
-direct capture; the state-machine boundary no longer depends on those guesses.
+the captain-retreat query has a real state producer. Exact retail disadvantage scoring still needs direct capture.
 
 1.29.2's retreat, its walk home after a cleared goal and its order events are measured in
 [attack captain and allied defence, measured](player-ai-captain-measured.md) (#1621, #1622, #1623).
@@ -1214,14 +1212,11 @@ current order, with the destination in the event point. In the seated 1.29.2 con
 point at (100, -340) during the direct call ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 In stock `common.ai`, `AttackMoveKillA` calls the native once, then
 `CommonSleepUntilTargetDead` calls it again after each three-second `SuicideSleep`, so a moving target is refreshed by the
-script rather than by a second C-side pursuit scheduler. Null/dead targets and empty assault rosters are no-ops. The native
-does not form the captain; `InitAssault`/`AddAssault`/`FormGroup` remain responsible for roster formation.
+script rather than by a second C-side pursuit scheduler. A null or dead target is a no-op. An empty captain goes there alone.
+The native does not form the captain; `InitAssault`/`AddAssault`/`FormGroup` remain responsible for roster formation.
 
-Retail-facing documentation also describes an attack-location minimap signal and the surviving group returning after the
-target dies. The generic `SetGroupsFlee` retreat lifecycle now consumes captain `home`, but a target simply dying does not
-automatically trigger retreat/return-home unless the flee policy has already entered `BOT_CAPTAIN_RETREATING`. The exact
-`AttackMoveKill`-specific post-kill return and minimap-signal policy remain unrecovered; do not emulate either by changing
-generic attack-move behavior.
+The captain waits beside a living target and turns home once it is dead ([its walk](player-ai-captain-walk.md#in-a-fight)).
+Retail-facing documentation also describes an attack-location minimap signal, which ours does not send.
 
 #### Multiplayer Test Map
 

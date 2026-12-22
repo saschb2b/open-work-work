@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_captain_fixture.h"
+#include "ai/bot_captain.h"
 
 /* The same listeners see direct and acquired attacks. A nested move from the unit callback must win. */
 static char const ctl_script[] =
@@ -72,6 +73,7 @@ static void ctl_loss(bool last, bool direct, int redirect) {
         unit->unit_state->attack_backswing_end_time = level.time + FRAMETIME;
     }
     T_ASSERT(unit->goalentity == foe);
+    G_BotCaptainWalk(&level.bots[CAPT_BOT]); /* its look: the captain has the foe, as in the measured scene */
     G_RunEventsNow();
     jass_pushfunction(level.vm, jass_functionbyname(level.vm, "Lose"));
     jass_pushlighthandle(level.vm, unit, "unit");

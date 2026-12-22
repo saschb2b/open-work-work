@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "ai/bot_captain.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_release.h"
 #include "ai/bot_save.h"
@@ -18,14 +19,12 @@
 #define BOT_MINE_FACE_REACH 2.0f // ratio to a mine's nearest ground; BZ_COMPAT_GUESS: a square footprint's face is up to
                                  // sqrt(2) as far, plus cell rounding; tells the mine's own face from ground past trees
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
-#define BOT_INJURED_HEALTH_FRACTION 0.5f // retail AI Editor: units below 50% life are treated as injured
 #define BOT_TOWERED_BASE_RADIUS 1024.0f // world units; BZ_COMPAT_GUESS: exact retail IsTowered base-proximity radius is unknown
 #define BOT_TOWERED_GUARD_RADIUS 1024.0f // world units; BZ_COMPAT_GUESS: exact retail IsTowered tower-proximity radius is unknown
 #define BOT_MEGA_DEFENDER_RADIUS 1200.0f // world units; BZ_COMPAT_GUESS: exact retail mega-target protection radius is unknown
 #define BOT_CREEP_CAMP_RADIUS 600.0f // world units; BZ_COMPAT_GUESS: exact retail creep-camp grouping radius is unknown
 #define BOT_ENEMY_BASE_SEARCH_DELAY_MS 1000u // milliseconds; BZ_COMPAT_GUESS: exact retail asynchronous discovery latency is unknown
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
-#define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
@@ -134,7 +133,6 @@ bot_t *G_BotState(uint32_t player) {
 }
 
 static int32_t G_BotTownCount(player_t *);
-static void G_BotTownHome(bot_t *);
 
 #ifdef WC3_TRACE_AI
 static int32_t G_BotTracePlayer(jass_t *vm) {
@@ -309,7 +307,6 @@ static bool G_BotIsHostile(player_t *, edict_t *);
 static void G_BotClearCaptains(bot_t *bot) {
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
         if (bot->captains[i].units) gi.MemFree(bot->captains[i].units);
-        if (bot->captains[i].routes) gi.MemFree(bot->captains[i].routes);
         memset(bot->captains + i, 0, sizeof(bot->captains[i]));
     }
 }
@@ -1394,21 +1391,26 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     }
     while (peons-- > 0) {
         edict_t *best = NULL;
+        bool best_led = false;
         /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
          * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
-         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. A captain's units stay with the captain,
-         * as undead.ai splits its Ghouls into those of the attack wave and those on wood. */
+         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. */
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
             !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) &&
-            !G_BotHarvesterReserved(bot, unit) && G_BotUnitFree(bot, unit)) {
+            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, unit)) {
+            bool const led = G_BotCaptainLeads(bot, BOT_CAPTAIN_ATTACK, unit);
             /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
              * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
-             * worker nearest the town went first. */
-            if (!best || unit->serial > best->serial) best = unit;
+             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of no captain before the others. */
+            if (!best || (led == best_led ? unit->serial > best->serial : best_led)) best = unit, best_led = led;
         }
         if (!best) return;
+        /* Fix (#2139): the attack captain's units stayed with it. 1.29.2's pass for more Ghouls than were free took all
+         * three of the group back to the trees (ai-captain-wood.j), which is how undead.ai gets those it no longer
+         * asks AddAssault for. */
+        if (best_led) G_BotLeaveCaptains(best);
         G_BotReserveHarvester(bot, best);
         /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
         if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
@@ -1431,6 +1433,9 @@ void G_BotCreateCaptains(player_t *player) {
     bot->threat.captains = true;
     /* common.ai recreates the captains after startup, which erased the destination of every new unit. */
     if (bot->vm) G_BotTownHome(bot);
+    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+    captain->goal = captain->home;
+    captain->fresh = captain->home_valid;
 }
 
 /* Captain members remain in TownCount, so common.ai adds this count when requesting their replacements. */
@@ -1456,247 +1461,6 @@ bool G_BotCaptainInCombat(player_t *player, bool attack) {
     return false;
 }
 
-/* Every member walks to the captain's home at once (G_BotCaptainHit decides when). */
-void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
-    edict_t *waypoint = NULL;
-    if (!captain) return;
-    captain->state = BOT_CAPTAIN_RETREATING;
-    captain->goal = captain->home;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        bool already_returning;
-        if (!G_BotUnitAlive(*member)) continue;
-        unit_leavecombat(*member);
-        already_returning = (*member)->currentmove && (*member)->currentmove->proc == CAbilityMove &&
-            (*member)->goalentity && (*member)->goalentity->inuse &&
-            Vector2_distance(&(*member)->goalentity->s.origin2, &captain->home) <= 1.0f;
-        if (already_returning) continue;
-        if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
-        order_move(*member, waypoint);
-        G_PublishIssuedPointOrder(*member, G_OrderId("move"), &captain->home, (*member)->s.player, "move"); /* #1623 */
-    }
-}
-
-static void G_BotCaptainUpdateRetreat(botCaptain_t *captain) {
-    edict_t *waypoint = NULL;
-    bool any = false, all_home = true;
-    if (!captain) return;
-
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        edict_t *unit = *member;
-        if (!G_BotUnitAlive(unit)) continue;
-        any = true;
-        unit_leavecombat(unit);
-        if (Vector2_distance(&unit->s.origin2, &captain->home) <= BOT_GROUP_FLEE_HOME_RADIUS) continue;
-        all_home = false;
-        if (!unit->currentmove || unit->currentmove->proc != CAbilityMove ||
-            !unit->goalentity || !unit->goalentity->inuse ||
-            Vector2_distance(&unit->goalentity->s.origin2, &captain->home) > 1.0f) {
-            unit_leavecombat(unit);
-            if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
-            order_move(unit, waypoint);
-            G_PublishIssuedPointOrder(unit, G_OrderId("move"), &captain->home, unit->s.player, "move"); /* #1623 */
-        }
-    }
-
-    if (!any || all_home) {
-        captain->state = BOT_CAPTAIN_IDLE;
-        captain->goal = captain->home;
-    }
-}
-
-/* SetGroupsFlee is engine policy, while stock common.ai only observes the result through CaptainRetreating(). The turn
- * home is decided on a member's hit (G_BotCaptainHit, g_bot_captain.c); each frame walks a retreating group home. */
-void G_BotUpdateGroupFlee(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING)
-        G_BotCaptainUpdateRetreat(bot->captains + BOT_CAPTAIN_ATTACK);
-}
-
-/* common.ai repeatedly calls AttackMoveKill while its selected target lives.
- * Issue an attack-move for the current assault captain toward the target's
- * current position; the script's three-second loop refreshes moving targets.
- * This deliberately does not implement the lower-confidence retail minimap
- * signal or post-kill return-home behavior. */
-void G_BotAttackMoveKill(player_t *player, edict_t *target) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    edict_t *waypoint;
-    bool any = false;
-
-    if (!bot || !G_BotUnitAlive(target)) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    if (captain->state == BOT_CAPTAIN_RETREATING) return;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member)) { any = true; break; }
-    if (!any) return;
-
-    captain->goal = target->s.origin2;
-    captain->state = BOT_CAPTAIN_ACTIVE;
-    waypoint = Waypoint_addShared(&captain->goal);
-    if (!waypoint) return;
-    uint32_t const order = G_OrderId("AImove");
-    bool published = false;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        edict_t *unit = *member;
-        if (!G_BotUnitAlive(unit) || S_SpellIsChanneling(unit) || S_GoldMineWorkerIsInside(unit)) continue;
-        order_attackmove(unit, waypoint);
-        G_PublishIssuedPointOrder(unit, order, &captain->goal, unit->s.player, "AImove");
-        published = true;
-    }
-    /* Retail runs the triggers before the AI call returns (#1734). Dispatch after walking the mutable roster. */
-    if (published) G_RunEventsNow();
-}
-
-/* Script formation retries rebuild only the assault roster; the defense captain remains independent. */
-void G_BotInitAssault(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    if (!bot) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    /* Was a memset that also cleared the script's SetCaptainHome, so a retreat walked to (0, 0) (#1621). */
-    G_BotCaptainReset(captain);
-#ifdef WC3_DEBUG_AI
-    fprintf(stderr, "WC3_DEBUG_AI assault init player=%u\n", PLAYER_NUM(player));
-#endif
-}
-
-static void G_BotCaptainAdd(botCaptain_t *captain, edict_t *unit) {
-    uint32_t count = ARRAY_COUNT(captain->units);
-    edict_t * *units = gi.MemAlloc((count + 1) * sizeof(*units));
-    if (count) memcpy(units, captain->units, count * sizeof(*units));
-    if (captain->units) gi.MemFree(captain->units);
-    captain->units = units; ARRAY_COUNT(captain->units) = count + 1; captain->units[count] = unit;
-}
-
-/* Persistent defender requests are totals by type: repeated AddDefenders calls reconcile
- * the same desired count instead of consuming additional units. */
-static bool G_BotCaptainFill(player_t *player, botCaptainType_t type, int32_t qty, uint32_t class_id) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    int32_t have = 0;
-    if (!bot || qty <= 0 || !class_id) return qty <= 0;
-    captain = bot->captains + type;
-    FOR_EACH_ARRAY(edict_t *, unit, captain->units)
-        if (G_BotUnitAlive(*unit) && (*unit)->class_id == class_id) have++;
-    FILTER_EDICTS(unit, have < qty && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && G_BotUnitFree(bot, unit)) {
-        G_BotCaptainAdd(captain, unit); have++;
-    }
-    return have >= qty;
-}
-
-/* AddAssault is additive per common.ai harass entry, not a per-type total. SetAssaultGroup
- * intentionally allows duplicate entries (Interleave helpers can emit them), and FormGroup
- * calls AddAssault once for each entry. Each call therefore consumes up to qty additional
- * eligible units of that type while returning whether the whole entry was satisfied. */
-static bool G_BotCaptainTakeAssault(player_t *player, int32_t qty, uint32_t class_id) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    int32_t added = 0;
-    if (!bot || qty <= 0 || !class_id) return qty <= 0;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    FILTER_EDICTS(unit, added < qty && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        unit->class_id == class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && G_BotUnitFree(bot, unit)) {
-        G_BotCaptainAdd(captain, unit); added++;
-    }
-    return added >= qty;
-}
-
-bool G_BotAddAssault(player_t *player, int32_t qty, uint32_t class_id) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    bool ready;
-    if (bot && qty > 0 && class_id) bot->captains[BOT_CAPTAIN_ATTACK].desired += qty;
-    ready = G_BotCaptainTakeAssault(player, qty, class_id);
-#ifdef WC3_DEBUG_AI
-    fprintf(stderr, "WC3_DEBUG_AI assault add player=%u qty=%d id=%.4s ready=%d size=%u desired=%d\n",
-        player ? PLAYER_NUM(player) : MAX_PLAYERS, qty, (cstring_t)&class_id, ready,
-        G_BotCaptainGroupSize(player), bot ? bot->captains[BOT_CAPTAIN_ATTACK].desired : 0);
-#endif
-    return ready;
-}
-
-uint32_t G_BotCaptainGroupSize(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    uint32_t count = 0;
-    if (!bot) return 0;
-    FOR_EACH_ARRAY(edict_t *, unit, bot->captains[BOT_CAPTAIN_ATTACK].units)
-        if (G_BotUnitAlive(*unit)) count++;
-    return count;
-}
-
-bool G_BotCaptainIsFull(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    return bot && G_BotCaptainGroupSize(player) >= bot->captains[BOT_CAPTAIN_ATTACK].desired;
-}
-
-/* CaptainRetreating is a query over the assault captain's engine-owned state.
- * Stock common.ai uses it to stop waiting on an attack wave once the engine has
- * begun a group retreat. Do not infer or initiate retreat here: G_BotCaptainHit (g_bot_captain.c) owns it. */
-bool G_BotCaptainRetreating(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    return bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING;
-}
-
-static bool G_BotUnitInjured(edict_t const *unit) {
-    return unit && unit->health.max_value > 0.0f &&
-        unit->health.value < unit->health.max_value * BOT_INJURED_HEALTH_FRACTION;
-}
-
-/* RemoveInjuries operates on the assault captain before a new melee wave is formed.
- * Retail AI Editor documentation defines injured as below 50% life and describes
- * these units as being sent home (or to a healing fountain). Open Work Work does not yet
- * have a recovered healing-site chooser, so use the player's primary town hall
- * as the deterministic retreat point and keep that destination policy isolated here. */
-void G_BotRemoveInjuries(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    edict_t *town;
-    uint32_t write = 0;
-    if (!bot) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    town = G_BotMainHall(player);
-    FOR_LOOP(read, ARRAY_COUNT(captain->units)) {
-        edict_t *unit = captain->units[read];
-        if (!G_BotUnitAlive(unit)) continue;
-        if (G_BotUnitInjured(unit)) {
-            /* BZ_COMPAT_GUESS: retail may prefer a nearby Fountain of Health or a
-             * captain-home point. Until that selector exists, return to the main
-             * town, falling back to the captain home when no town exists. */
-            if (town || captain->home.x != 0.0f || captain->home.y != 0.0f)
-                order_move(unit, Waypoint_addShared(town ? &town->s.origin2 : &captain->home));
-            continue;
-        }
-        captain->units[write++] = unit;
-    }
-    ARRAY_COUNT(captain->units) = write;
-}
-
-static bool G_BotUnitSiege(edict_t const *unit) {
-    if (!unit) return false;
-    /* BZ_COMPAT_GUESS: common.ai exposes RemoveSiege but Blizzard does not document
-     * the native's internal classifier. Stock WC3 siege engines author their combat
-     * profile with the siege attack type, so use either active attack slot's authored
-     * ATK_SIEGE value rather than a hard-coded unit rawcode list. */
-    return unit->unit_state->attack1.type == ATK_SIEGE || unit->unit_state->attack2.type == ATK_SIEGE;
-}
-
-/* InitMeleeGroup calls RemoveSiege before building the next assault specification.
- * Keep this native limited to attack-captain roster cleanup: siege units remain live,
- * owned world entities and may be managed separately by the AI's artillery policy. */
-void G_BotRemoveSiege(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    uint32_t write = 0;
-    if (!bot) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    FOR_LOOP(read, ARRAY_COUNT(captain->units)) {
-        edict_t *unit = captain->units[read];
-        if (!G_BotUnitAlive(unit) || G_BotUnitSiege(unit)) continue;
-        captain->units[write++] = unit;
-    }
-    ARRAY_COUNT(captain->units) = write;
-}
-
 /* Blizzard scores heroes and ordinary units separately so one healthy category cannot hide the other's losses. */
 int32_t G_BotCaptainReadiness(player_t *player, bool mana) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -1712,10 +1476,6 @@ int32_t G_BotCaptainReadiness(player_t *player, bool mana) {
     /* The original fixed-real divider defines equal operands, including 0/0, as 1.0. */
     FOR_LOOP(i, 2) cur[i] = cur[i] == max[i] ? 100.0f : cur[i] * 100.0f / max[i];
     return (int32_t)MIN(cur[0], cur[1]);
-}
-
-bool G_BotAddDefenders(player_t *player, int32_t qty, uint32_t class_id) {
-    return G_BotCaptainFill(player, BOT_CAPTAIN_DEFENSE, qty, class_id);
 }
 
 void G_BotAddGuardPost(player_t *player, uint32_t class_id, float x, float y) {
@@ -1822,200 +1582,6 @@ void G_BotReturnGuardPosts(player_t *player) {
     }
 }
 
-/* common.ai captain selectors are script constants: ATTACK_CAPTAIN=1, DEFENSE_CAPTAIN=2, BOTH_CAPTAINS=3. */
-void G_BotSetCaptainHome(player_t *player, int32_t which, float x, float y) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    vec2_t home;
-    if (!bot) return;
-    home = MAKE(vec2_t, x, y);
-    /* A captain's target widget takes one ground cell. Keep the requested point for AImove (#1165). */
-    edict_t marker = MAKE(edict_t, .svflags = SVF_MONSTER);
-    vec2_t widget;
-    G_FindUnitUnstuckPosition(&marker, &home, &widget);
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
-        if (which != 3 && which != (int32_t)i + 1) continue;
-        bot->captains[i].home = home;
-        bot->captains[i].home_widget = widget;
-        bot->captains[i].home_valid = true;
-    }
-}
-
-/* BZ_COMPAT_GUESS: TeleportCaptain relocates the *attack captain's logical*
- * position without teleporting its member units, changing its home or
- * destroying existing attack targets.  Retail in-flight effects are unknown. */
-void G_BotTeleportCaptain(player_t *player, float x, float y) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot || !isfinite(x) || !isfinite(y)) return;
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    captain->position = MAKE(vec2_t, x, y);
-    captain->position_valid = true;
-}
-
-/* Choose a reachable per-unit waypoint for AI orders without changing authored movement masks.
- * BZ_COMPAT_GUESS: partial destinations can finish an order short of the common goal. */
-static vec2_t G_BotCaptainRoutePoint(bot_t const *bot, edict_t const *unit,
-                                   vec2_t const *goal, bool *partial) {
-    vec2_t reachable;
-    *partial = false;
-    if (bot && unit && (bot->flags & BOT_AMPHIBIOUS) && !(bot->flags & BOT_DISABLE_PATHING) &&
-        CM_ClosestReachablePointForRadiusFlags(&unit->s.origin2, goal, unit->collision,
-                                                M_UnitStaticPathingFlags(unit), &reachable)) {
-        *partial = Vector2_distance(&reachable, goal) > BOT_GROUP_FLEE_HOME_RADIUS;
-        return reachable;
-    }
-    if (bot && unit && (bot->flags & BOT_AMPHIBIOUS) &&
-        !(bot->flags & BOT_DISABLE_PATHING)) {
-        /* BZ_COMPAT_GUESS: no navigable candidate; complete the captain's
-         * order at the member's existing reachable position rather than
-         * leaving common.ai waiting forever for unreachable water. */
-        *partial = true;
-        return unit->s.origin2;
-    }
-    return *goal;
-}
-
-/* A captain owns one authored objective but each member may receive a
- * different reachable destination. These routes are transient AI runtime
- * state, not an edict or game-save contract. Replacing an order frees the
- * previous route map; no stale member pointer is ever dereferenced. */
-static void G_BotCaptainClearRoutes(botCaptain_t *captain) {
-    if (captain->routes) gi.MemFree(captain->routes);
-    captain->routes = NULL;
-    ARRAY_COUNT(captain->routes) = 0;
-}
-
-static void G_BotCaptainPrepareRoutes(botCaptain_t *captain) {
-    uint32_t count = ARRAY_COUNT(captain->units);
-    G_BotCaptainClearRoutes(captain);
-    if (!count) return;
-    captain->routes = gi.MemAlloc(count * sizeof(*captain->routes));
-    memset(captain->routes, 0, count * sizeof(*captain->routes));
-    ARRAY_COUNT(captain->routes) = count;
-}
-
-static void G_BotCaptainRecordRoute(botCaptain_t *captain, uint32_t index,
-                                   edict_t *unit, vec2_t destination, bool partial) {
-    if (index >= ARRAY_COUNT(captain->routes)) return;
-    captain->routes[index] = MAKE(botCaptainRoute_t,
-        .unit = unit, .destination = destination, .partial = partial);
-}
-
-static vec2_t const *G_BotCaptainMemberDestination(botCaptain_t const *captain,
-                                                    edict_t const *unit, vec2_t const *default_goal) {
-    FOR_EACH_ARRAY(botCaptainRoute_t, route, captain->routes)
-        if (route->unit == unit) return &route->destination;
-    return default_goal;
-}
-
-void G_BotCaptainAttack(player_t *player, float x, float y) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    bool any = false;
-    if (!bot || !isfinite(x) || !isfinite(y)) return;
-    captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    captain->goal = MAKE(vec2_t, x, y);
-    captain->position_valid = false;
-    G_BotCaptainPrepareRoutes(captain);
-    FOR_LOOP(i, ARRAY_COUNT(captain->units)) {
-        edict_t *member = captain->units[i];
-        vec2_t destination;
-        bool partial;
-        if (!G_BotUnitAlive(member)) continue;
-        destination = G_BotCaptainRoutePoint(bot, member, &captain->goal, &partial);
-        G_BotCaptainRecordRoute(captain, i, member, destination, partial);
-        G_BotAttackMove(member, Waypoint_addShared(&destination));
-        /* 1.29.2 fires AImove for each member and reads it as the current order; ours fired nothing (#1623). */
-        G_PublishIssuedPointOrder(member, G_OrderId("AImove"), &destination, member->s.player, "AImove");
-        any = true;
-    }
-    if (any) captain->state = BOT_CAPTAIN_ACTIVE;
-}
-
-/* An explicit CaptainGoHome takes the whole roster. On target loss, preserve independent and replacement orders. */
-void G_BotCaptainReturn(player_t *player, edict_t *const *returning) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    if (!bot) return;
-    captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    captain->goal = captain->home;
-    captain->position_valid = false;
-    G_BotCaptainPrepareRoutes(captain);
-    FOR_LOOP(i, ARRAY_COUNT(captain->units)) {
-        edict_t *member = captain->units[i];
-        vec2_t destination;
-        bool partial;
-        if (!G_BotUnitAlive(member) || (returning && returning[i] != member)) continue;
-        destination = G_BotCaptainRoutePoint(bot, member, &captain->home, &partial);
-        G_BotCaptainRecordRoute(captain, i, member, destination, partial);
-        order_move(member, Waypoint_addShared(&destination));
-        G_PublishIssuedPointOrder(member, G_OrderId("move"), &destination, member->s.player, "move"); /* #1623 */
-    }
-    captain->state = BOT_CAPTAIN_ACTIVE;
-}
-
-/* BZ_COMPAT_GUESS: partial-route arrival means each living member reached
- * its issued reachable waypoint. This reports order completion, not actual
- * access to an unreachable water-separated captain objective. The attack
- * captain's original goal remains unchanged for scripts/next orders. */
-bool G_BotCaptainAtGoal(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    bool has_unit = false;
-    botCaptain_t *captain;
-    if (!bot) return false;
-    captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    if (captain->position_valid)
-        return Vector2_distance(&captain->position, &captain->goal) <= BOT_GROUP_FLEE_HOME_RADIUS;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        vec2_t const *destination;
-        if (!G_BotUnitAlive(*member)) continue;
-        has_unit = true;
-        destination = G_BotCaptainMemberDestination(captain, *member, &captain->goal);
-        if (Vector2_distance(&(*member)->s.origin2, destination) > BOT_GROUP_FLEE_HOME_RADIUS) return false;
-    }
-    return has_unit;
-}
-
-bool G_BotCaptainIsHome(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    bool has_unit = false;
-    if (!bot) return false;
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    if (captain->position_valid)
-        return Vector2_distance(&captain->position, &captain->home) <= BOT_GROUP_FLEE_HOME_RADIUS;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        if (!G_BotUnitAlive(*member)) continue;
-        has_unit = true;
-        vec2_t const *destination = &captain->home;
-        if (Vector2_distance(&captain->goal, &captain->home) <= 0.01f)
-            destination = G_BotCaptainMemberDestination(captain, *member, &captain->home);
-        if (Vector2_distance(&(*member)->s.origin2, destination) > BOT_GROUP_FLEE_HOME_RADIUS) return false;
-    }
-    if (has_unit) return true;
-    return false;
-}
-
-void G_BotClearCaptainTargets(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot) return;
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    /* BZ_COMPAT_GUESS: clear logical targets only; existing member orders
-     * keep running, so do not claim the captain is idle while they fight. */
-    G_BotCaptainClearRoutes(captain);
-    captain->position_valid = false;
-    captain->goal = captain->home;
-}
-
-void G_BotResetCaptainLocs(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot) return;
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
-        bot->captains[i].position = bot->captains[i].home;
-        bot->captains[i].position_valid = true;
-        bot->captains[i].goal = bot->captains[i].home;
-        G_BotCaptainClearRoutes(&bot->captains[i]);
-    }
-}
-
 void G_BotSetStagePoint(player_t *player, float x, float y) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
@@ -2045,7 +1611,6 @@ static bool G_BotIsHostile(player_t *player, edict_t *ent) {
 typedef struct {
     edict_t **entities;
     uint32_t count, capacity;
-    bool units_only; /* SuicidePlayerUnits: buildings are not targets of this wave */
 } botAssaultTargets_t;
 
 /* How G_BotSuicideWave launches the attack captain; set by the SuicidePlayer and SuicidePlayerUnits natives. */
@@ -2066,7 +1631,6 @@ static void G_BotCollectAssaultTargets(player_t *player, int32_t target,
     FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
         ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
         (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
-        !(targets->units_only && G_UnitIsStructure(ent)) &&
         !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
         if (targets->count == targets->capacity) {
             uint32_t const capacity = MIN(globals.num_edicts, MAX(64u, targets->capacity * 2u));
@@ -2103,7 +1667,6 @@ static edict_t *G_BotAssaultTarget(player_t *player, edict_t *self, int32_t targ
         FILTER_EDICTS(ent, ent != self && ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
             ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
             (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
-            !(targets->units_only && G_UnitIsStructure(ent)) &&
             !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
             float dist = Vector2_distance(&self->s.origin2, &ent->s.origin2);
             if (!best || dist < best_dist) { best = ent; best_dist = dist; }
@@ -2257,27 +1820,24 @@ bool G_BotSuicideUnits(player_t *player, int32_t qty, uint32_t class_id, int32_t
  * reaches its requested size; without it an under-strength captain still
  * attacks so campaign scripts never stall on a missing full house.
  * SuicidePlayerUnits is the same launch for common.ai's SuicideOnUnits: CommonSuicideOnPlayer's bldgs argument
- * picks between the two natives, so its wave is sent at the player's units and takes no building as a target. */
+ * picks between the two natives, so its wave is sent at the player's units and takes no building as a target.
+ * The wave is the captain's and goes as one, AImove for every member (1.29.2, ai-captain-suicide.j): first to the point
+ * SetStagePoint named, then to the target, and home once that is dead. Ours gave each member the player's unit nearest
+ * to itself and sent it straight there past the stage.
+ * TODO: without SetStagePoint 1.29.2 sent a wave from 2057 away by a point of its own 680 short of the target, and one
+ * from 1260 straight at it; how it finds that point is not known, and ours goes straight. */
 static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    botAssaultTargets_t assault_targets = { .units_only = flags & BOT_SUICIDE_UNITS };
-    bool any = false;
-    if (!bot) return false;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    if (captain->state == BOT_CAPTAIN_RETREATING) return false;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) { any = true; break; }
-    if (!any) return false;
+    edict_t *best = NULL;
+    float nearest = 0.0f;
+    if (!bot || !G_BotCaptainGroupSize(player)) return false;
     if ((flags & BOT_SUICIDE_FULL) && !G_BotCaptainIsFull(player)) return false;
-    G_BotAssaultTargetsInit(&assault_targets);
-    if (assault_targets.entities)
-        G_BotCollectAssaultTargets(player, (int32_t)target, &assault_targets);
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member))
-            G_BotOrderAssaultMember(bot, *member, (int32_t)target, &assault_targets);
-    if (assault_targets.entities && gi.MemFree) gi.MemFree(assault_targets.entities);
-    captain->state = BOT_CAPTAIN_ACTIVE;
-    if (bot->stage_valid) captain->goal = bot->stage;
+    FILTER_EDICTS(ent, ent->s.player == target && G_BotUnitAlive(ent) && (ent->svflags & SVF_MONSTER) &&
+        !((flags & BOT_SUICIDE_UNITS) && G_UnitIsStructure(ent)) && !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
+        float const dist = Vector2_distance(&bot->captains[BOT_CAPTAIN_ATTACK].at, &ent->s.origin2);
+        if (!best || dist < nearest) best = ent, nearest = dist;
+    }
+    if (best || bot->stage_valid) G_BotCaptainSend(bot, bot->stage_valid ? &bot->stage : &best->s.origin2, best);
     return true;
 }
 
@@ -2299,7 +1859,6 @@ static void G_BotCaptainVsTarget(player_t *player, player_t *enemy, bool units_o
     botCaptain_t *captain;
     edict_t *best = NULL;
     float best_distance = 0.0f;
-    bool any = false;
     if (!bot || !enemy) return;
     captain = &bot->captains[BOT_CAPTAIN_ATTACK];
     FILTER_EDICTS(candidate, G_BotUnitAlive(candidate) &&
@@ -2320,15 +1879,8 @@ static void G_BotCaptainVsTarget(player_t *player, player_t *enemy, bool units_o
         }
     }
     if (!best) return; /* Retain previous orders/goal when no valid target is visible. */
-    G_BotCaptainClearRoutes(captain);
-    captain->position_valid = false;
-    captain->goal = best->s.origin2;
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
-        if (!G_BotUnitAlive(*member)) continue;
-        order_attack(*member, best);
-        any = true;
-    }
-    if (any) captain->state = BOT_CAPTAIN_ACTIVE;
+    G_BotCaptainSetOut(captain, &best->s.origin2, best);
+    FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) order_attack(*member, best);
 }
 
 void G_BotCaptainVsPlayer(player_t *player, player_t *enemy) {
@@ -2389,7 +1941,7 @@ static bool G_BotMergeFree(player_t *player, edict_t *unit, uint32_t type) {
     if (!G_BotUnitAlive(unit) || unit->s.player != PLAYER_NUM(player) || unit->class_id != type ||
         G_GetConstruction(unit) || G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) || unit_affectingcombat(unit) ||
         S_CoupleApproach(unit)) return false;
-    if (wave->state != BOT_CAPTAIN_ACTIVE && wave->state != BOT_CAPTAIN_RETREATING) return true;
+    if (wave->state <= BOT_CAPTAIN_GATHERING) return true;
     FOR_EACH_ARRAY(edict_t *, member, wave->units)
         if (*member == unit) return false;
     return true;
@@ -3033,23 +2585,6 @@ void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
 }
 
-/* 1.29.2's computer sends its new units to the middle of its main hall and that town's Gold Mine (#1008): S + (256,
- * 288) on Plunder Isle, from the hall at S and the mine at S + (512, 576), and S + (-320, -224) with the start
- * locations swapped and the mine at S + (-640, -448). No melee script calls SetCaptainHome, so it is both captains'
- * home until a script does. A player with no hall and mine as its AI starts has no home. */
-static void G_BotTownHome(bot_t *bot) {
-    G_BotTowns(bot->player);
-    FOR_LOOP(i, ARRAY_COUNT(bot->towns)) {
-        edict_t *hall = bot->towns[i].hall, *mine = hall ? G_BotTownMine(bot->player, i) : NULL;
-        if (!hall) continue;
-        if (mine) {
-            vec2_t home = Vector2_lerp(&hall->s.origin2, &mine->s.origin2, 0.5f);
-            G_BotSetCaptainHome(bot->player, 3, home.x, home.y);
-        }
-        return;
-    }
-}
-
 /* Each bot gets a private JASS root because common.ai stores all policy state in globals. */
 bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     bot_t *bot;
@@ -3143,10 +2678,11 @@ void G_BotRunFrame(void) {
         if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);
         if (!bot->vm) continue;
         if (bot->stop_requested) { G_BotStop(player); continue; }
+        G_BotCaptainPrune(bot);
         if (bot->paused) continue;
         G_BotThreatTick(bot);
         G_BotApplyRepairPolicy(bot);
-        G_BotUpdateGroupFlee(bot->player);
+        G_BotCaptainWalk(bot);
         if (!G_BotStep(player)) continue;
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);

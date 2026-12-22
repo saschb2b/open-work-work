@@ -3,7 +3,8 @@
 #ifdef BZ_TESTS
 
 /* Armed Footmen for the attack-captain tests (t_captain_retreat.c, t_captain_goal_cleared.c): a computer's captain
- * of four sent with CaptainAttack, in the stock script's order, at Footmen standing at its goal. */
+ * of four sent with CaptainAttack, in the stock script's order, at Footmen standing at its goal. And for those of the
+ * captain's own walk (t_captain_walk.c, t_captain_group.c) a wider world with the captain at rest at its home. */
 #include "t_utils.h"
 
 #define CAPT_FOOT MAKEFOURCC('h', 'f', 'o', 'o')
@@ -12,6 +13,8 @@
 #define CAPT_LIFE 420.0f // hit points; a Footman's
 #define CAPT_GOAL 600.0f // distance; the captain's goal east of its Footmen, where the enemy stands
 #define CAPT_HOME -1500.0f // distance; the attack captain's home west of its Footmen
+#define CAPT_CELLS 128 // path cells a side of the walk's open world, 4096 units: room beyond the 700 that count as home
+#define CAPT_BASE -1200.0f // distance; the resting captain's home, west of that world's middle
 
 static UnitWeapons_t const capt_weapons = { .attacksEnabled = 1 };
 
@@ -38,7 +41,7 @@ static edict_t *capt_unit(float x, float y, uint32_t player) {
 
 /* The computer's four Footmen near the origin, hostile to CAPT_FOE, sent at the goal: SetGroupsFlee, CreateCaptains,
  * SetCaptainHome, InitAssault, AddAssault and CaptainAttack, as the probe script calls them. */
-static void capt_attack(void) {
+static inline void capt_attack(void) {
     player_t *player = &game.clients[CAPT_BOT].ps;
     FOR_LOOP(i, 4) capt_unit(-32.0f * (i % 2), 32.0f * (i / 2), CAPT_BOT);
     G_SetPlayerAlliance(player, &game.clients[CAPT_FOE].ps, ALLIANCE_PASSIVE, false);
@@ -58,6 +61,68 @@ static void capt_frame(void) {
     G_BotRunFrame();
     G_RunEntities();
     CM_ProcessPathJobs(65536);
+}
+
+static inline void capt_run(uint32_t ms) { FOR_LOOP(i, ms / FRAMETIME) capt_frame(); }
+
+/* A world of CAPT_CELLS a side with these path cells, or all open without any. */
+static inline void capt_world(uint8_t const *cells) {
+    static uint8_t const open[CAPT_CELLS * CAPT_CELLS];
+    float const half = CAPT_CELLS * 16.0f;
+    CM_SetupTestPathmap(CAPT_CELLS, CAPT_CELLS, cells ? cells : open);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-half, -half}, .max = {half, half}));
+}
+
+/* That world, open, with the computer's captain at rest at (CAPT_BASE, 0), as after a first trip, and `count` Footmen
+ * there in its group. */
+static inline player_t *capt_camp(int count) {
+    player_t *player = &game.clients[CAPT_BOT].ps;
+    reset_entities();
+    setup_test_world();
+    capt_world(NULL);
+    level.time = 1000;
+    G_SetPlayerAlliance(player, &game.clients[CAPT_FOE].ps, ALLIANCE_PASSIVE, false);
+    G_SetPlayerAlliance(&game.clients[CAPT_FOE].ps, player, ALLIANCE_PASSIVE, false);
+    FOR_LOOP(i, count) capt_unit(CAPT_BASE - 32.0f * (i % 2), 32.0f * (i / 2), CAPT_BOT);
+    T_ASSERT(G_BotStart(player, "test_idle.ai", BOT_CAMPAIGN));
+    level.bots[CAPT_BOT].flags |= BOT_GROUPS_FLEE;
+    G_BotCreateCaptains(player);
+    G_BotSetCaptainHome(player, 1, CAPT_BASE, 0);
+    G_BotTeleportCaptain(player, CAPT_BASE, 0);
+    level.bots[CAPT_BOT].captains[BOT_CAPTAIN_ATTACK].fresh = false;
+    G_BotInitAssault(player);
+    T_ASSERT(G_BotAddAssault(player, count, CAPT_FOOT));
+    return player;
+}
+
+/* What the script hears of its captain: is it (H)ome, at its (G)oal, (R)etreating. */
+static inline cstring_t capt_answers(void) {
+    static char text[4];
+    player_t *player = &game.clients[CAPT_BOT].ps;
+    snprintf(text, sizeof(text), "%c%c%c", G_BotCaptainIsHome(player) ? 'H' : '-',
+        G_BotCaptainAtGoal(player) ? 'G' : '-', G_BotCaptainRetreating(player) ? 'R' : '-');
+    return text;
+}
+
+/* Whether those answers over the next `ms` of game time, each taken once until it changes, are the ones wanted. */
+static inline bool capt_tells(cstring_t want, uint32_t ms) {
+    char told[256] = "", last[4] = "";
+    FOR_LOOP(i, ms / FRAMETIME) {
+        capt_frame();
+        if (!strcmp(last, capt_answers())) continue;
+        strlcpy(last, capt_answers(), sizeof(last));
+        if (*told) strlcat(told, " ", sizeof(told));
+        strlcat(told, last, sizeof(told));
+    }
+    if (strcmp(told, want)) fprintf(stderr, "captain told [%s], wanted [%s]\n", told, want);
+    return !strcmp(told, want);
+}
+
+/* Whether every living member of the captain's group has this order. */
+static inline bool capt_all_ordered(cstring_t order) {
+    FOR_EACH_ARRAY(edict_t *, member, level.bots[CAPT_BOT].captains[BOT_CAPTAIN_ATTACK].units)
+        if (G_BotUnitAlive(*member) && G_GetCurrentOrderId(*member) != G_OrderId(order)) return false;
+    return true;
 }
 
 #endif

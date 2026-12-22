@@ -1,5 +1,5 @@
 #ifdef BZ_TESTS
-#include "t_utils.h"
+#include "t_captain_fixture.h"
 
 void priority_checkpoint(bool restart, bool active);
 
@@ -76,6 +76,44 @@ TEST(wc3_bot_save, a_towns_wood_list_keeps_its_trips) {
     T_EQ(loaded->trees[0].spawn_time, g_edicts[index].spawn_time);
     T_EQ(loaded->trees[0].trip, 1234);
     T_EQ(loaded->trees[1].trip, 5678);
+    G_BotShutdown();
+}
+
+/* An attack captain is no unit: only its own record says where it is, how fast it goes, what for, and that a member who
+ * joined it a moment ago still waits for the order (#2139). */
+TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
+    cstring_t file = Test_TempPath("bot-captain.bin");
+    player_t *player = capt_camp(2);
+    botCaptain_t *captain = level.bots[CAPT_BOT].captains + BOT_CAPTAIN_ATTACK;
+    edict_t *foe = capt_unit(1200, 0, CAPT_FOE), *late = capt_unit(CAPT_BASE, 64, CAPT_BOT);
+    late->unitinfo.MoveSpeed = 200.0f;
+    G_BotAttackMoveKill(player, foe);
+    capt_run(2000);
+    G_BotInitAssault(player);
+    T_ASSERT(!G_BotAddAssault(player, 4, CAPT_FOOT));
+    captain->fresh = captain->engaged = true; /* by hand: this captain has been out and has no enemy in reach yet */
+    botCaptain_t const saved = *captain;
+    T_ASSERT(saved.at.x > CAPT_BASE + 400);
+    T_ASSERT(WriteGame(file));
+    G_BotShutdown();
+    T_EQ(captain->state, BOT_CAPTAIN_IDLE);
+    T_ASSERT(ReadGame(file));
+    remove(file);
+    T_EQ(ARRAY_COUNT(captain->units), 3u);
+    T_EQ(captain->claimed, 3u);
+    T_EQ(captain->desired, 4u);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
+    T_EQ(captain->target, foe);
+    T_EQ(captain->born, foe->spawn_time);
+    T_ASSERT(captain->called && !captain->full);
+    T_ASSERT(captain->fresh && captain->engaged);
+    T_FEQ(captain->at.x, saved.at.x, 0.001f);
+    T_FEQ(captain->pace, saved.pace, 0.001f);
+    T_FEQ(captain->home_widget.x, saved.home_widget.x, 0.001f);
+    T_NE(G_GetCurrentOrderId(late), G_OrderId("AImove"));
+    capt_run(1000);
+    T_EQ(G_GetCurrentOrderId(late), G_OrderId("AImove"));
+    T_FEQ(captain->at.x, saved.at.x + late->unitinfo.MoveSpeed, 30.0f); /* a frame's step more or less */
     G_BotShutdown();
 }
 #endif

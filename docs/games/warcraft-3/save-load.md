@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 320 (browser 180) saves the place, pace and target of a computer's attack captain, whether its group is full or
+has new members to order, whether it has been out yet and whether it has an enemy in reach
+([the captain's walk](player-ai-captain-walk.md), #2139).
+Regression: `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
+
 Version 319 (browser 179) keeps the ability and the buff of a running Divine Shield in its thinker's `class_id` and
 `damage` ([a spell that is still on](command-card-layout.md#a-spell-that-is-still-on), #3315).
 Regression: `wc3_spell_running.a_save_keeps_a_divine_shield_held`.

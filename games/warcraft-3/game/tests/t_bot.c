@@ -5,6 +5,7 @@
 #include "jass/jass.h"
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
+#include "../ai/bot_captain.h"
 #include "shared/test.h"
 #include "common/mpq.h"
 
@@ -1044,7 +1045,8 @@ TEST(wc3_bot, captain_retreating_reports_attack_captain_state_only) {
 }
 
 /* 1.29.2 turned the group home in the tick a member took a hit while the enemy outweighed it (player-ai-captain-measured.md,
- * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls). */
+ * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls). The retreat
+ * is over once the captain itself is home (player-ai-captain-walk.md), wherever its Footmen are by then. */
 TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) {
     static UnitBalance_t const friendly_balance = { .maxHealth = 100, .level = 1 };
     static UnitBalance_t const enemy_balance = { .maxHealth = 100, .level = 4 };
@@ -1070,14 +1072,15 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     bot->flags = BOT_GROUPS_FLEE;
     G_SetPlayerAlliance(player, &game.clients[1].ps, ALLIANCE_PASSIVE, false);
     captain->state = BOT_CAPTAIN_ACTIVE;
-    captain->home = MAKE(vec2_t, 0, 0);
+    captain->home = MAKE(vec2_t, 0, 0); captain->home_valid = true;
+    captain->at = MAKE(vec2_t, 760, 0);
     captain->units = gi.MemAlloc(2 * sizeof(edict_t *));
     ARRAY_COUNT(captain->units) = 2;
     captain->units[0] = first; captain->units[1] = second;
     unit_entercombat(first, enemy); unit_entercombat(second, enemy);
 
     level.time = 1000;
-    G_BotUpdateGroupFlee(player);
+    G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* in combat but not hit yet: no turn */
     G_BotFleeHit(first, enemy, first->health.value);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
@@ -1089,10 +1092,9 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     T_FEQ(first->goalentity->s.origin2.x, 0, 0.001f);
     T_FEQ(first->goalentity->s.origin2.y, 0, 0.001f);
 
-    first->s.origin2 = MAKE(vec2_t, 32, 0);
-    second->s.origin2 = MAKE(vec2_t, 64, 0);
-    level.time = 3600;
-    G_BotUpdateGroupFlee(player);
+    FOR_LOOP(i, 4) level.time += FRAMETIME, G_BotCaptainWalk(bot);
+    T_EQ(captain->state, BOT_CAPTAIN_RETREATING); /* 208 of the 260 to where it rests, at 522 a second */
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_IDLE);
     T_ASSERT(!G_BotCaptainRetreating(player));
 }
@@ -1115,33 +1117,35 @@ TEST(wc3_bot, group_flee_policy_disabled_does_not_enter_retreat) {
     enemy->health.value = enemy->health.max_value = 100;
     bot->player = player; bot->flags = 0;
     captain->state = BOT_CAPTAIN_ACTIVE;
+    captain->at = member->s.origin2;
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = member;
     unit_entercombat(member, enemy);
 
-    level.time = 1000; G_BotFleeHit(member, enemy, member->health.value); G_BotUpdateGroupFlee(player);
+    level.time = 1000; G_BotFleeHit(member, enemy, member->health.value); G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
 }
 
-TEST(wc3_bot, retreating_captain_rejects_attack_refresh_until_home) {
+/* A retreat ignored the attack orders until the group was home. In 1.29.2 AttackMoveKill, AttackMoveXY and SuicidePlayer
+ * all turned it round (ai-captain-next.j). */
+TEST(wc3_bot, attack_move_kill_turns_a_retreating_captain_round) {
     bot_t *bot = level.bots + 2;
     player_t *player = &game.clients[2].ps;
     botCaptain_t *captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    edict_t *member, *target, *retreat_goal;
+    edict_t *member, *target;
 
     reset_entities();
     G_BotInitAssault(player);
     member = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 512, 0, 2, NULL);
     target = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 900, 0, 1, NULL);
     bot->player = player; captain->state = BOT_CAPTAIN_RETREATING; captain->home = MAKE(vec2_t, 0, 0);
+    captain->home_valid = true; captain->at = member->s.origin2;
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = member;
-    G_BotUpdateGroupFlee(player);
-    retreat_goal = member->goalentity;
-    T_NOT_NULL(retreat_goal);
 
     G_BotAttackMoveKill(player, target);
-    T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
-    T_EQ(member->goalentity, retreat_goal);
-    T_FEQ(captain->goal.x, 0, 0.001f);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
+    T_NOT_NULL(member->goalentity);
+    T_FEQ(member->goalentity->s.origin2.x, 900, 0.001f);
+    T_FEQ(captain->goal.x, 900, 0.001f);
     T_FEQ(captain->goal.y, 0, 0.001f);
 }
 
@@ -1237,7 +1241,7 @@ TEST(wc3_bot, assault_init_resets_attack_only_and_fill_tracks_desired_roster) {
     G_BotCreateCaptains(&game.clients[2].ps);
     T_ASSERT(G_BotAddDefenders(&game.clients[2].ps, 1, type));
     G_BotInitAssault(&game.clients[2].ps);
-    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_FORMING);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_IDLE);
     T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units), 1);
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 2, type));
     T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 1);
@@ -1286,6 +1290,8 @@ TEST(wc3_bot, set_assault_group_form_group_uses_max_then_appends_duplicate_entry
     G_BotStop(2);
 }
 
+/* The members go with AImove to the captain's goal, the stage point first (ai-captain-suicide.j). Each was sent straight
+ * at the enemy nearest to itself. */
 TEST(wc3_bot, suicide_player_launches_full_and_timeout_partial_assaults_at_target_player) {
     bot_t *bot = level.bots + 2;
     mapInfo_t *mapinfo = (mapInfo_t *)level.mapinfo;
@@ -1301,20 +1307,22 @@ TEST(wc3_bot, suicide_player_launches_full_and_timeout_partial_assaults_at_targe
     mapinfo->players[1].used = true;
     mapinfo->players[1].startingPosition = MAKE(vec2_t, 256, 128);
     bot->player = &game.clients[2].ps;
-    G_BotSetStagePoint(&game.clients[2].ps, 256, 128);
+    G_BotSetStagePoint(&game.clients[2].ps, -400, 128);
     G_BotCreateCaptains(&game.clients[2].ps);
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 3, type));
     T_ASSERT(!G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), true));
-    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_FORMING);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_IDLE);
 
     T_ASSERT(G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), false));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
-    T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.x, 256, 0.001f);
+    T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.x, -400, 0.001f);
     T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.y, 128, 0.001f);
-    T_EQ(first->goalentity, enemy);
-    T_EQ(second->goalentity, enemy);
-    T_ASSERT(enemy != NULL);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].target, enemy);
+    T_EQ(G_GetCurrentOrderId(first), G_OrderId("AImove"));
+    T_EQ(G_GetCurrentOrderId(second), G_OrderId("AImove"));
+    T_NOT_NULL(first->goalentity);
+    T_FEQ(first->goalentity->s.origin2.x, -400, 0.001f);
 
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 3, type));
@@ -1339,7 +1347,6 @@ TEST(wc3_bot, suicide_player_skips_nearest_hidden_target_for_visible_enemy) {
     mapinfo->players[1].used = true;
     mapinfo->players[1].startingPosition = visible->s.origin2;
     bot->player = &game.clients[2].ps;
-    G_BotSetStagePoint(&game.clients[2].ps, visible->s.origin2.x, visible->s.origin2.y);
     G_BotCreateCaptains(&game.clients[2].ps);
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 1, type));
@@ -1350,8 +1357,9 @@ TEST(wc3_bot, suicide_player_skips_nearest_hidden_target_for_visible_enemy) {
              Vector2_distance(&unit->s.origin2, &visible->s.origin2));
     T_ASSERT(G_BotSuicidePlayer(&game.clients[2].ps, 1, false));
 
-    T_EQ(unit->goalentity, visible);
-    T_ASSERT(unit->currentmove && unit->currentmove->proc == CAbilityAttack);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].target, visible);
+    T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.x, 256, 0.001f);
+    T_EQ(G_GetCurrentOrderId(unit), G_OrderId("AImove"));
 }
 
 TEST(wc3_bot, suicide_player_native_runs_in_player_bound_ai_vm) {
@@ -1373,11 +1381,13 @@ TEST(wc3_bot, suicide_player_native_runs_in_player_bound_ai_vm) {
     T_NOT_NULL(bot->vm);
     T_ASSERT(!jass_rterror_pending(bot->vm));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
-    T_EQ(unit->goalentity, enemy);
-    T_ASSERT(enemy != NULL);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].target, enemy);
+    T_EQ(G_GetCurrentOrderId(unit), G_OrderId("AImove"));
 }
 
-TEST(wc3_bot, captain_size_empty_and_full_count_only_live_assault_members) {
+/* CaptainIsFull tells how AddAssault went and not how the group fares: 1.29.2 answered false before the first
+ * InitAssault, and still true for three with one left (ai-captain-init.j). It followed the losses here. */
+TEST(wc3_bot, captain_size_counts_only_live_assault_members_and_full_their_requests) {
     bot_t *bot = level.bots + 2;
     uint32_t type = MAKEFOURCC('h','f','o','o');
     edict_t *first = make_bot_harvest_unit(type, 0, 0, 2, NULL);
@@ -1385,18 +1395,21 @@ TEST(wc3_bot, captain_size_empty_and_full_count_only_live_assault_members) {
 
     G_BotCreateCaptains(&game.clients[2].ps);
     T_EQ(G_BotCaptainGroupSize(&game.clients[2].ps), 0);
-    T_ASSERT(G_BotCaptainIsFull(&game.clients[2].ps));
+    T_ASSERT(!G_BotCaptainIsFull(&game.clients[2].ps));
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 2, type));
     T_EQ(G_BotCaptainGroupSize(&game.clients[2].ps), 2);
     T_ASSERT(G_BotCaptainIsFull(&game.clients[2].ps));
     first->svflags |= SVF_DEADMONSTER;
     T_EQ(G_BotCaptainGroupSize(&game.clients[2].ps), 1);
-    T_ASSERT(!G_BotCaptainIsFull(&game.clients[2].ps));
+    T_ASSERT(G_BotCaptainIsFull(&game.clients[2].ps));
     second->inuse = false;
     T_EQ(G_BotCaptainGroupSize(&game.clients[2].ps), 0);
-    T_ASSERT(!G_BotCaptainIsFull(&game.clients[2].ps));
+    T_ASSERT(G_BotCaptainIsFull(&game.clients[2].ps));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].desired, 2);
+    G_BotInitAssault(&game.clients[2].ps);
+    T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 2, type));
+    T_ASSERT(!G_BotCaptainIsFull(&game.clients[2].ps));
 }
 
 TEST(wc3_bot, remove_injuries_drops_sub_half_health_assault_members_and_sends_them_home) {
@@ -2148,8 +2161,7 @@ TEST(wc3_bot, defend_player_redirects_only_defense_captain_and_returns_home) {
     T_EQ(defender->currentmove->proc, CAbilityMove);
 }
 
-/* These tests intentionally do not assume retail's undocumented captain
- * in-flight order/arrival tolerance; they assert independent engine-owned state. */
+/* TeleportCaptain puts the attack captain itself on the point and leaves everything else (ai-captain-again.j). */
 TEST(wc3_bot, teleport_captain_preserves_home_goal_and_members) {
     player_t *player = &game.clients[2].ps;
     botCaptain_t *attack = &level.bots[2].captains[BOT_CAPTAIN_ATTACK];
@@ -2159,18 +2171,15 @@ TEST(wc3_bot, teleport_captain_preserves_home_goal_and_members) {
     G_BotSetCaptainHome(player, 1, 100.0f, 200.0f);
     G_BotSetCaptainHome(player, 2, 700.0f, 800.0f);
     G_BotCaptainAttack(player, 400.0f, 500.0f);
+    T_ASSERT(!G_BotCaptainAtGoal(player));
     G_BotTeleportCaptain(player, 400.0f, 500.0f);
-    T_ASSERT(attack->position_valid);
-    T_FEQ(attack->position.x, 400.0f, 0.01f);
-    T_FEQ(attack->position.y, 500.0f, 0.01f);
+    T_FEQ(attack->at.x, 400.0f, 0.01f);
+    T_FEQ(attack->at.y, 500.0f, 0.01f);
     T_FEQ(attack->goal.x, 400.0f, 0.01f);
     T_FEQ(attack->home.x, 100.0f, 0.01f);
     T_FEQ(defense->home.x, 700.0f, 0.01f);
-    T_ASSERT(!defense->position_valid);
+    T_FEQ(defense->at.x, 0.0f, 0.01f);
     T_ASSERT(G_BotCaptainAtGoal(player));
-    G_BotResetCaptainLocs(player);
-    T_FEQ(attack->position.x, 100.0f, 0.01f);
-    T_ASSERT(G_BotCaptainIsHome(player));
 }
 
 TEST(wc3_bot, captain_teleport_never_moves_assigned_units) {
@@ -2194,13 +2203,15 @@ TEST(wc3_bot, teleport_captain_affects_arrival_even_with_assigned_units) {
     memset(level.bots + 2, 0, sizeof(level.bots[2]));
     footman = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 64.0f, 128.0f, 2, NULL);
     T_ASSERT(G_BotAddAssault(player, 1, footman->class_id));
-    captain->goal = MAKE(vec2_t, 1500.0f, 2000.0f);
-    G_BotTeleportCaptain(player, 1500.0f, 2000.0f);
+    G_BotCaptainAttack(player, 900.0f, 900.0f);
+    T_ASSERT(!G_BotCaptainAtGoal(player));
+    G_BotTeleportCaptain(player, 900.0f, 900.0f);
     T_ASSERT(G_BotCaptainAtGoal(player));
     T_ASSERT(!G_BotCaptainIsHome(player));
     T_FEQ(footman->s.origin2.x, 64.0f, 0.01f);
     G_BotCaptainGoHome(player);
-    T_ASSERT(!captain->position_valid);
+    T_EQ(captain->state, BOT_CAPTAIN_RETURNING);
+    T_ASSERT(!G_BotCaptainAtGoal(player)); /* with a group it walks home from where it was put */
     G_BotCreateCaptains(player);
 }
 
@@ -2220,33 +2231,34 @@ TEST(wc3_bot, amphibious_route_policy_does_not_change_unit_pathing) {
     G_BotCreateCaptains(player);
 }
 
-TEST(wc3_bot, captain_arrival_uses_per_member_reachable_destinations) {
+/* A goal across the water: each member of a SetAmphibious group goes as far as it can, the goal stays, and the captain
+ * arrives there by itself. It once arrived with the last member at the edge that member was sent to. */
+TEST(wc3_bot, amphibious_members_go_to_the_edge_and_the_captain_arrives) {
+    enum { SIDE = 64, SHORE = 40 };
+    static uint8_t cells[SIDE * SIDE];
     player_t *player = &game.clients[2].ps;
     botCaptain_t *captain = &level.bots[2].captains[BOT_CAPTAIN_ATTACK];
-    edict_t *a;
+    edict_t *a, *b;
     reset_entities();
+    setup_test_world();
+    FOR_LOOP(i, sizeof(cells)) cells[i] = i % SIDE < SHORE ? 0 : CM_PATHING_UNWALKABLE;
+    CM_SetupTestPathmap(SIDE, SIDE, cells);
     memset(level.bots + 2, 0, sizeof(level.bots[2]));
     a = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 64.0f, 128.0f, 2, NULL);
-    make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 250.0f, 128.0f, 2, NULL);
+    b = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 200.0f, 128.0f, 2, NULL);
     T_ASSERT(G_BotAddAssault(player, 2, a->class_id));
-    level.bots[2].flags = BOT_AMPHIBIOUS | BOT_DISABLE_PATHING;
-    G_BotCaptainAttack(player, 4000.0f, 5000.0f);
-    T_EQ(ARRAY_COUNT(captain->routes), 2u);
+    level.bots[2].flags = BOT_AMPHIBIOUS;
+    G_BotCaptainAttack(player, 900.0f, 128.0f);
+    T_ASSERT(a->goalentity && b->goalentity);
+    if (!a->goalentity || !b->goalentity) return;
+    T_ASSERT(a->goalentity->s.origin2.x < (SHORE - SIDE / 2) * 32.0f);
+    T_ASSERT(b->goalentity->s.origin2.x < (SHORE - SIDE / 2) * 32.0f);
+    T_FEQ(captain->goal.x, 900.0f, 0.01f);
     T_ASSERT(!G_BotCaptainAtGoal(player));
-    /* Simulate the actual reachable edge issued by the amphibious planner.
-     * The original common captain goal remains across the water. */
-    FOR_LOOP(i, ARRAY_COUNT(captain->routes)) {
-        botCaptainRoute_t *route = captain->routes + i;
-        route->destination = route->unit->s.origin2;
-        route->partial = true;
-    }
-    T_ASSERT(G_BotCaptainAtGoal(player));
-    T_FEQ(captain->goal.x, 4000.0f, 0.01f);
-    T_FEQ(captain->goal.y, 5000.0f, 0.01f);
-    captain->state = BOT_CAPTAIN_ACTIVE;
     G_BotClearCaptainTargets(player);
-    T_EQ(ARRAY_COUNT(captain->routes), 0u);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* current soldier orders persist */
+    FOR_LOOP(i, 40) if (!G_BotCaptainAtGoal(player)) G_BotCaptainWalk(&level.bots[2]), CM_ProcessPathJobs(65536);
+    T_ASSERT(G_BotCaptainAtGoal(player));
     G_BotCreateCaptains(player);
 }
 

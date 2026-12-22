@@ -132,9 +132,10 @@ TEST(wc3_ai_released_units, a_wood_pass_leaves_the_scripts_wisps_alone) {
 }
 
 /* A Ghoul gathers wood but is no worker by its classification: 1.29.2's pass takes it from a Move or a Patrol and
- * while it is hidden, unless it is hidden and on an order. */
+ * while it is hidden, unless it is hidden and on an order. An Attack of the script's keeps it, the AI's own AImove does
+ * not, on a march of its captain's either (ai-captain-pass.j). */
 TEST(wc3_ai_released_units, a_wood_pass_leaves_fewer_ghouls_to_the_script) {
-    enum { HIDDEN, MOVING, PATROLLING, RELEASED, ATTACKING, HIDDEN_MOVING, KINDS };
+    enum { HIDDEN, MOVING, PATROLLING, MARCHING, RELEASED, ATTACKING, HIDDEN_MOVING, KINDS };
     static UnitAbilities_t const gather = { .abilList = "Ahrl" };
     vec2_t const away = { -2000, -900 };
     edict_t *ghoul[KINDS];
@@ -150,6 +151,8 @@ TEST(wc3_ai_released_units, a_wood_pass_leaves_fewer_ghouls_to_the_script) {
     T_ASSERT(unit_issueorder(ghoul[PATROLLING], "patrol", &away));
     T_ASSERT(unit_issueorder(ghoul[ATTACKING], "attack", &away));
     T_ASSERT(unit_issueorder(ghoul[HIDDEN_MOVING], "move", &away));
+    order_attackmove(ghoul[MARCHING], Waypoint_addShared(&away));
+    G_PublishIssuedPointOrder(ghoul[MARCHING], G_OrderId("AImove"), &away, ARU_BOT, "AImove");
     aru_pass(20, false);
     FOR_LOOP(i, KINDS) T_EQ(aru_gathers(ghoul[i], aru_tree), i < RELEASED);
     aru_end();
