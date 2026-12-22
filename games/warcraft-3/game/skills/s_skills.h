@@ -436,7 +436,6 @@ void S_ManaFlareOnCast(edict_t *caster, uint32_t spell_code, uint32_t spell_leve
 BZ_ABILITY_PROC(CAbilityOnFireHuman);
 BZ_ABILITY_PROC(CAbilityAttributeModSkill);
 BZ_ABILITY_PROC(CAbilitySpawnTentacle);
-BZ_ABILITY_PROC(CAbilityAvatarCampaign);
 BZ_ABILITY_PROC(CAbilityDarkConversion);
 BZ_ABILITY_PROC(CAbilityShockwaveCampaign);
 void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);

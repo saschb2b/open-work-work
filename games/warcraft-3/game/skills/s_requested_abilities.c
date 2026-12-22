@@ -278,7 +278,18 @@ void morph_end(edict_t *thinker) {
     if (owner && G_TransformUnitType(owner, thinker->resources) && base == MAKEFOURCC('A','E','m','e') &&
         thinker->velocity > 0.0f)
         G_ApplyTemporaryMaxHealthBonus(owner, -thinker->velocity);
+    G_InvalidateUnitCommands(owner);
     G_FreeEdict(thinker);
+}
+
+/* Is the Alchemist in the rage of `code`, or on his way back from it? Fix (#3315): the buff ends a Dur (0.35 s) before
+ * he has his own form again, and ours took the next rage in between; 1.29.2 refuses it (own-buff-recast.j). */
+static bool chemical_rage_running(edict_t *unit, uint32_t code) {
+    if (unit_findstatus(unit, MAKEFOURCC('B','N','c','r'))) return true;
+    if (!unit || unit->class_id != S_SpellUnitId(code, MAX(1u, S_SpellLevel(unit, code)))) return false;
+    FILTER_EDICTS(ent, ent->inuse && ent->think == morph_end && ent->freetime && ent->class_id == code &&
+                  S_SpellChannelOwner(ent) == unit) return true;
+    return false;
 }
 
 /* Black Arrow is a per-hit attack modifier. Never consult a mutable
@@ -1461,6 +1472,7 @@ void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank) {
     cstring_t buff = S_SpellBuffId(code, rank);
     if (!buff || strlen(buff) < 4) buff = "BNcr";
     (void)S_SpellApplyTimedStatus(caster, buff, rank, S_SpellDuration(code, rank, true));
+    G_InvalidateUnitCommands(caster); /* the button goes dark (#3315) */
 }
 
 /* The Hero takes its form at the end of the morph's hold (#1830): type, buff, bonus life and the way-back thinker. */
@@ -1535,10 +1547,9 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         if (turned && msg == A_UNIT_INIT) G_AddUnitAnimationProperties(ent, "alternate", true);
         return turned;
     }
-    if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r')) {
-        if (unit_findstatus(ent, MAKEFOURCC('B','N','c','r'))) return false;
-        return CAbilitySimpleSpell(ent, msg, call);
-    }
+    if (msg == A_SPELL_RUNNING) return base == MAKEFOURCC('A','N','c','r') && chemical_rage_running(ent, code);
+    if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r'))
+        return !chemical_rage_running(ent, code) && CAbilitySimpleSpell(ent, msg, call);
     if (msg == A_VALIDATE && code && metamorphosis_ability(code)) {
         uint32_t level = S_SpellLevel(ent, code);
         cstring_t buff = S_SpellBuffId(code, level);

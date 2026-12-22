@@ -219,7 +219,7 @@ further on. Times count from the cast.
 | Attack-move ordered at 0.10 s past a Footman | he passes it and ends at the point, hidden |
 | Attack ordered at 2.00 s | strikes with DataC and shows him |
 | Mirror Image ordered at 0.10 or 2.00 s | `BOwk` and the speed end 0.02 s later, 0.28 s before its effect |
-| Wind Walk ordered again at 8.00 s, cooldown over | refused |
+| Wind Walk ordered again at 8.00 s, cooldown over | refused, its button dark ([a spell that is still on](command-card-layout.md#a-spell-that-is-still-on)) |
 
 In the engine, `BOwk`'s saved `next_tick` holds the moment he hides. It is 0 once he is hidden, which is also what an
 older save holds, so the save version stays. `CAbilityWindWalk` takes `A_STATUS_TICK`, sets `RF_HIDDEN` and calls

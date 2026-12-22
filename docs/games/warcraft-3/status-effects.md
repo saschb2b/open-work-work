@@ -129,7 +129,8 @@ An ethereal unit is drawn additive at half alpha ([ghost draw](ghost-draw.md)).
 
 `BHds` contributes INVULNERABLE, and the damage gate checks status contributors
 alongside the historical entity boolean. Divine Shield retains its existing
-thinker and boolean restoration for save and script compatibility. Integer
+thinker and boolean restoration for save and script compatibility; both end with
+the buff ([a spell that is still on](command-card-layout.md#a-spell-that-is-still-on)). Integer
 damage rounding and cross-family parity should be checked against retail data.
 
 ## Status-owned numeric modifiers

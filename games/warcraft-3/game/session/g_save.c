@@ -319,7 +319,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 176 saves a takeoff's hold, a burning Mana Flare's cast and a `stop` queued by its id (native 316). */
 /* Browser version 177 saves a unit on its way out of a hold (native 317). */
 /* Browser version 178 saves an Orc Burrow that lost its attack (native 318). */
-static uint32_t const save_version = 178;
+/* Browser version 179 saves which ability and which buff a Divine Shield is of (native 319). */
+static uint32_t const save_version = 179;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -574,7 +575,8 @@ static uint32_t const save_version = 178;
 /* Version 316 saves a takeoff's hold (CAST_RISE), a burning Mana Flare's cast and a `stop` queued by its id (#3293). */
 /* Version 317 registers cargo_leave_think: a unit on its way out of a hold (#3286). */
 /* Version 318 adds cargo_t.muted: an Orc Burrow that lost its attack (#3311). */
-static uint32_t const save_version = 318;
+/* Version 319 has a Divine Shield's ability and buff in its thinker's class_id and damage (#3315). */
+static uint32_t const save_version = 319;
 
 #endif
 
