@@ -257,6 +257,16 @@ guard the fix without retail.
 ## Wine
 
 The command takes `$OWW_WINE`, else the newest GE-Proton under Steam's `compatibilitytools.d`, else `wine` on `PATH`,
-and `$OWW_XVFB` or `Xvfb`. A new prefix is made with `wineboot -i` on the first run (a minute or more).
-`tools/oww.py doctor` names both and says when ended runs left processes behind. Linux only: on Windows,
+and `$OWW_XVFB` or `Xvfb`. The wineserver that ends a run is the one beside that Wine, else the one on `PATH`, else
+the one in `/usr/lib/<machine>-linux-gnu/wine`, where Debian and Ubuntu keep it. Without one no run starts.
+A new prefix is made with `wineboot -i` on the first run (a minute or more).
+`tools/oww.py doctor` names them and says when ended runs left processes behind. Linux only: on Windows,
 `Warcraft III.exe` runs as it is, and macOS has neither Xvfb nor `PR_SET_PDEATHSIG`.
+
+Everything 1.29.2 writes stays in the prefix. Plain Wine links a prefix's `Documents`, `Desktop` and the like to the
+user's own folders, so a run first puts folders of the prefix in their place. Results, logs and crash reports of older
+runs may still lie in `~/Documents/Warcraft III`.
+
+A new prefix is told that the intro was seen (`seenintromovie` in the `Misc` registry section,
+`tools/oww_retail_video.py`). 1.29.2 plays it before the first map otherwise. The film (`Movies/IntroX.mpq`) runs 189
+seconds where Wine can decode it, so the run reached its time limit with a black picture and no result.
