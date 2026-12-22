@@ -129,7 +129,9 @@ Warcraft III assets and game data, plus the repository's own checks.
   `make test-pr-merge`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player; `--slow-host SECONDS`
-  freezes the host while the guests load, as a slow map load.
+  freezes the host while the guests load, as a slow map load. `--ally-plans` (`lan_ally_plans.py`): two allies and an
+  enemy, hidden windows, what each was sent of the others' [plans](../docs/games/warcraft-3/ally-plans.md), and a
+  picture of each step that must show it (Pillow). `make test-lan-pair`.
 - `wc3_campaign_complete.py`: plays every retail campaign mission to its end, headless with cheats and
   fast-forward, and reports per mission whether it finished or what blocked it
   ([campaign completion](../docs/games/warcraft-3/campaign-completion.md)). `make audit-wc3-campaign-complete`,

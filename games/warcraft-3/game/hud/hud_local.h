@@ -350,10 +350,11 @@ typedef enum {
     MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
     MENU_OPTIONS_INTERFACE,
+    MENU_OPTIONS_MULTIPLAYER,
     MENU_OPTIONS_HDR,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
-/* hud_menu_video.c: Video, Graphics and Interface pages */
+/* hud_menu_video.c: Video, Graphics, Interface and Multiplayer pages */
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options);
 /* hud_menu_gameplay.c: the Gameplay page's sliders, checkboxes and read-only rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
@@ -368,16 +369,6 @@ struct optionsRow_s; /* common/video_options.h */
 void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);
 frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *options, cstring_t name); /* hud_menu_video.c */
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
-void UI_ShowGameMenuOptionsGameplay(edict_t *ent);
-void UI_ShowGameMenuOptionsVideo(edict_t *ent, bool hdr);
-void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
-void UI_ShowGameMenuOptionsInterface(edict_t *ent);
-void UI_ShowGameMenuOptionsSound(edict_t *ent);
-void UI_ShowGameMenuEndGame(edict_t *ent);
-void UI_ShowGameMenuConfirmExit(edict_t *ent);
-void UI_ShowGameMenuOptions(edict_t *ent);
-void UI_ShowGameMenuSave(edict_t *ent);
-bool UI_ShowGameMenuLoad(edict_t *ent); /* false when the authored in-game Load panel cannot be written */
 
 /* Game result dialog (hud_game_result.c) */
 void UI_ShowGameResult(edict_t *ent, uint32_t result);

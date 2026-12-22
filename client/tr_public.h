@@ -21,6 +21,7 @@ KNOWN_AS(modelInfo_s, modelInfo_t);
 
 #include "tr_draw.h"
 #include "tr_hdr.h"
+#include "tr_marks.h"
 #include "tr_text.h"
 #include "tr_view_blend.h"
 
@@ -108,6 +109,7 @@ typedef struct {
     texture_t const *texture;
     color32_t color;
     float radius;
+    bool recolor; /* the texture in `color`, whatever its own hue, and its white lighter; otherwise the two multiply */
     bool supported; /* set by R_ConformGroundSurfaces when an authored walkable surface overlaps this decal */
 } renderDecal_t;
 
@@ -134,6 +136,8 @@ typedef struct {
     float lerpfrac;
     uint32_t num_entities;
     renderEntity_t *entities;
+    uint32_t num_marks;
+    renderMark_t const *marks; /* other players' selections, on entities above (tr_marks.h) */
     uint32_t num_decals;
     renderDecal_t *decals;
     uint32_t num_splat_rects;
@@ -195,6 +199,7 @@ typedef struct {
     uint32_t start_time; /* Animation epoch on the HUD's clock (viewDef_t.hud_ahead); zero keeps it. */
     void const *id, *scope; /* Stable UI owner and layout identities; separate instances sharing one model. */
     color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
+    float scale; /* Multiplies the model's size about its origin; zero keeps it. */
 } drawSprite_t;
 
 #include "tr_minimap.h"
@@ -210,6 +215,7 @@ typedef struct {
     color32_t tint;
     uint32_t time; /* Presentation milliseconds; continues while simulation is paused. */
     bool hover; /* A live, selectable world target is under the pointer. */
+    bool peer; /* Another player's pointer, in its colour (tint), drawn beside this client's own. */
 } drawCursor_t;
 
 /* Captured straight-alpha RGBA image (top-to-bottom) of the game's default cursor for a hardware OS cursor

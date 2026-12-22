@@ -133,4 +133,68 @@ TEST(client_cursor, chat_script_dialogs_and_cinematics_keep_it_front_end_and_loa
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT); SDL_QuitSubSystem(SDL_INIT_EVENTS);
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls; re = old_re;
 }
+
+static bool CL_TestCursorNoMap(float x, float y, vec2_t *world) { (void)x, (void)y, (void)world; return false; }
+static bool CL_TestCursorNoEntity(viewDef_t const *view, float x, float y, uint32_t *number) {
+    (void)view, (void)x, (void)y, (void)number;
+    return false;
+}
+/* The ground lies one world unit under each pixel. */
+static bool CL_TestCursorGround(viewDef_t const *view, float x, float y, vec3_t *point) {
+    (void)view;
+    *point = (vec3_t){ x, y, 0 };
+    return true;
+}
+
+/* While the game asks for it (CURSOR_INPUT_REPORT), the frame's input ends with where the pointer is over the world
+ * (client/cl_peers.c): where the events of this frame took it, not where it was before them. */
+TEST(client_cursor, a_watched_pointer_is_reported_where_the_frames_input_took_it) {
+    uint8_t data[256];
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static const old_cls = cls;
+    refExport_t const old_re = re;
+    mouseEvent_t const old_mouse = mouse;
+    inputCmd_t cmd = { 0 };
+
+    memcpy(old_cl, &cl, sizeof(cl));
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i); /* no HUD over the world */
+    CL_TestCursorGame(data, sizeof(data));
+    re.TraceMinimap = CL_TestCursorNoMap, re.TraceLocation = CL_TestCursorGround, re.TraceEntity = CL_TestCursorNoEntity;
+    SZ_Clear(&cls.netchan.message);
+    CL_TestCursorFrame((SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = 10, .y = 20 } });
+    T_EQ(cls.netchan.message.cursize, 0); /* nobody watches */
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_REPORT;
+    CL_TestCursorFrame((SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = 120, .y = 90 } });
+    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_input);
+    T_ASSERT(MSG_ReadInput(&cls.netchan.message, &cmd));
+    T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
+    T_ASSERT(cmd.action == BZ_INPUT_POINTER && cmd.pointer.on);
+    T_EQ(cmd.pointer.x, 120); T_EQ(cmd.pointer.y, 90);
+
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT); SDL_QuitSubSystem(SDL_INIT_EVENTS);
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls; re = old_re; mouse = old_mouse;
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_SetLayoutLayer(i, cl.layout[i]);
+}
+
+/* An order needs all that pointing at the world does (CL_PointerInGame) and the keyboard as well: neither a client that
+ * has not entered the game nor one that types a chat line gives any, though the second goes on pointing. */
+TEST(client_cursor, an_order_needs_a_running_game_and_the_keyboard) {
+    uint8_t data[256];
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static const old_cls = cls;
+    refExport_t const old_re = re;
+
+    memcpy(old_cl, &cl, sizeof(cl));
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i); /* no dialog is up */
+    CL_TestCursorGame(data, sizeof(data));
+    T_ASSERT(CL_GameplayInputReady());
+    cls.state = ca_connected;
+    T_ASSERT(!CL_GameplayInputReady() && !CL_PointerInGame());
+    cls.state = ca_active, cls.key_dest = key_message;
+    T_ASSERT(!CL_GameplayInputReady() && CL_PointerInGame());
+
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT); SDL_QuitSubSystem(SDL_INIT_EVENTS);
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls; re = old_re;
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_SetLayoutLayer(i, cl.layout[i]);
+}
 #endif

@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "hud/command_card_refresh.h"
+#include "hud/hud_menu_options.h"
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
 #include "units/stock.h"
@@ -778,14 +779,6 @@ bool G_CancelTargetMode(edict_t *clent) {
     if (!client || (!client->menu.on_entity_selected && !client->menu.on_location_selected))
         return false;
     S_AbilityTargetModeExit(clent);
-    /* Some non-spell point commands (for example Attack Ground) also use the
-     * shared world-space cursor splat, but have no ability exit callback. */
-    S_SpellCursorSplat(clent, 0.0f);
-    /* Reset a possible item-owned building model preview as well as the
-     * generic targeting state. A zero-model cursor is harmless for spells. */
-    gi.Write(PF_BYTE, &(int32_t){svc_cursor});
-    gi.Write(PF_ENTITY, &(entityState_t){0});
-    gi.unicast(clent);
     memset(&client->menu, 0, sizeof(client->menu));
     if (!S_SpellBookResumeFromTargetMode(clent)) Get_Commands_f(clent);
     return true;
@@ -2346,12 +2339,12 @@ CLIENTCOMMAND(ItemDrag) {
      * target-mode lifecycle used by WC3 point abilities. A following left-click
      * on terrain therefore submits a point drop; right-click/CmdCancel clears
      * it through the normal target-mode cancellation path. */
+    UI_AddCancelButton(clent);
     memset(&client->menu, 0, sizeof(client->menu));
     client->menu.dragged_item = item;
     client->menu.dragged_item_spawn_time = item->spawn_time;
     client->menu.on_entity_selected = G_ItemDragSelectEntity;
     client->menu.on_location_selected = G_ItemDragSelectLocation;
-    UI_AddCancelButton(clent);
 }
 
 CLIENTCOMMAND(DropItem) {
@@ -3766,6 +3759,7 @@ clientCommand_t clientCommands[] = {
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
     { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_interface", CMD_MenuOptionsInterface },
+    { "wc3_menu_options_multiplayer", UI_GameMenuMultiplayerCommand },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "wc3_game_speed", CMD_GameSpeed },
     { "menu_endgame", CMD_MenuEndGame },

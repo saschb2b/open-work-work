@@ -103,7 +103,7 @@ enum clc_ops {
     clc_stringcmd,           // [string] message
 
     clc_request_unit_ui = 3, // [byte num_selected] [num_selected * short entity_nums]
-    clc_input = 4,           // typed focus/view/movement input; see MSG_ReadInput
+    clc_input = 4,           // typed focus/view/movement/pointer input; see MSG_ReadInput
     clc_user_text = 5,       // [long size] [size bytes]: a text of the player's own, before begin (CL_GameUserText)
 };
 

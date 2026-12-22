@@ -10,6 +10,7 @@
  * game speed, stand still while the game is paused and come back with a loaded game.
  */
 #include "hud_local.h"
+#include "player/ally_plans.h"
 #include "player/quick_cast.h"
 
 #define GAME_TIMER_CVAR "cl_game_timer" // the client's Options row (common/cvar.c, gameplay_rows) the timer follows
@@ -42,7 +43,8 @@ void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         hud.subtitles[player].hidden = !atoi(argv[2]);
     } else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
     else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
-    else fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
+    else if (!G_SetPlanOption(ent, argv[1], atoi(argv[2]) != 0)) /* player/g_ally_plans.c */
+        fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
 }
 
 /* "/time" flips the timer for the player who typed it, for this game; the line reaches no one. The Options row stays

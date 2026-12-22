@@ -28,8 +28,9 @@ Cvars are stored in a singly-linked list. `Cvar_Get(name, value, flags)` finds o
 `CVAR_ARCHIVE` makes `writeconfig` save a cvar for the next launch. Session-only cvars like `map` and `connect`
 omit this flag. `CVAR_UI` lets game-authored controls such as the in-game Video dialog change a client setting.
 `CVAR_USERINFO` marks a preference the game is told, as Quake 2's userinfo cvars: `client/cl_userinfo.c` sends
-`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes.
-The game's `userinfo` command decides what each name means and logs a name it does not use; the client names none.
+`userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes,
+both on the [reliable stream](lossy-start.md#what-carries-it-now). The game's `userinfo` command decides what each
+name means and logs a name it does not use; the client names none.
 `CVAR_CMDLINE` marks a value the command line set for this run only; `writeconfig` writes the value it replaced
 (`cvar_t.saved`), see [`writeconfig` output](#writeconfig-output).
 
@@ -299,6 +300,10 @@ All cvars registered in `Cvar_Init()`:
 | `r_player_colors` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
 | `cl_game_timer` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
 | `cl_quick_cast` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes a targeted spell's hotkey cast at the cursor, for every spell without its own `QuickCast` in CustomKeys.txt; the client reports the cursor with every command hotkey and the game decides ([Quick Cast](../games/warcraft-3/quick-cast.md)) |
+| `cl_ally_cursors` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the pointers of allies whose `cl_share_plans` is on ([Ally Plans](../games/warcraft-3/ally-plans.md)) |
+| `cl_ally_orders` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them is about to order or to build, and where |
+| `cl_ally_selections` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them has selected |
+| `cl_share_plans` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `0` shows allies none of this player's, and the client then reports its pointer to no server; at `1` it does while the game asks for it |
 | `cl_mine_workers` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |

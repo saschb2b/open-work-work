@@ -28,6 +28,7 @@
 #include "core/g_camera_origin.h"
 #include "script/wait_clock.h"
 #include "hud/hover_label.h"
+#include "player/ally_plans.h"
 #include "player/player_state.h"
 #include "player/widget_selection.h"
 #include "g_tournament.h"
@@ -1644,6 +1645,10 @@ static void G_ClientInput(edict_t *ent, inputCmd_t const *cmd) {
         preference->valid = true;
         return;
     }
+    if (cmd->action == BZ_INPUT_POINTER) {
+        G_PlanPointer(ent, cmd);
+        return;
+    }
     if (score_transition.terminal) return;
     if (client->no_control) return;
     if (cmd->action == BZ_INPUT_MOVE && (!cmd->move.buttons || !cmd->move.msec)) return;
@@ -1693,6 +1698,7 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 
 void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
+    G_RunAllyPlans(false);
     /* Each machine's own camera moves on, and its cursor and portrait reach it (g_views.c). */
     FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients+i;

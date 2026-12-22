@@ -24,6 +24,7 @@
 #include "cl_mapsite.h"
 #include "cl_control_groups.h"
 #include "cl_input_local.h"
+#include "cl_peers.h"
 #include "../common/video_modes.h"
 #include "tr_public.h"
 #include "ui_layout.h"
@@ -92,12 +93,6 @@ cstring_t CL_GetConfigString(uint32_t index) {
     return cl.configstrings[index];
 }
 
-void CL_ClientCommand(cstring_t cmd) {
-    memset(cls.netchan.message.data, 0, cls.netchan.message.maxsize);
-    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    SZ_Printf(&cls.netchan.message, "%s", cmd);
-}
-
 void CL_ClearState(void) {
     CL_CancelAsyncAssets();
     CL_RecordStop(); /* a guest's recording of the game it leaves becomes LastReplay.owr */
@@ -108,6 +103,7 @@ void CL_ClearState(void) {
     CL_WindowClear();
     CL_ChatReset();
     CL_ClearMinimap();
+    CL_ClearPeers();
     cl_restart_guard = 0;
 
     SAFE_DELETE(cl.loading.data, MemFree);
@@ -2242,7 +2238,7 @@ TEST(client_session, connection_reply_restarts_sequenced_netchan) {
         MSG_WriteByte(&server.message, svc_nop);
         msg.cursize = Netchan_BuildPacket(&server, packet, sizeof(packet));
         T_ASSERT(Netchan_Process(&cls.netchan, &msg));
-        CL_ClientCommand("lobby_say hi");
+        CL_UIServerCommand("lobby_say hi");
         msg.cursize = Netchan_BuildPacket(&cls.netchan, packet, sizeof(packet));
         T_ASSERT(Netchan_Process(&server, &msg));
     }

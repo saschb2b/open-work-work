@@ -96,8 +96,16 @@ Frame "FRAME" "OptionsMenu" {
             }
             // Retail's rows and anchors from the title down, sizes left out; the dead rows stay so the page can hide
             // them and close up.
+            Frame "TEXT" "GameplayOptionsTitle" {
+                Height 0.005, // keeps the scroll slider above Game Port's box, which a test clicks at a fixed place
+                SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.085,
+                Text "Gameplay Options",
+            }
             Frame "TEXT" "MouseScrollLabel" {
-                SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.1,
+                SetPoint TOPLEFT, "GameplayOptionsTitle", BOTTOMLEFT, 0.0, -0.01,
+            }
+            Frame "TEXT" "MouseScrollSlowLabel" {
+                SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.01, -0.005,
             }
             Frame "SLIDER" "MouseScrollSlider" {
                 SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.02, -0.005,

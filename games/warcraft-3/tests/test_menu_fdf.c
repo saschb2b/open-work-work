@@ -2667,10 +2667,10 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
     T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
     T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
     T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
-    /* The tab sits where Sound was; Interface's tab below it, then Sound (test_menu_options_layout.c). */
+    /* The tab sits where Sound was; Interface and Multiplayer below it, then Sound (test_menu_options_layout.c). */
     T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
     T_ASSERT(test_hangs_below(UI_FindFrame("InterfaceBackdrop"), tab));
-    T_ASSERT(test_hangs_below(sound, UI_FindFrame("InterfaceBackdrop")));
+    T_ASSERT(test_hangs_below(sound, UI_FindFrame("MultiplayerBackdrop")));
     T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
     OptionsMenu_ShowGraphics();
     T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
@@ -3863,7 +3863,7 @@ TEST(menu_fdf, glue_options_tabs_keep_right_controls_and_defer_left_content) {
     Cmd_ExecuteString("menu_video");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "Options Morph Alternate@0.0000");
-    T_STREQ(captured_sprite_anim[1], "MainMenu Stand"); /* the right box tall enough for four page buttons */
+    T_STREQ(captured_sprite_anim[1], "MultiplayerPreGameChat Stand"); /* the right box tall enough for six page buttons */
     T_ASSERT(!old->hidden && next->hidden); // Selection still belongs to the outgoing tab.
     T_FEQ(UI_ScreenFrameOffset(old), 0, 0.00001f);
     T_FEQ(UI_ScreenFrameOffset(edit), UI_ScreenFrameOffset(old), 0.00001f);

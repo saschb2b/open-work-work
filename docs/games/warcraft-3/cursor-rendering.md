@@ -631,6 +631,23 @@ Use `make test-wc3-engine WC3_PATTERN='wc3_cursor.*'` for the server regressions
 in both RoC and TFT, and `make test-renderer-model test-mdx-ui test-mdx-texture`
 for the renderer regressions. `make test` includes the client/transport checks.
 
+## An ally's cursor
+
+Beyond 1.29.2, a player may see its allies' cursors over the world ([Ally Plans](ally-plans.md)). The client draws each with
+`drawCursor_t.peer` (`client/cl_peers.c`), and `games/warcraft-3/renderer/r_peer_cursor.c` answers it:
+
+- **Colour.** A copy of the race's cursor texture in the player's colour, made when it is first drawn and kept in the
+  texture cache. Only a texel's brightness counts (its strongest channel), so a green, a violet and a grey hand come out
+  alike. A plain tint multiplied the two colours, which left a red player's cyan crosshair black.
+- **Not one's own.** It is drawn at 0.8 of the size and with a black edge one texel wide. The colour alone does not say
+  so: the own cursor turns green, yellow and red over units.
+- **Its own animation.** The pose comes from the ally's interaction and the clock of the HUD, and nothing is kept from
+  frame to frame, so the own cursor's animation plays on. While an ally holds an item the pose is Normal and the client
+  draws the item's icon beside it: HoldItem without its icon shows a white square there.
+
+A compressed texture cannot be read back; that cursor is tinted instead, and `R_ReadTexture` logs it. Tests:
+`tools/oww.py test renderer-model 'renderer_cursor.peer*'`.
+
 ## Validation status
 
 The port onto upstream `1b3d21d2` builds with `make build`. Renderer model and

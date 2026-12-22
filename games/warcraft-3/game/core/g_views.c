@@ -17,6 +17,7 @@
  * does to its own view stays its own.
  */
 #include "g_local.h"
+#include "player/ally_plans.h"
 #include "player/shortcuts.h"
 #include "player/cinematic_skip.h"
 #include "units/stock.h"
@@ -234,6 +235,7 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
             G_PutView(c, 0);
             FOR_LOOP(e, globals.num_edicts) g_edicts[e].selected &= ~bit; /* its selection leaves with its machine */
             G_ClearShopView(slot ? &extra[slot - 1].shop : &cv->shop);
+            G_ForgetPlan(bit);
             if (slot) extra[slot - 1].client = NULL;
             c->selection_dirty = true;
             break;
@@ -335,4 +337,5 @@ void G_ResetClientViews(void) {
     memset(extra, 0, sizeof(extra));
     memset(views, 0, sizeof(views));
     G_ResetUnitShortcutClicks();
+    G_ResetAllyPlans();
 }

@@ -24,6 +24,9 @@ player, it enters as an observer and orders nothing (docs/games/warcraft-3/obser
 With --observe-delay MINUTES the host also picks that Observer Delay, and the run checks that the observer's first
 snapshot comes that long after its begin and names the host's game time of its begin ("Broadcast delay").
 
+With --ally-plans two allies make one plan after another in front of each other and of an enemy, and the run checks what
+each of the three was shown of it (tools/lan_ally_plans.py, docs/games/warcraft-3/ally-plans.md).
+
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
@@ -37,10 +40,12 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import random
 import re
 import shlex
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -49,6 +54,7 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lan_ally_plans  # noqa: E402
 import oww  # noqa: E402
 
 ROOT = oww.ROOT
@@ -59,6 +65,34 @@ WINDOW = ["+set", "vid_mode", "4", "+set", "vid_native", "0", "+set", "vid_fulls
 def default_wine() -> str:
     found = sorted(glob.glob(os.path.expanduser("~/.local/share/Steam/compatibilitytools.d/*/files/bin/wine")))
     return found[-1] if found else "wine"
+
+
+def free_port() -> int:
+    """A UDP port for the LAN games of one run: nothing holds it now, and it lies below the ports a system hands out by
+    itself, so nothing takes it before the host opens its lobby."""
+    while True:
+        port = random.randrange(20000, 32000)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.bind(("", port))
+            except OSError:
+                continue
+        return port
+
+
+def engine_options(args: argparse.Namespace, name: str) -> list[str]:
+    """What --hidden, --port and --ally-plans add to the command line of the instance `name`."""
+    engine = []
+    if getattr(args, "hidden", False):
+        engine += ["+set", "vid_hidden", "1"]
+        if args.keep:  # a hidden run ends with its parent by default, a kept one outlives this tool
+            engine += ["+set", "com_exit_with_parent", "0"]
+    if getattr(args, "port", 0):
+        engine += ["+set", "game_port", str(args.port)]
+    if getattr(args, "ally_plans", False):
+        for cvar, value in lan_ally_plans.start_options(name, args.coop_campaign).items():
+            engine += ["+set", cvar, value]
+    return engine
 
 
 class Instance:
@@ -74,7 +108,8 @@ class Instance:
         """fresh=False keeps the user folder (rejoin tokens, downloaded maps) of an earlier start."""
         # --from-campaign plays Reign of Chaos, whose campaign screen's Human campaign opens with Human01
         roc = getattr(self.args, "from_campaign", False)
-        engine = [*([] if roc else ["-tft"]), *WINDOW, "+set", "name", self.name, *(extra or [])]
+        engine = [*([] if roc else ["-tft"]), *WINDOW, *engine_options(self.args, self.name), "+set", "name", self.name,
+                  *(extra or [])]
         if not fresh and (self.dir / "log.txt").exists():
             os.replace(self.dir / "log.txt", self.dir / f"log-{int(time.time())}.txt")
         if self.name != "Host" and self.args.slow_guest:
@@ -511,6 +546,7 @@ def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> No
         check(f"only the projector received {label.decode()}", recipients == {guest.name})
 
 
+REPLAY_VERSION = 4  # BZ_REPLAY_VERSION, the header and the records replay_records reads
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
 REPLAY_EVENTS = 4  # REPLAY_REC_EVENTS: what the server sent a perspective's client, snapshots excluded
 REPLAY_FLAG_GUEST = 2  # recorded by a guest's client: its own perspective, fog only
@@ -522,10 +558,13 @@ def replay_flags(path: Path) -> int:
     return struct.unpack_from("<I", data, 12)[0] if len(data) >= 16 else 0
 
 
-def replay_events(path: Path) -> dict[str, bytes]:
-    """What the server sent each player's client, by player name: the EVENTS records of a replay (common/replay.h),
-    which the host records from its netchan tap before a message leaves, so a line missing here never went out."""
+def replay_records(path: Path) -> list[tuple[str, int, int, bytes]]:
+    """A replay's records of its players (common/replay.h): the player's name, the record's kind and view, its bytes.
+    Another format is refused, as the game does: its header read wrong gives every record to nobody."""
     data = path.read_bytes()
+    version = struct.unpack_from("<I", data, 4)[0]
+    if version != REPLAY_VERSION:
+        raise ValueError(f"{path} is replay format {version}, this tool reads {REPLAY_VERSION}")
     at = 4 * 9  # magic, version, protocol, flags, start, duration, ticks, the date's two halves
 
     def long() -> int:
@@ -542,15 +581,23 @@ def replay_events(path: Path) -> dict[str, bytes]:
     text(), text()  # the map and its lobby name
     for _ in range(long()):  # the lobby rows: type, race, team, colour, map player, name
         [long() for _ in range(5)], text()
-    names = [(long(), text())[1] for _ in range(long())]
+    names = [(long(), long(), text())[2] for _ in range(long())]  # each perspective's player, flags and name
     stream = zlib.decompressobj(-15).decompress(data[REPLAY_HEADER:])
-    sent = {name: b"" for name in names}
-    at = 0
+    records, at = [], 0
     while at + 8 <= len(stream):
-        kind, persp, _view, _reserved, size = struct.unpack_from("<BBBBI", stream, at)
-        if kind == REPLAY_EVENTS and persp < len(names):
-            sent[names[persp]] += stream[at + 8:at + 8 + size]
+        kind, persp, view, _reserved, size = struct.unpack_from("<BBBBI", stream, at)
+        if persp < len(names):
+            records.append((names[persp], kind, view, stream[at + 8:at + 8 + size]))
         at += 8 + size
+    return records
+
+
+def replay_events(path: Path) -> dict[str, bytes]:
+    """What the server sent each player's client, by player name: the EVENTS records of a replay, which the host records
+    from its netchan tap before a message leaves, so a line missing here never went out."""
+    sent: dict[str, bytes] = {}
+    for name, kind, _, data in replay_records(path):
+        sent[name] = sent.get(name, b"") + (data if kind == REPLAY_EVENTS else b"")
     return sent
 
 
@@ -572,9 +619,16 @@ def step_team(inst: Instance, row: str, want: int | None) -> bool:
     return want is not None and row_team(inst, row) == want
 
 
+def closed_replay(host: Instance, check) -> Path | None:
+    """The host leaves the game, which closes LastReplay.owr.part as LastReplay.owr: that file."""
+    host.stop()
+    replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
+    return replays[0] if check("the host closed the game's replay", bool(replays)) else None
+
+
 def team_up(host: Instance, ally: Instance, enemy: Instance, check) -> None:
-    """A 2v2 for --chat: the ally picks the host's team in its team popup, and the host seats a computer in the last
-    open row and puts it on the enemy's team."""
+    """A 2v2 for --chat and --ally-plans: the ally picks the host's team in its team popup, and the host seats a
+    computer in the last open row and puts it on the enemy's team."""
     rows = {inst.name: re.findall(rf'client lobby slot (\d+)(?: local)?: .*name="{inst.name}"', host.log())
             for inst in (host, ally, enemy)}
     if not check("the host's lobby shows the three players", all(rows.values())):
@@ -621,11 +675,10 @@ def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Pa
     print(f"     screenshot {host.name} picked Everyone: {host.screenshot(run_dir, '-messaging-everyone') or 'none'}")
     host.command("click_at 640 564", "cmd say lanpair-dialog")
     time.sleep(3)
-    host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
-    replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
-    if not check("the host closed the game's replay", bool(replays)):
+    replay = closed_replay(host, check)
+    if not replay:
         return
-    sent = replay_events(replays[0])
+    sent = replay_events(replay)
     lines = {"lanpair-allies": {host.name, ally.name}, "lanpair-everyone": {host.name, ally.name, enemy.name},
              "lanpair-private": {host.name, enemy.name}, "lanpair-dialog": {host.name, ally.name, enemy.name}}
     for line, recipients in lines.items():
@@ -1007,6 +1060,9 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     time.sleep(2)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    if host.args.ally_plans:
+        step = lan_ally_plans.run_coop(host, guest, {guest.name: picked[0], host.name: picked[1]}, goals[guest.name],
+                                       run_dir, check)
     if host.args.rejoin:
         coop_rejoin(host, guest, player, units, run_dir, check)
     # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
@@ -1031,6 +1087,10 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
         after = units()
         check(f"{guest.name}'s order moved the player's {code} ({picked[0]}) in the next mission",
               picked[0] in after and after[picked[0]][1] - x > 128)
+        if host.args.ally_plans:  # both machines' choices came along, and both select the one unit
+            _, x, y = after.get(picked[0], before[picked[0]])
+            lan_ally_plans.run_coop(host, guest, dict.fromkeys((guest.name, host.name), picked[0]), (x, y), run_dir,
+                                    check, step)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} next mission: {inst.screenshot(run_dir, '-next') or 'none'}")
     guest.stop()
@@ -1115,6 +1175,19 @@ def main() -> int:
                          "the first guest joins its Share Units row, both order the one campaign player's units, "
                          "the host changes level to Human02 and the guest follows, then the guest leaves and the "
                          "host plays on")
+    ap.add_argument("--ally-plans", action="store_true",
+                    help="--chat's 2v2 with Ally Plans (tools/lan_ally_plans.py): the first guest makes one plan after "
+                         "another and the host, who turned nothing on, must be shown each, then the other way round; "
+                         "the one who plans has the options off and must be shown nothing, as must the enemy, and "
+                         "once the one who plans opts out of being seen its ally must be shown nothing either. With "
+                         "--coop-campaign the two machines of the campaign player show each other theirs. Windows "
+                         "are hidden and the port is its own")
+    ap.add_argument("--hidden", action="store_true",
+                    help="hidden windows: the desktop stays as it is, and no instance takes the input focus from "
+                         "another, without which a client tells nobody where its pointer is")
+    ap.add_argument("--port", type=int, default=0, metavar="N",
+                    help="game_port of every instance (default the game's own), so that two runs on one network do "
+                         "not find each other's games")
     args = ap.parse_args()
     if args.observe_delay and not args.observe_late:
         ap.error("--observe-delay is the Observer Delay of --observe-late")
@@ -1129,14 +1202,19 @@ def main() -> int:
         args.rejoin = True
     if args.from_campaign:
         args.coop_campaign = True
+    plans_team = args.ally_plans and not args.coop_campaign
+    if plans_team and (args.map or args.chat):
+        ap.error("--ally-plans plays a 2v2 of its own on (4)LostTemple: it takes no --map and no --chat")
     if args.projector:
         args.observer = True
         args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
     args.map = args.map or str(forces_map if args.forces else maps / "(4)LostTemple.w3m")
     if not args.guest:
         args.guest = ["native"]
-    if args.chat:
+    if args.chat or plans_team:
         args.guest += ["native"] * max(0, 2 - len(args.guest))
+    if args.ally_plans:
+        args.hidden, args.port = True, args.port or free_port()
 
     run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -1161,7 +1239,7 @@ def main() -> int:
 
     try:
         cheats = args.rejoin or args.rejoin_without_map or args.rejoin_button or args.observer or args.on_defeat or \
-            args.pause or late or args.coop_campaign
+            args.pause or late or args.coop_campaign or args.ally_plans
         extra = ["+set", "sv_cheats", "1"] if cheats else []
         if args.rejoin_pause:
             extra += ["+set", "sv_rejoin_pause", "1"]
@@ -1237,7 +1315,7 @@ def main() -> int:
         time.sleep(1)  # the setup after "mapready" reaches the guests: their lobby shows the map without a rejoin (#1203)
         for inst in [host, *guests]:
             print(f"     screenshot {inst.name}'s lobby with the map: {inst.screenshot(run_dir, '-lobby') or 'none'}")
-        if args.chat:
+        if args.chat or plans_team:
             team_up(host, guests[0], guests[1], check)
         elif args.on_defeat and guests:
             seat_computer(host, check)
@@ -1306,6 +1384,11 @@ def main() -> int:
             defeat_and_watch(host, guests[0], run_dir, check)
         if args.replay and guests and guests[0].kind == "native":
             replay_to_guest(host, guests[0], check)
+        if plans_team:
+            lan_ally_plans.run(host, guests[0], guests[1], run_dir, check)
+            replay = None if args.keep else closed_replay(host, check)
+            if replay:
+                lan_ally_plans.check_replay(replay_records(replay), host, guests[0], guests[1], check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
         if (args.rejoin or args.rejoin_without_map) and not args.coop_campaign:  # coop_campaign rejoins on its own

@@ -274,8 +274,8 @@ static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
 }
 
 
-/* Where the Options buttons lead. Gameplay, Video, Graphics and Interface (hud_menu_video.c) and Sound are the pages
- * with client-owned behavior; an unsupported page's button stays visible but disabled.
+/* Where the Options buttons lead. Gameplay, Video, Graphics, Interface and Multiplayer (hud_menu_video.c) and Sound are
+ * the pages with client-owned behavior; an unsupported page's button stays visible but disabled.
  * OK and Cancel go back to the Options list, as in 1.29.2 (#2957, input-menu-options.txt); both left for the Game
  * Menu's main panel. The edit they end belongs to one page now, so each page's button begins it. The Options button
  * did, which left a second page with no edit to cancel. */
@@ -336,7 +336,7 @@ void UI_LoadHudMenu(void) {
     if (hud.options.EscMenuOptionsPanel) {
         UI_ConfigureGameMenuGameplay(&hud.options);
         UI_WireGameMenuOptions(&hud.options);
-        UI_ConfigureGameMenuVideo(&hud.options); /* copies the wired buttons for the Graphics and Interface pages */
+        UI_ConfigureGameMenuVideo(&hud.options); /* copies the wired buttons for the pages retail does not have */
         UI_ConfigureGameMenuSound(&hud.options); /* each control names the client cvar it edits (hud_menu_sound.c) */
     }
 
@@ -541,6 +541,7 @@ void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_
     UI_SetHidden(UI_GameMenuCopiedPanel(options, "HDR"), page != MENU_OPTIONS_HDR);
     UI_SetHidden(UI_GameMenuCopiedPanel(options, "Graphics"), page != MENU_OPTIONS_GRAPHICS);
     UI_SetHidden(UI_GameMenuCopiedPanel(options, "Interface"), page != MENU_OPTIONS_INTERFACE);
+    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Multiplayer"), page != MENU_OPTIONS_MULTIPLAYER);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
     UI_SetHidden(options->NetworkPanel, true);
 }
@@ -564,6 +565,7 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
         float height = hud.options.OptionsPanel && hud.options.OptionsPanel->Height > 0.0f
             ? hud.options.OptionsPanel->Height
             : (hud.menu.MainPanel ? hud.menu.MainPanel->Height : 0.384f);
+        if (panel == MENU_OPTIONS_CATEGORIES) height += UI_GameMenuPageListGrow(&hud.options);
         if (panel == MENU_OPTIONS_GAMEPLAY) height += HUD_OPTIONS_GAMEPLAY_GROW;
         if (panel == MENU_OPTIONS_SOUND) height += hud.options_sound_grow;
         UI_SetSize(hud.menu.EscMenuMainPanel, width, height);
@@ -676,6 +678,7 @@ void UI_ShowGameMenuSave(edict_t *ent) {
     MenuWriteSavePanel(ent, MENU_SAVE_PANEL_SAVE);
 }
 
+/* False when the authored in-game Load panel cannot be written. */
 bool UI_ShowGameMenuLoad(edict_t *ent) {
     return MenuWriteSavePanel(ent, MENU_SAVE_PANEL_LOAD);
 }
@@ -698,6 +701,12 @@ void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {
 
 void UI_ShowGameMenuOptionsInterface(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_INTERFACE);
+}
+
+/* "wc3_menu_options_multiplayer" (player/g_commands.c), the Multiplayer button's. */
+void UI_GameMenuMultiplayerCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    (void)argc, (void)argv;
+    MenuWriteOptions(ent, MENU_OPTIONS_MULTIPLAYER);
 }
 
 void UI_ShowGameMenuOptionsSound(edict_t *ent) {

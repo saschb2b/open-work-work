@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_peers.h"
 #include "cl_replay.h"
 #include "menu_text_input.h"
 #include "ui_layout.h"
@@ -261,6 +262,7 @@ void SCR_DrawScreenField(uint32_t msec) {
             CL_WindowDraw();
         } else {
             V_RenderView();
+            CL_DrawPeers(); /* part of the world: the console's see-through places are black over it */
             SCR_DrawWorldMask();
             if (Cvar_Integer("r_hud", 1)) SCR_DrawLayout();
             CL_ReplayDraw();

@@ -1,8 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/build_preview.h"
 #include "units/unit_model.h"
-
-#define WC3_BUILD_SITE_INDICATOR_ALPHA 128 // 0..255 alpha; translucent Construction Site Indicator presentation
 
 /* Construction Site Indicator. RoC and TFT both show a translucent copy of the
  * normal building model while the worker travels to the accepted site. The

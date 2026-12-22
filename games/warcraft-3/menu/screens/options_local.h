@@ -2,7 +2,7 @@
 #define OPTIONS_LOCAL_H
 
 /* The options screen's pages share these: options_menu.c owns the retail Gameplay, Video and Sound pages,
- * options_graphics.c the Video rows below Display and the Graphics page built from copies of them
+ * options_graphics.c the Video rows below Display and the pages made of copies: Graphics, Interface and Multiplayer
  * (docs/video-and-graphics-options.md#options-rows). */
 
 #include "../menu_local.h"
@@ -17,7 +17,7 @@ void OptionsMenu_InitRows(OptionsMenu_t const *menu);
 void OptionsMenu_RefreshGamma(OptionsMenu_t const *menu);
 void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked);
 void OptionsMenu_InitPages(OptionsMenu_t const *menu);
-void OptionsMenu_RefreshPages(OptionsMenu_t const *menu);
+void OptionsMenu_RefreshPages(void);
 
 #define OPT_SLOTS 7 // rows; VideoPanel's popup rows below Display (opt_slots, options_graphics.c)
 extern cstring_t const opt_slots[OPT_SLOTS];

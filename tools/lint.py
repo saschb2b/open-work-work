@@ -226,7 +226,7 @@ def check_function_size(files):
                 if pending and (stripped.endswith("{") or line.startswith("{")):
                     if line.startswith("{") or at_col0 or line[:1].isspace():
                         name, start, pending = pending, n, None
-                elif stripped.endswith(";"):
+                elif stripped.endswith((";", "}")):  # a prototype, or a whole function on one line
                     pending = None
             elif line.startswith("}"):
                 if n - start - 1 > FUNCTION_LIMIT:
