@@ -958,7 +958,7 @@ static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellT
 }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
-static void spell_publish(gameEventPointParams_t params, EVENTTYPE type) {
+void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type) {
     params.type = type;
     G_PublishEventWithPoint(&params);
     params.type = SPELL_UNIT_EVENT(type);
@@ -971,22 +971,22 @@ static void spell_publish(gameEventPointParams_t params, EVENTTYPE type) {
 static void spell_publish_begin(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     abilityitem_t const item = S_AbilityItem(code);
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &MAKE(abilityCall_t, .item = &item));
-    spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
-    spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
+    S_SpellPublish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    S_SpellPublish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
 }
 
 /* A begun cast ends: one that ran to its end fires SPELL_FINISH and SPELL_ENDCAST naming no target; one `cut` short
  * (a stop, a stun, a new order) fires ENDCAST alone, still naming its target, as 1.29.2 does. */
 static void spell_publish_end(edict_t *caster, uint32_t code, spellTarget_t const *cut) {
-    if (!cut) spell_publish(spell_event(caster, code, NULL), EVENT_PLAYER_UNIT_SPELL_FINISH);
-    spell_publish(spell_event(caster, code, cut), EVENT_PLAYER_UNIT_SPELL_ENDCAST);
+    if (!cut) S_SpellPublish(spell_event(caster, code, NULL), EVENT_PLAYER_UNIT_SPELL_FINISH);
+    S_SpellPublish(spell_event(caster, code, cut), EVENT_PLAYER_UNIT_SPELL_ENDCAST);
 }
 
 /* An EFFECT with no cast around it: a timed Hero morph's way back (#1830), which 1.29.2 announced with the morph's own
  * EFFECT and nothing else, paying no mana and starting no cooldown. */
 void S_SpellPublishEffect(edict_t *caster, uint32_t code) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
-    spell_publish(spell_event(caster, code, &none), EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    S_SpellPublish(spell_event(caster, code, &none), EVENT_PLAYER_UNIT_SPELL_EFFECT);
 }
 
 /* The target a channeling caster keeps (spell_begin_channel): its unit while that incarnation lives, or its point. */
@@ -1018,13 +1018,15 @@ static void spell_channel_close(edict_t *caster, bool finished) {
 }
 
 /* Stop, Move and death need the old order through ENDCAST (#1803). Copy the response
- * data before the death move tears down the cast. Keep the usual queue without a VM. */
+ * data before the death move tears down the cast. Keep the usual queue without a VM. A begun repair, load or unload
+ * ends the same way (#3201). */
 bool S_TakeChannelEnd(edict_t *caster, channelEnd_t *end) {
     spellTarget_t cut;
+    gameEventPointParams_t params;
     if (!level.vm) return false;
     uint32_t const code = spell_channel_detach(caster, &cut);
-    if (!code) return false;
-    gameEventPointParams_t const params = spell_event(caster, code, &cut);
+    if (code) params = spell_event(caster, code, &cut);
+    else if (!S_TakeWorkCast(caster, &params, &cut.point)) return false;
     end->caster_serial = caster->serial;
     end->target_serial = params.source ? params.source->serial : 0;
     end->event = MAKE(gameEvent_t, .edict = caster, .edict_spawn_time = caster->spawn_time, .edict_spawn_tracked = true,
@@ -1279,7 +1281,7 @@ static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
  * Publish SPELL_EFFECT at the irreversible cast point: resources have been
  * committed, but the gameplay callback has not run yet. */
 static void spell_publish_effect(edict_t *caster, uint32_t code, spellTarget_t target) {
-    spell_publish(spell_event(caster, code, &target), EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    S_SpellPublish(spell_event(caster, code, &target), EVENT_PLAYER_UNIT_SPELL_EFFECT);
     /* Keep a per-controller repeat-cast hint. This is transient input state;
      * the normal spell command still validates and executes the next cast. */
     if (caster && caster->inuse && caster->s.number && code) {
@@ -2811,7 +2813,7 @@ bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order) {
     G_PublishIssuedImmediateOrder(caster, G_OrderId(order), caster->s.player, order);
     for (uint32_t i = count; i-- > 0 && caster->inuse && !M_IsDead(caster);) {
         if (!ready[i]) {
-            spell_publish(spell_event(caster, all.codes[i], &none), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+            S_SpellPublish(spell_event(caster, all.codes[i], &none), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
             spell_publish_end(caster, all.codes[i], NULL);
         } else if (begun) spell_cast_join(caster, all.codes[i]);
         else begun = spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = all.codes[i]));

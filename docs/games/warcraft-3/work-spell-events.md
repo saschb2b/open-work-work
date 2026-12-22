@@ -1,0 +1,72 @@
+# Spell Events Of Repairing, Loading And Unloading
+
+1.29.2 casts a worker's Repair and a transport's Load and Drop like spells, so a map's "starts the effect of an ability"
+triggers hear them ([#3201](https://github.com/saschb2b/open-work-work/issues/3201)). Ours raised none. Code:
+`skills/s_work_cast.c`, called from `s_repair.c`, `s_cargo.c` and `s_cargo_load.c`. Tests:
+`python3 tools/oww.py test wc3-engine 'wc3_work_spell_events.*'`. The events of ordinary spells are in
+[spell cast phases](spell-cast-phases.md#trigger-events).
+
+## Repair
+
+Measured with `tools/parity/probes/work-spell-events.j` on Lost Temple, for the Peasant (`Ahrp`), Peon (`Arep`), Acolyte
+(`Arst`) and Wisp (`Aren`).
+
+| When | Events |
+| --- | --- |
+| The worker is at the building: inside the order call, after the order's event, or as its walk ends | `SPELL_CHANNEL`, `SPELL_CAST`, `SPELL_EFFECT` together |
+| The building is whole, is razed or cancelled, or the money runs out | `SPELL_FINISH`, `SPELL_ENDCAST`, the repair still the current order, then order 0 |
+| Another order, the worker's death or `RemoveUnit` | `SPELL_ENDCAST` alone, before the new order's or the death's event, the repair still the current order |
+| An order that ends the walk to the building | none |
+| The same repair order again, at work | none, not even the order's event, and the order answers true |
+
+- CHANNEL, CAST, EFFECT and a lone ENDCAST name the building. FINISH and the ENDCAST after it name nothing.
+- An ordered repair or `smart` also gives the building's place. A repair the worker took up itself, by autocast or as the
+  builder of a Human building, reads (0, 0).
+- A `stop` in the EFFECT trigger keeps the repair from happening. The order native still answers true.
+- A script orders an Acolyte's repair as `restoration` (852202) and a Wisp's as `renew` (852161). Ours refused both.
+- A Peasant raises the events at its own site, and so does each helper. A building Peon, Acolyte or Wisp, and gold and
+  lumber harvesting, raise none.
+
+## Loading and unloading
+
+Measured with `tools/parity/probes/cargo-spell-events.j`, a Goblin Zeppelin and Footmen. The orders themselves are in
+[transport script orders](transport-script-orders.md).
+
+| Order | Events |
+| --- | --- |
+| `load` at a unit | in reach: CHANNEL, CAST, EFFECT of `Aloa` with the unit and its place, the unit's `stop` and `undefend`, then the loaded event, all inside the call. FINISH and ENDCAST with nothing 0.02 s later |
+| `stop` in Load's EFFECT trigger | ENDCAST with the unit, which stays outside |
+| `unloadall` at a point | on arrival CHANNEL, CAST, EFFECT of `Adro` with the point and no unit. FINISH and ENDCAST 0.5 s (the hold's `Dur`) after the last unit |
+| `unload` of one unit, boarding a Burrow or a mine | none |
+
+## In the code
+
+- `workCast_t` is the begun work: the ability, its target by edict number and spawn time, and its point. The record is
+  freed when the work ends and is saved (version 313).
+- `S_WorkCastBegin` publishes the first three events and runs their triggers before the work is done, so it answers
+  false when one of them stopped the unit.
+- `S_WorkCastFinish` ends work that is done. It runs its triggers while the order is current and answers false when one of
+  them gave the unit something else to do.
+- `S_TakeChannelEnd` also takes begun work, so a stop, a move, an attack order at a point and a death raise its ENDCAST
+  on the path a cut channel uses. Any other way off the work goes through `S_WorkCastCut`.
+- `S_WorkStartNow` begins the work of a unit already in reach once its order's event is published.
+- `S_RepairGoesOn` answers a script's repeated repair order.
+- `G_StopConstruction` leaves a builder at work to its next think, which finds the site gone and ends the repair.
+
+## Not matched yet
+
+- Work ends on our 0.1 s frame, retail's within 0.01 to 0.03 s. An unloading Zeppelin and an autocast repair likewise
+  start up to a frame later.
+- A Peon or Wisp 288 from a finished building's centre walks 0.13 s before it repairs, an Acolyte 0.04 s. Ours counts
+  them in reach at once.
+- A building healed to full life by a script. 1.29.2's worker was still at it 0.5 s later; ours ends on the next frame
+  ([#3274](https://github.com/saschb2b/open-work-work/issues/3274)).
+- An order other than stop, smart, move, attack at a point or repair. Its ENDCAST comes first, but
+  `GetUnitCurrentOrder` in that trigger already reads the new order.
+- Battle Stations (`Abtl`) and Stand Down (`Astd`) raise spell events in 1.29.2, none here
+  ([#3272](https://github.com/saschb2b/open-work-work/issues/3272)).
+
+## Not measured
+
+- A player's repeated click on the building under repair. Ours begins the repair anew.
+- A repeated `load`, and work cut by a stun or by `PauseUnit`.

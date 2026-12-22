@@ -2299,6 +2299,7 @@ void G_StopConstruction(edict_t *building) {
     FILTER_EDICTS(worker, worker->inuse && worker != building && worker->build == building) {
         buildwork_t const *work = G_GetBuildwork(worker);
         if (!work || !work->ability) continue;
+        if (S_WorkCastActive(worker)) continue; /* its next think finds the site gone and raises FINISH (#3201) */
         S_CancelRepair(worker);
         if (worker->stand) worker->stand(worker);
     }

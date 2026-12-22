@@ -30,13 +30,9 @@ static uint32_t arrow_cast_armed(edict_t const *self) {
     return !status ? 0 : status->source_ability ? status->source_ability : status->code;
 }
 
-/* One spell event of the arrow, its player form then its unit form, as every spell event (s_spell.c). */
 static void arrow_cast_publish(edict_t *self, EVENTTYPE type, edict_t *target) {
-    gameEventPointParams_t params = { .edict = self, .type = type, .source = target,
-                                      .value = (int32_t)self->unit_state->arrow_cast };
-    G_PublishEventWithPoint(&params);
-    params.type = (EVENTTYPE)(type - EVENT_PLAYER_UNIT_SPELL_CHANNEL + EVENT_UNIT_SPELL_CHANNEL);
-    G_PublishEventWithPoint(&params);
+    S_SpellPublish(MAKE(gameEventPointParams_t, .edict = self, .source = target,
+                        .value = (int32_t)self->unit_state->arrow_cast), type);
 }
 
 /* A swing starts (attack_melee, attack_ranged): one that carries an armed arrow begins its cast. A swing begun again

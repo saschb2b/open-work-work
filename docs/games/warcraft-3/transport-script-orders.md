@@ -2,8 +2,9 @@
 
 What a script's `load` and `unload` orders do on a transport such as the Goblin Zeppelin (`nzep`: `Sch3`, `Achd`,
 `Aloa`, `Adro`), measured in 1.29.2 with `tools/parity/probes/zeppelin-load.j`
-(`python3 tools/oww.py parity tools/parity/probes/zeppelin-load.j --record`). Code: `games/warcraft-3/game/skills/s_cargo.c`.
-Test: `games/warcraft-3/game/tests/t_zeppelin_load_order.c`.
+(`python3 tools/oww.py parity tools/parity/probes/zeppelin-load.j --record`). Code: `games/warcraft-3/game/skills/s_cargo.c`
+and, for the load order, `s_cargo_load.c`. Test: `games/warcraft-3/game/tests/t_zeppelin_load_order.c`. The spell events of
+Load and Drop are in [work spell events](work-spell-events.md#loading-and-unloading).
 
 ## Load
 
@@ -24,8 +25,8 @@ At 1.00 s facing south, turnRate 0.5 and propWin 61 degrees, a Zeppelin ordered 
 `wc3_zeppelin_turn.*` checks that step and a passenger just outside reach. The shared ground movement
 step stays unchanged. The order frame only records whole ticks, so subframe timer orders remain approximate.
 
-`CAbilityCargoLoad` answers `A_ISSUED_TARGET_ORDER` "load" (`cargo_order_load`): it checks the unit as boarding does
-(`cargo_board_target_valid`) and starts the transport's `cargo_load_move_walk`, whose think takes the unit through
+`CAbilityCargoLoad` answers `A_ISSUED_TARGET_ORDER` "load" (`S_CargoOrderLoad`): it checks the unit as boarding does
+(`S_CargoBoardTargetValid`) and starts the transport's `cargo_load_move_walk`, whose think takes the unit through
 `S_CargoTryLoad` once it is in reach. A transport that cannot move takes only a unit already in reach, as its button
 does; a Burrow's script load is not measured.
 

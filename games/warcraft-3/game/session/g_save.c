@@ -313,7 +313,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 170 saves which camp a creep belongs to (native 310). */
 /* Browser version 171 saves a Healing Wave or Mana Burn bolt that has not landed (native 311). */
 /* Browser version 172 saves the order a stunned or paused unit holds for later (native 312). */
-static uint32_t const save_version = 172;
+/* Browser version 173 saves a begun repair, load or unload and what its last events name (native 313). */
+static uint32_t const save_version = 173;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -562,7 +563,8 @@ static uint32_t const save_version = 172;
 /* Version 310 adds edict_t.creep_camp: the camp a creep belongs to, whoever of it is left (#2267). */
 /* Version 311 registers healing_wave_think and mana_burn_think: a bolt that has not landed (#3185). */
 /* Version 312 adds the heldOrder_t pool: the order a stunned or paused unit holds for later (#3218). */
-static uint32_t const save_version = 312;
+/* Version 313 adds the workCast_t pool and buildwork_t.self_given: a begun repair, load or unload (#3201). */
+static uint32_t const save_version = 313;
 
 #endif
 

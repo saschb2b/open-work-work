@@ -163,6 +163,7 @@ void G_FreeEdict(edict_t *ent) {
     if (S_AcolyteHarvestIsActive(ent)) S_AcolyteHarvestRelease(ent);
     S_CargoReleaseUnit(ent);
     if (hold && hold->count > 0) S_CargoHolderGone(ent);
+    G_FreeWorkCast(ent); /* unheard: a freed unit raises no event, and RemoveUnit has raised its ENDCAST by now (#3201) */
     S_CancelRepair(ent); /* No-op without an active Repair rawcode. */
     /* Remove both the active accepted-build indicator and any owner-only
      * indicators attached to delayed Shift-build queue entries. Direct

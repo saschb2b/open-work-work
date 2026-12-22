@@ -89,6 +89,7 @@ bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target) {
     if (aimed && order == G_OrderId("attackonce") && !S_UnitWeaponsOn(unit)) return false;
     bool accepted;
     if (aimed && G_HoldScriptOrder(unit, order, NULL, target, &accepted)) return accepted; /* stunned or paused (#3218) */
+    if (aimed && S_RepairGoesOn(unit, order, target)) return true; /* #3201: ours began the repair anew */
     script_order_depth++;
     bool const place = aimed && order_goes_to_place(unit, order, target);
     accepted = !place && G_IssueTargetOrderById(unit, order, target);

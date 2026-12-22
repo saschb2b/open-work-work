@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 313 (browser 173) saves a begun repair, load or unload and what its last spell events name
+([work spell events](work-spell-events.md), `workCast_t`, a new component pool), and whether a worker gave itself the
+repair (`buildwork_t.self_given`) (#3201). Regression: `wc3_work_spell_events.a_begun_repair_survives_a_save`.
+
 Version 312 (browser 172) saves the order a stunned unit or a paused unit's `stop` waits with
 ([held orders](held-orders.md), `heldOrder_t`, a new component pool) (#3218). Regression:
 `wc3_held_orders.the_held_order_survives_a_save`.
