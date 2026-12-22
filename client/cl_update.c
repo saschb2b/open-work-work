@@ -311,16 +311,23 @@ static int SDLCALL CL_UpdateInstallThread(void *data) {
     return 0;
 }
 
+/* The update thread; false while one runs. Fix (#3284): an install said it was downloading only after its thread had
+ * started. A thread that failed before that had its answer overwritten: the launcher showed a download that never ended,
+ * without Try Again. It says so first now, and the thread has the last word. */
 static bool CL_UpdateStart(SDL_ThreadFunction fn, cstring_t name, void *data) {
     SDL_Thread *thread;
     if (!SDL_AtomicCAS(&upd.busy, 0, 1)) return false;
     SDL_AtomicSet(&upd.cancel, 0);
     SDL_LockMutex(upd.lock);
     upd.auto_pending = false;
+    if (fn == CL_UpdateInstallThread) upd.percent = 0, CL_UpdateSet(UPDATE_DOWNLOADING, NULL);
     SDL_UnlockMutex(upd.lock);
     if (!(thread = SDL_CreateThread(fn, name, data))) {
         fprintf(stderr, "update: cannot start a thread: %s\n", SDL_GetError());
+        SDL_LockMutex(upd.lock);
+        if (fn == CL_UpdateInstallThread) CL_UpdateSet(UPDATE_FAILED, "cannot start a thread");
         SDL_AtomicSet(&upd.busy, 0);
+        SDL_UnlockMutex(upd.lock);
         return false;
     }
     SDL_DetachThread(thread);
@@ -366,12 +373,6 @@ static void CL_UpdateInstall_f(void) {
     }
     if (why[0]) UPD_SAY("update: this copy cannot update itself: %s", why);
     else if (!CL_UpdateStart(CL_UpdateInstallThread, "update-install", NULL)) UPD_SAY("update: busy");
-    else {
-        SDL_LockMutex(upd.lock);
-        upd.percent = 0;
-        CL_UpdateSet(UPDATE_DOWNLOADING, NULL);
-        SDL_UnlockMutex(upd.lock);
-    }
 }
 
 /* Start again at the next quit (Sys_Quit calls CL_UpdateRelaunchIfAsked): the new process puts the staged release in
