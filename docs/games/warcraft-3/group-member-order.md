@@ -50,7 +50,9 @@ A hundred more hostile creeps made by `main` add about 60. A hundred Ogres of Pl
 | `InRange`, `InRect` | by cells of 256 world units, the bottom row first, each row from the left (`0x8092A0`). In a cell the newest first |
 
 A unit counts in the first cell its collision box touches inside the query's box. 64 Footmen 32 apart are met in runs
-of eight, along both axes. The filter runs in this order. The group then sorts by the rules above.
+of eight, along both axes. The filter runs in this order. The group then sorts by the rules above. `units/area_order.h`
+holds this order for the queries and for [the Amulet of Recall](stock-item-spells.md#amulet-of-recall), which
+brings its units in it.
 
 The area queries leave out units `ShowUnit` hides and those with Locust, before the filter. An invisible ward or trap is
 in: 1.29.2's `GroupEnumUnitsInRect` found a Sentry Ward (`summon-spots.j`,
