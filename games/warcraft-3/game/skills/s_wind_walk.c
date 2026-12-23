@@ -89,6 +89,13 @@ static int wind_walk_bonus(edict_t const *unit, heroabilitystatus_t const *statu
     return (int)S_SpellData(status->data, status->level, 3);
 }
 
+/* DataD ("Never miss"), 1 at every stock rank: no Evasion, Curse, Drunken Haze or high ground takes the blow out of
+ * Wind Walk (wind-walk-evasion.j, #3395). Nothing read the field, so the opening blow could miss like any other. */
+bool S_WindWalkBlowLands(edict_t *unit) {
+    heroabilitystatus_t const *status = wind_walk_status(unit);
+    return status && status->data && !wind_walk_fading(status) && S_SpellData(status->data, status->level, 4) > 0.0f;
+}
+
 /* The blow ends the Wind Walk. 1.29.2 shows the bonus over him in the critical strike's style (its CBuffWindWalk reads
  * the CriticalStrikeText keys; "40!" in input-gain-place.j's s11, #2139). It showed nothing. */
 static void wind_walk_struck(edict_t *unit, abilityCall_t const *call) {

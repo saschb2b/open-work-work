@@ -1452,10 +1452,11 @@ static bool attack_misses(edict_t const *attacker, edict_t const *target, unitAt
  * whose attack lands anyway (Blizzard's combat guide: splash units that miss through Curse, Evasion or Drunken Haze
  * deal 1/2 damage). `area` is the splash resolver's, which rolls once for the aimed unit and its rings; a direct hit
  * asks the weapon. Before, Evasion, Drunken Haze and Curse cancelled an area weapon's hit outright, and only the high
- * ground kept the factor, on the aimed unit alone. */
+ * ground kept the factor, on the aimed unit alone. A blow out of Wind Walk asks none of them. */
 static float attack_hit_share(edict_t *attacker, edict_t *target, bool area) {
     unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
-    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, atk))
+    if (S_WindWalkBlowLands(attacker) ||
+        (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, atk)))
         return 1.0f;
     G_AttackMissEvent(attacker);
     area = area || (atk && (atk->weapon == WPN_ARTILLERY || atk->weapon == WPN_ALINE || atk->weapon == WPN_MSPLASH));

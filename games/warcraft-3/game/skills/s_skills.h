@@ -363,6 +363,7 @@ bool S_ItemSpeedActive(edict_t const *unit);
 float S_ItemSpeedBonus(edict_t const *unit);
 float S_WindWalkMoveBonus(edict_t *unit);
 float S_WindWalkProgress(edict_t *unit); /* 0 without one, then to 1 over its fade */
+bool S_WindWalkBlowLands(edict_t *unit); /* his next blow cannot miss */
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
