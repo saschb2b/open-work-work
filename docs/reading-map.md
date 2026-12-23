@@ -58,6 +58,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground shadows: how dark, building shadows and `war3map.shd` in one grid, the red mark of a shadow picture | [docs/games/warcraft-3/ground-shadows.md](games/warcraft-3/ground-shadows.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
+| WC3 building ground textures (`uberSplat`, `UberSplatData.slk`): when they come and go, and what lies over them | [docs/games/warcraft-3/building-ground-textures.md](games/warcraft-3/building-ground-textures.md) |
 | Entity sound architecture | [docs/architecture/sound.md](architecture/sound.md) |
 | WC3 retail audio admission, Ghidra/r2 setup, recovered structures and parity gaps | [docs/games/warcraft-3/audio-retail-analysis.md](games/warcraft-3/audio-retail-analysis.md) |
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
@@ -106,10 +107,10 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 event filters (`TriggerRegisterPlayerUnitEvent`, `TriggerRegisterFilterUnitEvent`), `TriggerRegisterUnitInRange` | [docs/games/warcraft-3/event-filters.md](games/warcraft-3/event-filters.md) |
 | WC3 rescuable units: `SetUnitRescuable`, `SetUnitRescueRange`, `EVENT_PLAYER_UNIT_RESCUED`, `ALLIANCE_RESCUABLE`, rescuable slots | [docs/games/warcraft-3/rescue.md](games/warcraft-3/rescue.md) |
 | WC3 region enter and leave triggers, their order, overlapping regions | [docs/games/warcraft-3/region-event-order.md](games/warcraft-3/region-event-order.md) |
-| WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
+| WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, a `return` in one player's branch, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
-| WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
+| WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor; script sleeps, their order and a sleep in the middle of an expression | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
 | 1.29.2's 5 ms game clock: the float steps, where it starts over, whether a training, research, revival or upgrade ends before or after a script's look | [docs/games/warcraft-3/tick-clock.md](games/warcraft-3/tick-clock.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
@@ -375,6 +376,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | The `common.ai` natives campaign scripts reach beyond the melee set, how to list unregistered ones | [docs/games/warcraft-3/player-ai-campaign-natives.md](games/warcraft-3/player-ai-campaign-natives.md) |
 | Where 1.29.2 sends a computer's unit a script made: the walk to its town, the gathering there with `AImove`, order 851974 | [docs/games/warcraft-3/player-ai-unit-homing.md](games/warcraft-3/player-ai-unit-homing.md) |
 | Which computer units harvest passes, build orders and captains leave to a script: released with `RemoveGuardPosition`, hidden or on its order; what AMAI needs of them | [docs/games/warcraft-3/player-ai-released-units.md](games/warcraft-3/player-ai-released-units.md) |
+| AMAI, the community's stronger computer: how to play it here, what it needs of the natives, what its log lines mean, games against itself and against Insane | [docs/games/warcraft-3/player-ai-amai.md](games/warcraft-3/player-ai-amai.md) |
 | Where a computer's attack captain is: its own walk, `CaptainIsHome`, `CaptainAtGoal`, `CaptainIsFull`, what `InitAssault`, `AddAssault`, `AttackMoveKill` and `SuicidePlayer` change, its home | [docs/games/warcraft-3/player-ai-captain-walk.md](games/warcraft-3/player-ai-captain-walk.md) |
 | How a computer's attack captain keeps its group together: who is near it or lost, the call to the captain, its pace while it waits, the run home | [docs/games/warcraft-3/player-ai-captain-group.md](games/warcraft-3/player-ai-captain-group.md) |
 | Whom a computer's attack captain fights, what its group is told, what ends the fight, `CaptainInCombat` | [docs/games/warcraft-3/player-ai-captain-fight.md](games/warcraft-3/player-ai-captain-fight.md) |

@@ -83,7 +83,6 @@ bool unit_affectingcombat(edict_t *self) {
 static void unit_prepare_stand(edict_t *self) {
     /* Losing an attack target used to orphan a tower's hidden trainee. */
     if (!G_StructureHasTrainingQueue(self)) self->build = NULL;
-    self->s.renderfx &= ~RF_NO_UBERSPLAT;
     self->s.ability = 255;
     G_FreeMovement(self);
 }
@@ -567,7 +566,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
 void unit_birth(edict_t *self) {
     unit_setmove(self, &unit_move_birth);
     self->wait = self->data.UnitBalance->buildTime;
-    self->s.renderfx |= RF_NO_UBERSPLAT;
 }
 
 static bool unit_order_name_valid(cstring_t order) {

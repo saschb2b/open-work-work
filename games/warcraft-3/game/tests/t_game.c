@@ -53,7 +53,7 @@ void UI_TestSetCasterRankTooltip(frameDef_t *icon, cstring_t rank_names,
 
 #include "../game/hud/hud_utils.h"
 #include "../hud/hud_local.h"
-#include "../../../renderer/r_local.h"
+#include "renderer/r_local.h"
 
 /* Forward declarations for internal functions not exposed in any header. */
 bool  M_IsDead(edict_t const *ent);

@@ -654,13 +654,6 @@ TEST(wc3_unit, birth_sets_wait_from_build_time) {
     T_EQ((int)ent->wait, G_UnitBalance(ent->class_id)->buildTime);
 }
 
-TEST(wc3_unit, birth_sets_no_ubersplat_flag) {
-    reset_test_entities();
-    edict_t *ent = make_unit(0, 0);
-    unit_birth(ent);
-    T_ASSERT(ent->s.renderfx & RF_NO_UBERSPLAT);
-}
-
 /* -----------------------------------------------------------------------
  * Stand tests
  * --------------------------------------------------------------------- */
@@ -720,14 +713,6 @@ TEST(wc3_unit, stand_clears_build_pointer) {
     ent->build = ent;
     unit_stand(ent);
     T_NULL(ent->build);
-}
-
-TEST(wc3_unit, stand_clears_no_ubersplat_flag) {
-    reset_test_entities();
-    edict_t *ent = make_unit(0, 0);
-    ent->s.renderfx |= RF_NO_UBERSPLAT;
-    unit_stand(ent);
-    T_ASSERT(!(ent->s.renderfx & RF_NO_UBERSPLAT));
 }
 
 TEST(wc3_unit, spawned_building_is_immobile) {

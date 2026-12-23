@@ -19,6 +19,7 @@
 #include "script/jass_ability_presentation.h"
 #include "hud/card_order.h"
 #include "hud/chat_lines.h"
+#include "player/player_machine.h"
 #include "player/player_name.h"
 #include "core/map_control.h"
 
@@ -167,6 +168,7 @@ void G_InitJassHost(void) {
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
         .GetPlayerByNumber = G_GetLanePlayer,
+        .PlayerHasMachine = G_PlayerHasMachine,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,

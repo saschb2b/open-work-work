@@ -254,9 +254,17 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 341 (browser 201) has a mark before `edict_t.animation_request` where a script asked for the rarest, the likeliest
+Version 342 (browser 202) has a mark before `edict_t.animation_request` where a script asked for the rarest, the likeliest
 or the first of a clip's [numbered variants](unit-animation-properties.md#numbered-variants) (#3228), and the saved frame
 tells which variant plays. Regression: `wc3_clip_variants.a_save_keeps_the_variant_that_plays_and_the_draw`.
+
+Version 341 (browser 201) carries JSVM snapshot version 22, which has all that a sleeping script thread has open: its
+functions, blocks, loops and branches, and the calls, assignments and `and`/`or` in whose middle it
+[sleeps](jass-timers.md#a-sleep-inside-an-expression), each with the values read so far (#3393). It also says whether a
+wait runs on the script clock, which a load had to guess from the statement before the thread's place. A thread had
+nothing but its functions' statements before. Regressions: `wc3_jass_sleep_in_expression.*` and
+`wc3_jass_player_return.*`, which play each script again with a save and a load before every frame, and
+`wc3_jass_sleep_in_expression.a_damaged_thread_is_refused_or_plays_on`.
 
 Version 340 (browser 200) adds the pool of `phoenix_t`, the step of a unit that
 [turns into its egg and back](phoenix.md#a-phoenix-turns-into-its-egg), and drops `edict_t.phoenix_hatch_ms`, the
@@ -1036,7 +1044,7 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 21, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 22, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
@@ -1047,9 +1055,10 @@ The embedded snapshot starts with `JSVM`, snapshot format version 21, a program-
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, images, ubersplats, abilities, and converted value objects;
 - what [hashtables](hashtables.md#saves) hold, each entry like a variable;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;
-- sleeping coroutine frames as function names, body and statement token ordinals, locals, loop counters, wake delay, and event context, including scalar and optional point spell response data.
+- of each sleeping coroutine the event context, including scalar and optional point spell response data, the wake delay and whether it runs on the script clock;
+- its open frames from the lowest up (`jassSnapshotFrame_t`, `jthread.inc`): the kind, the token by its number in a walk through the parsed scripts, what the frame does next and its counters, with a function's name and locals and the arguments a call has read so far.
 
-The snapshot never writes parser pointers, dictionary links, refcount addresses, operand slots, synchronous evaluation frames, or `jmp_buf`. Sleeping scripts resume through the coroutine scheduler's saved statements and locals. Code values and coroutine PCs resolve against the already-parsed program after the identity hash matches. Handles relocate through game-owned codecs for entities (`unit`, `widget`, `destructable`, `item`, `effect`), players, quests, quest items, events, triggers, groups, timers, timer dialogs, leaderboards, multiboards, texttags, hashtables, and weather effects. Safe VM-owned handles serialize their payload and snapshot-local identity so aliases remain aliases after load. Unsupported non-null handle types reject the save with a diagnostic instead of writing an address or silently dropping the value.
+The snapshot never writes parser pointers, dictionary links, refcount addresses, or `jmp_buf`. A frame's other fields come from the script and from the frames below it. Loading opens each frame as the evaluator had opened it, and refuses one that cannot stand on the frame below it or cannot sleep there. Code values and tokens resolve against the already-parsed program after the identity hash matches. Handles relocate through game-owned codecs for entities (`unit`, `widget`, `destructable`, `item`, `effect`), players, quests, quest items, events, triggers, groups, timers, timer dialogs, leaderboards, multiboards, texttags, hashtables, and weather effects. Safe VM-owned handles serialize their payload and snapshot-local identity so aliases remain aliases after load. Unsupported non-null handle types reject the save with a diagnostic instead of writing an address or silently dropping the value.
 
 Handle encoding dispatches value handles, VM-owned payloads, and function handles before consulting the game host. A failed host lookup means null only for host-owned native domains, such as a removed unit; applying that rule to VM-owned handles would silently replace valid sounds, camera setups, rects, locations, forces, and game caches with null.
 

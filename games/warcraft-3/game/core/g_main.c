@@ -29,6 +29,7 @@
 #include "script/wait_clock.h"
 #include "hud/hover_label.h"
 #include "player/ally_plans.h"
+#include "player/player_machine.h"
 #include "player/player_state.h"
 #include "player/widget_selection.h"
 #include "g_tournament.h"
@@ -1881,12 +1882,7 @@ bool G_IsSinglePlayer(void) {
     uint32_t humans = 0;
 
     if (!level.mapinfo) return true;
-    /* A lobby's observer is a human too, though its slot plays nothing: 1.29.2's host beside one chatted "To Allies:"
-     * and had the chat dialog, a multiplayer game's (issue #571). */
-    FOR_LOOP(i, MAX_PLAYERS) {
-        mapPlayer_t const *player = level.mapinfo->players + i;
-        if ((player->used && player->playerType == kPlayerTypeHuman) || player->lobbyObserver) humans++;
-    }
+    FOR_LOOP(i, MAX_PLAYERS) if (G_SlotHasPerson(level.mapinfo->players + i)) humans++;
     return humans <= 1;
 }
 
@@ -2778,7 +2774,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     G_CustomizeEffectBoundary(ent, state);
     G_PoseAttachedEffect(ent, state);
     G_CustomizeProjectileSnapshot(ent, state);
-    if (G_UnitIsStructure(ent) || ent->think == left_footprint_think) S_BuildFootprint(ent, state);
+    S_BuildingGround(ent, state);
     if (ent->svflags & SVF_MONSTER) S_CustomizeAttackAim(player, ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
