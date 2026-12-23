@@ -7,7 +7,7 @@ cells failing the cursor's pathing masks and occupied cells are red. The rest ar
 ignored entity number excludes the worker who opened the menu.
 
 The client terrain lacks the server's baked building pathing. A Town Hall's 16×16 footprint includes
-corners and a walkable no-build rim outside its movement circle. `S_BuildFootprint` supplies live
+corners and a walkable no-build rim outside its movement circle. `S_BuildingGround` supplies live
 structures' dimensions in the existing snapshot fields `pathing_width` and `pathing_height`.
 `CL_AddBuildingPlacementGrid` clips these rectangles to the cursor, excluding an edge that only
 touches it. Dead buildings and site indicators leave no footprint. The preview has dimensions only,

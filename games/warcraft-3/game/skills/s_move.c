@@ -3889,7 +3889,6 @@ static void move_hold(edict_t *ent) {
      * their existing Hold behaviour. */
     if (S_UnitAbilityEvent(ent, A_MOVE_BLOCKED)) return;
     ent->build = NULL;
-    ent->s.renderfx &= ~RF_NO_UBERSPLAT;
     ent->s.ability = 0;
     ent->movement->last_distance = 0;
     ent->movement->blocked_frames = 0;

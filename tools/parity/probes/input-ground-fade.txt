@@ -1,0 +1,10 @@
+# The script of input-ground-fade.j at 1024x768: the ground textures of four buildings, coming and going.
+wait 2; move 1000 60
+console s1; wait 0.15; shot s1a; wait 0.15; shot s1b; wait 0.15; shot s1c; wait 0.15; shot s1d; wait 0.15; shot s1e; wait 0.15; shot s1f; wait 0.15; shot s1g; wait 0.15; shot s1h; wait 0.15; shot s1i; wait 0.15; shot s1j; wait 0.5; shot s1k; wait 0.5; shot s1l; wait 0.5; shot s1m; wait 0.5; shot s1n; wait 0.5; shot s1o; wait 0.5; shot s1p
+wait 1; console s2; wait 0.15; shot s2a; wait 0.15; shot s2b; wait 0.15; shot s2c; wait 0.15; shot s2d; wait 0.15; shot s2e; wait 0.15; shot s2f; wait 0.15; shot s2g; wait 0.15; shot s2h; wait 0.15; shot s2i; wait 0.15; shot s2j; wait 0.5; shot s2k; wait 0.5; shot s2l; wait 0.5; shot s2m; wait 0.5; shot s2n; wait 0.5; shot s2o; wait 0.5; shot s2p; wait 1.5; shot s2q; wait 1.5; shot s2r; wait 1.5; shot s2s; wait 1.5; shot s2t
+wait 1; console s3; wait 3; shot s3a
+wait 3; console s4; wait 0.15; shot s4a; wait 0.15; shot s4b; wait 0.15; shot s4c; wait 0.15; shot s4d; wait 0.15; shot s4e; wait 0.15; shot s4f; wait 0.15; shot s4g; wait 0.15; shot s4h; wait 0.15; shot s4i; wait 0.15; shot s4j; wait 0.5; shot s4k; wait 0.5; shot s4l; wait 0.5; shot s4m; wait 0.5; shot s4n; wait 0.5; shot s4o; wait 0.5; shot s4p
+wait 4; console s5; wait 3; shot s5a
+wait 3; console s6; wait 0.15; shot s6a; wait 0.15; shot s6b; wait 0.15; shot s6c; wait 0.15; shot s6d; wait 0.15; shot s6e; wait 0.15; shot s6f; wait 0.15; shot s6g; wait 0.15; shot s6h; wait 0.15; shot s6i; wait 0.15; shot s6j; wait 0.5; shot s6k; wait 0.5; shot s6l; wait 0.5; shot s6m; wait 0.5; shot s6n; wait 0.5; shot s6o; wait 0.5; shot s6p; wait 0.5; shot s6q; wait 0.5; shot s6r
+wait 3; console s7; wait 3; shot s7a
+wait 3; console s8; wait 0.15; shot s8a; wait 0.15; shot s8b; wait 0.15; shot s8c; wait 0.15; shot s8d; wait 0.15; shot s8e; wait 0.15; shot s8f; wait 0.15; shot s8g; wait 0.15; shot s8h; wait 0.5; shot s8i; wait 0.5; shot s8j; wait 0.5; shot s8k; wait 0.5; shot s8l

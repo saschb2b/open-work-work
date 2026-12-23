@@ -307,7 +307,8 @@ TEST(wc3_moving_building, ground_texture_stays_where_it_was_made) {
         T_EQ(left->s.shadow, 9);
         T_FEQ(left->s.origin2.x, 0, 0.01f);
         globals.CustomizeEntity(0, left, &state);
-        T_ASSERT(state.flags & EF_BUILDING); /* what the renderer draws a ground texture for */
+        T_EQ(state.splat, 7 | 100 << 16);
+        T_ASSERT(!(state.renderfx & RF_UBERSPLAT_COMES)); /* it was there before */
         T_ASSERT(!G_UnitIsStructure(left));
         /* A snapshot holds only what has a model: the building's, which nobody sees there. */
         color32_t tint = COLOR32_WHITE;
