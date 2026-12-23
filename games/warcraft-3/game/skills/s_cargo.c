@@ -124,6 +124,7 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     G_ClearUnitOrderQueue(unit);
     unit->goalentity = NULL;
     unit->orders->resource_goal = NULL;
+    unit->orders->follow_target = NULL; /* the transport it waited for (s_cargo_fetch.c) */
     G_ClearUnitGuardPosition(unit); /* it would walk back from where it is let out */
     unit_stand(unit);
     unit->s.renderfx |= RF_HIDDEN;
@@ -388,15 +389,14 @@ void S_CargoReleaseUnit(edict_t *unit) {
 
 /* ---- Load (Aloa): load a unit into a transport -------------------------- */
 
+/* Orc Burrows go by Battle Stations' Allowed Unit Type, since they have no Load of their own. Fix (#3340): with several
+ * Battle Stations 1.29.2 goes by the last, and an empty type lets nobody in (its Load's lets everyone); ours went by the
+ * first and let everyone in. */
 static bool cargo_load_type_allowed(edict_t *transport, edict_t *target) {
+    uint32_t const battle_alias = S_CargoLastAbilityAlias(transport, MAKEFOURCC('A','b','t','l'));
     uint32_t const load_alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','l','o','a'));
-    uint32_t const battle_alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','b','t','l'));
-    uint32_t allowed = load_alias ? G_AbilityLevel(load_alias, 1)->unitID : 0;
-
-    /* Orc Burrows use Battle Stations' Allowed Unit Type even when they do not
-     * expose a separate Aloa object on the building. */
-    if (!allowed && battle_alias) allowed = G_AbilityLevel(battle_alias, 1)->unitID;
-    return !allowed || target->class_id == allowed;
+    uint32_t const allowed = battle_alias || load_alias ? G_AbilityLevel(battle_alias ? battle_alias : load_alias, 1)->unitID : 0;
+    return target->class_id == allowed || (!allowed && !battle_alias);
 }
 
 static bool cargo_load_target_allowed(edict_t *transport, edict_t *target) {
@@ -499,8 +499,9 @@ bool S_CorpseCargoTryLoad(edict_t *transport, edict_t *target) {
     return S_CargoTransportForUnit(target) == transport;
 }
 
+/* The Load button's click is the order. It only took a unit that was in reach already, with no event (#3002). */
 static bool load_selecttarget(edict_t *clent, edict_t *target) {
-    return S_CargoTryLoad(G_GetMainSelectedUnit(clent->client), target);
+    return unit_issuetargetorder(G_GetMainSelectedUnit(clent->client), "load", target);
 }
 
 BZ_ABILITY_PROC(CAbilityCargoLoad) {
@@ -600,8 +601,9 @@ static void ai_cargo_board_walk(edict_t *unit) {
         cargo_board_cancel(unit);
         return;
     }
+    if (unit->currentmove == &cargo_board_move_wait && S_CargoIsComing(transport, unit)) return;
     if (cargo_target_in_range(transport, unit)) {
-        if (cargo_turn_pending(unit)) return;
+        if (cargo_turn_pending(unit) || S_CargoLoadTakes(transport, unit)) return;
         if (cargo_is_entangled_mine(transport) && G_GetConstruction(transport)) {
             if (unit->goalentity && unit->goalentity != transport &&
                 unit->goalentity->class_id == 0)
@@ -654,8 +656,36 @@ static void ai_cargo_board_walk(edict_t *unit) {
 static umove_t cargo_board_move_walk = { "walk", ai_cargo_board_walk, NULL, CAbilityBattlestations, .travel = true };
 static umove_t cargo_board_move_wait = { "stand", ai_cargo_board_walk, NULL, CAbilityBattlestations };
 
+bool S_CargoBoards(edict_t const *unit, edict_t const *transport) {
+    return unit->orders && unit->orders->resource_goal == transport &&
+        (unit->currentmove == &cargo_board_move_walk || unit->currentmove == &cargo_board_move_wait);
+}
+
+void S_CargoBoardCalled(edict_t *unit, edict_t *transport) {
+    order_stop(unit);
+    G_PublishIssuedTargetOrder(unit, G_OrderId("board"), transport, unit->s.player, "board");
+    unit->goalentity = unit->orders->resource_goal = transport;
+    move_reset_progress(unit);
+    unit_setmove(unit, &cargo_board_move_wait);
+}
+
+/* The walk aboard, under whatever order the unit has. */
+bool S_CargoWalkAboard(edict_t *unit, edict_t *transport) {
+    G_ClearUnitOrderQueue(unit);
+    unit->orders->follow_target = NULL;
+    unit->orders->attackmove_waypoint = NULL;
+    unit->orders->patrol_a = NULL;
+    unit->orders->patrol_b = NULL;
+    unit->orders->patrol_target = NULL;
+    unit->orders->holding_position = false;
+    if (!cargo_prepare_board_approach(unit, transport)) return false;
+    unit_setmove(unit, &cargo_board_move_walk);
+    return true;
+}
+
 bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
     if (!S_CargoBoardTargetValid(unit, transport)) return false;
+    if (S_CargoAwait(unit, transport)) return true;
     bool const near = cargo_target_in_range(transport, unit);
     if (near && !S_CargoIsBurrow(transport)) {
         if (cargo_is_entangled_mine(transport) && G_GetConstruction(transport)) {
@@ -670,17 +700,25 @@ bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
     }
     /* Immediate boarding erased a Move's last turn before a recall (#2273). */
     if (near) S_FinishPointTurn(unit);
-    G_ClearUnitOrderQueue(unit);
-    unit->orders->follow_target = NULL;
-    unit->orders->attackmove_waypoint = NULL;
-    unit->orders->patrol_a = NULL;
-    unit->orders->patrol_b = NULL;
-    unit->orders->patrol_target = NULL;
-    unit->orders->holding_position = false;
-    if (!cargo_prepare_board_approach(unit, transport)) return false;
-    unit_setmove(unit, &cargo_board_move_walk);
+    if (!S_CargoWalkAboard(unit, transport)) return false;
     if (near) cargo_start_turn(unit);
     return true;
+}
+
+/* A right-click on a holder. Fix (#3340): 1.29.2 lets a unit into one with Load or Battle Stations by it and lets it only
+ * walk up to a Burrow without them, which ours let it into. */
+bool S_CargoOrderSmart(edict_t *unit, edict_t *transport) {
+    return (battlestations_alias(transport) || cargo_actor_ability_alias(transport, MAKEFOURCC('A','l','o','a'))) &&
+        S_CargoOrderBoard(unit, transport);
+}
+
+/* A script's `board`. Fix (#3340): it was refused. 1.29.2 takes it at any holder that is no enemy's, and a unit that may
+ * not go in walks up to it. */
+bool S_CargoOrderBoardByName(edict_t *unit, edict_t *transport) {
+    if (S_CargoOrderBoard(unit, transport)) return true;
+    if (transport == unit || M_IsDead(transport) || !cargo_living_hold_alias(transport) || S_SpellIsEnemy(unit, transport)) return false;
+    order_follow(unit, transport);
+    return unit->orders->follow_target == transport;
 }
 
 /* The campaign scripts use autoharvestgold for Wisps. Resolve that order to

@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_channel_end.h"
 #include "script/construction_events.h"
 #include "script/unit_state_death.h"
@@ -1112,18 +1113,15 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (G_ScriptGroupTargetActive()) return false;
         /* Friendly transports, including Orc Burrows, consume Smart as a
          * boarding order when this unit satisfies their cargo restrictions. */
-        if (S_CargoOrderBoard(self, target)) {
-            return true;
-        }
-        if (S_RepairSmart(self, target)) {
-            return true;
-        }
+        if (S_CargoOrderSmart(self, target)) return true;
+        if (S_RepairSmart(self, target)) return true;
         if ((target->svflags & SVF_MONSTER) && S_SpellIsFriend(self, target)) {
             order_follow(self, target);
             return self->orders->follow_target == target;
         }
         return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     }
+    if (!strcmp(order, "board")) return S_CargoOrderBoardByName(self, target);
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
     if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
