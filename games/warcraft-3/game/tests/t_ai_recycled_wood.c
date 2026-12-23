@@ -32,6 +32,7 @@ static edict_t *rw_begin(bool tree) {
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     rw_mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
     rw_mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+    rw_mine->svflags |= SVF_MONSTER;
     rw_mine->data.UnitAbilities = &deposit;
     rw_mine->resources = 10000;
     rw_tree = tree ? alloc_test_unit(MAKEFOURCC('L','T','l','t'), -704, 448) : NULL;

@@ -37,7 +37,7 @@ static slkTestData_t *ben_rows, *ben_old;
 static edict_t *ben_unit(uint32_t id, float x, float y, uint32_t player) {
     edict_t *unit = alloc_test_unit(id, x, y);
     unit->s.player = player;
-    if (!G_UnitIsStructure(unit)) unit->svflags |= SVF_MONSTER;
+    unit->svflags |= SVF_MONSTER;
     unit->health.value = unit->health.max_value = CAPT_LIFE;
     unit->stand = unit_stand;
     if (id == BEN_TOWER) unit->unit_state->attack1.type = ATK_PIERCE;

@@ -89,7 +89,9 @@ The state is `botCaptain_t` in `ai/bot_state.h`, and `ai/bot_captain.h` declares
 
 - `ai/g_bot_captain_walk.c`: the walk (`G_BotCaptainWalk`, once a frame before the script runs) and the answers. The
   captain asks for the same flow field as its first living member, so it costs no route of its own, and goes straight
-  where that field ends.
+  where that field ends. `CM_FlowEndForRadiusFlags` tells it where that is, from terrain and buildings alone as the
+  field does. The nearest point that is free of units too can lie elsewhere, and finding it copies the whole path map
+  ([#3394](https://github.com/saschb2b/open-work-work/issues/3394)).
 - `ai/g_bot_captain_orders.c`: what its group is told.
 - `ai/g_bot_captain_home.c`: the homes, `TeleportCaptain` and `ResetCaptainLocs`.
 - `ai/g_bot_assault.c`: who is in the group.

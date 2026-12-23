@@ -69,7 +69,7 @@ static void bhr_end(void) {
 
 static edict_t *bhr_unit(uint32_t class_id, float x, float y, uint32_t player, UnitAbilities_t const *abilities) {
     edict_t *unit = alloc_test_unit(class_id, x, y);
-    unit->s.player = player; unit->data.UnitAbilities = abilities;
+    unit->s.player = player; unit->data.UnitAbilities = abilities; unit->svflags |= SVF_MONSTER;
     unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand;
     unit->collision = 16.0f; unit->unitinfo.MoveSpeed = 100.0f; unit->targtype = TARG_GROUND;
     if (abilities == &bhr_necropolis || abilities == &bhr_tree_of_life || abilities == &bhr_town_hall)

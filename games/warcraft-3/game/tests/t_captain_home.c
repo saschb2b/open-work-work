@@ -14,7 +14,8 @@ static UnitAbilities_t const chm_mine_abilities = { .abilList = "Agld" };
 
 static edict_t *chm_mine(float x, float y) {
     edict_t *mine = alloc_test_unit(MAKEFOURCC('n', 'g', 'o', 'l'), x, y);
-    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->data.UnitAbilities = &chm_mine_abilities; mine->resources = 10000;
+    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->svflags |= SVF_MONSTER;
+    mine->data.UnitAbilities = &chm_mine_abilities; mine->resources = 10000;
     return mine;
 }
 

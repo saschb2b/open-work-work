@@ -5,6 +5,7 @@
 #include "../ai/bot_trainer.h"
 #include "../skills/s_skills.h"
 #include "../ai/bot_threat.h"
+#include "../ai/bot_units.h"
 
 /* Blizzard AI traces use %d substitution, but the script string must never become a C format string. */
 void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count) {
@@ -80,14 +81,13 @@ static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     int32_t count = 0;
     uint32_t const owner = player ? PLAYER_NUM(player) : MAX_PLAYERS;
     if (!player || !unitid) return 0;
-    /* Every count below is of the player's own edicts: asking that first spares the other players' units and the
-     * map's doodads the rest, which common.ai pays for each unit type it counts every pass (#1267). */
-    FILTER_EDICTS(ent, ent->inuse && ent->s.player == owner) {
+    /* Every count below is of the player's own units: asking that first spares the other players' units the rest,
+     * which common.ai pays for each unit type it counts every pass (#1267). */
+    FILTER_BOT_UNITS(ent, ent->inuse && ent->s.player == owner) {
         /* Fix: a Construction Site Indicator (SVF_OWNER_ONLY, G_CreateBuildPreview) counted as a finished building
          * besides its builder's build_project, so human.ai's c_smith_done asked for researches before any Blacksmith
          * was begun. */
-        if ((ent->svflags & SVF_MONSTER) &&
-            !(ent->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY)) && G_BotUnitCountsAs(ent, unitid, done)) count++;
+        if (!(ent->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY)) && G_BotUnitCountsAs(ent, unitid, done)) count++;
         /* Fix: a Hero in an Altar's revive queue is a dead edict and was not counted, so common.ai's StartUnit
          * (have_qty = TownCount) asked for it again on every pass. It is a unit in production, as a trainee is. */
         if (!done && ent->class_id == unitid && G_HeroIsReviving(ent)) count++;

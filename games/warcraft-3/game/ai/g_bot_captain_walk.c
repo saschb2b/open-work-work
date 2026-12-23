@@ -32,10 +32,11 @@ edict_t *G_BotCaptainTarget(botCaptain_t const *captain) {
 }
 
 /* Whether the captain is on its way to the free cell nearest `to`, where the flow field ends. Beside that cell the
- * field's directions swing to and fro, and nothing leads on from it. */
+ * field's directions swing to and fro, and nothing leads on from it. It asks for the field's own end: the nearest place
+ * free of units too lay elsewhere beside a crowd, and to find it a frame copied the whole path map (#3394). */
 static bool captain_before_end(botCaptain_t const *captain, vec2_t const *to, float size, uint8_t flags) {
     vec2_t end;
-    return CM_ClosestPathablePointForRadiusFlags(to, size, flags, &end) &&
+    return CM_FlowEndForRadiusFlags(to, size, flags, &end) &&
         Vector2_distance(&captain->at, &end) > BOT_CAPTAIN_END &&
         Vector2_distance(&captain->at, to) > Vector2_distance(&end, to) + CM_PathCellWorldSize();
 }

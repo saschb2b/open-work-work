@@ -10,6 +10,7 @@
 #include "ai/bot_tree.h"
 #include "ai/bot_trainer.h"
 #include "ai/bot_salve.h"
+#include "ai/bot_units.h"
 #include "jass/jass.h"
 #include "skills/s_skills.h"
 #include "units/stock.h"
@@ -449,7 +450,7 @@ bool G_BotIsHall(player_t *player, edict_t *ent) {
      * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site;
      * G_BotUnitAlive refuses it. */
     return ent->s.player == PLAYER_NUM(player) && G_BotUnitAlive(ent) && !G_GetConstruction(ent) &&
-           G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL); /* the owner first: G_BotTowns asks every edict */
+           G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL); /* the owner first: G_BotTowns asks every unit */
 }
 
 /* A new town at the end of the player's list; ids never move, so towns are only ever added. */
@@ -476,7 +477,7 @@ static bot_t *G_BotTowns(player_t *player) {
             town->hall = NULL;
         if (town->hall) town->origin = town->hall->s.origin2; /* an uprooted Tree of Life takes its town along */
     }
-    FILTER_EDICTS(ent, G_BotIsHall(player, ent)) {
+    FILTER_BOT_UNITS(ent, G_BotIsHall(player, ent)) {
         botTown_t *town = NULL;
         float best = 0;
         bool known = false;
@@ -496,8 +497,8 @@ static bot_t *G_BotTowns(player_t *player) {
      * haunted expansion was no town, GetMinesOwned stayed 1 and no Necropolis was asked for there. A hall finished
      * later at the site takes the town over above. */
     /* The cheap tests first: S_GoldMineIsOverlay reads the ability list of every edict it is asked of (#1267). */
-    FILTER_EDICTS(ent, ent->s.player == PLAYER_NUM(player) && G_BotUnitAlive(ent) && !G_GetConstruction(ent) &&
-                       S_GoldMineIsOverlay(ent)) {
+    FILTER_BOT_UNITS(ent, ent->s.player == PLAYER_NUM(player) && G_BotUnitAlive(ent) && !G_GetConstruction(ent) &&
+                          S_GoldMineIsOverlay(ent)) {
         bool near = false;
         FOR_EACH_ARRAY(botTown_t, it, bot->towns)
             near |= MAX(fabsf(it->origin.x - ent->s.origin2.x), fabsf(it->origin.y - ent->s.origin2.y)) <= reach;
@@ -533,7 +534,6 @@ edict_t *G_BotMainHall(player_t *player) {
     return NULL;
 }
 
-
 /* Whether the AI's unit counts see this unit as a class_id. A building upgrading in place is an unfinished unit of
  * its target type from the moment the upgrade starts, as in 1.29.2: common.ai's TownCountEx adds the unfinished
  * Keeps to the finished Town Halls, StartUnit would ask again for a Keep it could not see, and undead.ai upgrades
@@ -547,11 +547,10 @@ bool G_BotUnitCountsAs(edict_t const *ent, uint32_t class_id, bool done) {
 int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id, bool done) {
     int32_t count = 0;
     if (!player || !G_BotTownOrigin(player, town_id) || !class_id) return 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && G_BotUnitCountsAs(ent, class_id, done) &&
-                         ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
-                         G_BotUnitAtTown(player, ent, town_id)) count++;
-    if (!done) FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == PLAYER_NUM(player) &&
-                                      (builder->orders ? builder->orders->build_project : 0) == class_id && G_BotUnitAtTown(player, builder, town_id)) count++;
+    FILTER_BOT_UNITS(ent, ent->inuse && ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
+                          G_BotUnitCountsAs(ent, class_id, done) && G_BotUnitAtTown(player, ent, town_id)) count++;
+    if (!done) FILTER_BOT_UNITS(builder, builder->s.player == PLAYER_NUM(player) && G_BotUnitAlive(builder) &&
+                                         (builder->orders ? builder->orders->build_project : 0) == class_id && G_BotUnitAtTown(player, builder, town_id)) count++;
     return count;
 }
 
@@ -590,7 +589,7 @@ static edict_t *G_BotHarvestTarget(player_t *player, int32_t town, returnResourc
     if (!at) return NULL;
     origin = *at;
     if (resource == RETURN_RESOURCE_GOLD) {
-        FILTER_EDICTS(drop, S_CanReturnResourceAt(&probe, drop, RETURN_RESOURCE_GOLD)) bot_gold_drops[drops++] = drop;
+        FILTER_BOT_UNITS(drop, S_CanReturnResourceAt(&probe, drop, RETURN_RESOURCE_GOLD)) bot_gold_drops[drops++] = drop;
         count = S_GoldMinesFor(PLAYER_NUM(player), bot_harvest_targets);
     } else {
         FILTER_EDICTS(ent, ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) bot_harvest_targets[count++] = ent;
@@ -1071,7 +1070,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
      * Wisp gathers at no other mine: the town's Tree of Life entangles a free mine first. Nothing did, so a Night
      * Elf expansion's Wisps stood by a mine they cannot enter. BZ_COMPAT_GUESS: when 1.29.2 entangles is unknown. */
     if (gold && town && !S_GoldMineIsOverlay(target)) S_EntangleGoldMine(town, target);
-    FILTER_EDICTS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
+    FILTER_BOT_UNITS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
         G_BotHarvesting(unit, resource) && G_BotGatherer(unit, NULL) && !G_BotHarvesterReserved(bot, unit) &&
         !G_BotCaptainHasUnit(bot, unit)) {
         G_BotReserveHarvester(bot, unit); peons--;
@@ -1082,7 +1081,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
          * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
          * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. */
-        FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
+        FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
             !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) &&
@@ -2232,7 +2231,7 @@ void G_BotRequestStop(uint32_t player) {
 
 void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
-    G_BotForgetWalks();
+    G_BotForgetWalks(), G_BotUnitsReset();
 }
 
 /* Each bot gets a private JASS root because common.ai stores all policy state in globals. */

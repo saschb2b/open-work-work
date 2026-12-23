@@ -213,6 +213,15 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   once a search, from one copy (`bsite_crew` in `ai/g_bot_site.c`): 0.4%. Side by side on one loaded machine (load 63
   on 16 CPUs) `ai` max went from 3,996 to 467 ms and p99 from 217 to 139 ms, tick max from 4,114 to 858 ms and p99
   from 376 to 285 ms, with all 7,980 `wc3_state_hash` values identical.
+- [#3394](https://github.com/saschb2b/open-work-work/issues/3394), fixed: in the same game the computer players took
+  21.4% of the CPU samples, nearly half of them in three places. An attack captain on its way asked each frame for the
+  place nearest to its goal that is free of units too, which copies the path map (`captain_before_end`, 12% of the
+  computers' time). It asks the flow field where that ends now. Each count of units (`BotUnitCount`, 16%) and each
+  harvest pass (`G_BotHarvestTarget`, 18%) walked all 7,700 edicts, of which 600 are units and 4,400 trees. They walk
+  [a list of the units](player-ai-gathering.md#towns-and-mines) now. The computers' share is 13.2%. Side by side on one
+  machine (load 6 on 16 CPUs) `ai` went from 6.31 to 3.43 ms on average, p95 from 28.5 to 13.6 ms and p99 from 50.7 to
+  25.3 ms, tick p99 from 89.3 to 66.4 ms, with all 7,980 `wc3_state_hash` values identical. The largest parts left are
+  the group orders of `AttackMoveKill` (16% of the computers' time), `SetProduce` (12%) and the harvest pass (10%).
 - Which function a part's time is in: `tools/oww.py tick MAP --profile` adds CPU samples by function, without
   `perf` (which needs `kernel.perf_event_paranoid` at 2 or lower; it is 4 on the reference machine) or Valgrind
   ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)). Its sampler found

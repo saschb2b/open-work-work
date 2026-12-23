@@ -46,7 +46,8 @@ static mapPlayer_t const *app_begin(void) {
     hall->s.player = APP_BOT; hall->svflags |= SVF_MONSTER; hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
-    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->data.UnitAbilities = &app_mine_abilities; mine->resources = 10000;
+    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->svflags |= SVF_MONSTER;
+    mine->data.UnitAbilities = &app_mine_abilities; mine->resources = 10000;
     T_ASSERT(run_test_jass(
         "globals\n"
         "  string log = \"\"\n"

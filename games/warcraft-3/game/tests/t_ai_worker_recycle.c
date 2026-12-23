@@ -28,6 +28,7 @@ static edict_t *wr_begin(bool ai, bool gold) {
     if (gold) {
         edict_t *mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
         mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+        mine->svflags |= SVF_MONSTER;
         mine->data.UnitAbilities = &deposit;
         mine->resources = 10000;
     }

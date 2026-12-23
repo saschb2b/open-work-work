@@ -24,6 +24,7 @@ bool run_test_jass(cstring_t src);
 
 static uint32_t building_stand_calls;
 static uiFrame_t building_command_frame;
+static char building_command_click[320]; // bytes; UI_WriteCommandButtonFrame formats its click command in as many
 static uiCommandButton_t building_command_state;
 static bool building_command_frame_seen;
 static uiFrame_t building_command_number_frame;
@@ -88,6 +89,14 @@ static void building_capture_write(pfWriteType_t type, void const *value) {
             building_command_number_seen = true;
         } else {
             building_command_frame = *frame;
+            /* The writer's strings and state are on its stack. The tests read the click command after it has returned,
+             * from memory that was no longer its own (#3396). */
+            building_command_frame.tooltip = NULL;
+            building_command_frame.buffer.data = NULL;
+            if (frame->onclick) {
+                snprintf(building_command_click, sizeof(building_command_click), "%s", frame->onclick);
+                building_command_frame.onclick = building_command_click;
+            }
             memset(&building_command_state, 0, sizeof(building_command_state));
             if (frame->buffer.size == sizeof(building_command_state) && frame->buffer.data)
                 building_command_state = *(uiCommandButton_t const *)frame->buffer.data;
