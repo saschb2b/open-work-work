@@ -23,7 +23,7 @@ is open, with its strings:
 | A slot's Team | `_TC_P_TEAM`, `WESTRING_AIE_TEAM` ("Team %d") | the team, its teammates allied, as a lobby's teams |
 | A slot's Color | `_TC_P_COLOR`, `WESTRING_UNITCOLOR_00` to `_23` | the player colour |
 | A slot's Handicap: 50% to 100% | `_TC_P_HANDICAP` | its units' hit points, `GetPlayerHandicap` |
-| A slot's AI Difficulty: Easy, Normal, Insane | `_TC_P_AIDIFF`, `WESTRING_AIE_AIDIFF_EASY`, `_NORMAL`, `_HARD` | `GetAIDifficulty`, a computer's only |
+| A slot's AI Difficulty: Easy, Normal, Insane, Master | `_TC_P_AIDIFF`, `WESTRING_AIE_AIDIFF_EASY`, `_NORMAL`, `_HARD`; Master is ours | `GetAIDifficulty`, a computer's only; [a Master](../games/warcraft-3/master-computer.md) is our own computer |
 | Game Speed: Slow, Normal, Fast | `WESTRING_AIE_TC_GAMESPEED`, `WESTRING_GAMESPEED_SLOW`, `_NORMAL`, `_FAST` | `sv_game_speed` 0 to 2 (`g_game_speed.c`) |
 | Disable Fog of War | `WESTRING_AIE_TC_SHOWMAP` | the user's `iseedeadpeople`, after `main()` |
 | Disable Victory/Defeat Conditions | `WESTRING_AIE_TC_NOVICDEF` | the user's `itvexesme` and `strengthandhonor` |
@@ -57,14 +57,14 @@ never changes the player's own settings:
 
 | Cvar | Value | Read by |
 |---|---|---|
-| `wc3_test_players` | one word per map player, comma-separated: a control letter (`n`one, `c`omputer, `u`ser) and the race digit of `playerRace_t` (0 Random to 4 Night Elf), `u0,c2,n0`; only once a slot was changed. Once a Team, Color, Handicap or AI Difficulty changed, each slot's word is long: `u0:1:2:80:1` adds the team and colour from 0, the handicap in percent and `aidifficulty`'s number | `G_TestMapPlayers`, from `G_ResolveMapPlayers` when no lobby seated the game |
+| `wc3_test_players` | one word per map player, comma-separated: a control letter (`n`one, `c`omputer, `u`ser) and the race digit of `playerRace_t` (0 Random to 4 Night Elf), `u0,c2,n0`; only once a slot was changed. Once a Team, Color, Handicap or AI Difficulty changed, each slot's word is long: `u0:1:2:80:1` adds the team and colour from 0, the handicap in percent and `wc3AiDifficulty_t`'s number | `G_TestMapPlayers`, from `G_ResolveMapPlayers` when no lobby seated the game |
 | `sv_game_speed` | 0, 1 or 2; only when not Fast | `G_GameSpeedInitMap` |
 | `wc3_test_reveal` | 1 | `G_TestMapStart`, after `main()` |
 | `wc3_test_novicdef` | 1 | `G_TestMapStart` |
 | `wc3_test_log` | 1, always | `G_TestMapText`, from `DisplayTextToPlayer`, `DisplayTimedTextToPlayer`, `DisplayTimedTextFromPlayer` |
 
 A `wc3_test_players` with a word that is not a letter and a digit, a long word out of range (team or colour past 23,
-handicap 0 or over 100, difficulty past Insane), or with no user or two, is refused whole and logged; the game then
+handicap 0 or over 100, difficulty past Master), or with no user or two, is refused whole and logged; the game then
 seats the test its own way. A User slot past the last word is left out, so no second user appears.
 
 A long word seats its slot as a lobby slot does (`SV_ApplyLobbySettings`): the colour, the handicap and the

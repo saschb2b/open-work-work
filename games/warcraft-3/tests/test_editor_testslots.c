@@ -49,6 +49,13 @@ static void TS_StepPlain(void) {
         T_EQ(count, 14u); /* the program's three, +map and the map, the players', the difficulty's and the log's */
         T_STREQ(args[6], W3_TEST_PLAYERS);
         T_STREQ(args[7], "u0:1:0:100:1,c0:1:2:50:2");
+        T_ASSERT(TE_Click("Wahnsinnig-R"));
+        te.stage++;
+        break;
+    case 6: /* our own level, which World Editor has no word for (#2139) */
+        T_ASSERT(TE_Find("Master") != NULL);
+        T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\P.w3m", &args, &count));
+        T_STREQ(args[7], "u0:1:0:100:1,c0:1:2:50:3");
         TE_Key(SDLK_ESCAPE, 0), TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
@@ -57,7 +64,7 @@ static void TS_StepPlain(void) {
 TEST(editor_testslots, team_color_handicap_and_difficulty_become_long_words) {
     TE_Begin(TS_StepPlain);
     TE_Run("Maps\\SlotList-plain.w3m");
-    T_EQ(te.stage, 6u);
+    T_EQ(te.stage, 7u);
 }
 
 /* Forces: two forces fix the teams, so Team shows each slot's force greyed; the empty computers' AI Difficulty is

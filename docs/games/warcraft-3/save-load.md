@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 332 (browser 192) has a fourth `ai_difficulty`, [a Master](master-computer.md#saved-games), who plays
+`Scripts\OpenWorkWork.ai` (#2139). The layout is as before. A saved script goes on only in the same program, so a game
+with a Master loads only in a version of ours whose script is the same. Regression:
+`wc3_ai_master.the_script_goes_on_after_a_load`.
+
 Version 331 (browser 191) has `workCast_t.finished`: a repair whose target was no building site as the work began, which
 [ends when the worker next looks at the purse](building-construction/repair-orders.md#payment) (#3274). An older save's
 repair would end as its target is whole.

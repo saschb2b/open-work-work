@@ -53,12 +53,15 @@ typedef enum {
     GAME_SETUP_SLOT_CLOSED,
 } gameSetupSlotType_t;
 
-/* GlobalStrings.fdf names of a slot, by gameSetupSlotType_t and, for a computer, by wc3AiDifficulty_t. */
+/* GlobalStrings.fdf names of a slot, by gameSetupSlotType_t and, for a computer, by wc3AiDifficulty_t. 1.29.2 has no word
+ * for a Master, Open Work Work's own computer (#2139), so its name is ours and English everywhere. */
 static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", NULL, "CLOSED" };
-static cstring_t const computer_keys[WC3_AI_DIFFICULTY_COUNT] = { "COMPUTER_NEWBIE", "COMPUTER_NORMAL", "COMPUTER_INSANE" };
+static cstring_t const computer_keys[WC3_AI_DIFFICULTY_COUNT] = {
+    "COMPUTER_NEWBIE", "COMPUTER_NORMAL", "COMPUTER_INSANE", "Computer (Master)",
+};
 
-/* The name popup's rows in retail's order: Open, Closed, then a computer per AI level. The row index is what the
- * popup's command carries (menu_game_setup_slot_type <slot> <row>). */
+/* The name popup's rows in retail's order: Open, Closed, then a computer per AI level, ours below retail's. The row index
+ * is what the popup's command carries (menu_game_setup_slot_type <slot> <row>). */
 static struct {
     gameSetupSlotType_t type;
     wc3AiDifficulty_t difficulty;
@@ -68,6 +71,7 @@ static struct {
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NEWBIE },
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NORMAL },
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_INSANE },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_MASTER },
 };
 
 #define GAME_SETUP_HANDICAP_NONE 100 // percent; a slot's handicap before its player picks one, as retail starts it

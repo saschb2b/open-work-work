@@ -697,7 +697,8 @@ TEST(wc3_bot, campaign_difficulty_drives_ai_settings_defenders_and_wave_quantiti
 }
 
 /* MeleeDifficulty() answers the AI's own player's lobby level on common.ai's MELEE_NEWBIE/NORMAL/INSANE = 1/2/3 scale,
- * not the aidifficulty handle payload 0/1/2; Normal used to be the only answer. */
+ * not the aidifficulty handle payload 0/1/2; Normal used to be the only answer. common.ai has no word for a Master, so
+ * one reads Insane (#2139). */
 TEST(wc3_bot, melee_difficulty_uses_common_ai_integer_scale) {
     FOR_LOOP(difficulty, WC3_AI_DIFFICULTY_COUNT) {
         bot_t *ai;
@@ -709,7 +710,7 @@ TEST(wc3_bot, melee_difficulty_uses_common_ai_integer_scale) {
         ai = level.bots + 4;
         T_NOT_NULL(ai->vm);
         T_EQ(ai->mode, BOT_MELEE);
-        T_EQ(ai->replacement_count, (int32_t)difficulty + 1);
+        T_EQ(ai->replacement_count, (int32_t)MIN(difficulty, WC3_AI_DIFFICULTY_INSANE) + 1);
     }
     G_BotStop(4);
 }

@@ -5567,12 +5567,13 @@ static void test_pick_slot_popup_row(cstring_t row_name, cstring_t popup_name, c
 /* Custom Game's name popup offers retail's Open, Closed and a computer per AI level (GlobalStrings COMPUTER_NEWBIE,
  * _NORMAL, _INSANE), and the handicap popup PlayerSlot.fdf's PERCENT_100 ... PERCENT_50 rows; it used to offer only
  * Computer (Normal) and no handicap at all. Picking Computer (Insane) and 70% reaches Start's lobby_slot line, which
- * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. */
+ * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. Our own Computer
+ * (Master) stands below retail's rows (#2139). */
 TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
     menuImport_t saved = mi;
     cstring_t const names[] = {
         "Fixture Open", "Fixture Closed", "Fixture Computer (Easy)", "Fixture Computer (Normal)",
-        "Fixture Computer (Insane)",
+        "Fixture Computer (Insane)", "Computer (Master)",
     };
     unsigned f[9];
 
@@ -5619,6 +5620,16 @@ TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
         T_EQ(f[8], 70);
         T_ASSERT(strstr(captured_command, "\"Fixture Computer (Insane)\"") != NULL); /* the game's player name */
         T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL);
+
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 5);
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Computer (Master)");
+        captured_command[0] = '\0';
+        T_ASSERT(GameSetup_StartGame());
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                    &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+        T_EQ(f[3], LOBBY_SLOT_COMPUTER);
+        T_EQ(f[7], WC3_AI_DIFFICULTY_MASTER);
+        T_ASSERT(strstr(captured_command, "\"Computer (Master)\"") != NULL);
 
         /* Easy, then back to Open: an Open slot keeps the W3I name and Normal. */
         test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 2);

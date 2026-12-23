@@ -22,13 +22,19 @@ enum {
 
 /* A computer player's AI level: common.j's aidifficulty (AI_DIFFICULTY_NEWBIE/NORMAL/INSANE), which the Custom Game
  * and LAN name popups choose (GlobalStrings COMPUTER_NEWBIE/NORMAL/INSANE), lobbySlot_t.difficulty carries and the
- * game hands to GetAIDifficulty; common.ai's MeleeDifficulty() counts the same levels from 1 (MELEE_NEWBIE). */
+ * game hands to GetAIDifficulty; common.ai's MeleeDifficulty() counts the same levels from 1 (MELEE_NEWBIE).
+ * Master is not 1.29.2's: Open Work Work's own script plays it (ai/bot_master.h, #2139). */
 typedef enum {
     WC3_AI_DIFFICULTY_NEWBIE,
     WC3_AI_DIFFICULTY_NORMAL,
     WC3_AI_DIFFICULTY_INSANE,
+    WC3_AI_DIFFICULTY_MASTER,
     WC3_AI_DIFFICULTY_COUNT,
 } wc3AiDifficulty_t;
+
+/* The level a map's or an AI's script reads. They know 1.29.2's three and compare with each in turn, so a fourth value
+ * would fall through all their branches: a Master answers as Insane, whose income it has too. */
+static inline uint32_t WC3_ScriptAiDifficulty(uint32_t level) { return MIN(level, (uint32_t)WC3_AI_DIFFICULTY_INSANE); }
 
 /* The campaign selector has three choices; Insane (3) remains valid as a
  * gamedifficulty handle, but is not an archived campaign-menu preference. */

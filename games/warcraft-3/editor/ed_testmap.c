@@ -40,8 +40,8 @@ typedef enum {
     TM_SPEED, TM_SLOW, TM_NORMAL, TM_FAST,          /* Slow to Fast by the game's speed */
     TM_OPTIONS, TM_SHOWMAP, TM_NOVICDEF,
     TM_TEAM, TM_COLOR, TM_HANDICAP, TM_AIDIFF, TM_TEAMNUM,
-    TM_EASY, TM_AINORMAL, TM_INSANE,                /* by wc3AiDifficulty_t */
-    TM_COLOR_00,                                    /* WESTRING_UNITCOLOR_00 on, a player colour each */
+    TM_EASY, TM_AINORMAL, TM_INSANE, TM_MASTER,     /* by wc3AiDifficulty_t; the last is ours, so no World Editor string */
+    TM_COLOR_00,                                   /* WESTRING_UNITCOLOR_00 on, a player colour each */
     TM_COUNT = TM_COLOR_00 + W3_TEST_SLOTS
 } edTmText_t;
 
@@ -107,7 +107,8 @@ static struct {
 void Ed_LoadTestMap(stbIniCache_t const *strings) {
     memset(&edtm, 0, sizeof(edtm));
     edtm.speed = ED_TM_SPEED_DEF;
-    FOR_LOOP(i, TM_COLOR_00) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
+    FOR_LOOP(i, TM_MASTER) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
+    snprintf(edtm.text[TM_MASTER], sizeof(edtm.text[TM_MASTER]), "Master");
     FOR_LOOP(c, W3_TEST_SLOTS) {
         char key[ED_MAX_STRING];
         snprintf(key, sizeof(key), "WESTRING_UNITCOLOR_%02u", c);

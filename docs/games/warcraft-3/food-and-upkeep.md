@@ -190,7 +190,7 @@ clears the tenths. Ours keeps them in `playerScript_t.tenths`.
 beat, a Ghoul 40 lumber, a Wisp 20 gold or 10 lumber. Its Gold Mine lost the ordinary 10 each time, and one with 5 gold
 left gave 10. Upkeep comes off the doubled amount. Its other gains are ordinary, and so is everything an Easy or Normal
 computer or a user gets. That is all the engine does for the level. What else Insane does differently is in Blizzard's
-[scripts](player-ai.md).
+[scripts](player-ai.md). Our own [Master](master-computer.md#income) gathers what an Insane computer gathers.
 
 ### Counters of gathered gold
 

@@ -30,7 +30,12 @@ that nobody should have to find them first.
 | changes what a key or a click does | off | Quick Cast |
 | changes how the whole game looks | off | Modern HUD, Reforged Player Colors |
 | costs frames | off | Enhanced Lighting, Anti-aliasing |
+| is one more thing to choose for a game | not chosen | [Computer (Master)](../../games/warcraft-3/master-computer.md) |
 | changes the rules, the numbers or the AI | never | 1.29.2 decides those |
+
+A choice for a game stands in the list retail has for it, below retail's own rows, with its name and nothing else
+marking it. Everybody in the lobby sees it, and retail's rows keep doing what they did. So the list grew by one row in
+place of a checkbox "stronger computers" in Options, which the others in a game would never know of.
 
 If you are not sure which one it is, ask the owner before you build it.
 

@@ -2,8 +2,8 @@
 
 `tools/oww.py match MAP A B` plays two computers against each other, several games at once and without a window, and
 counts who wins. It answers "is this computer stronger than that one" with a number, for changes to the
-[player AI](player-ai.md) and for the stronger opt-in computer of
-[#2139](https://github.com/saschb2b/open-work-work/issues/2139).
+[player AI](player-ai.md) and to [the Master](master-computer.md), our own stronger computer
+([#2139](https://github.com/saschb2b/open-work-work/issues/2139)).
 
 ```bash
 tools/oww.py build release                     # the games run build/release/bin
@@ -12,9 +12,11 @@ tools/oww.py match "Maps/(2)PlunderIsle.w3m" undead:insane undead:normal --minut
 tools/oww.py match "Maps/FrozenThrone/(2)EchoIsles.w3x" human human:normal --import "Scripts/human.ai=build/mine/human.ai"
 ```
 
-- A side is `RACE[:LEVEL]`: `human`, `orc`, `undead`, `elf` or `random`, at `easy`, `normal` or `insane` (the default).
+- A side is `RACE[:LEVEL]`: `human`, `orc`, `undead`, `elf` or `random`, at `easy`, `normal`, `insane` (the default) or
+  `master`.
 - `--import PATH=FILE` writes a file into the map, as in `tools/oww.py parity`. A script there replaces 1.29.2's for
-  **both** sides if they play that race, so compare two scripts through two races or two series.
+  **both** sides if they play that race, so compare two scripts through two races or two series. A Master of that race
+  [plays it too](master-computer.md#maps-with-a-computer-of-their-own).
 - `--minutes` (60) ends a game nobody has won, `--jobs` (half the processors) sets how many run at once, `--timeout`
   (3600) how many wall seconds one may take, `--debug` takes the debug build, `--name` names the folder.
 - An hour of game time takes about four minutes with six games at once on the reference machine.
@@ -79,6 +81,8 @@ The same games once [the captain fights as one](player-ai-captain-fight.md), wit
 | Orc | 0 | 0 | 8 (Insane 7, Easy 1) |
 | Undead | 2 (27:38, 43:10) | 0 | 6 (Insane 3, Easy 3) |
 | Night Elf | 1 (17:04) | 1 (23:05) | 6 (Insane 2, Easy 4) |
+
+How the Master does against Insane is on [its own page](master-computer.md#measured).
 
 ## Tests
 

@@ -32,7 +32,7 @@ import oww_parity
 from oww_tick import RELEASE_BINARY
 
 RACES = {"random": 0, "human": 1, "orc": 2, "undead": 3, "elf": 4}  # playerRace_t
-LEVELS = {"easy": 0, "normal": 1, "insane": 2}  # wc3AiDifficulty_t
+LEVELS = {"easy": 0, "normal": 1, "insane": 2, "master": 3}  # wc3AiDifficulty_t
 COMPUTER = 2  # lobbySlotType_t, a computer slot
 OPTIONS = 0x648  # lobby options of a new Custom Game in 1.29.2: default visibility, locked teams, speed
 TICKS_A_MINUTE = 600  # server frames of 100 ms, which +com_frame_limit counts
