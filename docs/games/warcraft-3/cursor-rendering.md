@@ -536,7 +536,7 @@ The server publishes a **pointer interaction**, not a retail cursor mode:
 `wc3PointerInteraction_t` contains Idle=0, Targeting=1, Holding=2 and Signaling=3.
 `UI_PLAYERSTAT_CURSOR_INTERACTION` transports that opaque interaction. The shared
 `drawCursor_t.interaction` adds hover ownership/hostility and edge direction.
-`R_ResolveCursorMode` produces the complete `wc3CursorMode_t` (0–17), and the
+`R_ResolveCursorMode` (`games/warcraft-3/renderer/r_cursor_mode.h`) produces the complete `wc3CursorMode_t` (0–17), and the
 single `cursor_modes` table supplies the animation and fixed tint. The table
 above is the retail mapping; the two enums are deliberately different types.
 
@@ -552,6 +552,24 @@ to 9; all eight edge directions resolve to 10–17. Signaling resolves to 8 and
 locks out both hover and scroll substitutions. Command acceptance remains
 subject to the existing server ability validators; hover highlighting does
 not yet run each ability's complete target predicate.
+
+Two things have no relation for the pointer. Measured in 1.29.2 with
+`tools/parity/probes/input-hover-label.j` and its script `input-hover-mines.txt`
+([#3091](https://github.com/saschb2b/open-work-work/issues/3091)):
+
+| Under the pointer | Free | Move armed | Patrol, Attack armed |
+|---|---|---|---|
+| A gold mine, whoever holds it: plain, Haunted, Entangled, Neutral Hostile's | yellow (1) | the crosshair as over the ground (4) | |
+| An own Farm that has `Agld` added | green (3): the unit type counts | | |
+| An item | yellow (1) | as over the ground (4) | as over the ground (4) |
+
+`drawCursor_t.source` (`EF_RESOURCE_SOURCE`, which the game now sets for every kind
+of mine and every viewer) and `loose` (an item) carry it, and `scenery` says that the
+armed order takes a tree or a mine, as Gather does. Gather over a mine keeps its
+yellow ring here, which was not measured. Ours coloured a mine by its owner and an
+item yellow. Tests: `renderer_cursor_mode.*`,
+`client_screen.cursor_says_the_relation_of_what_it_hovers`,
+`wc3_hover_label.every_mine_is_marked_for_the_pointer`.
 
 ### Signal overlay and dynamic color
 

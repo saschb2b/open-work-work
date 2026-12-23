@@ -1,0 +1,18 @@
+# A second script of input-hover-label.j, at 1024x768: the cursor's colour over every kind of gold mine, free and with
+# Move armed, and over an item with Move, Patrol and Attack armed (#3091). The orders are armed by a click on their
+# buttons, as their keys differ between the languages.
+wait 2
+move 900 300; console s14; wait 1; move 512 300; wait 0.6; shot m14
+click 815 625; move 512 300; wait 0.4; shot m14m; key Escape; wait 0.2
+click 815 680; move 512 300; wait 0.4; shot m14p; key Escape; wait 0.2
+move 900 300; console s74; wait 1; click 983 625; move 512 300; wait 0.4; shot m74a; key Escape; wait 0.2
+move 900 300; console s22; wait 1; move 512 300; wait 0.6; shot m22
+click 815 625; move 512 300; wait 0.4; shot m22m; key Escape; wait 0.2
+move 900 300; console s71; wait 1; move 512 300; wait 0.6; shot m71
+click 815 625; move 512 300; wait 0.4; shot m71m; key Escape; wait 0.2
+move 900 300; console s72; wait 1; move 512 300; wait 0.6; shot m72
+move 900 300; console s31; wait 1; move 512 300; wait 0.6; shot m31
+click 815 625; move 512 300; wait 0.4; shot m31m; key Escape; wait 0.2
+move 900 300; console s73; wait 1; move 512 300; wait 0.6; shot m73
+move 900 300; console s68; wait 1; move 512 300; wait 0.6; shot m68
+click 815 625; move 512 300; wait 0.4; shot m68m; key Escape; wait 0.2

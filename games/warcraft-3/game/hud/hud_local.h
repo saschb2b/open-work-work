@@ -57,11 +57,11 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
  * at 1800 px a unit, the border art drawing about 0.003 inside each frame edge. */
 #define HUD_MULTIBOARD_TOP_Y 0.0233f // FDF units; Multiboard frame's top, 1.29.2's border at 0.0261 less our art inset
 #define HUD_BOARD_STACK_GAP 0.0044f // FDF units; multiboard frame bottom to leaderboard top, 0.0111 between borders
-/* A 1.29.2 capture at 2560x1440 puts the idle-worker button's outer edge at x 12..102, y 942..1031 px (2400 px per
- * unit), clear of the console wall; 0.008, 0.4145 and 0.034 sat lower and smaller, over the wall. */
-#define WC3_HUD_IDLE_WORKER_X     0.0050f
-#define WC3_HUD_IDLE_WORKER_Y     0.3925f
-#define WC3_HUD_IDLE_WORKER_SIZE  0.0375f
+/* The Hero buttons and the idle-worker one, as large as a command button (UI_COMMAND_SIZE), fitted to 1.29.2's
+ * pictures at 1600x1200 (input-card-grid.j). They were 0.0375 with a picture 0.925 of that, two pixels small. */
+#define WC3_HUD_SHORTCUT_X        0.00375f // UI units from the screen's left edge
+#define WC3_HUD_IDLE_WORKER_Y     0.3920f // UI units from the top; ends clear of the console wall at 0.435
+#define HUD_COUNT_FONT_SIZE       9 // thousandths of the UI height; the digits of a count box, 13 pixels tall at 1600x1200
 #define WC3_HUD_COMMAND_ERROR_X   0.2110f // UI units from the left; the refusal text's left edge
 #define WC3_HUD_COMMAND_ERROR_Y   0.3985f // UI units from top; Holy Light refusal baseline at y 527 on a 768-line screen
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer

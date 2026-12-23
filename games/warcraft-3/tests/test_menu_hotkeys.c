@@ -211,18 +211,19 @@ TEST(menu_hotkeys, grid_keeps_the_players_own_file) {
 
 /* A click on Repair and the A key: Repair takes A, the file says so and becomes Custom, both buttons show their key
  * marked and the note names the conflict; Esc while waiting keeps the key. Opened again, as after a restart, the page
- * shows what the file holds. */
+ * shows what the file holds. The keys come as the client sends them: A is the letter of the screen's Cancel too. */
 TEST(menu_hotkeys, a_rebound_button_warns_of_a_conflict_and_is_kept) {
     menuImport_t const saved = mi;
     mhk_open(NULL, "0");
     Cmd_ExecuteString("menu_hotkeys layout 1");
     mhk_peasant();
+    test_glue_tick(1000), test_glue_tick(1000); /* no key counts before the page has landed */
     Cmd_ExecuteString("menu_hotkeys cell 5");
     T_STREQ(mhk_key(5), "?");
-    optionsMenuScreen.key_event(27, true);
+    M_GetAPI(mi).KeyEvent(27, 0, true, 0);
     T_STREQ(mhk_key(5), "S");
     Cmd_ExecuteString("menu_hotkeys cell 5");
-    optionsMenuScreen.key_event('a', true);
+    M_GetAPI(mi).KeyEvent('a', 0, true, 0);
     T_ASSERT(!strncmp(mhk_file(HOTKEYS_FILE), HOTKEYS_MARK "Custom\n", strlen(HOTKEYS_MARK "Custom\n")));
     T_ASSERT(strstr(mhk_file(HOTKEYS_FILE), "[Arep]\nHotkey=A\n") != NULL);
     T_STREQ(mhk_key(5), "|cffff4040A|r");

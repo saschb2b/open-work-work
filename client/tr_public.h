@@ -210,6 +210,9 @@ typedef struct {
     uint16_t interaction; /* Opaque game-owned interaction state, resolved by its renderer. */
     bool hostile; /* Recipient-relative hostility of the hovered entity. */
     bool friendly; /* The game authored neither EF_HOSTILE nor EF_NEUTRAL: the viewer's own or shared-control unit. */
+    bool source; /* The hovered entity is a resource source (EF_RESOURCE_SOURCE). */
+    bool loose; /* The hovered entity is neither a unit nor a thing with life: something lying on the ground. */
+    bool scenery; /* The target mode takes scenery and resources (CURSOR_INPUT_SCENERY). */
     bool game; /* Active world presentation requires a server-selected model. */
     vec2_t origin, scroll; /* UI hotspot; scroll components are -1/0/1, positive Y up. */
     color32_t tint;

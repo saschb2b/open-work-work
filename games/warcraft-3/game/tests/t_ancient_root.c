@@ -3,6 +3,7 @@
 #include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
+#include "common/ui_command_grid.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -282,8 +283,9 @@ TEST(wc3_ancient_root, shop_command_card_keeps_uproot_position_and_click_dispatc
     Get_Commands_f(clent);
     gi.Write = old_write;
     T_ASSERT(ancient_root_button_seen);
-    T_EQ(ancient_root_button_x, (int16_t)((0.6175f + expected.x * 0.0434f) * UI_FRAMEPOINT_SCALE));
-    T_EQ(ancient_root_button_y, (int16_t)(-(0.4660f + expected.y * 0.0440f) * UI_FRAMEPOINT_SCALE));
+    vec2_t const cell = UI_CommandPosition(expected.x, expected.y);
+    T_EQ(ancient_root_button_x, (int16_t)(cell.x * UI_FRAMEPOINT_SCALE));
+    T_EQ(ancient_root_button_y, (int16_t)(-cell.y * UI_FRAMEPOINT_SCALE));
 
     G_ClientCommand(clent, 2, click);
     T_EQ(G_GetAncientRoot(unit)->mode, ANCIENT_UPROOTING);

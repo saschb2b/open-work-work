@@ -274,6 +274,7 @@ static void UI_UpdateMenuMusic(uiScreen_t *screen) {
 
 /* Installation never requests chrome: it also runs from animation callbacks. */
 static void UI_InstallScreen(uiScreen_t *screen) {
+    UI_ClearTabFocus();
     if (ui_current_screen == screen) return;
     fprintf(stderr, "UI_SetScreen: %s -> %s\n", ui_current_screen ? ui_current_screen->name : "(null)", screen ? screen->name : "(null)");
     if (ui_current_screen && ui_current_screen->shutdown) ui_current_screen->shutdown();
@@ -668,9 +669,10 @@ void M_KeyEvent(int key, uint32_t mods, bool down, uint32_t time) {
         return;
     }
 
-    /* Delegate to current screen */
+    /* Delegate to current screen. A key it waits for is its own; any other goes to its buttons first. */
     uiScreen_t *screen = UI_GetCurrentScreen();
-    if (screen && screen->key_event) {
+    if (!screen || (down && ((screen->take_key && screen->take_key(key)) || UI_ButtonKey(key, mods)))) return;
+    if (screen->key_event) {
         screen->key_event(key, down);
     }
 }

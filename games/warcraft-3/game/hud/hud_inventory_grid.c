@@ -9,14 +9,15 @@
 #include "hud_local.h"
 
 invSlotRect_t HUD_InventorySlotRect(uint32_t slot, uint32_t capacity) {
-    /* The classic block: two 0.033 bays, 0.0394 apart across and 0.0384 down, from the first bay's top left. */
-    float const x0 = UI_BASE_WIDTH * 0.5f + 0.1315f - 0.0165f, y0 = UI_BASE_HEIGHT - 0.0971f - 0.0165f;
-    float const w = 0.0394f + 0.033f, h = 2.0f * 0.0384f + 0.033f;
+    /* The classic block: two 0.03125 bays, 0.04 apart across and 0.038125 down, from the first bay's top left. The icons
+     * of 1.29.2 at 1600x1200 (input-card-grid.j, #2948), which fill the bay; the bays were 0.033 and the icons 0.0305. */
+    float const bay = 0.03125f, across = 0.04f, down = 0.038125f;
+    float const x0 = 0.51625f, y0 = 0.488125f, w = across + bay, h = 2.0f * down + bay;
     uint32_t const rows = (capacity + 2) / 3;
     float cw, ch, size;
 
     if (capacity <= CLASSIC_INVENTORY)
-        return (invSlotRect_t){ x0 + (float)(slot % 2) * 0.0394f, y0 + (float)(slot / 2) * 0.0384f, 0.033f };
+        return (invSlotRect_t){ x0 + (float)(slot % 2) * across, y0 + (float)(slot / 2) * down, bay };
     /* Square cells, 0.002 apart: 0.022 a side (about 40 pixels at 1080p), two thirds of a classic bay. */
     cw = w / 3.0f; ch = h / (float)rows; size = MIN(cw, ch) - 0.002f;
     return (invSlotRect_t){ x0 + (float)(slot % 3) * cw + (cw - size) * 0.5f,

@@ -53,7 +53,7 @@ static void hsp_expect_points(edict_t *player, bool has_point) {
     T_EQ(hsp_sparkle.tex.index, has_point ? 17 : 0);
     if (has_point) {
         T_FEQ(hsp_badge_width, 0.0160f, 0.0002f);
-        T_EQ(hsp_badge_font, 8);
+        T_EQ(hsp_badge_font, 9);
         T_ASSERT(!(hsp_sparkle.flagsvalue & UIFLAG_SPRITE_OVERLAY));
         T_EQ(hsp_sparkle.parent, hsp_portrait.number);
         T_STREQ(hsp_sparkle_sequence, "Cast");
@@ -88,10 +88,10 @@ TEST(wc3_hero_shortcut_presentation, portrait_vitals_and_unspent_point_indicator
 
     G_SelectEntity(client, hero);
     hsp_expect_points(player, true);
-    T_FEQ(hsp_portrait.size.width, 0.0375f, 0.0002f);
-    T_FEQ(hsp_portrait.size.height, 0.0375f, 0.0002f);
-    T_FEQ((float)hsp_portrait.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.0040f, 0.0002f);
-    T_FEQ(-(float)hsp_portrait.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.0265f, 0.0002f);
+    T_FEQ(hsp_portrait.size.width, 0.0380f, 0.0002f);
+    T_FEQ(hsp_portrait.size.height, 0.0380f, 0.0002f);
+    T_FEQ((float)hsp_portrait.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.00375f, 0.0002f);
+    T_FEQ(-(float)hsp_portrait.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.02625f, 0.0002f);
     T_ASSERT(hsp_portrait.flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT);
     T_EQ((uint32_t)hsp_life.value, hero->s.number);
     T_EQ((uint32_t)hsp_mana.value, hero->s.number);

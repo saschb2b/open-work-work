@@ -79,11 +79,13 @@ static cstring_t hol_label(uint32_t viewer, edict_t const *ent) {
     return text;
 }
 
-static bool hol_bar(uint32_t viewer, edict_t const *ent) {
+static uint32_t hol_flags(uint32_t viewer, edict_t const *ent) {
     entityState_t state = ent->s;
     globals.CustomizeEntity(viewer, ent, &state);
-    return state.flags & EF_HOVER_HEALTH;
+    return state.flags;
 }
+
+static bool hol_bar(uint32_t viewer, edict_t const *ent) { return hol_flags(viewer, ent) & EF_HOVER_HEALTH; }
 
 TEST(wc3_hover_label, each_viewer_reads_the_owner_and_not_the_type) {
     hol_world();
@@ -147,6 +149,22 @@ TEST(wc3_hover_label, a_mine_building_without_a_mine_has_no_gold) {
         T_STREQ(hol_label(HOL_OWNER, mine), want);
         snprintf(want, sizeof(want), HOL_YELLOW "Bravo|r\n%s\nGold: 0", G_UnitDisplayName(mine));
         T_STREQ(hol_label(HOL_ALLY, mine), want);
+    }
+}
+
+/* 1.29.2's pointer is yellow over every mine, whoever owns it (#3091). The client knows a mine by the flag a Gold Mine's
+ * type has; a Haunted or Entangled one went without and took its owner's colour. */
+TEST(wc3_hover_label, every_mine_is_marked_for_the_pointer) {
+    static UnitAbilities_t const haunted = { .abilList = "Abgm" }, entangled = { .abilList = "Aegm,Aenc" };
+    static uint32_t const owners[] = { HOL_OWNER, PLAYER_NEUTRAL_AGGRESSIVE, PLAYER_NEUTRAL_PASSIVE };
+    hol_world();
+    FOR_LOOP(i, sizeof(owners) / sizeof(owners[0])) {
+        edict_t *building = hol_building(HOL_FARM, owners[i], &hol_plain);
+        T_ASSERT(!(hol_flags(HOL_OWNER, building) & EF_RESOURCE_SOURCE));
+        building->data.UnitAbilities = &haunted;
+        T_ASSERT(hol_flags(HOL_OWNER, building) & EF_RESOURCE_SOURCE);
+        building->data.UnitAbilities = &entangled;
+        T_ASSERT(hol_flags(HOL_ENEMY, building) & EF_RESOURCE_SOURCE);
     }
 }
 

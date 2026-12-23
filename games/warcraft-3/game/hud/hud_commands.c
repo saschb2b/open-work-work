@@ -203,8 +203,10 @@ void UI_AppendAutocastHint(gameCommandButton_t *button, cstring_t hint) {
 }
 
 /* Retail 1.29.2 draws every count on an icon alike (#2941): stock left in a shop, an item's charges, the Hero's unspent
- * skill points and a learn button's level sit in the skin's gold box, 20.4 pixels at 1024x768, flush with the button's
- * bottom-right corner, the digit centred and grey at 0. Charges and levels were bare digits, the box was 17 pixels. */
+ * skill points, a learn button's level and the idle workers sit in the skin's gold box, 20.4 pixels at 1024x768, flush
+ * with the button's bottom-right corner, the digit centred and grey at 0. Charges and levels were bare digits, the box
+ * was 17 pixels. The box is an overlay texture and the digit an overlay caption, so the client paints icon, box, digit:
+ * a plain texture goes under the icon and only the digit shows (#652). */
 void UI_WriteCountBox(uint32_t parent, uint32_t count) {
     uiFrame_t frame = { .flags.type = FT_TEXT, .parent = parent, .color = COLOR32_WHITE };
     uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
@@ -227,7 +229,7 @@ void UI_WriteCountBox(uint32_t parent, uint32_t count) {
     frame.flagsvalue |= UIFLAG_TEXT_OVERLAY;
     snprintf(text, sizeof(text), "%u", (unsigned)count);
     frame.text = text;
-    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
+    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_COUNT_FONT_SIZE);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
@@ -354,7 +356,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     if (button->indicator) {
         UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
-        UI_SetCommandButtonPosition(&frame, pos.x, pos.y, 0.039f, 0.039f);
+        UI_SetCommandButtonPosition(&frame, pos.x, pos.y, UI_COMMAND_SIZE, UI_COMMAND_SIZE);
         UI_WriteProxyFrame(&frame, NULL, 0);
         return;
     }
@@ -379,7 +381,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
              button->command);
     frame.onclick = button->disabled ? NULL : onclick;
     frame.text = button->disabled || !button->alternate[0] ? NULL : button->alternate;
-    UI_SetCommandButtonPosition(&frame, pos.x, pos.y, 0.039f, 0.039f);
+    UI_SetCommandButtonPosition(&frame, pos.x, pos.y, UI_COMMAND_SIZE, UI_COMMAND_SIZE);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
     if (button->number || button->stock_count) UI_WriteCountBox(frame.number, button->number);

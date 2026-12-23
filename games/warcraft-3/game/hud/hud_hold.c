@@ -49,7 +49,7 @@ bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
 typedef struct { uint32_t seats, seat; } holdPlace_t;
 static void hold_set_rect(uiFrame_t *frame, holdPlace_t at, float down, float w, float h) {
     uint32_t const columns = hold_columns(at.seats), rows = hold_rows(at.seats);
-    float const x = 0.4035f + ((float)(at.seat % columns) - (float)(columns - 1) * 0.5f) * 0.0383f;
+    float const x = 0.4034375f + ((float)(at.seat % columns) - (float)(columns - 1) * 0.5f) * 0.038125f;
     float const y = 0.5500f + ((float)(at.seat / columns) - (float)(rows - 1) * 0.5f) * 0.0453f;
     UI_SetFrameRect(frame, x - w * 0.5f, y + down - h * 0.5f, w, h);
 }
@@ -101,7 +101,7 @@ static void hold_write_passenger(edict_t *holder, uint32_t index, uint32_t seat)
         uiFrame_t icon = { .flags = { .type = FT_COMMANDBUTTON }, .color = COLOR32_WHITE, .tooltip = tip };
         holdPlace_t const at = { seats, seat + i };
         if (seat + i >= sockets) return;
-        hold_set_rect(&icon, at, -0.0031f, 0.0304f, 0.0304f); /* drawn 36 pixels wide, 0.925 of the button's frame */
+        hold_set_rect(&icon, at, -0.0031f, 0.02875f, 0.02875f); /* 57.5 pixels at 1600x1200 (input-card-grid.j) */
         if (i) UI_SetDisabledIcon(&icon, art);
         else icon.tex.index = GI_ImageIndex(&gi, art), icon.onclick = command;
         if (!icon.tex.index) {
