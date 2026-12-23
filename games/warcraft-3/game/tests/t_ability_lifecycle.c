@@ -4,6 +4,7 @@
 #include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
+#include "../units/buff_filter.h"
 
 edict_t *alloc_test_unit(uint32_t code, float x, float y);
 void reset_entities(void);
@@ -2299,8 +2300,7 @@ TEST(wc3_ability_lifecycle, physical_statuses_resist_magical_dispels) {
 }
 
 
-/* JASS removal must respect explicit polarity/resistance and retain
- * unclassified and lifetime-owning statuses. */
+/* A script's removal keeps to the sides and kinds it was asked for and leaves a buff of an unknown side alone. */
 TEST(wc3_ability_lifecycle, jass_removebuffs_filters_classified_statuses) {
     edict_t *unit = review_setup();
     heroabilitystatus_t *positive = unit_applystatus(unit, &(status_application_t){
@@ -2316,11 +2316,12 @@ TEST(wc3_ability_lifecycle, jass_removebuffs_filters_classified_statuses) {
     });
     T_NOT_NULL(positive); T_NOT_NULL(negative); T_NOT_NULL(unknown);
     if (!positive || !negative || !unknown) return;
-    unit_removebuffs(unit, true, true, true, false, false, false, false);
+    G_RemoveBuffs(unit, &MAKE(buffFilter_t, .sides = WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE,
+                              .kinds = WC3_STATUS_BUFF_MAGICAL));
     T_EQ(positive->level, 0);
     T_ASSERT(negative->level != 0);
     T_ASSERT(unknown->level != 0);
-    unit_removebuffs(unit, false, true, false, true, false, false, false);
+    G_RemoveBuffs(unit, &MAKE(buffFilter_t, .sides = WC3_STATUS_BUFF_NEGATIVE, .kinds = WC3_STATUS_BUFF_PHYSICAL));
     T_EQ(negative->level, 0);
     T_ASSERT(unknown->level != 0);
 }
@@ -2337,7 +2338,7 @@ TEST(wc3_ability_lifecycle, jass_removebuffs_preserves_undispellable_and_mixed_r
     });
     T_NOT_NULL(protected); T_NOT_NULL(mixed);
     if (!protected || !mixed) return;
-    unit_removebuffs(unit, true, true, true, true, false, false, false);
+    G_RemoveBuffs(unit, &MAKE(buffFilter_t, .sides = WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE));
     T_ASSERT(protected->level != 0);
     T_ASSERT(mixed->level != 0);
 }

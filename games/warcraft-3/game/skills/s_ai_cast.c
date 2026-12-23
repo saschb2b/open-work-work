@@ -91,13 +91,6 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiSupportClass_t;
 
-/* One toggle a unit switches on by itself, read by ai_cast_toggle: the registered procedure and the rule that says
- * when the fight calls for it. */
-typedef struct {
-    abilityProc_t proc;
-    bool (*on)(edict_t *unit, abilityitem_t const *item, uint32_t level);
-} aiToggleClass_t;
-
 /* An item class (AbilityData's `code`) whose one use gives mana at once, and the Data field of the item's own row
  * holding it (1 = DataA), read by ai_cast_pay when a heal's mana is short. */
 typedef struct {
@@ -722,17 +715,6 @@ static bool ai_cast_short(edict_t *unit, abilityitem_t const *item, uint32_t lev
         !S_UnitIsSilenced(unit);
 }
 
-/* Is a live unit attacking `unit` with a Piercing weapon? 1.29.2's creep Footman switched Defend on at a Rifleman's
- * first shot and kept it on, and never switched it on against Footmen (#581). */
-static bool ai_toggle_pierced(edict_t *unit, abilityitem_t const *item, uint32_t level) {
-    (void)item, (void)level;
-    FILTER_EDICTS(foe, foe->inuse && S_UnitAttackTarget(foe) == unit &&
-                  ((S_UnitAttackSlotEnabled(foe, 0) && foe->unit_state->attack1.type == ATK_PIERCE) ||
-                   (S_UnitAttackSlotEnabled(foe, 1) && foe->unit_state->attack2.type == ATK_PIERCE)))
-        return true;
-    return false;
-}
-
 /* Are AI_CAST_IMMOLATION_UNITS enemies inside the toggle's Area around `unit`, by the area classes' rule for whom an
  * effect reaches (ai_area_target)? 1.29.2's creep Demon Hunter lit Immolation as three or six Footmen reached him and
  * never beside one or two in 15-20 s (#581). */
@@ -745,30 +727,19 @@ static bool ai_toggle_crowd(edict_t *unit, abilityitem_t const *item, uint32_t l
     return count >= AI_CAST_IMMOLATION_UNITS;
 }
 
-/* The toggles (AB_TOGGLE) a unit switches on by itself in a fight, each with the rule that says when, read by
- * ai_cast_toggle. Mana Shield instead reacts to damage in S_TryUnitAIHitCast. */
-static aiToggleClass_t const ai_toggle_classes[] = {
-    { CAbilityDefend, ai_toggle_pierced },
-    { CAbilityImmolation, ai_toggle_crowd },
-};
-
-/* #581. Immolation used to burn until the mana ran out. In 1.29.2 even three paused enemies did not light it
+/* The one toggle a unit switches on by itself in a fight. Mana Shield reacts to damage in S_TryUnitAIHitCast, Defend and
+ * Magic Defense to a hit before it hurts (s_ai_stance.c).
+ * #581. Immolation used to burn until the mana ran out. In 1.29.2 even three paused enemies did not light it
  * until one hurt the caster. Five seconds without another hit put it out even with all three still beside him.
- * Defend stays on. Use the toggle's orders so the usual events and requirements apply. */
+ * Use the toggle's orders so the usual events and requirements apply. */
 static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t rank, bool idle) {
     abilityCall_t const call = { .item = item };
-    if (!rank) return false;
-    if (item->ability->proc == CAbilityImmolation &&
-        (!unit->hurt_time || level.time - unit->hurt_time >= AI_IMMOLATION_HIT))
-        return unit->hurt_time && S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
-            G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, false)));
-    if (idle) return false;
-    FOR_LOOP(i, sizeof(ai_toggle_classes) / sizeof(*ai_toggle_classes))
-        if (ai_toggle_classes[i].proc == item->ability->proc)
-            return !S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
-                ai_toggle_classes[i].on(unit, item, rank) &&
-                G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, true)));
-    return false;
+    if (!rank || item->ability->proc != CAbilityImmolation) return false;
+    bool const lit = S_AbilityMessage(unit, A_TOGGLE_ON, &call);
+    if (!unit->hurt_time || level.time - unit->hurt_time >= AI_IMMOLATION_HIT)
+        return unit->hurt_time && lit && G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, false)));
+    return !idle && !lit && ai_toggle_crowd(unit, item, rank) &&
+        G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, true)));
 }
 
 /* Does the ability heal, use corpses or change form while idle?

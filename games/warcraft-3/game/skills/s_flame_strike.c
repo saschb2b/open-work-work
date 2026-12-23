@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_pulse_marks.h"
 
 static void flame_strike_projectile_impact(edict_t *missile) {
     channel_t *projectile = G_GetChannel(missile);
@@ -92,12 +93,12 @@ void flame_strike_tick(edict_t *ent) {
             total += damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
         FILTER_EDICTS(target, BZ_FLAME_HITS(target)) {
             float hit = damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
-            if (buff && S_PulseHeld(target, FS_SLKKey(buff))) continue;
             if (limit > 0 && total > limit) hit *= limit / total;
             /* The marker owns its TargetArt and lasts one pulse in either phase (#1786). */
-            if (hit > 0.0f && !S_UnitInvulnerable(target) && marker_end > now)
-                S_SpellApplyTimedStatus(target, buff, rank, (marker_end - now) / 1000.0f);
-            S_SpellDamage(target, ent->owner, hit);
+            bool const marks = hit > 0.0f && !S_UnitInvulnerable(target) && marker_end > now;
+            float const secs = marks ? (marker_end - now) / 1000.0f : 0.0f;
+            waveHit_t const mark = { .wave = ent, .buff = buff, .rank = rank, .secs = secs };
+            if (S_WaveLands(target, &mark)) S_SpellDamage(target, ent->owner, hit);
         }
 #undef BZ_FLAME_HITS
         /* Flame Strike also burns trees and debris inside its fire radius. */

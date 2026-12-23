@@ -100,10 +100,13 @@ uint32_t S_UnitAbilityForOrderId(edict_t *ent, uint32_t id) {
     return all.count ? all.codes[0] : 0;
 }
 
-/* The spell the unit's current order names, from the order to the end of its cast or channel; 0 for any other order. */
+/* The spell the unit's current order names, from the order to the end of its cast or channel; 0 for any other order.
+ * Fix (#3277): by the name too, for a spell with a second order. Get Corpse's button issues "loadcorpseinstant", which
+ * only the spell's registry row names, so the wagon's walk to the corpse lit Move. */
 uint32_t S_UnitOrderedSpell(edict_t *ent) {
-    uint32_t const id = G_GetCurrentOrderId(ent);
-    return id ? S_UnitAbilityForOrderId(ent, id) : 0;
+    uint32_t const id = G_GetCurrentOrderId(ent), code = id ? S_UnitAbilityForOrderId(ent, id) : 0;
+    cstring_t const name = id && !code ? G_OrderId2String(id) : NULL;
+    return name ? S_UnitAbilityForOrder(ent, name, false) : code;
 }
 
 /* Every spell of the unit on `order`, with `code`, the one the order table names for it (G_UnitSpellForOrder), last

@@ -28,7 +28,7 @@ for each unit.
 
 | Spell | 1.29.2 |
 | --- | --- |
-| Kaboom! (`Asds`, `Asdg`) | A flyer, an invulnerable or dead unit, an item or a unit outside the list: the ground under it, which it does not follow. `Asdg` ordered on itself goes off at its own place; `Asds`, whose list names no side, takes itself as the target. It fires ENDCAST and no FINISH, as the caster died. With a unit standing on the place it walks round it, and after 2 s the order ends and the Goblin lives; here the order stays |
+| Kaboom! (`Asds`, `Asdg`) | A flyer, an invulnerable or dead unit, an item or a unit outside the list: the ground under it, which it does not follow. `Asdg` ordered on itself goes off at its own place; `Asds`, whose list names no side, takes itself as the target. It fires ENDCAST and no FINISH, as the caster died. With a unit standing on the place it gives up beside it, alive, its order over within 2.2 s of an order 300 away. It stood 80 to the side there, in line with the place; here it walks on round the unit for up to 0.8 s (#3099) |
 | Mass Teleport | No creep or other neutral unit, no enemy and no flyer is a destination. Ordered on one of them, or on the caster itself, it is a point order there and goes to the nearest own unit within 1000; with none it is refused ([destinations](mass-teleport-channel-cleanup.md)) |
 | Dark Conversion (`ANdc`) | Only a unit of race `commoner` (`DataA1`), any owner |
 | Dark Ritual (`AUdr`) | Only an own unit classified undead |
@@ -40,7 +40,10 @@ for each unit.
 | Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile. A cone like Breath of Fire's: `DataA1` at once, `DataE1` each second from its buff, own units spared; at a unit it breathes at the unit's place ([#3095](https://github.com/saschb2b/open-work-work/issues/3095), `s_breath_of_frost.c`) |
 | The Rune of Shielding's spell (`ANse`) | Answers `spellshieldaoe` (852572) |
 | Dark Portal (`ANdp`) | Answers `darkportal` (852229), which its profile does not name; the troops step out at the point ([#3154](https://github.com/saschb2b/open-work-work/issues/3154), `summon-spots.j`) |
-| Finger of Death (`ANfd`, the creeps' `ACfd`) | Answers `fingerofdeath` (852230), which its profile does not name; no Hero is a target ([#3177](https://github.com/saschb2b/open-work-work/issues/3177), `finger-of-death.j`) |
+| Finger of Death (`ANfd`, the creeps' `ACfd`) | Answers `fingerofdeath` (852230), which its profile does not name; no Hero is a target ([#3177](https://github.com/saschb2b/open-work-work/issues/3177), `finger-of-death.j`). It takes an own unit and the caster itself (`order-names.j`) |
+| Rain of Chaos (`ANrc`, `ANr3`) | Answers `rainofchaos` (852237), which its profile does not name: at a point, and at any unit or without a target as a point spell does ([#3261](https://github.com/saschb2b/open-work-work/issues/3261), `order-names.j`) |
+| Preservation (`ANpr`), Sanctuary (`ANsa`) and Shadow Sight (`Ashs`), given to a unit | Answer `preservation` (852568), `sanctuary` (852569) and `shadowsight` (852570), which no profile names. A Sorceress refused the first two at a Footman, own or enemy, and took the third at an enemy (#3261) |
+| Force of Nature (`AEfn`, `ACfr`) | At a place without a tree the order is taken: its point event, CHANNEL, FINISH and ENDCAST run inside the call and nothing is cast. Not measured: its mana, which stays here, and a place out of range, which is refused here ([#3099](https://github.com/saschb2b/open-work-work/issues/3099)) |
 
 ## The engine
 
@@ -59,11 +62,7 @@ left its order current after it was over.
 - Breath of Frost's buff: whether it slows, and whether it hurts a last time when `Dur1` ends, are not measured.
 - The commands that need a target (`attack`, `move`, `patrol`, `repair`, `harvest` and others) answer true without one
   in 1.29.2, fire the event and stop the unit. Here they answer false.
-- The arrows' target orders (`poisonarrowstarg`, `flamingarrowstarg`) on a melee unit that was given the ability.
-- Other spells whose profile names no `Order` and that no row of the order table owns answer no string order, though
-  the table names one: Rain of Chaos (`ANrc`, `rainofchaos`) and more. Their retail orders are not measured yet
-  ([#3261](https://github.com/saschb2b/open-work-work/issues/3261)).
-- Force of Nature with no tree near answers true and fires CHANNEL, FINISH and ENDCAST. Here it answers false.
+- An arrow ordered at the archer itself: 1.29.2 takes the order, and it ends 1.4 s later. Here it is refused.
 
 ## How it was measured
 
@@ -74,6 +73,7 @@ python3 tools/oww.py parity spell-order-targets --ensure --timeout 240  # unit s
 python3 tools/oww.py parity spell-order-rest --ensure --timeout 240     # Kaboom!, neutral and instant natives
 python3 tools/oww.py parity mass-teleport-aims --ensure --timeout 240   # where Mass Teleport goes
 python3 tools/oww.py parity devour-levels --ensure --timeout 200        # whose level Devour counts
+python3 tools/oww.py parity order-names --ensure --timeout 240          # spells whose profile names no order
 ```
 
 One row per order: the answer, the order current after the call, then the events in their order (`t`, `p`, `i` for the

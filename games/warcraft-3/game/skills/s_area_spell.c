@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "s_carrion_order.h"
 #include "s_channel_pulse.h"
+#include "s_pulse_marks.h"
 
 #define WAVE_DAMAGE_PHASE 0x80000000u // flag in a wave thinker's variation; set while the falling wave is still to hit
 #define WAVE_LEVEL_MASK   0x7fffffffu // mask of a wave thinker's variation; the ability level
@@ -104,14 +105,9 @@ static void blizzard_wave_damage(edict_t *ent) {
         damage = MAX(1.0f, maxtotal / (float)ntargets);
 
     FILTER_EDICTS(target, blizzard_hits(ent, target)) {
-        float amount = damage;
-        if (marker && S_PulseHeld(target, FS_SLKKey(marker))) continue;
-        if (G_UnitIsStructure(target))
-            amount *= building_scale;
-        /* #1786: the second token is visible during damage, until the next wave. */
-        if (amount > 0.0f && marker && ent->wait > 0 && !S_UnitInvulnerable(target))
-            S_SpellApplyTimedStatus(target, marker, level, ent->wait);
-        if (amount > 0.0f) S_SpellDamage(target, caster, amount);
+        float const amount = damage * (G_UnitIsStructure(target) ? building_scale : 1.0f);
+        waveHit_t const hit = { .wave = ent, .buff = marker, .rank = level, .secs = S_UnitInvulnerable(target) ? 0.0f : ent->wait };
+        if (amount > 0.0f && S_WaveLands(target, &hit)) S_SpellDamage(target, caster, amount);
     }
 }
 
@@ -618,18 +614,20 @@ static edict_t *rain_of_fire_find_burn(uint32_t code, edict_t *target) {
     return NULL;
 }
 
-/* A wave's hit on `target`: renew its burn so it ticks through Dur - 1 s from now, or start one that ticks now, and
- * renew BuffID's two buffs, BNrd (the burn, Dur) and BNrf (one wave interval), as 1.29.2 shows them. */
+/* A wave on `target`: renew its burn so it ticks through Dur - 1 s from now, or start one that ticks now, and renew
+ * BNrd, the burn's buff, for Dur. A second Rain of Fire, whose waves do no damage here, renews it too and takes it over
+ * with its damage, unless the burn is a stronger one's; the ticks stay where they were (#3202, pulse-ranks.j). */
 static void rain_of_fire_burn(edict_t *wave, edict_t *target, uint32_t rank) {
     float const dps = S_SpellData(wave->class_id, rank, 5), dur = S_SpellResistantDuration(wave->class_id, rank, target);
     uint32_t const ticks = (uint32_t)(MAX(0.0f, dur) + 0.5f), last = G_Time() + (ticks - 1) * RAIN_FIRE_BURN_TICK_MS;
-    cstring_t const buffs = G_AbilityLevel(wave->class_id, rank)->buffID;
-    cstring_t const burnbuf = S_SpellBuffToken(buffs, 0), rainbuf = S_SpellBuffToken(buffs, 1);
-    edict_t *burn;
+    cstring_t const burnbuf = S_SpellBuffToken(G_AbilityLevel(wave->class_id, rank)->buffID, 0);
+    edict_t *burn = rain_of_fire_find_burn(wave->class_id, target);
+    if (burn && wave_level(burn) > rank) return;
     if (burnbuf && dur > 0.0f) S_SpellApplyTimedStatus(target, burnbuf, rank, dur);
-    if (rainbuf) S_SpellApplyTimedStatus(target, rainbuf, rank, wave->wait);
     if (dps <= 0.0f || !ticks || !S_SpellIsAliveTarget(target)) return;
-    if ((burn = rain_of_fire_find_burn(wave->class_id, target))) {
+    if (burn) {
+        burn->owner = wave->owner, G_GetChannel(burn)->owner_spawn_time = wave->owner ? wave->owner->spawn_time : 0;
+        burn->variation = rank;
         burn->resources = burn->freetime > last ? 0 : (last - burn->freetime) / RAIN_FIRE_BURN_TICK_MS + 1;
         return;
     }
@@ -705,10 +703,10 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
         amount = limit / (float)count;
     FILTER_EDICTS(target, rain_of_fire_hits(wave, target)) {
         float const scaled = amount * (G_UnitIsStructure(target) ? building_multiplier : 1.0f);
-        if (marker && S_PulseHeld(target, FS_SLKKey(marker))) continue;
-        if (scaled > 0.0f && S_SpellDamage(target, wave->owner, scaled) &&
-            !M_IsDead(target) && !G_UnitIsStructure(target))
-            rain_of_fire_burn(wave, target, rank);
+        waveHit_t const hit = { .wave = wave, .buff = marker, .rank = rank, .secs = wave->wait };
+        if (scaled <= 0.0f) continue;
+        if (S_WaveLands(target, &hit) ? !S_SpellDamage(target, wave->owner, scaled) : S_BuffTimeStands(target)) continue;
+        if (!M_IsDead(target) && !G_UnitIsStructure(target)) rain_of_fire_burn(wave, target, rank);
     }
 }
 

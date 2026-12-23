@@ -45,9 +45,11 @@ Measured with `tools/parity/probes/kaboom-targets.j`, `kaboom-range.j` and `kabo
   (armor 2), 211.5 from a Spell Breaker and 140 from a Paladin. Spell immunity does not stop it.
 - **Death clip.** A cast plays `Death Spell`, which holds the blast. A killed Sapper plays `Death`, which only bleeds
   ([why it flashed](file-formats/mdx.md#squirt-keys-of-skipped-sequences)).
+- **An occupied place.** At a point another unit stands on the Goblin gives up beside it, alive
+  (`spell-order-rest.j`, #3099). `S_SpellWalksOntoPoint` lets its walk end at the crowd on its goal as a plain move
+  does ([crowds at a point](move-crowd-arrival.md)). It kept the order for good.
 
-Gaps: the `neutral` token refuses a player allied by `ALLIANCE_PASSIVE` alone, whom 1.29.2 takes. At a point another
-unit stands on, 1.29.2's Goblin walks round it and gives up within 2.2 s, alive. Here it keeps the order.
+Gap: the `neutral` token refuses a player allied by `ALLIANCE_PASSIVE` alone, whom 1.29.2 takes.
 
 ## Authoritative Fields
 

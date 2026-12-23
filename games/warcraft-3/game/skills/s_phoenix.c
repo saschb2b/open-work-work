@@ -1,12 +1,12 @@
 #include "s_skills.h"
 #include "../script/region_walk.h"
+#include "units/ability_ranks.h"
 
 /* Stock Phoenix morphing uses unit objects, not a timed summon. In particular
  * neither Dispel Magic nor the generic summoned-unit limit may destroy hphx. */
 #define PHOENIX_UNIT MAKEFOURCC('h','p','h','x') // rawcode; stock Phoenix unit restored when its egg hatches
 #define PHOENIX_EGG MAKEFOURCC('h','p','x','e') // rawcode; stock temporary egg form during rebirth
 #define PHOENIX_MORPH MAKEFOURCC('A','p','h','x') // rawcode; stock Phoenix Egg rebirth ability
-#define PHOENIX_FIRE MAKEFOURCC('A','p','x','f') // rawcode; Phoenix Fire passive attack effect
 #define PHOENIX_HATCH_MS 10000u // milliseconds; authored Phoenix Egg lifetime before rebirth completes
 #define PHOENIX_FIRE_TICK_MS 1000u // milliseconds; authored cadence for Phoenix Fire self-damage ticks
 
@@ -106,7 +106,7 @@ BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
             bird_id = PHOENIX_UNIT;
         if (!bird_id || !G_TransformUnitType(ent, bird_id)) return false;
         ent->phoenix_hatch_ms = 0;
-        ent->phoenix_fire_next_ms = 0;
+        memset(ent->phoenix_fire_next_ms, 0, sizeof(ent->phoenix_fire_next_ms));
         G_SetHealth(ent, ent->health.max_value);
         if (ent->stand) ent->stand(ent);
         return true;
@@ -212,8 +212,41 @@ static bool phoenix_fire_shoot(edict_t *ent, uint32_t alias, uint32_t level, uin
     return true;
 }
 
+typedef struct {
+    edict_t *unit;
+    uint32_t count; /* Phoenix Fires seen so far, each with the clock of its place */
+    bool shot;
+} ownFires_t;
+
+static void phoenix_fire_try(ownFires_t *own, uint32_t code) {
+    char name[5] = { 0 };
+    uint32_t const alias = code ? S_EngineeringResolve(own->unit, code) : 0;
+    ability_t const *ability = alias ? S_AbilityItem(alias).ability : NULL;
+    memcpy(name, &code, 4);
+    if (!ability || ability->proc != CAbilityPhoenixFire || own->count == MAX_ITEM_ABILITIES || !G_ActorHasSkill(own->unit, name)) return;
+    uint32_t *const next = own->unit->phoenix_fire_next_ms + own->count++;
+    own->shot |= phoenix_fire_shoot(own->unit, alias, G_AbilityRank(own->unit, code), next);
+}
+
+/* Fix (#3191): every Phoenix Fire of a unit's own has its clock, as in 1.29.2 (phoenix-fire.j, "two cannons": 25 each
+ * second and 7 each 0.7 s). They shared one, so only the first fired. One custom map's tower lists its form twice in uabi
+ * for two shots; whether 1.29.2 fires both is not measured. */
+static bool phoenix_fire_own(edict_t *ent) {
+    ownFires_t own = { .unit = ent };
+    unitState_t const *state = ent->unit_state;
+    uint32_t contained[32];
+    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
+        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
+            if (strlen(token) == 4) phoenix_fire_try(&own, FS_SLKKey(token));
+        }
+    }
+    FOR_LOOP(i, state ? ARRAY_COUNT(state->overrides.added) : 0) phoenix_fire_try(&own, state->overrides.added[i]);
+    uint32_t const count = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(*contained));
+    FOR_LOOP(i, count) phoenix_fire_try(&own, contained[i]);
+    return own.shot;
+}
+
 BZ_ABILITY_PROC(CAbilityPhoenixFire) {
-    abilityAliasRef_t ability;
     bool shot = false;
     if (msg == A_STATUS_TICK && call && call->status.slot) {
         phoenix_fire_burn(ent, call->status.slot);
@@ -227,10 +260,7 @@ BZ_ABILITY_PROC(CAbilityPhoenixFire) {
         G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
         unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED))
         return CAbilityPassive(ent, msg, call);
-    /* TODO: the unit's own Apxf abilities share edict_t.phoenix_fire_next_ms, so only the first one fires. A unit
-     * listing two (one custom map's tower lists A002 twice in uabi) needs a clock per ability on the unit. */
-    ability = S_ResolveAbilityAlias(ent, PHOENIX_FIRE);
-    if (ability.alias) shot = phoenix_fire_shoot(ent, ability.alias, ability.level, &ent->phoenix_fire_next_ms);
+    shot = phoenix_fire_own(ent);
     /* Each carried item's Apxf entries fire on the item's own clocks, by their place in its abilList: an item that
      * lists an alias twice fires twice, and a cannon moved to another unit keeps its cooldown. Previously only the
      * unit's own list was read and Apxf items never fired. */

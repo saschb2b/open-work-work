@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_form_autocast.h"
+#include "s_ai_stance.h"
 #include "player/ally_plans.h"
 
 #ifdef WC3_DEBUG_AUTOCAST
@@ -484,9 +485,9 @@ static ability_t abilitylist[] = {
     { "Afzy", CAbilityFrenzy, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_NONE },  /* Frenzy */
     { "ACdv", CAbilityDevour, AB_SPELL, SPELL_TARGET_UNIT },  /* Devour (creep) */
     { "ACsp", CAbilityCreepSleep, AB_PASSIVE | AB_INNATE },  /* Natural creep sleep */
-    { "Asod", CAbilityRaiseDead, AB_SPELL },  /* Spawn Skeleton */
-    { "Assp", CAbilitySpawnSpiders, AB_SPELL },  /* Spawn Spiderlings */
-    { "Aspd", CAbilitySpawnSpiders, AB_SPELL },  /* Spawn Spiders */
+    { "Asod", CAbilitySpawnSpiders, AB_PASSIVE },  /* Spawn Skeleton */
+    { "Assp", CAbilitySpawnSpiders, AB_PASSIVE },  /* Spawn Spiderlings */
+    { "Aspd", CAbilitySpawnSpiders, AB_PASSIVE },  /* Spawn Spiders */
     { "AOac", CAbilityCommandAura, AB_PASSIVE },  /* Command Aura */
     { "ACad", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead (creep) */
     { "ACrn", CAbilityReincarnation, AB_PASSIVE },  /* Reincarnation (creep) */
@@ -880,6 +881,7 @@ static bool update_may_need_shadowmeld(edict_t const *ent) {
  * or invalidate after runtime ability changes and save/load. */
 void S_RunAbilityUpdates(edict_t *ent) {
     bool shadow_checked = false, shadow_needed = false;
+    if (ent) S_AIStanceFrame(ent);
     FOR_LOOP(i, num_updates) {
         abilityProc_t const proc = ability_updates[i];
         if (proc == CAbilityShadowMeld || proc == CAbilityShadowMeldAkama) {

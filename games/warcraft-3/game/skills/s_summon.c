@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_hit_clock.h"
+#include "s_immolation.h"
 
 /* A separate, saveable controller owns each summoned Lava Spawn's successful-hit
  * count, generation and pending split deadline. Idle controllers have no think
@@ -512,7 +513,7 @@ static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
     G_ActivateUnitFood(summon);
     SAFE_CALL(summon->stand, summon);
     if (life > 0.0f) S_SpellApplyTimedLife(summon, 1, life);
-    S_UpdatePermanentImmolation(summon, true);
+    S_UpdatePermanentImmolation(summon);
 }
 
 void inferno_think(edict_t *ent) {
@@ -791,8 +792,28 @@ BZ_ABILITY_PROC(CAbilityForceOfNature) {
     return CAbilitySimpleSpell(ent, msg, call);
 }
 
-/* Spawn Spiderlings and Spawn Spiders (Assp, Aspd) */
-BZ_SIMPLE_SPELL_PROC(AbilitySpawnSpiders) { summon_execute(caster, st, spell); }
+/* Spawn Spiderling, Spider, Hydra, Hydra Hatchling and Skeleton (Assp, Aspd, Aspy, Aspt, Asod): DataA units of the type
+ * DataB come as their carrier dies, on its side and turned as it was. They stand beside the body, which still takes its
+ * place while the spots are searched, and are neither summoned units nor timed (death-spawns.j). Fix (#3155): the five
+ * were spells that read UnitID, which their rows leave out, and made nothing. */
+static void spawn_at_death(edict_t *carrier, abilityitem_t const *spell) {
+    uint32_t const level = S_SpellLevel(carrier, spell->code), type = S_SpellDataId(spell->code, level, 2);
+    uint32_t const serial = carrier->serial, dead = carrier->svflags & SVF_DEADMONSTER;
+    FOR_LOOP(i, (uint32_t)S_SpellData(spell->code, level, 1)) {
+        carrier->svflags &= ~SVF_DEADMONSTER;
+        edict_t *const unit = S_SummonQuietFacing(carrier, type, &carrier->s.origin2);
+        carrier->svflags |= dead;
+        if (!unit) continue;
+        G_PublishSummonEvents(carrier, unit);
+        G_RunEventsNow();
+        if (!carrier->inuse || carrier->serial != serial) return;
+    }
+}
+
+BZ_ABILITY_PROC(CAbilitySpawnSpiders) {
+    if (msg == A_DEATH && call && call->item) spawn_at_death(ent, call->item);
+    return CAbilityPassive(ent, msg, call);
+}
 
 /* Name=Summon Bear
  * Ubertip="Summons Misha, a powerful bear, to attack your enemies."

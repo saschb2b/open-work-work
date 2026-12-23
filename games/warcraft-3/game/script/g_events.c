@@ -523,11 +523,13 @@ uint32_t G_EndedOrderInItsEvent(edict_t const *unit) {
 
 /* Fix (#3334): 1.29.2 runs an order's triggers inside the order, so GetUnitCurrentOrder reads a guard's "stop" and
  * 851974 there and 0 once CreateUnit is back (destroyer-form-orders.j, case "poor"); ours read 0 in both events. An
- * order a trigger gives the unit in there runs its own events first and takes the outer one's place. */
+ * order a trigger gives the unit in there runs its own events first and takes the outer one's place. The on order of an
+ * autocast that a unit is made with, or whose research comes, reads 0 there too (crow-landing-autocast.j, #3358). */
 static void events_execute(gameEvent_t *evt, uint32_t n) {
     bool const issued = evt->type == EVENT_PLAYER_UNIT_ISSUED_ORDER || evt->type == EVENT_UNIT_ISSUED_ORDER;
+    bool const guard = evt->value == ORDER_ID_NAMELESS || evt->value == (int32_t)G_OrderId("stop");
     endedOrder_t const outer = events_ended_order;
-    if (issued) events_ended_order = MAKE(endedOrder_t, evt->edict, G_GetCurrentOrderId(evt->edict) ? 0 : evt->value);
+    if (issued) events_ended_order = MAKE(endedOrder_t, evt->edict, guard && !G_GetCurrentOrderId(evt->edict) ? evt->value : 0);
     G_ExecuteEvent(evt, n);
     if (issued) events_ended_order = outer.unit == evt->edict ? MAKE(endedOrder_t, NULL) : outer;
 }

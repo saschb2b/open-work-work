@@ -310,8 +310,8 @@ python3 tools/oww.py test wc3-engine 'wc3_damage_taken.*'
 python3 tools/oww.py parity grace-stack
 ```
 
-A computer's Footman that a script hits has Defend up before the first hit lands in 1.29.2, and his Magic Defense is on
-likewise. Ours puts Defend up only against a unit that attacks him with a Piercing weapon.
+A computer's or a creep's Footman puts Defend up at the first Piercing hit, before it is worked out, and a Knight with it
+Magic Defense at a Magic or Spells one ([stances](ai-spell-casting.md#stances), #3234).
 
 ### How a weapon hit is built
 

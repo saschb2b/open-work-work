@@ -13,10 +13,12 @@
 #define PXF_FIRE FS_SLKKey("Apxf")
 #define PXF_BURN FS_SLKKey("Bpxf")
 
-/* 20, then 2 a second for 3 s, each 0.5 s. XPxa is a naval map's cannon, whose burn ends as it begins; XPxd burns for 1 a
- * second in 2 s and under another buff. */
+/* 20, then 2 a second for 3 s, each 0.5 s. XPxa is a naval map's cannon, whose burn ends as it begins, XPxb a slower one;
+ * XPxd burns for 1 a second in 2 s and under another buff. */
 static char const pxf_rows[] =
-    "ID;PWXL;N;E\nB;X11;Y4;D0\n"
+    "ID;PWXL;N;E\nB;X11;Y5;D0\n"
+    "C;Y5;X1;K\"XPxb\"\nC;X2;K\"Apxf\"\nC;X3;K1\nC;X4;K\"ground,air,enemy\"\nC;X5;K500\nC;X6;K0.7\n"
+    "C;X7;K7\nC;X8;K0\nC;X9;K0.01\nC;X10;K0.01\nC;X11;K\"Bpxf\"\n"
     "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Area1\"\nC;X6;K\"Cool1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"DataB1\"\nC;X9;K\"Dur1\"\nC;X10;K\"HeroDur1\"\nC;X11;K\"BuffID1\"\n"
     "C;Y2;X1;K\"Apxf\"\nC;X2;K\"Apxf\"\nC;X3;K1\nC;X4;K\"ground,air,enemy\"\nC;X5;K500\nC;X6;K0.5\n"
@@ -53,7 +55,7 @@ static edict_t *pxf_unit(uint32_t player, float x, UnitAbilities_t const *skills
 static edict_t *pxf_shot(edict_t *bird, edict_t const *target) {
     FILTER_EDICTS(ent, ent->inuse && ent->owner == bird && ent->currentmove && ent->movetype == MOVETYPE_FLYMISSILE)
         G_FreeEdict(ent);
-    bird->phoenix_fire_next_ms = level.time;
+    bird->phoenix_fire_next_ms[0] = level.time;
     S_RunAbilityUpdates(bird);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == bird && ent->movetype == MOVETYPE_FLYMISSILE && ent->goalentity == target)
         return ent;
@@ -193,5 +195,28 @@ TEST(wc3_phoenix_fire, a_cannons_spark_keeps_no_shot_back) {
     level.time = 1500; unit_updatestatuses(target);
     T_NOT_NULL(pxf_shot(ship, target));
     pxf_end();
+}
+
+/* #3191, "two cannons": each form of a unit's own beats once per its own cooldown, one its type lists or one a script
+ * added. They shared one clock, so only the first ever fired. */
+TEST(wc3_phoenix_fire, every_cannon_of_a_unit_has_its_clock) {
+    static UnitAbilities_t const pair = { .abilList = "XPxa,XPxb" };
+    FOR_LOOP(added, 2) {
+        pxf_begin();
+        edict_t *ship = pxf_unit(0, 0.0f, added ? &pxf_cannon : &pair);
+        if (added) ship->unit_state->overrides.added[0] = FS_SLKKey("XPxb"), ARRAY_COUNT(ship->unit_state->overrides.added) = 1;
+        pxf_unit(1, 100.0f, NULL);
+        uint32_t shots[2] = { 0 };
+        for (uint32_t ms = 0; ms <= 2100; ms += FRAMETIME, level.time += FRAMETIME) {
+            S_RunAbilityUpdates(ship);
+            FILTER_EDICTS(ent, ent->inuse && ent->owner == ship && ent->movetype == MOVETYPE_FLYMISSILE) {
+                shots[ent->class_id == FS_SLKKey("XPxb")]++;
+                G_FreeEdict(ent);
+            }
+        }
+        T_EQ(shots[0], 4u); /* each 0.5 s */
+        T_EQ(shots[1], 3u); /* each 0.7 s */
+        pxf_end();
+    }
 }
 #endif

@@ -601,8 +601,6 @@ bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
 void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
-bool S_UpdatePermanentImmolation(edict_t *ent, bool landing);
-heroabilitystatus_t *S_ImmolationStatus(edict_t *ent, bool permanent); /* s_ability_stubs.c */
 bool S_HoldPosition(edict_t *unit);
 bool S_HoldPositionQueued(edict_t *unit);
 bool S_MilitiaEnsureHallAbility(edict_t *hall);
@@ -663,6 +661,7 @@ void S_ArrowCastSwing(edict_t *self);
 void S_ArrowCastLaunch(edict_t *self);
 void S_ArrowCastFrame(edict_t *ent);
 float S_ArrowCastRange(edict_t const *self);
+bool S_ArrowArmed(edict_t const *self);
 /* An arrow's one-shot attack at a target (S_BlackArrowIssueOrder, S_SearingArrowsIssueOrder, ...). */
 typedef bool (*arrowFire_t)(edict_t *attacker, edict_t *target, uint32_t ability);
 abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire);
@@ -845,6 +844,8 @@ float S_ItemSpellDamageReduction(edict_t const *unit);
 float S_BarkskinArmorBonus(edict_t const *unit);
 float S_ManaFlareArmorBonus(edict_t const *unit);
 bool S_ManaFlareActive(edict_t const *unit);
+bool S_UnitWhirls(edict_t *unit); /* in Bladestorm */
+bool S_UnitWhirlsIdly(edict_t const *unit); /* and neither walks nor carries out an order */
 bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order);
 bool S_ManaFlareOff(edict_t *unit, uint32_t code, cstring_t order);
 void S_ManaFlareEnded(edict_t *unit, uint32_t buff, status_remove_reason_t reason);
@@ -1017,13 +1018,6 @@ bool S_BuffTimeStands(edict_t const *unit);
 void S_HoldPausedBuffs(edict_t *unit);
 bool S_HoldPausedBurn(edict_t const *target, uint32_t ms, uint32_t *beat, uint32_t *end);
 uint32_t S_ShadowStrikeTickMs(uint32_t code, uint32_t rank);
-bool S_PulseHeld(edict_t *target, uint32_t mark);
-/* The pulses that hit a unit one source at a time (#3202): every Immolation is one kind. */
-typedef enum { PULSE_IMMOLATION = 1, PULSE_BLADESTORM, PULSE_LIGHTNING_SHIELD } pulseKind_t;
-bool S_PulseSpares(edict_t *target, edict_t *source, pulseKind_t kind);
-void S_PulseMark(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, uint32_t ms);
-bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, float damage, uint32_t ms);
-bool S_UnitHasPulseMark(edict_t const *unit, uint32_t buff);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event
@@ -1123,6 +1117,7 @@ bool S_SpellIsChanneling(edict_t *caster);
 void unit_stand_channel(edict_t *self); /* m_unit.c: the stand a channel holds its caster in */
 bool S_SpellIsCasting(edict_t const *unit);
 bool S_SpellIsItemApproach(edict_t *goal);
+bool S_SpellWalksOntoPoint(edict_t *goal);
 float S_SpellCorpseReach(edict_t *caster);
 bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
 bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);

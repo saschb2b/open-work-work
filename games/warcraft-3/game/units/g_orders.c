@@ -42,7 +42,9 @@
  * own orders (ability_class_orders reads the first three rows). Couple Instant (Acoi) is bound to "coupleinstant": no
  * profile of it names an order (#3079, couple-orders.j). Its "coupletarget" stays unbound, as Ancestral Spirit's does.
  * The Acolyte's Sacrifice (Alam) is bound to "requestsacrifice": its profile names the Pit's "sacrifice", which 1.29.2
- * refuses for it (#3075, sacrifice-order.j). A name appears twice when two stock abilities share its order. Read by
+ * refuses for it (#3075, sacrifice-order.j). Rain of Chaos (ANrc), the staffs of Preservation (ANpr) and Sanctuary (ANsa)
+ * and the Wand of Shadowsight (Ashs) are bound to the order of their name, which no profile gives (#3261, order-names.j:
+ * ours refused all four). A name appears twice when two stock abilities share its order. Read by
  * G_OrderId, G_OrderId2String and the SC2 API's ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
     cstring_t name;
@@ -246,7 +248,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "gold2lumber", 852233, 0 },
     { "lumber2gold", 852234, 0 },
     { "spies", 852235, 0 },
-    { "rainofchaos", 852237, 0 },
+    { "rainofchaos", 852237, MAKEFOURCC('A','N','r','c') },
     { "rainoffire", 852238, MAKEFOURCC('A','N','r','f') },
     { "request_hero", 852239, 0 },
     { "disassociate", 852240, 0 },
@@ -351,9 +353,9 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "mechanicalcritter", 852564, 0 },
     { "mindrot", 852565, 0 },
     { "neutralinteract", 852566, 0 },
-    { "preservation", 852568, 0 },
-    { "sanctuary", 852569, 0 },
-    { "shadowsight", 852570, 0 },
+    { "preservation", 852568, MAKEFOURCC('A','N','p','r') },
+    { "sanctuary", 852569, MAKEFOURCC('A','N','s','a') },
+    { "shadowsight", 852570, MAKEFOURCC('A','s','h','s') },
     { "spellshield", 852571, 0 },
     { "spellshieldaoe", 852572, MAKEFOURCC('A','N','s','e') },
     { "spirittroll", 852573, 0 },

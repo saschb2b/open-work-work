@@ -191,14 +191,27 @@ Each kind keeps the first buff of its row's `BuffID` on its holder, and that buf
 | `AEim`, `ACim` | Demon Hunter, Illidan, Salamander | `BEim` | `ImmolationTarget` | `ImmolationDamage`, head |
 | `AIcf` | Cloak of Flames | `BIcf` | `ImmolationTarget` | `ImmolationDamage`, head |
 
-`immolation_buff` (`s_ability_stubs.c`) reads the row, so a map's own buff counts. ROC's table has no `BuffID` column,
+`immolation_buff` (`s_immolation.c`) reads the row, so a map's own buff counts. ROC's table has no `BuffID` column,
 there the family's stock buff stands in. Every kind wore `BEim` before: the panda burned green, the Infernal in a fire
 it has not, and a script asking for `Bpig` or `BNpi` found nothing. A unit with a permanent and a lit Immolation shared
-one status for both; now each has its own, and only one of them burns a unit.
+one status for both; now each has its own, and only one of them burns a unit
+([one source of a kind](status-effects.md#a-paused-or-hidden-unit), #3202).
 
-Also measured there, and different here: a second source of any kind does not burn the same unit (#3202), the first burn
-comes with the lighting instead of a second later, and a permanent kind whose buff a script removes
-(`UnitRemoveBuffs`, `UnitRemoveAbility(u, 'BNpi')`) stays out.
+**Its beat** (#3216, `input-immolation.j`, `fire-again.j`). The first burn comes 0.01 s after the lighting, then one each
+second; here it came a second late. A fire put out 1.3 s in and lit again at 1.5 s burns a unit it had burned first at
+2.51 s, for the old burn's mark still lies on it.
+
+**Put out by a script** (`fire-back.j`, `fire-return.j`). `UnitRemoveBuffs` and `UnitRemoveAbility(u, 'BNpi')` put a
+permanent fire or a cloak's out at once, without an order. It is back, inside the call, when
+
+- a unit of the same player is made, killed, given away or taken away (`RemoveUnit` at the removal's end), or a research
+  of that player is set;
+- its holder is given to another player, paused and unpaused, or revived;
+- the ability is removed and added, or the cloak dropped and picked up.
+
+Hiding and showing the holder does not light it. Here it was lit again at the next frame. `S_PutOutFire` marks the
+holder (`UNIT_FLAG_FIRE_OUT`, `UNIT_FLAG_CLOAK_OUT`), `S_RelightFires` runs at those events and asks
+`level.fires_out` first. Tests: `wc3_fire_relight.*`, `wc3_pulse_marks.*`, `wc3_immolation*`.
 
 ## Production Callers
 

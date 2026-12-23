@@ -333,7 +333,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 190 saves a computer's search for its nearest enemy and its mega target (native 330). */
 /* Browser version 191 marks a repair whose target was no building site as it began (native 331). */
 /* Browser version 192 saves the pair of a couple order; a Mirror Image missile names its hidden image (native 332). */
-static uint32_t const save_version = 192;
+/* Browser version 193 counts a lit Immolation's steps from its lighting and knows the fires a script put out (native 333). */
+static uint32_t const save_version = 193;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -602,7 +603,8 @@ static uint32_t const save_version = 192;
 /* Version 330 has bot_t.enemies, for enemy_base_target, _ready_time and _search_active: a computer's search (#2139). */
 /* Version 331 has workCast_t.finished: a repair whose target was no building site as it began (#3274). */
 /* Version 332 adds couple_t (#3079); a Mirror Image missile names its hidden image, a Graveyard's corpses their owner. */
-static uint32_t const save_version = 332;
+/* Version 333 adds level.fires_out and counts a lit Immolation's steps from its lighting; marks name their wave (#3216). */
+static uint32_t const save_version = 333;
 
 #endif
 
@@ -1112,6 +1114,7 @@ static field_t const level_fields[] = {
     F(level_locals, alliances, F_INT),
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
+    F(level_locals, fires_out, F_INT),
     F(level_locals, next_group_move_id, F_INT),
     F(level_locals, edict_serial, F_INT),
     F(level_locals, group_ids.last, F_INT),

@@ -1,8 +1,11 @@
 #include "units/acquisition.h"
+#include "units/buff_filter.h"
 #include "units/construction_cancel.h"
 #include "units/corpse_decay.h"
 #include "units/hero_level.h"
 #include "skills/s_cargo_query.h"
+#include "skills/s_immolation.h"
+#include "skills/s_pulse_marks.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
@@ -654,19 +657,6 @@ uint32_t SelectHeroSkill(jass_t *j) {
     }
     return 0;
 }
-/* The unit's status that 1.29.2 calls `buff`: one of that code, or one shown as it. The engine's stun is Bstu and
- * shows as BPSE; matching the code alone left GetUnitAbilityLevel(u, 'BPSE') at 0 on a stun and made
- * UnitRemoveAbility(u, 'BPSE') remove nothing, where 1.29.2 frees the unit (#1785, stun-bpse.j). */
-static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
-    /* #2453: the internal stun is neither readable nor removable as Bstu. */
-    if (buff == MAKEFOURCC('B','s','t','u')) return NULL;
-    heroabilitystatus_t *status = unit_findstatus(unit, buff);
-    /* Fix: rawcode 0 names no buff; a status that shows none (G_UnitStatusBuffCode 0) matched it, so
-     * GetUnitAbilityLevel(u, 0) read 1 and UnitRemoveAbility(u, 0) took that status off (hero-morphs.j). */
-    FOR_LOOP(i, !status && buff && unit->unit_state ? MAX_UNIT_STATUSES : 0)
-        if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
-    return status;
-}
 /* A timer can run before the status sweep. Sleep falls with SLEEPING (#2198)
  * and pulse markers end at their deadlines before same-time impacts (#1786). */
 static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
@@ -679,7 +669,7 @@ static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
     if (buff == MAKEFOURCC('B','U','s','l') || buff == MAKEFOURCC('B','H','b','z') ||
         buff == MAKEFOURCC('B','O','s','h') || buff == MAKEFOURCC('B','H','f','s'))
         return G_UnitStatusLevel(unit, buff) != 0;
-    return api_unit_buff(unit, buff) != NULL;
+    return G_UnitBuff(unit, buff) != NULL;
 }
 
 uint32_t GetUnitAbilityLevel(jass_t *j) {
@@ -855,38 +845,22 @@ uint32_t UnitRemoveType(jass_t *j) {
     whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
-/* Positive aura grants are outside both spell kinds and auto dispel. */
-static bool api_unit_buff_filter_aura(bool aura, bool magic, bool physical, bool autoDispel) {
-    return aura && !magic && !physical && !autoDispel;
+/* The questions of the buff natives, arguments 2 to 8: positive, negative, magic, physical, timed life, aura, auto dispel. */
+static uint32_t api_buff_sides(jass_t *j) {
+    return (jass_checkboolean(j, 2) ? WC3_STATUS_BUFF_POSITIVE : 0) | (jass_checkboolean(j, 3) ? WC3_STATUS_BUFF_NEGATIVE : 0);
 }
-
+static buffFilter_t api_buff_filter(jass_t *j) {
+    return (buffFilter_t){
+        .sides = api_buff_sides(j),
+        .kinds = (jass_checkboolean(j, 4) ? WC3_STATUS_BUFF_MAGICAL : 0) | (jass_checkboolean(j, 5) ? WC3_STATUS_BUFF_PHYSICAL : 0),
+        .timed_life = jass_checkboolean(j, 6),
+        .aura = jass_checkboolean(j, 7),
+        .auto_dispel = jass_checkboolean(j, 8),
+    };
+}
 static int32_t api_unit_count_buffs(jass_t *j) {
-    edict_t *unit = jass_checkhandle(j, 1, "unit");
-    bool const positive = jass_checkboolean(j, 2), negative = jass_checkboolean(j, 3);
-    bool const magic = jass_checkboolean(j, 4), physical = jass_checkboolean(j, 5);
-    bool const timedLife = jass_checkboolean(j, 6), aura = jass_checkboolean(j, 7);
-    bool const autoDispel = jass_checkboolean(j, 8);
-    uint32_t const sides = (positive ? WC3_STATUS_BUFF_POSITIVE : 0) | (negative ? WC3_STATUS_BUFF_NEGATIVE : 0);
-    uint32_t const kinds = (magic ? WC3_STATUS_BUFF_MAGICAL : 0) | (physical ? WC3_STATUS_BUFF_PHYSICAL : 0);
-    int32_t count = 0;
-    if (!unit) return 0;
-    if ((positive || !negative) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
-        count = S_CountAuraBuffs(unit, true);
-    if ((negative || !positive) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
-        count += S_CountAuraBuffs(unit, false);
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        if (!status->level || (status->timestamp && status->timestamp <= G_Time())) continue;
-        if (timedLife && status->code != MAKEFOURCC('B', 'T', 'L', 'F')) continue;
-        uint32_t const side = unit_status_side(status);
-        uint32_t const kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
-        if (sides && side && !(sides & side)) continue;
-        /* UnitCountBuffsEx requires every requested kind. Selecting both magic and physical
-         * excluded even a visible Frost Attack or Poison Attack buff in 1.29.2. */
-        if ((kind & kinds) != kinds) continue;
-        count++;
-    }
-    return count;
+    buffFilter_t const filter = api_buff_filter(j);
+    return G_CountBuffs(jass_checkhandle(j, 1, "unit"), &filter);
 }
 uint32_t UnitCountBuffsEx(jass_t *j) {
     return jass_pushinteger(j, api_unit_count_buffs(j));
@@ -1015,8 +989,9 @@ uint32_t PauseUnit(jass_t *j) {
      * pause took the off order's place at the unpause (#3218, held-orders.j case 0). */
     if (flag) G_PublishPointOrderEvents(whichUnit, ORDER_ID_PAUSED, &(vec2_t){ 0.0f, 0.0f });
     if (flag || !G_GetHeldOrder(whichUnit)) G_PublishLeaveOrders(whichUnit);
-    if (flag) G_RunEventsNow();
-    else G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
+    if (flag) return G_RunEventsNow(), 0;
+    G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
+    S_RelightFire(whichUnit); /* a permanent Immolation that a script had put out (#3216, fire-return.j) */
     return 0;
 }
 uint32_t IsUnitPaused(jass_t *j) {
@@ -1545,14 +1520,11 @@ uint32_t UnitAddAbility(jass_t *j) {
 uint32_t UnitRemoveAbility(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t abilityId = jass_checkinteger(j, 2);
-    heroabilitystatus_t *status;
     /* Defend or Immolation issues its off order twice inside the call, the level reading 0 (#3199). */
     if (G_RemoveLeaveToggle(whichUnit, abilityId)) return G_RunEventsNow(), jass_pushboolean(j, true);
     if (G_DeleteHeroAbility(whichUnit, abilityId)) return jass_pushboolean(j, true);
     /* Retail also removes a buff by its rawcode. */
-    status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;
-    if (status) unit_removestatus(whichUnit, status, STATUS_REMOVE_SCRIPT);
-    return jass_pushboolean(j, status != NULL);
+    return jass_pushboolean(j, G_RemoveUnitBuff(whichUnit, abilityId));
 }
 uint32_t BlzDeleteHeroAbility(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
@@ -1565,29 +1537,15 @@ uint32_t UnitMakeAbilityPermanent(jass_t *j) {
     uint32_t abilityId = jass_checkinteger(j, 3);
     return jass_pushboolean(j, G_ActorSetSkillPermanent(whichUnit, abilityId, permanent));
 }
+/* The plain native asks for no kind, a timed life and auras: 1.29.2 answers both alike (life-removal.j). */
 uint32_t UnitRemoveBuffs(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool removePositive = jass_checkboolean(j, 2);
-    bool removeNegative = jass_checkboolean(j, 3);
-    unit_removebuffs(whichUnit, removePositive, removeNegative, true, true, false, false, false);
-    if (removePositive) S_RemoveAuraBuffs(whichUnit, true);
-    if (removeNegative) S_RemoveAuraBuffs(whichUnit, false);
+    buffFilter_t const filter = { .sides = api_buff_sides(j), .timed_life = true, .aura = true };
+    G_RemoveBuffs(jass_checkhandle(j, 1, "unit"), &filter);
     return 0;
 }
 uint32_t UnitRemoveBuffsEx(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool removePositive = jass_checkboolean(j, 2);
-    bool removeNegative = jass_checkboolean(j, 3);
-    bool magic = jass_checkboolean(j, 4);
-    bool physical = jass_checkboolean(j, 5);
-    bool timedLife = jass_checkboolean(j, 6);
-    bool aura = jass_checkboolean(j, 7);
-    bool autoDispel = jass_checkboolean(j, 8);
-    bool const untypedAura = api_unit_buff_filter_aura(aura, magic, physical, autoDispel);
-    unit_removebuffs(whichUnit, removePositive, removeNegative, magic || untypedAura, physical || untypedAura,
-                     timedLife, aura, autoDispel);
-    if (removePositive && untypedAura) S_RemoveAuraBuffs(whichUnit, true);
-    if (removeNegative && untypedAura) S_RemoveAuraBuffs(whichUnit, false);
+    buffFilter_t const filter = api_buff_filter(j);
+    G_RemoveBuffs(jass_checkhandle(j, 1, "unit"), &filter);
     return 0;
 }
 uint32_t UnitAddSleep(jass_t *j) {

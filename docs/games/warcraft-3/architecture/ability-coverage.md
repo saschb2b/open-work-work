@@ -221,7 +221,9 @@ owner-race dependent, with explicit map `UnitID` overrides preserved. See
 | `ANrc`, `ANr3` | `s_summon.c` | `CAbilityRainOfChaos`. Not channeled. DataA Inferno abilCode, DataB landing count, Dur interval, Area scatter. Each landing calls `S_InfernoLand`. |
 | `ANdp` | `s_dark_portal.c` | `CAbilityDarkPortal`. Point-target, not Mass Teleport. DataA unitList, DataB/C min/max count, Dur exit interval. Permanent troops (no owner/BTLF). See [dark-portal.md](../dark-portal.md). |
 | `AIda` | `s_item.c` | Scroll of Protection item-defense AOE: applies authored `Bdef` duration/area/armor bonus to allowed friendly targets and consumes the successful charged use. |
-| Shared spell handlers | `s_ability_stubs.c` | Despite the file name, every handler does real work: Immolation (`AEim`, `ACim`, `ANpi`, `Apig`), item Immolation (`AIcf`), the Cold Arrows dispatcher, War Stomp, Mana Burn, Dark Ritual, Frost Armor, Divine Shield and Phase Shift. Cargo, mines, shops and item stats live in `s_cargo.c`, `s_goldmine.c`, `s_shop.c`, `s_item.c` and `s_item_stats.c`. |
+| `AEim`, `ACim`, `ANpi`, `Apig`, `AIcf` | `s_immolation.c` | `CAbilityImmolation` / `CAbilityItemImmolation`. DataA damage a second within Area, DataB the lit one's mana a second. See [the fires of Immolation](../ability-and-item-effects.md#the-fires-of-immolation). |
+| `Assp`, `Aspd`, `Aspy`, `Aspt`, `Asod` | `s_summon.c` | `CAbilitySpawnSpiders`. DataA units of the type DataB beside the carrier as it dies. See [units a death leaves](../summon-spots.md#units-a-death-leaves). |
+| Shared spell handlers | `s_ability_stubs.c` | Despite the file name, every handler does real work: the Cold Arrows dispatcher, War Stomp, Mana Burn, Dark Ritual, Frost Armor, Divine Shield and Phase Shift. Cargo, mines, shops and item stats live in `s_cargo.c`, `s_goldmine.c`, `s_shop.c`, `s_item.c` and `s_item_stats.c`. |
 
 ## Evidence-backed additions
 

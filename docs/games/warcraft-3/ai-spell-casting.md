@@ -246,21 +246,38 @@ a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does 
 
 ### Toggles (`ai_cast_toggle`)
 
-A toggle (`AB_TOGGLE`) is switched on with its own order (`S_ToggleOrder`, "defend", "immolation"), so the order
-events fire and the order checks the research and the mana, while it is off (`A_TOGGLE_ON`) and the rule of its row
-in `ai_toggle_classes` holds. Activation requires a fight. Either turn can end Immolation.
+Immolation (`AEim`, `ACim`) is switched on with its own order (`S_ToggleOrder`), so the order events fire and the order
+checks the research and the mana. It needs a fight and `AI_CAST_IMMOLATION_UNITS` (3) enemies the effect reaches
+(`ai_area_target`) inside `Area` around the caster (`ai_toggle_crowd`). 1.29.2's creep Demon Hunter lit it beside three
+and six Footmen, never beside one or two (#581). Either turn can end it.
 
-| Rule | Procedures (stock rows) | When |
-| --- | --- | --- |
-| `ai_toggle_pierced` | Defend (`Adef`) | a live unit attacks the caster with a Piercing weapon (`attack1` or `attack2`, whichever is enabled). 1.29.2's creep Footmen switched it on at a Rifleman's first shot and never against Footmen (#581) |
-| `ai_toggle_crowd` | Immolation (`AEim`, `ACim`) | `AI_CAST_IMMOLATION_UNITS` (3) enemies the effect reaches (`ai_area_target`) stand inside `Area` around the caster. 1.29.2's creep Demon Hunter lit it beside three and six Footmen, never beside one or two (#581) |
-
-1.29.2's creep Footmen kept Defend on to the end of the fight (retail re-issued "undefend" and "defend"
-at the same instant a few times, which is left out). Immolation needs a hit. Three paused Footmen stood beside
+Immolation needs a hit. Three paused Footmen stood beside
 a Demon Hunter without lighting it. A single scripted hit lit it immediately, then `unimmolation` came exactly
 5 s later even with all three still there. Removing active attackers at different times gave the same 5 s
 from the last damage event. One attacker continuing to hit kept it lit for 40 s. The AI checks `hurt_time`
 on its next cast turn, so an order can arrive later than the damage event or the five-second mark.
+
+### Stances
+
+Defend and Magic Defense answer the hit itself, not a turn (`S_AIStanceHit`, `skills/s_ai_stance.c`, #3234). Measured in
+1.29.2 with `tools/parity/probes/stance-on-hit.j`:
+
+| Hit on a Neutral Hostile unit | Stance | Of 100 damage |
+| --- | --- | --- |
+| Piercing, a script's or a Rifleman's | `defend`, then the damage event | 44.64 of 89.29 |
+| Spells by a script, a Sorceress's Magic blow | `magicdefense`, then the damage event | 25.38 of 76.92 |
+| any other, by a script or a Footman | none | all |
+
+- The order comes before the damage is worked out, so the first hit is lowered already. Magic Defense makes the unit
+  spell-immune from the next blow on, and the Sorceress stops.
+- 3.0 s after the last such hit comes `undefend` or `magicundefense` (`unitState_t.stance_until`, `S_AIStanceFrame`).
+  Under a Rifleman's steady fire 1.29.2 gives `undefend` and `defend` at one moment every 6 s. Here the stance stays up.
+- A computer's units do it once its AI script runs (`grace-stack.j`). Those of a slot without a script, a user's and
+  Neutral Passive's never did. `S_AICastUnit` tells them apart.
+- Not measured: a spell's damage at such a unit, which calls for neither stance here.
+
+Ours put Defend up in a fight turn beside an attacker with a Piercing weapon, after its first shot, and left it up. A
+script's hit and Magic Defense were left out. Tests: `wc3_ai_stance.*`.
 
 Mana Shield waits for an enemy hit. `S_TryUnitAIHitCast` checks the life just **before** the hit on a survivor.
 A level 10 Sea Witch, with 925 or 2000 maximum life and full mana, raised it at 97 through 100 HP, never at
@@ -478,7 +495,7 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 
 | Spell | Retail | Engine |
 | --- | --- | --- |
-| Defend | two creep Footmen: on 0.5 s into a fight with two Riflemen, at the first shot, and kept on for 25 s; never in 25 s against two Footmen | `ai_toggle_pierced` |
+| Defend | two creep Footmen: on 0.5 s into a fight with two Riflemen, at the first shot, and kept on for 25 s; never in 25 s against two Footmen | [at the hit](#stances) |
 | Immolation | a creep Demon Hunter: lit as three or six Footmen reached him (1.1 s and 1.3 s in), never in 15 to 20 s beside one or two | `ai_toggle_crowd` |
 | Resurrection | a creep Paladin, level 10: cast 2.0 s in beside six dead Footmen of its camp, in a fight and out of one; never in 20 s beside one to five | `ai_cast_raise` |
 | Animate Dead | a creep Death Knight, level 10: the same, 2.0 s in beside six, never beside one to five | `ai_cast_raise` |

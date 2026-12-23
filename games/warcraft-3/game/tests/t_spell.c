@@ -1033,8 +1033,10 @@ TEST(wc3_spell, immolation_custom_mana_rate_keeps_one_second_damage_pulses) {
             abilityitem_t const item = S_AbilityItem(MAKEFOURCC('A','E','i','m'));
             abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
             T_ASSERT(S_AbilityMessage(caster, A_EXECUTE, &call));
-            level.time = 999; S_RunAbilityUpdates(caster);
+            level.time = 5; S_RunAbilityUpdates(caster);
             T_FEQ(enemy->health.value, 100, 0.001f);
+            level.time = 999; S_RunAbilityUpdates(caster); /* the first burn comes 0.01 s after the lighting (#3216) */
+            T_FEQ(enemy->health.value, 87, 0.001f);
             level.time = 1000; S_RunAbilityUpdates(caster);
             T_FEQ(enemy->health.value, 87, 0.001f);
             T_FEQ(caster->mana.value, 100 - rates[i], 0.001f);
@@ -12318,9 +12320,9 @@ TEST(wc3_spell, phoenix_fire_uses_authored_projectile_damage_burn_and_cooldown) 
             "TestUI\\Models\\anim_pulse.mdx");
 
     level.time = 1000;
-    phoenix->phoenix_fire_next_ms = 1000; /* its clock has run up: the first beat comes a cooldown after the ability */
+    phoenix->phoenix_fire_next_ms[0] = 1000; /* its clock has run up: the first beat comes a cooldown after the ability */
     S_RunAbilityUpdates(phoenix);
-    T_EQ(phoenix->phoenix_fire_next_ms, 3500u);
+    T_EQ(phoenix->phoenix_fire_next_ms[0], 3500u);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f') &&
                   ent->goalentity == target && ent->currentmove) { missile = ent; break; }
     T_NOT_NULL(missile);

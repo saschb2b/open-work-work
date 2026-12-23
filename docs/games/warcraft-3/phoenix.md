@@ -33,6 +33,10 @@ war3map.w3a=FILE` where FILE holds the five forms its header lists:
   that shares a target with a real fire waits for the fire's burn like any other.
 - Dispelling the burn frees the unit for the next beat. A paused unit keeps its burn without ticks (#3114).
 
+Each Phoenix Fire of a unit beats by its own `Cool` (`edict_t.phoenix_fire_next_ms`, one clock for each of its forms,
+#3191), so a ship with three cannons fires all three. One clock for all let only the first of them fire. A form listed
+twice in `abilList` shoots twice here, which was not measured.
+
 The slot is found by its ability's class, `phoenix_fire_burning`. Tests: `games/warcraft-3/game/tests/t_phoenix_fire.c`.
 
 ### A Phoenix does not die in 1.29.2

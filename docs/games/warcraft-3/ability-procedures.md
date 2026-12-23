@@ -197,6 +197,11 @@ consumes the armed shot whether it fires or not, as Black Arrow does. Poison Arr
 click toggled, firing without mana. Tests: `wc3_spell.arrow_*` (`t_arrow_target_orders.c`). Before, every target order
 was refused and the clicks published nothing (issue #494).
 
+A melee unit that a script gives an arrow takes its target order too (#3098, `tools/parity/probes/order-names.j`): one blow
+carries the arrow, and the order is over with it. A Footman's 5 became 15 with Poison and Searing Arrows, at an enemy and
+at a unit of one's own, and 10 with Cold Arrows. Ours refused the order without a missile. Still different: 1.29.2 takes
+the order at the unit itself. Not measured: an arrow's autocast in melee.
+
 #### Cold Arrows' class orders
 
 1.29.2's Cold Arrows sections name no order, and retail binds 852243-852245 to the ability class, whose AbilityData

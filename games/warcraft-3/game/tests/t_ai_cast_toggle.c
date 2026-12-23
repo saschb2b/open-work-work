@@ -11,6 +11,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_immolation.h"
 
 #define ATG(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define ATG_DEFEND ATG('A', 'd', 'e', 'f')

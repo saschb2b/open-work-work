@@ -199,6 +199,8 @@ order with `tools/parity/probes/input-lit-buttons.j`:
 | Peasant on the way to a Gold Mine and inside it (current order `harvest`, `input-mine-select.j`) | Gather |
 | Faerie Dragon with Mana Flare, its order still `manaflareon` | Mana Flare, while Stop is dark and plain |
 | The same after a `stop`, the flare still on | Stop, dark as it is |
+| Meat Wagon on the way to a corpse and in the cast (`loadcorpseinstant`, `input-corpse-buttons.j`, #3277) | Get Corpse |
+| Blademaster in Bladestorm without another order (`input-own-buff.j`, #3343) | Stop; Bladestorm's button is [gone](#a-spell-that-is-still-on) |
 
 What is only switched on has no frame. It shows its `Un` art, plain:
 
@@ -219,7 +221,8 @@ Ours framed whatever was switched on, and Move or Stop for the Archmage
 (`games/warcraft-3/game/hud/card_lit.c`) now sets `engaged` by the unit's current order, and `toggled` keeps the `Un` art
 apart from it. Move, Attack, Patrol and Repair run by moves of their own, which name their ability in
 `entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A gold
-trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. A new
+trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. Get Corpse has two orders,
+and only `loadcorpse` is its own by id, so `S_UnitOrderedSpell` asks by the order's name too; Move was framed before. A new
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 
@@ -255,6 +258,10 @@ cooldown reset at 2 s and the same order given again at 7 s (`tools/parity/probe
 | Avatar (`AHav`, Garithos's `ANav`) | dark | refused |
 | Chemical Rage (`ANcr`) | dark | refused |
 | Berserk, Roar, Mirror Image, Metamorphosis, Locust Swarm | bright | taken |
+| Bladestorm (`AOww`) | none | not measured |
+
+Bladestorm's button leaves the card for as long as the Blademaster whirls (`G_HideRunningSpells`, #3343); ours kept it,
+bright. Not measured: whether it goes at the first moment, and the sweep on it when it is back.
 
 What holds the spell is the ability that cast it, and it holds until the effect is gone
 (`tools/parity/probes/own-buff-recast.j`):
