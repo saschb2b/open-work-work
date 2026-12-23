@@ -45,7 +45,7 @@ void CL_ResetInput(void);
 uint32_t CL_SelectionLimit(void);
 void CL_ApplySelection(uint32_t const *ids, uint32_t n);
 void CL_ApplySelectionCandidates(uint32_t const *ids, uint32_t n);
-void CL_SelectBox(uint32_t const *ids, uint32_t n, bool add);
+void CL_SelectBox(uint32_t const *ids, uint32_t n, uint32_t mods); /* mods: KEY_MOD_* held at the box's end */
 
 /* Minimap click-to-move-camera. Returns true if the click was on the minimap
  * (and the camera was recentered). No-op / false without a minimap. */

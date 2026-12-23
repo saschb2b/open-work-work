@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "../player/selection_prefs.h"
 
 static edict_t *sma_unit(uint32_t type, int32_t event_tag, float x) {
     edict_t *unit = alloc_test_unit(type, x, 64.0f);
@@ -100,7 +101,7 @@ TEST(wc3_sametype_add, expansion_does_not_emit_for_a_capped_out_candidate) {
     char first_num[16], overflow_num[16];
     snprintf(first_num, sizeof(first_num), "%u", (unsigned)first->s.number);
     snprintf(overflow_num, sizeof(overflow_num), "%u", (unsigned)overflow->s.number);
-    uint32_t const limit = G_SelectionLimit();
+    uint32_t const limit = G_SelectionLimit(client);
     FOR_LOOP(i, limit - 1) G_SelectEntity(client, sma_unit(FS_SLKKey("hfoo"), 1, 128.0f + i * 32.0f));
     G_SelectEntity(client, first);
 

@@ -68,8 +68,14 @@ void UI_SetGameMenuOptionsControl(frameDef_t *frame, optionsControl_t const *con
     }
     UI_SetEnabled(frame, true);
     switch (control->kind) {
-        case OPT_CHECK: UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s", control->cvar); break;
-        case OPT_UNCHECK: UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s 1 0", control->cvar); break;
+        case OPT_CHECK:
+        case OPT_UNCHECK: /* the client's own values are 0 and 1; any other two are named, the one without a tick first */
+            if (control->kind == OPT_CHECK && !control->items)
+                UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s", control->cvar);
+            else
+                UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s %d %d", control->cvar,
+                              (int)OptionsCheck_Value(control, false), (int)OptionsCheck_Value(control, true));
+            break;
         case OPT_VOLUME: UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s", control->cvar); break;
         case OPT_SPEED:
             UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s 0:%g 1:%g", control->cvar, OPTIONS_SCROLL_SLOW, OPTIONS_SCROLL_FAST);

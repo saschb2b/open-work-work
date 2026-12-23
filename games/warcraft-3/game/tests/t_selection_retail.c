@@ -3,6 +3,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../g_local.h"
+#include "../player/selection_prefs.h"
 
 void reset_entities(void);
 void setup_test_world(void);
@@ -110,7 +111,7 @@ TEST(wc3_selection_retail, box_over_structures_keeps_only_controlled_structures)
  * every own unit and fills the rest from the ally. */
 TEST(wc3_selection_retail, box_with_shared_control_takes_own_units_first) {
     gameClient_t *client = sel_setup();
-    uint32_t const limit = G_SelectionLimit(), own = limit - 2, shared = 6;
+    uint32_t const limit = G_SelectionLimit(client), own = limit - 2, shared = 6;
     edict_t *units[SEL_MAX_ARGS - 1];
 
     sel_share_control(SEL_ME, SEL_ALLY);

@@ -14,6 +14,7 @@
 #include "hud_hold.h"
 #include "hud_ally_panel.h"
 #include "hud_widget.h"
+#include "player/selection_prefs.h"
 #include "player/widget_selection.h"
 #include "upkeep_notice.h"
 #include "hud_utils.h"
@@ -1524,13 +1525,11 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     WriteSelectedUnitStatusFrames(ent, viewer, slots, count, is_hero);
 }
 
-#define WC3_MULTISELECT_CLASSIC_CAPACITY 12 // units; the original 6x2 icon grid, larger selections need the 8x3 compact grid
-
 void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) {
     edict_t *focused = viewer ? G_GetMainSelectedUnit(viewer) : NULL;
     cstring_t highlight = Theme_String("SelectedSubgroupHighlight", NULL);
 
-    if (count > G_SelectionLimit()) count = G_SelectionLimit();
+    count = MIN(count, G_SelectionLimit(viewer));
     uint32_t size = sizeof(uiMultiselect_t) + sizeof(uiMultiselectItem_t) * count;
     uint8_t *buffer = gi.MemAlloc(size);
     uiMultiselect_t *multi = (uiMultiselect_t *)buffer;
@@ -1542,7 +1541,7 @@ void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) 
     multi->focus_highlight = highlight && *highlight ? GI_ImageIndex(&gi, highlight) : 0;
     /* The 8x3 Reforged-style layout fits inside the existing info panel.
      * Keep original spacing at the classic capacity to preserve the classic HUD. */
-    bool const compact = count > WC3_MULTISELECT_CLASSIC_CAPACITY;
+    bool const compact = count > WC3_SELECTION_CLASSIC;
     multi->offset = compact ? MAKE(vec2_t, 0.022f, 0.038f) : MAKE(vec2_t, 0.03125f, 0.050f);
     multi->numcolumns = compact ? 8 : 6;
     multi->numitems = count;

@@ -15,7 +15,7 @@
 
 /* The control a setting has, which follows from how many states it has, and how that control maps to its cvar. */
 typedef enum {
-    OPT_CHECK,   /* two states, a checkbox: ticked is 1, and its words say what a tick gets */
+    OPT_CHECK,   /* two states, a checkbox: ticked is 1 (or its second item), and its words say what a tick gets */
     OPT_UNCHECK, /* a checkbox whose tick is 0: retail's "Disable Mouse Scroll" over cl_camera_edge_scroll */
     OPT_SPEED,   /* a slider from OPTIONS_SCROLL_SLOW to OPTIONS_SCROLL_FAST */
     OPT_GAMMA,   /* a slider from OPTIONS_GAMMA_DARK to OPTIONS_GAMMA_BRIGHT, 1 at its notch (OptionsGammaNotch) */
@@ -35,9 +35,20 @@ typedef struct optionsControl_s {
     optionsControlKind_t kind;
     float fallback;                 /* what a new player has: share/config.cfg's value, else what the cvar is registered with */
     cstring_t label;                /* a GlobalStrings key or plain text; NULL where the retail frame has its own words */
-    optionsMenuItem_t const *items; /* a pop-up's, from the top; NULL where the screen lists them itself */
+    optionsMenuItem_t const *items; /* a pop-up's, from the top; NULL where the screen lists them itself. A checkbox's two
+                                     * values where they are not 0 and 1: without a tick, then with one */
     uint32_t count;
 } optionsControl_t;
+
+/* What a checkbox puts into its cvar, and whether it is ticked at a value of it: at one between its two, set at the
+ * console, it follows the nearer, as the in-game dialog's does (CL_WindowApplyCvarBindings). */
+static inline int32_t OptionsCheck_Value(optionsControl_t const *control, bool ticked) {
+    return control->items ? control->items[ticked].value : ticked == (control->kind == OPT_CHECK);
+}
+static inline bool OptionsCheck_Ticked(optionsControl_t const *control, float value) {
+    if (!control->items) return (value != 0) == (control->kind == OPT_CHECK);
+    return value * 2 >= control->items[false].value + control->items[true].value;
+}
 
 static optionsMenuItem_t const opt_fps[] = {
     { "30", 30 },
@@ -91,6 +102,10 @@ static optionsMenuItem_t const opt_dynamics[] = { /* s_dynamics: soundRange_t */
     { "Normal", 1 },
     { "Night", 2 },
 };
+static optionsMenuItem_t const opt_selection[] = { /* a checkbox: the two selections that have a layout in the panel */
+    { "12", 12 },
+    { "24", 24 },
+};
 
 /* The settings, page by page as the player meets them. */
 typedef enum {
@@ -110,6 +125,8 @@ typedef enum {
     OPTC_DENY_INDICATOR,
     OPTC_MODERN_HUD,
     OPTC_REFORGED_COLORS,
+    OPTC_SELECT_24,
+    OPTC_BOX_ARMY,
     OPTC_QUICK_CAST,
     /* Multiplayer (docs/games/warcraft-3/ally-plans.md) */
     OPTC_ALLY_CURSORS,
@@ -166,6 +183,8 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
     [OPTC_DENY_INDICATOR] = { "cl_deny_indicator", OPT_CHECK, 1, "\"Denied\" over denied units" }, /* issue #566 */
     [OPTC_MODERN_HUD] = { "ui_hud_mode", OPT_CHECK, 0, "Modern HUD" },
     [OPTC_REFORGED_COLORS] = { "r_player_colors", OPT_CHECK, 0, "Reforged Player Colors" }, /* wc3PlayerColors_t (issue #490) */
+    [OPTC_SELECT_24] = { "cl_selection_limit", OPT_CHECK, 24, "Select up to 24 units at once", opt_selection, 2 }, /* off: 12 (issue #2966) */
+    [OPTC_BOX_ARMY] = { "cl_box_army", OPT_CHECK, 0, "A drag box leaves workers out" }, /* issue #2965 */
     [OPTC_QUICK_CAST] = { "cl_quick_cast", OPT_CHECK, 0, "Spell hotkeys cast at the cursor" }, /* issue #569 */
 
     [OPTC_ALLY_CURSORS] = { "cl_ally_cursors", OPT_CHECK, 1, "Their cursors" },

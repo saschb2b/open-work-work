@@ -60,7 +60,7 @@ Defaults live in `games/warcraft-3/share/config.cfg`, installed with `make insta
 | Setting | WC3 |
 |---|---|
 | `cl_start_menu` | `menu_main` |
-| `cl_selection_limit` | 24 |
+| `cl_selection_limit` | 24, the player's choice in the Options (or 12) |
 | `cl_same_type_select` | 1 |
 | `cl_group_focus` | 1 |
 | `cl_camera_scroll_speed` | 1400 world units/s |

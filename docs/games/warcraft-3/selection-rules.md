@@ -40,6 +40,25 @@ Footmen Frenzy's script grants alliance and vision only, so a box over allies th
 until an ally ticks Share Units for the player in the Allies dialog (`hud_allies.c`, which calls
 `G_SetPlayerAlliance(ally, player, ...)`).
 
+## A box without workers
+
+Beyond 1.29.2 (#2965): in every version of the game a box over a fight beside a gold mine takes the workers along, and
+the next attack order sends them to die. "A drag box leaves workers out" on the Options page Interface (`cl_box_army`,
+off at first because it changes what a drag does) adds one rule for the player who ticks it. The game decides it like
+the rest (`G_BoxLeavesWorkers`, `CVAR_USERINFO`):
+
+| The player | Selects |
+|---|---|
+| drags a box holding a unit that fights | the box's units without the workers, who take no place under the limit either |
+| drags a box of workers alone | the workers |
+| holds Ctrl as the box ends | everybody, as with the option off |
+| Shift-drags | the selection plus what the box keeps; workers selected before stay |
+| clicks, double-clicks, recalls a control group | as with the option off |
+
+A worker is a unit whose type has the word `Peon` in UnitBalance's `type`, as `IsUnitType(u, UNIT_TYPE_PEON)` answers:
+Peasant, Peon, Acolyte and Wisp. A Militia (`_`) fights while its call to arms lasts, and a Ghoul (`undead`) always
+does, also while it gathers lumber.
+
 ## How the client asks
 
 | Input | Command |
@@ -48,14 +67,15 @@ until an ally ticks Share Units for the player in the Allies dialog (`hud_allies
 | Shift-click | `select N queue` |
 | drag | `select N N ... box` (the hits, own units first) |
 | Shift-drag | `select N N ... box queue` (the hits only; the game adds them to the selection) |
+| Ctrl-drag, Ctrl+Shift-drag | `select N N ... box all`, `select N N ... box queue all` ([a box without workers](#a-box-without-workers)) |
 | Ctrl-click, double-click | `select ANCHOR sametype N N ...` |
 | Ctrl+Shift-click | `select ANCHOR sametype N N ... queue` on the first click |
 | Shift-double-click | `select ANCHOR sametype N N ... queue` on the second click |
 | control-group recall, gamepad add/remove | `select N N ...` (the whole new membership) |
 
 `box` tells a drag apart from a recall, which sends the same list of units: only a box narrows structures to one
-type. Each word takes one of the command parser's 64 tokens, so a drag sends at most 62 hits and a Shift-drag 61. A
-drag that hits one unit is a click, with `box` or without.
+type. Each word takes one of the command parser's 64 tokens, so a drag sends at most 62 hits, a Shift-drag 61 and one
+with Ctrl too 60. A drag that hits one unit is a click, with `box` or without.
 
 For `sametype`, the game checks whether the anchor can be selected and controlled before admitting peers. An
 inspection anchor enters the ordinary single-click path, including the repeated selected event on a second click.
@@ -168,7 +188,8 @@ Shift-drag send. `t_shared_control_direction.c` grants shared control one way on
 commands, box-selects, sees green and (with advanced control) spends and sees Team Resources, and that the granting
 owner gets none of that over the grantee's units. `t_subgroup_orders.c` gives right-click, Stop and a Move target
 click the word and checks that only the focused type takes the order; `client_screen.ctrl_adds_subgroup_*` and the
-minimap Smart test in `cl_input.c` check the words the client sends.
+minimap Smart test in `cl_input.c` check the words the client sends. `t_selection_prefs.c` has the box without workers,
+and `client_input.a_drag_box_says_which_modifiers_are_held` the word Ctrl adds.
 
 ```bash
 tools/oww.py test wc3-engine 'wc3_selection_*'
