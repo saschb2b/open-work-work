@@ -1,98 +1,64 @@
-# Undead Sacrifice (Acolyte -> Shade)
+# Undead Sacrifice
 
-## Contract
+A Sacrificial Pit makes a Shade (`ushd`) of an Acolyte. The order comes from either end:
 
-The stock Undead Sacrifice mechanic is exposed from both ends:
+| Ability | Owner | Order | What it does |
+|---|---|---|---|
+| `Asac` | Sacrificial Pit | `sacrifice` (852205) at an Acolyte | calls the Acolyte |
+| `Alam` | Acolyte | `requestsacrifice` (852201) or `smart` at the Pit | walks in and begins the work |
 
-| Rawcode | Owner | Target | Result |
-| --- | --- | --- | --- |
-| `Asac` | Sacrificial Pit | Acolyte | Shade (`ushd`) |
-| `Alam` | Acolyte | Sacrificial Pit | Shade (`ushd`) |
+Neither row names the result: 1.29.2 always makes a Shade. The abilities identify the two ends, not the unit types: a
+structure with `Asac` and a unit with `Alam` that is no Hero, both alive and of one player.
 
-Neither ability contains a `UnitID`/Data field for the result. Warcraft's
-published unit contract and Warsmash's `StartSacrificingUnit` flow both model
-this as the fixed Acolyte -> Shade conversion at a Sacrificial Pit.
+## Measured in 1.29.2
 
-The two endpoint abilities are used as capability markers rather than hardcoded
-unit rawcodes: the structure must own `Asac`, the consumed non-Hero unit must
-own `Alam`, both must be alive and owned by the same player, and the Pit must
-not already have production/construction/upgrade state occupying the queue.
+`tools/parity/probes/sacrifice-order.j` ([#3075](https://github.com/saschb2b/open-work-work/issues/3075)), an Acolyte
+400 away from its Pit:
 
-## Warsmash production-queue behavior
+| When | What happens |
+|---|---|
+| The order | The Pit's order event, then the Acolyte's `requestsacrifice` at the Pit. The Pit has no order afterwards |
+| 1.01 s, the Acolyte's middle over the Pit's pathing texture | The Acolyte's CHANNEL and CAST |
+| 1.31 s, its `castpt` later | ENDCAST without a FINISH, no order, then the Pit's TRAIN_START of `ushd`. The Acolyte is hidden |
+| 16.31 s, the Shade's build time (15 s) | The Shade enters the world, TRAIN_FINISH, then the Acolyte dies by the Pit |
+| 19.32 s | The Acolyte's handle is gone |
 
-Warsmash uses `QueueItemType.SACRIFICE`, not an independent spell timer:
+- The Pit's own `requestsacrifice`, the Acolyte's `sacrifice` and a script's training of `ushd` are refused, and so is
+  everything at a Pit that is busy.
+- An Acolyte sent elsewhere on the way stays out. With two on the way the first one there wins, the other stands beside
+  the Pit.
+- `cancel` (851976) at the Pit raises its order event and TRAIN_CANCEL, and the Acolyte stands there again.
+- A killed Pit raises only its own death. The Acolyte stands there again.
+- An Acolyte killed or removed while it is inside raises the Pit's TRAIN_CANCEL first, then its own death.
 
-```text
-accepted Sacrifice
-  -> queue Shade on Sacrificial Pit
-  -> hide the Acolyte
-  -> do NOT reserve extra food for Shade
-  -> advance using Shade UnitBalance.buildTime
-  -> when complete:
-       create/reveal Shade
-       remove sacrificed Acolyte
-       transfer normal result food accounting
-       fire train-finish / trained-unit behavior
-       nudge/rally result normally
-```
+Food: the Acolyte keeps its place until it dies, then the Shade takes it. Nobody pays for both.
 
-Open Work Work mirrors this in the existing production queue. The hidden Shade edict
-is the queue item and owns an `edictSacrifice_s` record pointing at the consumed
-Acolyte plus its spawn generation. Train keeps queue allocation, progress,
-ordering, placement and resource mechanisms; the worker lifecycle (validation,
-hide/pause inverse, completion consume, food-slot inheritance) lives in
-`s_sacrifice.c` behind typed `A_QUEUE_VALIDATE` / `A_QUEUE_COMPLETE` /
-`A_QUEUE_CANCEL` messages dispatched from Train through the flat ability
-procedure. `G_QueueSacrifice` is defined in the owner on Train-owned
-mechanisms (`unit_add_build_queue`, `TrainSetBuildMove`,
-`G_RefreshTrainingQueue`).
+## The engine
 
-The queue deliberately bypasses normal `ReserveTrainingFood`: the Acolyte still
-owns its food slot while hidden. At completion the worker is removed first,
-then the Shade's authored food use is applied, avoiding a transient extra food
-requirement. Stock Acolyte and Shade each use 1 food.
+`skills/s_sacrifice.c` owns both ends. `spell_cast_begin` hands the Pit's order to `S_SacrificeCall`, which ends it and
+issues the Acolyte's. The Acolyte uses the shared approach and cast point: `spell_in_reach` asks `S_SacrificeInReach`
+on every step. `sacrifice_execute` ends the cast, then queues the Shade at the Pit.
 
-## Cancellation and removal
+The Shade is an ordinary item of the training queue, with a `sacrifice_t` component that names the Acolyte and its spawn
+time. `s_train.c` counts the time down and sends `A_QUEUE_VALIDATE`, `A_QUEUE_COMPLETE` and `A_QUEUE_CANCEL` to the
+ability, which shows the Acolyte again or lets it die (`G_SpendUnit`). `A_MOVE_LEAVE` and `A_UNIT_REMOVE` of the
+Acolyte cancel the item at once. The component is saved with the pools, its pointer fixed up.
 
-Cancelling the active Sacrifice queue item:
+Before, the Pit cast the spell itself at an Acolyte beside it and refused one further off. The training raised no event,
+the Acolyte vanished without a death and a script's order to the Acolyte was refused.
 
-- removes the queued Shade;
-- refunds the result unit's authored cost (stock Shade has no ordinary resource
-  cost);
-- restores the Acolyte's hidden/paused state;
-- leaves the Acolyte alive;
-- leaves player food usage unchanged.
+## Still different
 
-Destroying/removing the Sacrificial Pit routes through the same production queue
-cleanup and therefore restores the Acolyte rather than orphaning a hidden unit.
-If the Acolyte is removed by another mechanism while queued, the next production
-update cancels the invalid Sacrifice result safely.
+- The Acolyte's way in: 1.29.2 walks straight at the Pit's middle, ours goes round its corner and arrives up to 0.2 s
+  later.
+- An Acolyte's `smart` at a damaged Pit takes the Sacrifice before a repair here. That case is unmeasured.
+- When the Pit is killed with the Acolyte still on its way, 1.29.2 raises the Acolyte's target order once more.
+- The sound and the look of the work are unmeasured, and so are the messages of a refused click except
+  `Targetpit`.
 
-## Save/load
-
-Save format 37 adds `edict_s.sacrifice` and an `F_EDICT` fixup for
-`sacrifice.worker`. The worker spawn generation and scalar queue state live in
-the raw edict record. This is required because a mid-Sacrifice save must retain
-the exact hidden Acolyte relationship instead of reconstructing it by
-proximity.
-
-## Remaining fidelity gaps
-
-- Exact Sacrificial Pit/Acolyte sacrifice animation and effect presentation.
-- Warcraft-specific command-error keys such as the dedicated "pit already
-  sacrificing" / "target a Sacrificial Pit" feedback are not yet selected by
-  the boolean spell-validation interface.
-- Custom maps cannot choose a different result unit through `Asac`/`Alam`
-  object data because retail exposes no result-unit field; the stock result is
-  intentionally `ushd`.
-
-## Verification
+## Tests
 
 ```sh
-make test-wc3-engine WC3_PATTERN='wc3_spell.sacrifice*'
-make test-wc3-engine WC3_PATTERN='wc3_save.field_sacrifice*'
+python3 tools/oww.py test wc3-engine 'wc3_sacrifice.*'
+python3 tools/oww.py test wc3-engine 'wc3_spell.sacrifice*'
 ```
-
-Focused tests cover both registered endpoints, queue creation, hidden worker,
-no extra food reservation, a non-stock 2-second result build time, completion,
-cancellation, counterpart validation, and save relocation of the worker pointer.

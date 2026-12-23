@@ -1460,7 +1460,7 @@ inclusive parent/child percentages overlap. The report does not identify the cap
 `graveyard_find_thinker` accounts for 74.76% self / 75.28% inclusive in the historical capture. The confirmed code path is
 `monster_think -> S_RunAbilityUpdates -> CAbilityGraveyard -> graveyard_ensure -> graveyard_find_thinker`.
 `S_RunAbilityUpdates` dispatches every registered update procedure for each unit. The current
-`skills/s_undead_abilities.c` implementation checks `G_UnitAbilityLevel(..., Agyd)` before scanning
+`skills/s_graveyard.c` implementation checks `G_UnitAbilityLevel(..., Agyd)` before scanning
 `globals.num_edicts`, so ordinary living units do not perform that fruitless full scan. `git blame`
 attributes the original ordering to `b8deb304` (`wc3: implement corpse mechanics`); the correction is
 covered by the current branch's Graveyard tests.
@@ -1478,7 +1478,7 @@ Remaining implementation sequence:
 1. Re-profile the corrected Graveyard path through real `S_RunAbilityUpdates` dispatch with many
    non-Agyd units and increasing edict counts, including freed slots. Keep behavior in `CAbilityGraveyard`;
    retain corpse production timing, cap, radii and
-   saveable thinker ownership. Extend `tests/t_exhume.c` coverage for duplicate updates, ability removal/re-add,
+   saveable thinker ownership. Extend the `wc3_graveyard` tests' coverage for duplicate updates, ability removal/re-add,
    death and save/load. Measure real Graveyard counts before introducing a persistent thinker index.
 2. Re-profile the same fixed scene with matching build mode, camera, entity population and simulation interval.
    Record absolute server/frame timings and repeated-run medians. The existing `wc3_perf.run_entities_1900`
@@ -1502,7 +1502,7 @@ Remaining implementation sequence:
    prove retries dominate this cost.
 
 Run the baseline `make test` before implementation, reproduce each regression before its fix, and use focused
-`wc3_spell.graveyard*`, corpse/save tests and `wc3_perf.*` comparisons for the first change. Subsequent optimizations
+`wc3_graveyard.*`, corpse/save tests and `wc3_perf.*` comparisons for the first change. Subsequent optimizations
 should be selected from the new profile, since the dominant scan currently suppresses their relative shares.
 See [corpse mechanics](corpse-mechanics.md) for the authored Graveyard contract.
 

@@ -298,7 +298,8 @@ TEST(wc3_script_spell_aims, the_side_is_the_lists) {
 
 /* Breath of Frost answers "breathoffrost", not the "breathoffire" its profile names; at a unit it breathes at the unit's
  * place, a point order, as its cone does (#3095). Finger of Death, whose profiles name no order, answers "fingerofdeath"
- * (finger-of-death.j, #3177). The Acolyte's Sacrifice and the Avatar's Vengeance take no script order in any form. */
+ * (finger-of-death.j, #3177). The Acolyte refuses the "sacrifice" its profile names (its own is "requestsacrifice",
+ * #3075), and the Avatar's Vengeance takes no script order in any form. */
 TEST(wc3_script_spell_aims, orders_1_29_2_binds_otherwise) {
     UnitAbilities_t const lists[] = { { .abilList = "Alam" }, { .abilList = "Avng" } };
     cstring_t const orders[] = { "sacrifice", "Vengeance" };

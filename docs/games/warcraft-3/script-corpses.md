@@ -55,11 +55,9 @@ Demolisher, a Farm, a Hero and a corpse of Exhume Corpses raise none.
 
 ### A Graveyard's corpses
 
-A Graveyard's and a Meat Wagon's corpses belong to Neutral Passive. The Graveyard lays its first one when it is finished
-and the next every 15 s, up to five, on a ring of 250 from its centre: at 90 degrees, then each 72 further clockwise (the
-fourth and fifth of the probe found their spot taken and lie beside it). They do not decay while it stands. When it falls
-they all begin as flesh, with the decay event. Ours belong to the building's player, decay from the start and come 15 s
-late ([#3076](https://github.com/saschb2b/open-work-work/issues/3076)).
+A Graveyard's and a Meat Wagon's corpses belong to Neutral Passive. Where and when a Graveyard lays them is in
+[Corpse mechanics](corpse-mechanics.md#graveyard-create-corpse-agyd). They do not decay while it stands. When it falls
+they all begin as flesh, with the decay event.
 
 ## The engine
 

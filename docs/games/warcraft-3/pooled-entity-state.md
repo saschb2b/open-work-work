@@ -47,7 +47,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Artillery | `s_attack.c` | fixed-point projectile launch with an authored weapon | projectile teardown after `g_phys.c` impact |
 | Sleep | `s_creep_sleep.c` | `A_UNIT_INIT` for `UnitData.canSleep` units; `UnitAddSleep` enable/disable on neutrals | entity teardown; `can_sleep`/`sleeping` are the live state |
 | Rally | `s_rally.c` | `G_SetRallyPoint`/`G_SetRallyEntity`; the whole record is rewritten per assignment | `G_ResetRallyTarget`, invalid entity target, teardown |
-| Sacrifice | `s_sacrifice.c` | `G_QueueSacrifice` on the hidden result unit | queue completion; cancel keeps it until the result is freed |
+| Sacrifice | `s_sacrifice.c` | `sacrifice_queue` on the hidden result unit | queue completion; cancel keeps it until the result is freed |
 | Unsummon | `s_unsummon.c` | cast: thinker owns the demolition ledger, caster mirrors the approach | entity teardown; `unsummon_cancel_approach` zeroes the approach |
 | Blight Growth | `s_blight.c` | `A_UNIT_INIT`/`A_ENABLE` with a concrete `Abli` alias | `A_DISABLE`, `A_UNIT_REMOVE`, lost ability level |
 | Shadow Meld | `s_shadowmeld.c` | passive update for `Ashm`/`Ahid` owners, or the Hide order | entity teardown; `S_ShadowMeldBreak` zeroes fade/active/hide |
@@ -73,6 +73,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Rescue | `script/unit_rescue.c` | `SetUnitRescuable`, or birth in a [rescuable slot](rescue.md#rescuable-player-slots) | the frame after the rescue; entity teardown. Unmarking keeps it as `RESCUE_SHUT` |
 | Held order | `units/held_orders.c` | a script's order to a stunned unit, or `stop` to a paused one ([held orders](held-orders.md)) | the unit's first think free of both, which issues it; entity teardown |
 | Work cast | `skills/s_work_cast.c` | a repair, load or unload that has begun ([work spell events](work-spell-events.md)) | the work's end or cut, which raises its last events; entity teardown |
+| Couple | `skills/s_couple_instant.c` | an order that brings two units together, on each of the two ([Couple Instant](hippogryph-couple.md#couple-instant)) | the pair's merging or parting; entity teardown |
 
 - `G_GetComponent` and the typed getters (`G_GetWaygate`, `G_GetAvatar`,
   `G_GetPolymorph`, `G_GetRaven`, `G_GetEnsnare`, `G_GetArtillery`, `G_GetSleep`,

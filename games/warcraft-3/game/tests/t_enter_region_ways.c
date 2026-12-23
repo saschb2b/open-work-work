@@ -290,7 +290,7 @@ TEST(wc3_enter_region_ways, a_graveyard_corpse_is_alive_in_the_filter) {
     graveyard->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','g','y','d'), .level = 1);
     S_RunAbilityUpdates(graveyard);
     level.time += 1000;
-    FILTER_EDICTS(ent, ent->inuse && ent->owner == graveyard && ent->think) ent->think(ent);
+    FILTER_EDICTS(ent, ent->inuse && ent->owner == graveyard && ent->think == graveyard_think) graveyard_think(ent);
     G_RunEvents();
     erw_call("erw_verify");
     reset_entities();

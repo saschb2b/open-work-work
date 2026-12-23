@@ -1,9 +1,21 @@
 #include "s_skills.h"
+#include "units/spent_unit.h"
 
-#define MIRROR_IMAGE_RADIUS 128.0f // world units; the circle 1.29.2 spread the images and the hero on (mirror2/3.j)
+#define ID_MIRROR_IMAGE MAKEFOURCC('A', 'O', 'm', 'i')
+#define MIRROR_IMAGE_RADIUS 128.0f // world units; the circle 1.29.2 spread the images and the hero on (image-circle.j)
 #define MIRROR_IMAGE_SHIFT_X -32.0f // world units; its centre lay this far west of where the hero stood, any facing
 #define MIRROR_IMAGE_SHIFT_Y -64.0f // world units; and this far south of it
-#define MIRROR_IMAGE_CELL 32.0f // world units; one pathing cell: each spot sat on the nearest cell centre
+#define MIRROR_IMAGE_CELL 32.0f // world units; one pathing cell: each spot sat in the middle of the cell it fell in
+#define MIRROR_IMAGE_SPOTS 16u // spots of one cast, the hero's own among them; stock ranks need 4, maps ask for 8 (DataA)
+#define MIRROR_IMAGE_MADE MIRROR_IMAGE_SPOTS // a missile's phase once its image stands; before that, the spot's number
+
+/* One cast of Mirror Image: its row, how many spots it takes, which one the Blademaster lands on, and where and how he
+ * stood as it took effect. */
+typedef struct {
+    uint32_t code, level, total, own;
+    vec2_t at;
+    float facing;
+} mirrorCast_t;
 
 /* One illusion to make: whom it copies, who made it and which ability row authors its life and damage factors.
  * Mirror Image and Item Illusions (Wand of Illusion) fill it from their own Data columns. */
@@ -64,7 +76,9 @@ static void illusion_step_aside(edict_t *image, vec2_t const *at) {
 /* The illusion carries the ability's BuffID. Its damage factors live on that status, so they last as long as the
  * illusion, and the status's procedure is the casting ability's, so a dispel ends the illusion (illusion_dispelled).
  * Timed life (BTLF) stays the clock it dies by, as for other summons. An illusion takes no food, gains no
- * experience and gives no bounty (m_unit.c reads AI_ILLUSION); it holds no items, so it has none to drop. */
+ * experience and gives no bounty (m_unit.c reads AI_ILLUSION); it holds no items, so it has none to drop.
+ * The caller tells of it once it stands there for all to see (G_PublishSummonEvents): summon triggers are how campaign
+ * scripts discover the image, the summoner their trigger unit and GetSummonedUnit the event's source. */
 static edict_t *illusion_spawn(illusionParams_t const *p) {
     float const duration = S_SpellDuration(p->code, p->level, false);
     cstring_t const buff = S_SpellBuffId(p->code, p->level);
@@ -97,9 +111,6 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
         unit_status_setmodifier(status, 1, &MAKE(wc3_status_modifier_t, .type = WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT, .value = p->taken - 1.0f));
     } else
         fprintf(stderr, "illusion_spawn: %.4s level %u has no BuffID, its illusion deals and takes normal damage\n", (cstring_t)&p->code, p->level);
-    /* Summon triggers are how campaign scripts discover the newly-created image: the summoner is the trigger unit
-     * and GetSummonedUnit resolves the event source. */
-    G_PublishSummonEvents(p->caster, image);
     return image;
 }
 
@@ -115,31 +126,45 @@ static bool illusion_dispelled(edict_t *ent, abilityCall_t const *call) {
     return true;
 }
 
+/* Whether `unit` is a living illusion of `hero`'s Mirror Image, told by its buff: a wand's is owned by its bearer too. */
+static bool mirror_image_of(edict_t const *unit, edict_t const *hero) {
+    if (!unit->inuse || M_IsDead(unit) || !(unit->aiflags & AI_ILLUSION) || unit->owner != hero || !unit->unit_state)
+        return false;
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *st = unit->unit_state->statuses + i;
+        if (st->level && G_AbilityCode(st->source_ability) == ID_MIRROR_IMAGE) return true;
+    }
+    return false;
+}
+
 /* Remove earlier Mirror Images cast by the same hero before spawning a fresh set (retail 1.29.2). */
-static void mirror_image_kill_previous(edict_t const *caster, uint32_t code) {
-    uint32_t const base = G_AbilityCode(code);
-    FILTER_EDICTS(u, u->inuse && !M_IsDead(u) && (u->aiflags & AI_ILLUSION) && u->owner == caster &&
-                  u->unit_state) {
-        FOR_LOOP(i, MAX_UNIT_STATUSES) {
-            heroabilitystatus_t const *st = u->unit_state->statuses + i;
-            if (st->level && G_AbilityCode(st->source_ability) == base) {
-                heroabilitystatus_t *life = unit_findstatus(u, MAKEFOURCC('B','T','L','F'));
-                if (life) {
-                    life->timestamp = MAX(1u, G_Time());
-                    life->data = 0;
-                    unit_status_invalidate_update_mask(u);
-                } else if (u->die) {
-                    u->die(u, NULL);
-                }
-                break;
-            }
+static void mirror_image_kill_previous(edict_t const *caster) {
+    FILTER_EDICTS(u, mirror_image_of(u, caster)) {
+        heroabilitystatus_t *life = unit_findstatus(u, MAKEFOURCC('B','T','L','F'));
+        if (life) {
+            life->timestamp = MAX(1u, G_Time());
+            life->data = 0;
+            unit_status_invalidate_update_mask(u);
+        } else if (u->die) {
+            u->die(u, NULL);
         }
     }
 }
 
-/* The cell centre nearest V on one axis, cells counted from the world's edge MIN; a tie goes towards TOWARD, where the
- * hero stood (1.29.2 put a spot due 64 north of the hero at 48, one 192 south at -176 and one 32 west at -16). The
- * circle's cosf and sinf miss a tie by about 1e-5, hence the tolerance. */
+/* RemoveUnit on the Blademaster takes his images along (image-spots.j, #3350): each dies there and then, without a killer,
+ * and is gone after its type's death time. One he is killed beside lives on, and a wand's illusion outlives its bearer
+ * and the unit it copies. Ours fought on for the rest of their time. */
+bool S_MirrorImagesGo(edict_t *hero) {
+    bool any = false;
+    if (!S_ResolveAbilityAlias(hero, ID_MIRROR_IMAGE).alias) return false; /* spare a dummy's removal the search */
+    FILTER_EDICTS(u, mirror_image_of(u, hero)) G_SpendUnit(u, NULL), any = true;
+    return any;
+}
+
+/* The middle of V's cell on one axis, cells counted from the world's edge MIN. On the edge of two it is the one towards
+ * TOWARD, where the hero stood: 1.29.2 put a spot due 64 north of him at 48, one 192 south at -176 and one 32 west at
+ * -16. One due 96 east came out at 80 four times and at 112 three times, which its own rounding decides. The circle's
+ * cosf and sinf miss an edge by about 1e-5, hence the tolerance. */
 static float mirror_image_snap(float v, float min, float toward) {
     float const half = MIRROR_IMAGE_CELL / 2;
     float const c = min + (floorf((v - min) / MIRROR_IMAGE_CELL - 0.5f) + 0.5f) * MIRROR_IMAGE_CELL, d = v - c;
@@ -147,14 +172,15 @@ static float mirror_image_snap(float v, float min, float toward) {
     return d < half ? c : c + MIRROR_IMAGE_CELL;
 }
 
-/* Spot I of the N an image or the hero lands on. 1.29.2 (build/retail/mirror2.j and mirror3.j: Blademasters facing 0,
- * 90 and 180, four casts each, 4 and 8 spots) spread them evenly on a circle from its top; the hero took any one. */
-static vec2_t mirror_image_spot(vec2_t const *at, uint32_t i, uint32_t n) {
+/* Spot I of the cast, which an image or the hero lands on. 1.29.2 spread them evenly round the circle, clockwise from the
+ * Blademaster's left, and he took any one (tools/parity/probes/image-circle.j: 45 casts, 3 ranks, 9 facings). Fix (#3349):
+ * ours began at the circle's top whichever way he faced. */
+static vec2_t mirror_image_spot(mirrorCast_t const *cast, uint32_t i) {
     vec2_t const min = CM_GetWorldBounds().min;
-    float const angle = (float)M_PI / 2 + 2.0f * (float)M_PI * (float)i / (float)n;
-    vec2_t const p = { at->x + MIRROR_IMAGE_SHIFT_X + cosf(angle) * MIRROR_IMAGE_RADIUS,
-                       at->y + MIRROR_IMAGE_SHIFT_Y + sinf(angle) * MIRROR_IMAGE_RADIUS };
-    return MAKE(vec2_t, mirror_image_snap(p.x, min.x, at->x), mirror_image_snap(p.y, min.y, at->y));
+    float const angle = cast->facing + (float)M_PI / 2 - 2.0f * (float)M_PI * (float)i / (float)cast->total;
+    vec2_t const p = { cast->at.x + MIRROR_IMAGE_SHIFT_X + cosf(angle) * MIRROR_IMAGE_RADIUS,
+                       cast->at.y + MIRROR_IMAGE_SHIFT_Y + sinf(angle) * MIRROR_IMAGE_RADIUS };
+    return MAKE(vec2_t, mirror_image_snap(p.x, min.x, cast->at.x), mirror_image_snap(p.y, min.y, cast->at.y));
 }
 
 static float mirror_image_speed(uint32_t code) {
@@ -162,14 +188,13 @@ static float mirror_image_speed(uint32_t code) {
     return text ? (float)atof(text) : 0.0f;
 }
 
-/* An image lands on the free spot nearest its own, found when it lands: what landed before it (the other images, the
- * Blademaster) is in the way by then, as it was not when the missiles left. It has the Blademaster's life at that moment,
- * or, when a script killed it meanwhile, `life`, what it had at the cast (mirror-hidden.j; ours made no image then). */
-static void mirror_image_land(edict_t *hero, uint32_t code, vec2_t const *loc, float life) {
+/* An image takes the free spot nearest its own and the life the Blademaster has, or, when a script killed it meanwhile,
+ * `life`, what it had at the cast (mirror-hidden.j; ours made no image then). */
+static edict_t *mirror_image_spawn(edict_t *hero, uint32_t code, vec2_t const *loc, float life) {
     uint32_t const level = S_SpellLevel(hero, code);
     vec2_t spot;
     G_FindUnitUnstuckPosition(hero, loc, &spot);
-    illusion_spawn(&MAKE(illusionParams_t, .of = hero, .caster = hero, .code = code, .level = level, .loc = spot, .dealt = S_SpellData(code, level, 2), .taken = S_SpellData(code, level, 3), .life = life));
+    return illusion_spawn(&MAKE(illusionParams_t, .of = hero, .caster = hero, .code = code, .level = level, .loc = spot, .dealt = S_SpellData(code, level, 2), .taken = S_SpellData(code, level, 3), .life = life));
 }
 
 /* What the player sees of a Blademaster changes as it vanishes and as it lands: its card, panel and Hero button. */
@@ -203,17 +228,59 @@ static void mirror_image_show(edict_t *hero, vec2_t const *loc) {
 }
 
 /* The hide's own pause is over; one of a script lasts on. */
-static void mirror_image_unpause(edict_t *hero) {
-    G_SetUnitFlag(hero, UNIT_FLAG_PAUSED,
-                  G_UnitHasFlag(hero, UNIT_FLAG_SCRIPT_PAUSED) || (hero->unit_state && hero->unit_state->pause_count));
+static void mirror_image_unpause(edict_t *unit) {
+    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED,
+                  G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) || (unit->unit_state && unit->unit_state->pause_count));
 }
 
-/* A missile reached its spot (channel origin): its image lands, or the Blademaster (goalentity) comes back. */
+/* DataD is over. 1.29.2 makes an illusion for every spot then, the Blademaster's own included, in the circle's order, each
+ * hidden at its final place, where it enters its regions (image-spots.j, #3080). Its missile will show it, and the one on
+ * the Blademaster's spot goes as he lands. Ours made each as its missile landed, and none for him.
+ * They are hidden only once all of them stand, so that no two choose the same place. */
+static void mirror_image_make(edict_t *hero, uint32_t code) {
+    edict_t *missiles[MIRROR_IMAGE_SPOTS] = { NULL }, *images[MIRROR_IMAGE_SPOTS] = { NULL };
+    FILTER_EDICTS(e, e->think == mirror_image_think && S_SpellChannelOwner(e) == hero &&
+                  G_GetChannel(e)->phase < MIRROR_IMAGE_SPOTS) missiles[G_GetChannel(e)->phase] = e;
+    FOR_LOOP(i, MIRROR_IMAGE_SPOTS) {
+        channel_t *way = missiles[i] ? G_GetChannel(missiles[i]) : NULL;
+        if (!way) continue;
+        way->phase = MIRROR_IMAGE_MADE;
+        if (!(images[i] = mirror_image_spawn(hero, code, &way->origin, (float)missiles[i]->damage))) continue;
+        way->origin = images[i]->s.origin2;
+        if (missiles[i]->goalentity == hero) way->target = images[i];
+        else missiles[i]->goalentity = images[i], way->target_spawn_time = images[i]->spawn_time;
+    }
+    FOR_LOOP(i, MIRROR_IMAGE_SPOTS) {
+        if (!images[i]) continue;
+        images[i]->s.renderfx |= RF_HIDDEN;
+        G_SetUnitFlag(images[i], UNIT_FLAG_PAUSED, true);
+    }
+    FOR_LOOP(i, MIRROR_IMAGE_SPOTS) G_UnitEnteredWorld(images[i]);
+}
+
+/* The Blademaster's missile is there: the illusion that held his place goes unheard, and he takes it. It goes with the
+ * frame, as a near one is reached in the frame it was made in and the triggers of its entering run after that. */
+static void mirror_image_return(edict_t *hero, channel_t const *way) {
+    edict_t *spare = way->target;
+    vec2_t const spot = way->origin;
+    if (spare && (spare->s.renderfx & RF_HIDDEN) && mirror_image_of(spare, hero)) G_DeferFreeEdict(spare);
+    mirror_image_unpause(hero);
+    mirror_image_show(hero, &spot);
+}
+
+/* An image's missile is there: everyone sees the image, and it is summoned by that. */
+static void mirror_image_land(edict_t *hero, edict_t *image) {
+    image->s.renderfx &= ~RF_HIDDEN;
+    mirror_image_unpause(image);
+    gi.LinkEntity(image);
+    G_PublishSummonEvents(hero, image);
+}
+
+/* A missile reached its spot (channel origin): the unit it brings (goalentity), an image or the Blademaster, stands. */
 static void mirror_image_arrive(edict_t *self) {
-    edict_t *hero = S_SpellChannelOwner(self);
-    vec2_t const spot = G_GetChannel(self)->origin;
-    if (hero && self->goalentity) mirror_image_unpause(hero), mirror_image_show(hero, &spot);
-    else if (hero) mirror_image_land(hero, self->class_id, &spot, (float)self->damage);
+    edict_t *hero = S_SpellChannelOwner(self), *unit = S_SpellChannelTarget(self);
+    if (hero && unit == hero) mirror_image_return(hero, G_GetChannel(self));
+    else if (hero && unit && !M_IsDead(unit)) mirror_image_land(hero, unit);
     G_FreeEdict(self);
 }
 
@@ -227,12 +294,13 @@ void mirror_image_think(edict_t *self) {
     edict_t *hero = S_SpellChannelOwner(self);
     float const speed = mirror_image_speed(self->class_id);
     cstring_t const art = G_AbilityEffectArt(self->class_id, WC3_EFFECT_MISSILE, 0);
-    vec2_t const spot = G_GetChannel(self)->origin;
     if (hero && G_Time() < self->freetime) return;
+    if (hero && G_GetChannel(self)->phase != MIRROR_IMAGE_MADE) mirror_image_make(hero, self->class_id);
     if (!hero || speed <= 0.0f) {
         mirror_image_arrive(self);
         return;
     }
+    vec2_t const spot = G_GetChannel(self)->origin;
     self->think = NULL;
     self->s.origin = hero->s.origin, self->s.origin2 = hero->s.origin2, self->s.player = hero->s.player;
     self->s.angle = self->facing = atan2f(spot.y - hero->s.origin2.y, spot.x - hero->s.origin2.x);
@@ -248,19 +316,21 @@ void mirror_image_think(edict_t *self) {
     SV_Physics_Toss(self);
 }
 
-/* Send one missile out to `loc`: one with nothing to wait for (no DataD, no Missilespeed) lands now. True when it
+/* Send one missile out to spot `i`: one with nothing to wait for (no DataD, no Missilespeed) lands now. True when it
  * flies. */
-static bool mirror_image_send(edict_t *hero, uint32_t code, uint32_t level, vec2_t const *loc, bool self) {
-    float const delay = MAX(0.0f, S_SpellData(code, level, 4));
-    bool const waits = delay > 0.0f || mirror_image_speed(code) > 0.0f;
-    edict_t *missile = waits ? S_SpellIdentityThinker(hero, code, self ? hero : NULL) : NULL;
+static bool mirror_image_send(edict_t *hero, mirrorCast_t const *cast, uint32_t i) {
+    float const delay = MAX(0.0f, S_SpellData(cast->code, cast->level, 4));
+    bool const waits = delay > 0.0f || mirror_image_speed(cast->code) > 0.0f, own = i == cast->own;
+    vec2_t const spot = mirror_image_spot(cast, i);
+    edict_t *missile = waits ? S_SpellIdentityThinker(hero, cast->code, own ? hero : NULL) : NULL;
     if (!missile) {
-        if (self) mirror_image_show(hero, loc);
-        else mirror_image_land(hero, code, loc, hero->health.value);
+        edict_t *image = own ? NULL : mirror_image_spawn(hero, cast->code, &spot, hero->health.value);
+        if (own) mirror_image_show(hero, &spot);
+        else if (image) G_PublishSummonEvents(hero, image);
         return false;
     }
-    missile->damage = (uint32_t)MAX(1.0f, hero->health.value); /* mirror_image_land's life; the missile hits nobody */
-    G_GetChannel(missile)->origin = *loc;
+    missile->damage = (uint32_t)MAX(1.0f, hero->health.value); /* mirror_image_spawn's life; the missile hits nobody */
+    G_GetChannel(missile)->origin = spot, G_GetChannel(missile)->phase = i;
     missile->freetime = G_Time() + (uint32_t)(delay * 1000.0f + 0.5f);
     missile->svflags |= SVF_NOCLIENT, missile->think = mirror_image_think;
     return true;
@@ -282,7 +352,7 @@ static void mirror_image_hide(edict_t *hero) {
  * by a script or in a transport; the cheap questions come first, as units ask this every frame. */
 bool S_MirrorImageHides(edict_t const *unit) {
     if (!unit || !(unit->s.renderfx & RF_HIDDEN) || !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) ||
-        !S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','O','m','i')).alias) return false;
+        !S_ResolveAbilityAlias((edict_t *)unit, ID_MIRROR_IMAGE).alias) return false;
     FILTER_EDICTS(e, e->inuse && e->goalentity == unit && S_SpellChannelOwner(e) == unit &&
                   (e->think == mirror_image_think || e->currentmove == &mirror_image_missile_move)) return true;
     return false;
@@ -298,23 +368,18 @@ bool S_MirrorImageTakesStop(edict_t *unit) {
 /* Fix (#1376): the images and the Blademaster land DataD after the effect and their missiles' flight, the Blademaster
  * hidden till then; the engine made the images at the effect, moved the hero at once and held the castbsw. */
 BZ_ABILITY_PROC(CAbilityMirrorImage) {
-    uint32_t level, total, hero_slot;
-    vec2_t at, spot;
+    mirrorCast_t cast = { 0 };
     if (msg == A_STATUS_REMOVE && illusion_dispelled(ent, call)) return true;
     if (msg != A_EXECUTE || !call || !call->item) return CAbilitySimpleSpell(ent, msg, call);
-    level = S_SpellLevel(ent, call->item->code);
-    total = MIN(15u, MAX(1u, (uint32_t)MAX(0.0f, S_SpellData(call->item->code, level, 1)))) + 1u;
+    cast.code = call->item->code, cast.level = S_SpellLevel(ent, cast.code);
+    cast.total = MIN(MIRROR_IMAGE_SPOTS - 1, MAX(1u, (uint32_t)MAX(0.0f, S_SpellData(cast.code, cast.level, 1)))) + 1u;
     /* Retail 1.29.2: Mirror Image dispels dispellable buffs/debuffs, replaces previous images,
      * and puts the real hero on a random one of the spots (mirror_image_spot). */
     S_DispelUnitMagic(ent);
-    mirror_image_kill_previous(ent, call->item->code);
-    at = ent->s.origin2, hero_slot = (uint32_t)(G_Rand() % total);
-    FOR_LOOP(i, total) {
-        spot = mirror_image_spot(&at, i, total);
-        if (i != hero_slot) mirror_image_send(ent, call->item->code, level, &spot, false);
-    }
-    spot = mirror_image_spot(&at, hero_slot, total);
-    if (mirror_image_send(ent, call->item->code, level, &spot, true)) mirror_image_hide(ent);
+    mirror_image_kill_previous(ent);
+    cast.at = ent->s.origin2, cast.facing = ent->facing, cast.own = (uint32_t)(G_Rand() % cast.total);
+    FOR_LOOP(i, cast.total) if (i != cast.own) mirror_image_send(ent, &cast, i);
+    if (mirror_image_send(ent, &cast, cast.own)) mirror_image_hide(ent);
     return true;
 }
 
@@ -322,6 +387,7 @@ BZ_ABILITY_PROC(CAbilityMirrorImage) {
  * damage dealt and DataB its damage taken; the shared cast processor checks targs (stock: friend, self). */
 BZ_ABILITY_PROC(CAbilityItemIllusion) {
     spellTarget_t const *st = call ? call->target : NULL;
+    edict_t *image;
     uint32_t level;
     vec2_t loc;
     if (msg == A_STATUS_REMOVE && illusion_dispelled(ent, call)) return true;
@@ -329,5 +395,7 @@ BZ_ABILITY_PROC(CAbilityItemIllusion) {
         return CAbilitySimpleSpell(ent, msg, call);
     level = S_SpellLevel(ent, call->item->code);
     loc = S_SummonPoint(st->entity, call->item->code, level);
-    return illusion_spawn(&MAKE(illusionParams_t, .of = st->entity, .caster = ent, .code = call->item->code, .level = level, .loc = loc, .steps_aside = true, .dealt = S_SpellData(call->item->code, level, 1), .taken = S_SpellData(call->item->code, level, 2))) != NULL;
+    image = illusion_spawn(&MAKE(illusionParams_t, .of = st->entity, .caster = ent, .code = call->item->code, .level = level, .loc = loc, .steps_aside = true, .dealt = S_SpellData(call->item->code, level, 1), .taken = S_SpellData(call->item->code, level, 2)));
+    if (image) G_PublishSummonEvents(ent, image);
+    return image != NULL;
 }
