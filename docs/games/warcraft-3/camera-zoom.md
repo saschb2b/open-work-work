@@ -100,7 +100,8 @@ player's default distance over the one `main` had set, so such a map started at 
 
 `ResetToGameCamera(0)` reads back at once too, as `SetCameraField` does; ours used to read the old values until the
 next frame. `level.camera_preferences[player].scripted` remembers a distance the script gave that player's camera
-(`G_CameraDistanceScripted` in `api_camera.h`); `ResetToGameCamera` gives it back to the player's default. The flag
+(`G_CameraDistanceScripted` in `player/camera_prefs.c`); `ResetToGameCamera` gives it back to the player's default, or
+to [each machine's own](coop-campaign.md#options-of-each-machine) on a shared co-op seat. The flag
 matters only until the player begins, so a save does not hold it: a loaded game keeps its camera
 (`wc3_save.post_load_signon_preserves_saved_camera`). `wc3_camera_main_distance.*` runs `main` for a host and a guest
 and lets both begin after it.

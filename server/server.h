@@ -332,6 +332,7 @@ bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t cons
     for (client_t *cl = svs.clients; cl < svs.clients + svs.num_clients; cl++) \
         if (cl->state == cs_spawned && cl->edict == (seat))
 bool SV_SeatShared(client_t const *cl);
+void SV_EnterClientView(client_t *cl);
 void SV_ClientView(client_t const *cl, clientViewEvent_t event);
 bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);

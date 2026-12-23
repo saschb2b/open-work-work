@@ -2256,10 +2256,10 @@ void G_RefreshResourceBar(edict_t *ent) {
      * viewers on real changes, not on every frame. Even owners without a
      * viewer feed the panels of allies holding advanced control. */
     G_MarkMultiboardPlayerDirty(ent->client->ps.number);
-
     uint32_t const player = ent->client->ps.number;
-    if (ent->client->connected || (player < MAX_PLAYERS && level.fow.players[player].recorded))
-        UI_WritePlayerConsole(ent, food_u, food_c);
+    if ((ent->client->connected || (player < MAX_PLAYERS && level.fow.players[player].recorded)) &&
+        !UI_WritePlayerConsole(ent, food_u, food_c))
+        return; /* the next frame writes the player's other machines */
 
     ent->client->resourcebar.quest_until = ent->client->quest_until;
     ent->client->resourcebar.gold        = gold;

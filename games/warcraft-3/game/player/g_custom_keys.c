@@ -6,10 +6,12 @@
  * Shortcuts is on: [rawcode] sections of units, abilities, upgrades and the Cmd* commands set eleven profile keys,
  * and a map's own edit of a key still wins, field by field. Each machine read its own file, so here, where the
  * host's game authors every card, each client sends its player's file before begin (CL_GameUserText, clc_user_text)
- * and the game keeps one set per player, forgotten at each map load. FindConfigValue asks the set of the player the
- * HUD is written for after the map's edits and before the profile files; a unit's button asks G_CustomKeyUnitText.
+ * and the game keeps one set per machine (core/machine.h), forgotten at each map load. FindConfigValue asks the set of
+ * the machine the HUD is written for after the map's edits and before the profile files; a unit's button asks
+ * G_CustomKeyUnitText. With one set per player a co-op guest's file replaced the host's on both cards (#3303).
  */
 #include "g_local.h"
+#include "core/machine.h"
 #include "hud/hud_local.h"
 
 #define CUSTOM_KEYS_ESCAPE "512" // CustomKeyInfo.txt's key code for Esc, which every Cancel button already answers
@@ -54,14 +56,14 @@ static customKeyField_t const custom_key_fields[] = {
     { "QuickCast", CUSTOM_KEY_FLAG }, /* beyond 1.29.2: the Hotkeys page's per-ability Quick Cast (g_quick_cast.c) */
 };
 
-/* One player's CustomKeys.txt, as its client sent it before begin (G_ClientUserText); forgotten at each map load, so
+/* One machine's CustomKeys.txt, as its client sent it before begin (G_ClientUserText); forgotten at each map load, so
  * the option and the file take effect at the next map, as in 1.29.2. */
 typedef struct {
     stbIniCache_t keys; /* the kept lines; empty for a file with none */
     bool on;            /* the player's Custom Keyboard Shortcuts option: its client sent a text, "" without a file */
 } customKeys_t;
 
-static customKeys_t custom_keys[MAX_PLAYERS];
+static customKeys_t custom_keys[MAX_PEERS];
 
 static customKeyField_t const *CustomKeyField(cstring_t key) {
     FOR_LOOP(i, sizeof(custom_key_fields) / sizeof(*custom_key_fields))
@@ -109,12 +111,12 @@ static void CustomKeysVisit(cstring_t section, cstring_t key, cstring_t value, v
     read->kept++;
 }
 
-/* A player's file in place of the last one (NULL forgets it and turns the option off): the lines naming a known
+/* A machine's file in place of its last one (NULL forgets it and turns the option off): the lines naming a known
  * object and key with a value the card can use are kept, the rest logged. Returns how many lines are kept. */
-uint32_t G_SetCustomKeys(uint32_t player, cstring_t text) {
+uint32_t G_SetCustomKeys(uint32_t machine, cstring_t text) {
     stbIniCache_t raw = { 0 };
     customKeysRead_t read = { .size = text ? 2 * strlen(text) + 64 : 0 };
-    customKeys_t *ck = player < MAX_PLAYERS ? &custom_keys[player] : NULL;
+    customKeys_t *ck = machine < MAX_PEERS ? &custom_keys[machine] : NULL;
     if (!ck) return 0;
     Stb_IniCacheFree(&ck->keys);
     if (!(ck->on = text != NULL) || !Stb_IniCacheLoadBuffer(&raw, text)) return 0;
@@ -133,31 +135,29 @@ uint32_t G_SetCustomKeys(uint32_t player, cstring_t text) {
 
 /* At each map load, after the map's objects are known, and at shutdown: every client sends its file again. */
 void G_ResetCustomKeys(void) {
-    FOR_LOOP(i, MAX_PLAYERS) G_SetCustomKeys(i, NULL);
+    FOR_LOOP(i, MAX_PEERS) G_SetCustomKeys(i, NULL);
 }
 
-/* The game export: the text a player's client sent before begin, its CustomKeys.txt ("" with the option on and no
+/* The game export: the text a machine sent before begin, its player's CustomKeys.txt ("" with the option on and no
  * file); a client whose option is off sends none. */
 void G_ClientUserText(edict_t *ent, cstring_t text) {
     if (!ent || !ent->client || !text) return;
     fprintf(stderr, "CustomKeys.txt: player %u, %u keys\n", (unsigned)ent->client->ps.number,
-            G_SetCustomKeys(ent->client->ps.number, text));
+            G_SetCustomKeys(G_ClientMachine(ent->client), text));
 }
 
-/* A player's value of a key, whoever asks. */
-cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key) {
-    customKeys_t const *ck = player < MAX_PLAYERS ? &custom_keys[player] : NULL;
+/* A machine's value of a key, whoever asks. */
+cstring_t G_CustomKeyValue(uint32_t machine, cstring_t section, cstring_t key) {
+    customKeys_t const *ck = machine < MAX_PEERS ? &custom_keys[machine] : NULL;
     return ck && ck->keys.source && CustomKeyField(key) ? Stb_IniCacheFind(&ck->keys, section, key) : NULL;
 }
 
-/* Whether a client's player had the option on when it began this map (the in-game Options' read-only row shows it). */
-bool G_CustomKeysOn(gameClient_t const *client) {
-    return client && client->ps.number < MAX_PLAYERS && custom_keys[client->ps.number].on;
-}
+/* Whether the client's machine had the option on when it began this map (the in-game Options' read-only row shows it). */
+bool G_CustomKeysOn(gameClient_t const *client) { return client && custom_keys[G_ClientMachine(client)].on; }
 
-/* The value for the player the HUD is written for; NULL outside HUD writing. */
+/* The value for the machine the HUD is written for; NULL outside HUD writing. */
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key) {
-    return G_CustomKeysOn(ui_current_client) ? G_CustomKeyValue(ui_current_client->ps.number, section, key) : NULL;
+    return G_CustomKeysOn(ui_current_client) ? G_CustomKeyValue(G_ClientMachine(ui_current_client), section, key) : NULL;
 }
 
 /* Whether the map edits a unit's field: its own record, else a custom unit's base's (whose edits it inherits). */

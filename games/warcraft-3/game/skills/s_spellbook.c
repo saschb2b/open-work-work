@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "core/machine.h"
 #include "../hud/hud_local.h"
 #include "../hud/command_card_refresh.h"
 #include "../world/g_day_night.h"
@@ -27,7 +28,6 @@
 #define SB_CODE MAKEFOURCC('A','s','p','b') // rawcode; Spell Book base class
 #define SB_MAX_SPELLS 11u // cells; 12 command-card slots minus Cancel at (3,2)
 #define SB_MAX_BOOKS_PER_UNIT 16u // cap; distinct owned Spell Books per unit, one per MAX_ABILITIES (a Custom Hero Line War Hero has nine)
-#define SB_CLIENT_SLOTS (sizeof(uint32_t) * CHAR_BIT) // per-view slots indexed by G_ClientViewBit
 
 typedef struct {
     uint32_t book_code;
@@ -58,7 +58,7 @@ typedef struct {
 static spellBookUnit_t *sb_units;
 static uint32_t sb_unit_count;
 static uint32_t sb_unit_cap;
-static spellBookClient_t sb_clients[SB_CLIENT_SLOTS];
+static spellBookClient_t sb_clients[MAX_PEERS]; /* by machine */
 
 /* Pure re-entrant comma-separated FOURCC reader (never uses parse_segment's static buffer). */
 static bool sb_next_fourcc(cstring_t *cursor, uint32_t *out) {
@@ -477,7 +477,7 @@ uint32_t S_SpellBookAbilityLevel(edict_t const *unit, uint32_t abilcode) {
 
 static spellBookClient_t *sb_client_state(gameClient_t const *client) {
     if (!client) return NULL;
-    return sb_clients + __builtin_ctz(G_ClientViewBit(client));
+    return sb_clients + G_ClientMachine(client);
 }
 
 void S_SpellBookClearClient(edict_t *clent) {

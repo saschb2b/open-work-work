@@ -109,8 +109,8 @@ typedef struct {
     char log_text[WC3_MESSAGE_LOG_TEXT_SIZE]; /* the Log's text, or the Messaging dialog's history (hud_log.c) */
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
-    bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
-    transmissionSubtitles_t subtitles[MAX_CLIENTS];
+    uint32_t modern; /* runtime-only: the machines (G_ClientViewBit) with the Modern HUD (ui_hud command; not saved) */
+    transmissionSubtitles_t subtitles;
     /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
      * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
      * re-authors every bar anyway, so gameClient_t and the save stay as they are. */
@@ -152,8 +152,8 @@ typedef struct {
     /* Runtime-only, by client slot: where the multiboard last written for that viewer ends (0 for none), so a board
      * that grew, shrank or went re-anchors the leaderboard below it. */
     float multiboard_bottom[MAX_CLIENTS];
-    /* Runtime-only: client slots whose timer dialogs were last written into the multiboard's layer, over the board,
-     * and the board into theirs (UI_TimerDialogsOnTop). */
+    /* Runtime-only: the machines (G_ClientViewBit) whose timer dialogs were last written into the multiboard's layer,
+     * over the board, and the board into theirs (UI_TimerDialogsOnTop). */
     uint32_t timers_on_top_clients;
     LeaderBoard_t leaderboard;
     color32_t leaderboard_default_title_color;

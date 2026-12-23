@@ -33,9 +33,9 @@ TEST(wc3_minimap_camps, a_camp_made_after_main_is_weak_and_later_creeps_add_no_l
     mmc_creep(&b7, -600.0f, 700.0f);
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 2);
-    T_ASSERT(mmcr_camp_is(650.0f, 600.0f, 1, 201, 2));
-    T_EQ(mmc_contact_at(0, 650.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP)->s.model, MMC_SMALL_MODEL);
-    T_ASSERT(mmcr_camp_is(-1700.0f / 3.0f, 1900.0f / 3.0f, 1, 201, 2));
+    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 1, 201, 2));
+    T_EQ(mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP)->s.model, MMC_SMALL_MODEL);
+    T_ASSERT(mmcr_camp_is(-600.0f, 600.0f, 1, 201, 2));
     mmc_end(&f);
 }
 
@@ -84,17 +84,18 @@ TEST(wc3_minimap_camps, a_camp_rank_survives_a_load_and_a_new_map_ranks_again) {
     mmc_creep(&b6, 600.0f, 600.0f); /* tough: 6 + 7 = 13 */
     mmc_creep(&b7, 700.0f, 600.0f);
     mmc_frame();
-    T_ASSERT(mmcr_camp_is(650.0f, 600.0f, 210, 4, 5));
+    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 210, 4, 5));
     T_ASSERT(WriteGame(filename));
     T_ASSERT(ReadGame(filename));
     mmc_frame();
-    T_ASSERT(mmcr_camp_is(650.0f, 600.0f, 210, 4, 5));
+    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 210, 4, 5));
     member = mmcr_unit_at(700.0f, 600.0f);
     T_NOT_NULL(member);
     mmc_kill(member);
     mmc_creep(&b7, 600.0f, 700.0f); /* a later creep joins: no level, no rank of its own */
     mmc_frame();
-    T_ASSERT(mmcr_camp_is(600.0f, 650.0f, 210, 4, 5)); /* the living creeps at 600,600 and 600,700 */
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 210, 4, 5));
     mmc_end(&f);
 
     mmc_begin(&f);
@@ -119,6 +120,6 @@ TEST(wc3_minimap_camps, creeps_removed_in_turn_inside_main_rank_one_camp) {
     mmc_frame();
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
-    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 210, 4, 5) || mmcr_camp_is(650.0f, 600.0f, 210, 4, 5));
+    T_ASSERT(mmcr_camp_is(600.0f, 600.0f, 210, 4, 5));
     mmc_end(&f);
 }

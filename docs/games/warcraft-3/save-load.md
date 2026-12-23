@@ -254,6 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 343 (browser 203) has `edict_t.camp_spot`, the place where the creep that began a creep's camp was made, which is
+where [the camp's minimap disc](minimap-markers.md#strategic-markers-mines-neutral-buildings-and-creep-camps) stands, and
+the camp's name in `campMemory_t` (#3254). The creep that began a camp may be dead or gone at the save, so the units could
+not tell the place. Regression: `wc3_minimap_camps.a_camps_place_outlives_its_first_creep_and_a_load`. Each game message
+also has the [machines that do not show it](coop-campaign.md#options-of-each-machine) (`messageLine_t.hidden`, #3303).
+
 Version 342 (browser 202) has a mark before `edict_t.animation_request` where a script asked for the rarest, the likeliest
 or the first of a clip's [numbered variants](unit-animation-properties.md#numbered-variants) (#3228), and the saved frame
 tells which variant plays. Regression: `wc3_clip_variants.a_save_keeps_the_variant_that_plays_and_the_draw`.
