@@ -1,0 +1,60 @@
+// Imported by ai-captain-losses.j. The answers go out as lumber: 1 for CaptainIsHome, 2 for CaptainAtGoal, 4 for
+// CaptainRetreating, 8 for CaptainInCombat and 16 for each of the group.
+globals
+    real ls_x = 0.0
+    real ls_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = CaptainGroupSize() * 16
+        if CaptainIsHome() then
+            set n = n + 1
+        endif
+        if CaptainAtGoal() then
+            set n = n + 2
+        endif
+        if CaptainRetreating() then
+            set n = n + 4
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 8
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    set ls_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set ls_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, ls_x - 500.0, ls_y + 250.0)
+    call TeleportCaptain(ls_x - 500.0, ls_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(GetLastData(), 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(ls_x - 2300.0, ls_y + 450.0)
+            elseif c == 3 then
+                call SetCaptainHome(3, ls_x - 1900.0, ls_y + 350.0)
+            elseif c == 4 then
+                call SetGroupsFlee(GetLastData() == 1)
+            elseif c == 5 then
+                call InitAssault()
+                call SetCaptainHome(3, ls_x - 500.0, ls_y + 250.0)
+                call TeleportCaptain(ls_x - 500.0, ls_y + 250.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

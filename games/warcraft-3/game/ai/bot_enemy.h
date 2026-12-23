@@ -5,6 +5,8 @@
 
 /* What a computer's script is told of its enemies (ai/g_bot_enemy.c, #2139). */
 bool G_BotIsHostile(player_t *, edict_t *);
+bool G_BotIsSeat(edict_t *); // a town hall of any kind, or a Haunted Gold Mine
+static inline int32_t G_BotUnitLevel(edict_t const *unit) { return G_UnitIsHero(unit) ? (int32_t)unit->unit_state->hero.level : G_UnitLevel(unit); }
 void G_BotStartGetEnemyBase(player_t *);
 bool G_BotWaitGetEnemyBase(player_t *);
 edict_t *G_BotGetEnemyBase(player_t *);

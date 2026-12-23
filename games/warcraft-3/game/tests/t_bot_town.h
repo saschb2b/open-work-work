@@ -168,7 +168,7 @@ static inline edict_t *bhk_base(bhkFix_t f, edict_t **mine) {
     *mine = bhk_mine(2560, 512, BHK_EXP_GOLD);
     T_ASSERT(S_UnitTypeReturnsGold(BHK_HALL));
     worker = bhk_unit(BHK_PEASANT, 640, 512, BHK_PLAYER, &bhk_peasant);
-    T_EQ(G_BotNextExpansion(f.player), 0);
+    T_EQ(G_BotNextExpansion(f.player), 1); /* the main base's mine is site 0 */
     T_EQ(G_BotExpansionMine(f.player), *mine);
     T_NULL(G_BotExpansionFoe(f.player));
     T_EQ(G_BotExpansionPeon(f.player), worker);

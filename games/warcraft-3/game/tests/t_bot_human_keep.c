@@ -28,7 +28,8 @@ TEST(wc3_bot_human_keep, set_expansion_sends_the_peasant_to_a_mine_behind_trees)
 }
 
 /* The site is taken on the mine's side: a mine walled in on every side has none, and the request is refused rather
- * than sending the Peasant to a site it cannot reach. */
+ * than sending the Peasant to a site it cannot reach. The script is told of no Peasant for it either (1.29.2): it asks
+ * SetExpansion for the one it is given, and a false there ends its whole list (#3392). */
 TEST(wc3_bot_human_keep, set_expansion_refuses_a_mine_walled_in) {
     bhkFix_t f = bhk_install();
     edict_t *mine, *worker = bhk_base(f, &mine);
@@ -42,6 +43,7 @@ TEST(wc3_bot_human_keep, set_expansion_refuses_a_mine_walled_in) {
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {BHK_ORIGIN, BHK_ORIGIN},
         .max = {BHK_ORIGIN + BHK_CELLS * BHK_CELL, BHK_ORIGIN + BHK_CELLS * BHK_CELL}));
     T_ASSERT(!CM_LineIsWalkableForRadius(&mine->s.origin2, &worker->s.origin2, worker->collision));
+    T_NULL(G_BotExpansionPeon(f.player));
     T_ASSERT(!G_BotSetExpansion(f.player, worker, BHK_HALL));
     T_EQ(worker->orders->build_project, 0u);
     bhk_restore(f);

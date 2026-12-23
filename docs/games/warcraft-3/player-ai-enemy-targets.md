@@ -77,7 +77,7 @@ Read in the code of 1.29.2's `Warcraft III.exe` (image base 0x400000), which the
 | `GetEnemyExpansion` | of each enemy with buildings within 1000 of two gold mines or more, the building at the richest one, a hall before others. Of several enemies the one with the shortest way to the attack captain. Mines and buildings that cannot be hit do not count | 0xabe460, 0xabe5c0, 0xabe3e0 |
 | `GetMegaTarget` | looked for every 10 s from `CreateCaptains` on: when the computer weighs 20 or more, and with the players who help it more than all its enemies, the hall of the first enemy by slot who weighs less than half of the computer alone | 0xabdc80, 0xabde30, 0xabeb60 |
 | `IsTowered` | two finished buildings with a weapon within 1200, the unit itself counted, of its owner and those who help him | 0xab5900, 0xab4400 |
-| `GetExpansionFoe` | the nearest unit that can be hit within 1500 of the mine, creeps too | 0xac77e0 |
+| `GetExpansionFoe` | of the units that can be hit within 1500 of [the mine](player-ai-expansion.md#which-mine-it-takes), creeps too, the one with the shortest way on foot from it | 0xac77e0 |
 
 What weighs: a unit its level in `UnitBalance`, a Hero 4 and half his level, a worker nothing. Of buildings only an
 enemy's, Guard, Cannon, Watch and Spirit Tower and Ancient Protector 3, an Orc Burrow 1, Halls of the Dead and Black
@@ -125,7 +125,7 @@ behind trees](player-ai-creep-camps.md#measured-in-1292) passed for the nearest 
 - `botEnemies_t` in `ai/bot_state.h`: the list, the nearest so far and the mega target. A running search is
   [saved](save-load.md) and goes on after the load.
 
-Tests: `games/warcraft-3/game/tests/t_bot_enemy.c` (`wc3_bot_enemy.*`).
+Tests: `games/warcraft-3/game/tests/t_bot_enemy.c` (`wc3_bot_enemy.*`), and `t_bot_expansion.c` for `GetExpansionFoe`.
 
 ## Left open
 

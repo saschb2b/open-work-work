@@ -41,13 +41,19 @@ static bool bot_ref(botSave_t *io, edict_t **ent) {
 static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     BOT_ARRAY(cap->units);
     FOR_LOOP(i, ARRAY_COUNT(cap->units)) if (!bot_ref(io, &cap->units[i]) || !cap->units[i]) return false;
+    BOT_ARRAY(cap->strays);
+    FOR_EACH_ARRAY(botStray_t, stray, cap->strays) {
+        if (!bot_ref(io, &stray->unit) || !stray->unit) return false;
+        BOT_FIELD(stray->lost);
+    }
     BOT_FIELD(cap->claimed);
     BOT_FIELD(cap->desired);
     BOT_FIELD(cap->full);
-    BOT_FIELD(cap->called);
     BOT_FIELD(cap->home_valid);
     BOT_FIELD(cap->fresh);
     BOT_FIELD(cap->apart);
+    BOT_FIELD(cap->homeward);
+    BOT_FIELD(cap->weak);
     BOT_FIELD(cap->home);
     BOT_FIELD(cap->goal);
     BOT_FIELD(cap->home_widget);
@@ -131,11 +137,15 @@ static bool bot_lists(botSave_t *io, bot_t *bot) {
 
 static bool bot_policy(botSave_t *io, bot_t *bot) {
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) if (!bot_captain(io, bot->captains + i)) return false;
+    BOT_FIELD(bot->home.at);
+    BOT_FIELD(bot->home.valid);
     BOT_FIELD(bot->stage);
     BOT_FIELD(bot->stage_valid);
     BOT_FIELD(bot->town_spot);
     BOT_FIELD(bot->town_spot_valid);
-    BOT_FIELD(bot->expansion);
+    if (!bot_unit(io, &bot->expansion.mine)) return false;
+    BOT_FIELD(bot->expansion.site);
+    BOT_FIELD(bot->expansion.until);
     if (!bot_ref(io, &bot->alliance_target) || !bot_enemies(io, &bot->enemies)) return false;
     BOT_FIELD(bot->flags);
     BOT_FIELD(bot->replacement_count);

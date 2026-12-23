@@ -1035,7 +1035,7 @@ siege when either authored attack slot uses `ATK_SIEGE`. This is data-driven and
 profile without baking race/unit rawcodes into AI code, but direct retail/native reverse engineering could reveal an
 additional unit-class or weapon-type test. Keep that classifier local to `G_BotRemoveSiege`.
 
-Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` selects and caches a free gold mine no town stands at; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at the selected mine. How a mine counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
+Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` chooses a gold mine for ten seconds; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same mine; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at it. Which mine it is, how one counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and
@@ -1104,15 +1104,14 @@ and captain milestones; detailed traces remain disabled in normal builds.
 as an engine-state query in `SleepUntilAtGoal` and `CommonSleepUntilTargetDead`; the defense captain's state does not affect
 this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than remaining registration-only state.
 
-The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
-(`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
-damage), while the captain fights 700 or more from its home and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
-power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
-times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
-event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
-and with no persistence delay ([measured](player-ai-captain-measured.md#group-retreat)). Retreat clears
-live members' combat targets and sends them toward the attack captain's `home`. It ends when the captain itself, running
-ahead of its group, is within 500 of that home, or when the script sends it out again
+With `BOT_GROUPS_FLEE` the captain weighs both sides twice a second while it fights (`G_BotCaptainWeigh` in
+`ai/g_bot_captain_odds.c`), and what it found last counts when an attack hits a member (`G_BotCaptainHit` in
+`ai/g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the damage) or when its enemy
+is lost, away from its home. The rule is [measured](player-ai-captain-measured.md#group-retreat) and read in 1.29.2's code
+([#3390](https://github.com/saschb2b/open-work-work/issues/3390)). The captain enters `BOT_CAPTAIN_RETREATING` before
+homeward orders are issued, so the next JASS event pass observes the state. Retreat clears live members' combat targets and
+sends them toward the attack captain's `home`. It ends when the captain itself, running ahead of its group, is within 500
+of that home with half of the group near it, or when the script sends it out again
 ([the captain's walk](player-ai-captain-walk.md)).
 
 An attack captain sent at a goal runs home in the frame its last enemy there dies (`G_BotCaptainLost`,
@@ -1123,16 +1122,11 @@ that is in [its fight](player-ai-captain-fight.md), which is also what `CaptainI
 A script calls `SetCaptainHome` once and `InitAssault` before each wave, so `InitAssault` keeps the home. A
 memset there once sent every retreat to map (0, 0) (#1621).
 
-The following values are deliberately `BZ_COMPAT_GUESS` because retail exposes the policy/state but not its internal
-battle-strength formula: nearby enemies are collected within 1200 world units of a captain member, Neutral Hostile
-creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); and unit
-power is authored unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one
-unit type). These constants are isolated in `g_bot_captain.c`. Do not replace the comparison with
-`CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately from `CaptainRetreating()`, proving
-they are distinct escape conditions.
+Do not replace the comparison with `CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately
+from `CaptainRetreating()`, proving they are distinct escape conditions.
 
 With this lifecycle, every `common.ai` native in the previously inventoried stock melee-AI reachable set has a callback and
-the captain-retreat query has a real state producer. Exact retail disadvantage scoring still needs direct capture.
+the captain-retreat query has a real state producer.
 
 1.29.2's retreat, its walk home after a cleared goal and its order events are measured in
 [attack captain and allied defence, measured](player-ai-captain-measured.md) (#1621, #1622, #1623).

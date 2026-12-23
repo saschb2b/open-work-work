@@ -1,0 +1,43 @@
+// Imported by ai-next-expansion.j. Each command 1 asks GetNextExpansion, GetExpansionX, GetExpansionY and GetExpansionFoe,
+// in this order. The four answers go out as gold, one after the other as the map takes them: 200000 and the number of
+// the site, 300000 and 400000 and its place with 20000 added, 500000 and the number of the foe (0 for null, 99 for one
+// without a number).
+function send takes integer kind, integer value returns nothing
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, 100000 * kind + value)
+    loop
+        exitwhen GetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD) == 0
+        call Sleep(0.05)
+    endloop
+endfunction
+
+function answer takes nothing returns nothing
+    local integer next = GetNextExpansion()
+    local integer x = GetExpansionX()
+    local integer y = GetExpansionY()
+    local unit foe = GetExpansionFoe()
+    local integer n = 0
+    if foe != null then
+        set n = GetUnitUserData(foe)
+        if n == 0 then
+            set n = 99
+        endif
+    endif
+    set foe = null
+    call send(2, next + 1)
+    call send(3, x + 20000)
+    call send(4, y + 20000)
+    call send(5, n)
+endfunction
+
+function main takes nothing returns nothing
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    loop
+        if CommandsWaiting() > 0 then
+            call PopLastCommand()
+            call answer()
+        endif
+        call Sleep(0.05)
+    endloop
+endfunction

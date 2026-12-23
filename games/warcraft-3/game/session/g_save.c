@@ -338,7 +338,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 194 counts a lit Immolation's steps from its lighting and knows the fires a script put out (native 334). */
 /* Browser version 195 has a Haunted or Entangled Mine's gold in its own count, not the covered mine's (native 335). */
 /* Browser version 196 names each effect's model and point and keeps dying art on its unit (native 336). */
-static uint32_t const save_version = 196;
+/* Browser version 197 saves a computer's home, its next mine and whom its attack captain waits for (native 337). */
+static uint32_t const save_version = 197;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -611,7 +612,8 @@ static uint32_t const save_version = 196;
 /* Version 334 adds level.fires_out and counts a lit Immolation's steps from its lighting; marks name their wave (#3216). */
 /* Version 335 has a Haunted or Entangled Mine's gold in its own count and adds mineOverlay_t.spent (#3338). */
 /* Version 336 names each effect's model and point; a dying effect is still linked, to the unit of its point (#3133). */
-static uint32_t const save_version = 336;
+/* Version 337 has botCaptain_t's strays, homeward and weak for called, bot_t.home and a computer's next mine (#3389). */
+static uint32_t const save_version = 337;
 
 #endif
 

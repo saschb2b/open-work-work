@@ -407,6 +407,7 @@ int32_t G_BotWalk(botWalk_t *walk) {
     int32_t const length = br_search(r, br_cell(r, from), br_cell(r, walk->to->s.origin2));
     br_endpoint(r, start, true);
     br_endpoint(r, goal, true);
+    walk->used = r->used;
     walk->limit = MIN(walk->limit, r->used + BR_SPARE);
     return length;
 }
