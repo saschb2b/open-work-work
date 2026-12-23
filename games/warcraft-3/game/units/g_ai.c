@@ -453,16 +453,16 @@ float G_CreepGuardMisc(cstring_t key, float fallback) {
 
 void G_CreepGuardInit(edict_t *unit) {
     if (!unit) return;
+    bool const creep = unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE;
     G_InitUnitOrders(unit);
-    unit->orders->creep_guard_enabled = unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
-        !(unit->runtime.flags & UNIT_BALANCE_BUILDING);
+    unit->orders->creep_guard_enabled = creep && !(unit->runtime.flags & UNIT_BALANCE_BUILDING);
     unit->orders->creep_guard_origin = unit->s.origin2;
     unit->orders->creep_guard_last_hit_ms = level.time;
     unit->orders->creep_guard_outside_ms = 0;
     unit->orders->creep_guard_return_retries = 0;
     unit->orders->creep_guard_retry_at_ms = 0;
     unit->orders->creep_guard_phase = CREEP_GUARD_IDLE;
-    if (unit->orders->creep_guard_enabled) G_CreepCampJoin(unit);
+    if (creep) G_CreepCampJoin(unit);
 }
 
 /* Script controls the auto-guard policy, never the player's Stop anchor.

@@ -2690,8 +2690,9 @@ struct edict_s {
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
-    /* The serial of the first creep of this creep's camp, its own for that one, 0 for a unit that never was a creep
+    /* The place in the camp and the serial of the creep that began it, 0 for a unit that never was a creep
      * (units/creep_camp.c): who sees or suffers an enemy calls its whole camp (#2267). */
+    uint8_t camp_slot;
     uint32_t creep_camp;
     wander_t *wander;
     routeCache_t *route;
@@ -3484,7 +3485,6 @@ void G_BotTraceWaits(uint32_t player);
 #define G_BOT_TRACE_WAITS(...) ((void)0)
 #endif
 bool G_BotUnitAlive(edict_t *);
-edict_t *G_BotGetCreepCamp(player_t *, int32_t, int32_t, bool);
 void G_BotPurchaseZeppelin(player_t *);
 void G_BotSetAllianceTarget(player_t *, edict_t *);
 edict_t *G_BotGetAllianceTarget(player_t *);

@@ -1,8 +1,10 @@
 #include "ai/bot_route.h"
+#include "core/g_footprint.h"
 
-/* Computer players make a short route estimate before committing a worker (#1296, #1513), and a long one to learn how far
- * on foot an enemy is (#2139).
+/* Computer players make a short route estimate before committing a worker (#1296, #1513), and a long one to learn how
+ * far on foot an enemy or a creep camp is (#2139).
  * A clear square is one step, however much ground it covers. Obstacles split it in quarters.
+ * A worker's way to a tree is one cell wide, all others two, which can shut a gap or a corner to them.
  * The worker's eventual movement and the checks on the order itself are separate. */
 #define BR_LEVELS 4 // sizes of clear squares, 64, 128, 256 and 512 world units
 #define BR_TILE (1 << (BR_LEVELS - 1)) // cells in the largest square
@@ -26,12 +28,48 @@ typedef struct {
     int32_t cost, rank;
 } brEntry_t;
 
+/* The edges of a square in the order they are tried. South and north run east, east and west run north. */
+typedef enum { BR_SOUTH, BR_EAST, BR_NORTH, BR_WEST, BR_EDGES } brSide_t;
+
 /* An edge of a square. An occupied neighbour can expose several shorter entrances on that edge. */
 typedef struct {
     point2_t at;
     int32_t level;
-    bool vertical;
+    brSide_t side;
 } brEdge_t;
+
+/* The cells round an entrance that decide whether a mover two cells wide gets in, by their offset. It stands on the
+ * entrance and the cells east, north and north-east of it. */
+#define BR_REACH 2 // cells from an entrance to the farthest one looked at
+#define BR_ROUND (2 * BR_REACH + 1) // cells a side of the square looked at
+#define BR_AT(x, y) (1u << (((y) + BR_REACH) * BR_ROUND + (x) + BR_REACH)) // one cell of it
+enum { BR_E = BR_AT(1, 0), BR_N = BR_AT(0, 1), BR_NE = BR_AT(1, 1), BR_ALL = BR_E | BR_N | BR_NE };
+
+/* What has to be clear at an entrance: all of `room`, and one of `ways` where there are any. */
+typedef struct {
+    uint32_t room, ways[3];
+} brRoom_t;
+
+/* 1.29.2 asks for less than the whole mover where it takes the rest for granted, and for a way round the corner at the
+ * end of an edge (0x8a2ed0 to 0x8a5200). */
+static brRoom_t const br_rooms[4][BR_EDGES] = {
+    /* from a square of more than one cell, */
+    { { BR_E }, { BR_ALL }, { BR_ALL }, { BR_N } },
+    /* and there to the last cell of the square it comes to. */
+    { { BR_E | BR_NE, { BR_AT(1, 2), BR_AT(-1, 0) } },
+      { BR_ALL, { BR_AT(0, -1) | BR_AT(1, -1), BR_AT(-2, 1) | BR_AT(-1, 1), BR_AT(-1, 1) | BR_AT(0, -1) } },
+      { BR_ALL, { BR_AT(-1, 0) | BR_AT(-1, 1), BR_AT(1, -2) | BR_AT(1, -1), BR_AT(1, -1) | BR_AT(-1, 0) } },
+      { BR_N | BR_NE, { BR_AT(2, 1), BR_AT(0, -1) } } },
+    /* From a single cell, */
+    { { BR_E }, { BR_E | BR_NE }, { BR_N | BR_NE }, { BR_N } },
+    /* and there to an odd cell of a larger square. */
+    { { BR_E, { BR_AT(1, -2), BR_AT(-1, 0) } },
+      { BR_E | BR_NE },
+      { BR_N | BR_NE },
+      { BR_N, { BR_AT(-2, 1), BR_AT(0, -1) } } },
+};
+/* The corners after them: south-east, north-east, north-west, south-west. */
+static brRoom_t const br_corners[BR_EDGES] = { { BR_E }, { BR_ALL }, { BR_N }, { 0 } };
 
 /* A route grid, a town's window or the whole map, and the complete footprints it is mended from: a town's return as the
  * wood search advances. In both one word holds an 8x8 tile, so all four square sizes can be tested with one mask. */
@@ -129,14 +167,19 @@ static void br_stamp(botRoutes_t *r, uint64_t *grid, edict_t const *ent) {
     }
 }
 
-/* #1296. Both endpoint rectangles include their far edge. Removing only the tree's solid
- * pixels left an adjacent tree on that edge and sent slots four and eight the wrong way. */
-static void br_endpoint(botRoutes_t *r, edict_t const *ent, bool restore) {
-    if (!ent || !ent->pathtex) return;
+/* What a thing holds of the ground: its whole path texture, a mover the path cells of its collision (0x8bc900). */
+static box2_t br_holds(edict_t const *ent) {
+    if (!ent->pathtex) return G_FootprintBox(&ent->s.origin2, ent->collision);
     pathTexTransform_t const rot = CM_GetPathTexTransform(ent);
     vec2_t const half = {rot.width * 16.0f, rot.height * 16.0f};
-    point2_t const lo = br_cell(r, Vector2_sub(&ent->s.origin2, &half));
-    point2_t const hi = br_cell(r, Vector2_add(&ent->s.origin2, &half));
+    return MAKE(box2_t, .min = Vector2_sub(&ent->s.origin2, &half), .max = Vector2_add(&ent->s.origin2, &half));
+}
+
+/* #1296. The ground under an end of the way bars nobody, whatever stands there: it is cleared for the search and put
+ * back after it. Both endpoint rectangles include their far edge. Removing only the tree's solid pixels left an
+ * adjacent tree on that edge and sent slots four and eight the wrong way. */
+static void br_endpoint(botRoutes_t *r, box2_t box, bool restore) {
+    point2_t const lo = br_cell(r, box.min), hi = br_cell(r, box.max);
     for (int32_t y = MAX(0, lo.y); y <= MIN(hi.y, r->size.y - 1); y++) {
         for (int32_t x = MAX(0, lo.x); x <= MIN(hi.x, r->size.x - 1); x++) {
             point2_t const p = {x, y};
@@ -175,7 +218,7 @@ botRoutes_t *G_BotRoutes(vec2_t center, botTown_t const *town) {
         br_stamp(r, opening && ent->targtype == TARG_TREE ? r->full : r->grid, ent);
     }
     if (town) {
-        br_endpoint(r, town->hall, false);
+        if (town->hall) br_endpoint(r, br_holds(town->hall), false);
         FOR_LOOP(tile, (BR_SIDE / BR_TILE) * (BR_SIDE / BR_TILE)) r->full[tile] |= r->grid[tile];
     }
     return r;
@@ -223,12 +266,29 @@ static int32_t br_dist(point2_t a, point2_t b, int32_t scale) {
     return (int32_t)sqrt(x * x + y * y);
 }
 
-/* A construction search needs room for a two-cell mover at the entrance. */
-static bool br_enter(botRoutes_t *r, point2_t p) {
+/* Whether all `cells` (BR_AT) round this one are free. */
+static bool br_vacant(botRoutes_t *r, point2_t p, uint32_t cells) {
+    for (; cells; cells &= cells - 1) {
+        int32_t const i = __builtin_ctz(cells);
+        point2_t const at = {p.x + i % BR_ROUND - BR_REACH, p.y + i / BR_ROUND - BR_REACH};
+        if (br_blocked(r, at, 0)) return false;
+    }
+    return true;
+}
+
+/* Whether a mover two cells wide has the room it needs at the entrance `p`. */
+static bool br_fits(botRoutes_t *r, point2_t p, brRoom_t const *need) {
+    if (!br_vacant(r, p, need->room)) return false;
+    if (!need->ways[0]) return true;
+    FOR_LOOP(i, sizeof(need->ways) / sizeof(*need->ways))
+        if (need->ways[i] && br_vacant(r, p, need->ways[i])) return true;
+    return false;
+}
+
+/* The square's point of entry is set even when the mover does not fit in there. */
+static bool br_enter(botRoutes_t *r, point2_t p, brRoom_t const *need) {
     brNode_t *n = br_node(r, p), *from = r->from;
-    if (!n) return false;
-    if (r->width == 2 && (br_blocked(r, MAKE(point2_t, p.x+1, p.y), 0) ||
-        br_blocked(r, MAKE(point2_t, p.x, p.y+1), 0) || br_blocked(r, MAKE(point2_t, p.x+1, p.y+1), 0))) return false;
+    if (!n || (r->width == 2 && !br_fits(r, p, need))) return false;
     int32_t const cost = from->cost + br_dist(from->at, n->at, BR_COST);
     if (cost < n->cost) {
         n->cost = cost;
@@ -240,15 +300,18 @@ static bool br_enter(botRoutes_t *r, point2_t p) {
 
 /* Bits 0 and 1 report whether the low and high ends respectively allow cutting the corner. */
 static uint32_t br_entrances(botRoutes_t *r, brEdge_t e) {
-    int32_t const k = e.level;
+    bool const rises = e.side == BR_EAST || e.side == BR_WEST, lone = r->from->side == 1;
+    int32_t const k = e.level, t = rises ? e.at.y : e.at.x;
     if (!br_inside(r, e.at)) return 0;
-    if (!k || !br_blocked(r, e.at, k))
-        return br_enter(r, e.at) && (k || r->from->side == 1) ? 3 : 0;
+    if (!k || !br_blocked(r, e.at, k)) {
+        bool const tight = lone ? (t & 1) && !br_blocked(r, e.at, 1) : !((t + 1) & ((1 << k) - 1));
+        return br_enter(r, e.at, &br_rooms[2 * lone + tight][e.side]) && (k || lone) ? 3 : 0;
+    }
     e.level--;
     brEdge_t high = e;
-    int32_t const t = e.vertical ? e.at.y : e.at.x, half = 1 << e.level, mid = ((t >> k) << k) + half;
+    int32_t const half = 1 << e.level, mid = ((t >> k) << k) + half;
     int32_t const low = t < mid ? t : mid - MIN(r->width, half);
-    if (e.vertical) e.at.y = low, high.at.y = MAX(t, mid);
+    if (rises) e.at.y = low, high.at.y = MAX(t, mid);
     else e.at.x = low, high.at.x = MAX(t, mid);
     uint32_t const first = br_entrances(r, e);
     return (first & 1) | (br_entrances(r, high) & 2);
@@ -261,25 +324,29 @@ static void br_expand(botRoutes_t *r) {
     int32_t const u = MIN(n->at.x, x + MAX(d - r->width, 0)), v = MIN(n->at.y, y + MAX(d - r->width, 0));
     int32_t k = 0;
     while ((1 << k) < d) k++;
-    uint32_t const south = br_entrances(r, MAKE(brEdge_t, {u,y-1}, k, false));
-    uint32_t const east = br_entrances(r, MAKE(brEdge_t, {x+d,v}, k, true));
-    uint32_t const north = br_entrances(r, MAKE(brEdge_t, {u,y+d}, k, false));
-    uint32_t const west = br_entrances(r, MAKE(brEdge_t, {x-1,v}, k, true));
-    if ((south & 2) && (east & 1)) br_enter(r, MAKE(point2_t, x+d, y-1));
-    if ((east & 2) && (north & 2)) br_enter(r, MAKE(point2_t, x+d, y+d));
-    if ((north & 1) && (west & 2)) br_enter(r, MAKE(point2_t, x-1, y+d));
-    if ((west & 1) && (south & 1)) br_enter(r, MAKE(point2_t, x-1, y-1));
+    uint32_t const south = br_entrances(r, MAKE(brEdge_t, {u,y-1}, k, BR_SOUTH));
+    uint32_t const east = br_entrances(r, MAKE(brEdge_t, {x+d,v}, k, BR_EAST));
+    uint32_t const north = br_entrances(r, MAKE(brEdge_t, {u,y+d}, k, BR_NORTH));
+    uint32_t const west = br_entrances(r, MAKE(brEdge_t, {x-1,v}, k, BR_WEST));
+    if ((south & 2) && (east & 1)) br_enter(r, MAKE(point2_t, x+d, y-1), &br_corners[0]);
+    if ((east & 2) && (north & 2)) br_enter(r, MAKE(point2_t, x+d, y+d), &br_corners[1]);
+    if ((north & 1) && (west & 2)) br_enter(r, MAKE(point2_t, x-1, y+d), &br_corners[2]);
+    if ((west & 1) && (south & 1)) br_enter(r, MAKE(point2_t, x-1, y-1), &br_corners[3]);
 }
 
 /* Each probe has its own queue and entry points. A ShiftTownSpot inside a building
- * leaves no free start square, so the first clear site in walk order keeps its priority. */
+ * leaves no free start square, so the first clear site in walk order keeps its priority.
+ * A goal nobody can stand on takes 1.29.2 all of its pops to give up; here it is known at once. */
 static int32_t br_search(botRoutes_t *r, point2_t a, point2_t b) {
     r->visit++;
     r->count = r->used = 0;
     brNode_t *start = br_node(r, a);
     r->goal = br_node(r, b);
     if (!start || start == r->goal) return br_dist(a, b, 2);
-    if (!r->goal) return -1;
+    if (!r->goal) {
+        r->used = r->limit;
+        return -1;
+    }
     start->cost = 0;
     br_push(r, MAKE(brEntry_t, .node = start));
     while (r->count && r->used++ < r->limit) {
@@ -298,9 +365,10 @@ bool G_BotSiteRoute(botRoutes_t *r, vec2_t site) {
 
 /* The hall is already absent from this search. Only the other trees obstruct a trip home. */
 int32_t G_BotTreeRoute(botRoutes_t *r, edict_t const *tree) {
-    br_endpoint(r, tree, false);
+    box2_t const box = br_holds(tree);
+    br_endpoint(r, box, false);
     int32_t const length = br_search(r, br_cell(r, tree->s.origin2), r->center);
-    br_endpoint(r, tree, true);
+    br_endpoint(r, box, true);
     return length;
 }
 
@@ -322,21 +390,23 @@ static botRoutes_t *br_world(void) {
         memset(br_map->known, 0, size.x / BR_TILE * (size.y / BR_TILE) * sizeof(bool));
     br_revision = CM_GetPathRevision();
     br_map->base = box.min;
-    br_map->width = 1;
+    br_map->width = 2;
     return br_map;
 }
 
-/* How far `walk` is on foot, in half cells of 32 world units, or -1 with no way found within its limit. What stands at
- * either end does not bar it. A unit on ground nobody can walk on, a flyer over trees, is as far as it is straight. */
+/* How far `walk` is on foot, in half cells of 32 world units, or -1 with no way found within its limit. 1.29.2 begins at
+ * the computer's end (0x7fd610) and asks for the room of a mover two cells wide (tools/parity/probes/ai-ways.j). Ours
+ * began at the other end and went through any gap, so on Twisted Meadows a camp behind trees passed for the nearest. */
 int32_t G_BotWalk(botWalk_t *walk) {
     botRoutes_t *r = br_world();
+    vec2_t const from = walk->hall ? walk->hall->s.origin2 : walk->from;
+    box2_t const start = walk->hall ? br_holds(walk->hall) : G_FootprintBox(&from, 0), goal = br_holds(walk->to);
     r->limit = walk->limit;
-    br_endpoint(r, walk->to, false);
-    br_endpoint(r, walk->hall, false);
-    int32_t const length = br_search(r, br_cell(r, walk->to->s.origin2),
-                                     br_cell(r, walk->hall ? walk->hall->s.origin2 : walk->from));
-    br_endpoint(r, walk->hall, true);
-    br_endpoint(r, walk->to, true);
+    br_endpoint(r, start, false);
+    br_endpoint(r, goal, false);
+    int32_t const length = br_search(r, br_cell(r, from), br_cell(r, walk->to->s.origin2));
+    br_endpoint(r, start, true);
+    br_endpoint(r, goal, true);
     walk->limit = MIN(walk->limit, r->used + BR_SPARE);
     return length;
 }

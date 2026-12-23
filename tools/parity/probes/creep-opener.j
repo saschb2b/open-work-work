@@ -7,6 +7,7 @@
 //   mate    as called, and 1.4 s later, at 220 life, the enemy hits the Gnoll. Sooner than 0.5 s after the call no bolt came
 //   finds   it stands at 0 and sees the enemy itself, the Gnoll stands at the last number
 //   alien   as finds, but the Gnoll belongs to the camp of another one, made first 800 west of it
+//   hut     as finds, but a Gnoll Hut of the creeps stands there, made first (#2139)
 // Whoever shall not see the enemy has an acquisition of 100. For Sleep, which wants two enemies, a second Footman stands
 // 850 west of the caster; "lone" leaves it out. What is left of a scene is removed 0.7 s before the next one.
 // Rows: spell, how, enemy, its life, the Gnoll's place | "at once" if the caster ordered the spell at that enemy within
@@ -98,7 +99,9 @@ function CO_Creeps takes nothing returns nothing
     if how == "alien" then
         set co_other = CO_Creep('ngno', co_at[co_now] - 800.0)
     endif
-    if how != "hit" then
+    if how == "hut" then
+        set co_gnoll = CO_Creep('ngnh', co_at[co_now])
+    elseif how != "hit" then
         set co_gnoll = CO_Creep('ngno', co_at[co_now])
         if how == "finds" or how == "alien" then
             call SetUnitAcquireRange(co_gnoll, 100.0)
@@ -231,6 +234,7 @@ function CO_Scenes takes nothing returns nothing
     call CO_Add("ACtb", "finds", 'Hpal', 650.0, -600.0)
     call CO_Add("ACtb", "finds", 'Hpal', 650.0, -660.0)
     call CO_Add("ACtb", "alien", 'Hpal', 650.0, -200.0)
+    call CO_Add("ACtb", "hut", 'Hpal', 650.0, -300.0)
 endfunction
 
 function Probe_Start takes nothing returns nothing

@@ -92,9 +92,9 @@ the Acolyte leaves, so one Acolyte can start building after building.
 
 ### CreepsOnMap
 
-`demo.ai` asks it before sending its Paladin assault at a creep camp and goes home when it answers false. It uses
-the predicate `GetCreepCamp` builds camps from (`G_BotCreepCandidate`: a living neutral-hostile unit that is not a
-building), so it is true exactly while `GetCreepCamp` could still find something.
+`demo.ai` asks it before sending its Paladin assault at a creep camp and goes home when it answers false. It is true while
+a living neutral-hostile unit that is not a building is left (`G_BotCreepCandidate`). `GetCreepCamp` can still answer null
+then, for [camps nobody can walk to](player-ai-creep-camps.md).
 
 ### The debug natives
 
