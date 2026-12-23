@@ -883,6 +883,8 @@ static void Cvar_InitOptions(void) {
               "1=a drag box over fighting units leaves workers out; holding Ctrl takes them too");
     Cvar_GetD("r_player_colors",  "0",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
+    Cvar_GetD("r_health_bar_colors", "0",              CVAR_ARCHIVE | CVAR_UI,
+              "what the bars over units are coloured by: 0=life (1.29.2), 1=whose unit it is, 2=the same, colour-blind safe");
     Cvar_GetD("cl_game_timer",    "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
     Cvar_GetD("cl_mine_workers",  "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,

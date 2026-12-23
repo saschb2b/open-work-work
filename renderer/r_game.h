@@ -34,6 +34,8 @@ void R_SetupTextureMatrix(void);
 
 /* A team colour index's RGB in the player's chosen palette; each game owns its palettes and the cvar choosing one. */
 color32_t R_TeamColor(uint32_t team);
+/* The colour `viewer` picked for the bar over a unit by whose it is; false for the life's own (refExport_t). */
+bool R_HealthBarColor(entityState_t const *unit, uint32_t viewer, color32_t *color);
 bool R_DrawMinimapPing(drawMinimapPing_t const *ping);
 /* Draw the game's minimap into the given UI-space rect. Each game owns its content. */
 void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain);
