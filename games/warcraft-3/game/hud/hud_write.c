@@ -23,15 +23,14 @@ static uint8_t ui_window_text[MAX_MSGLEN];
 static uint32_t ui_window_text_size;
 bool ui_window_writing;
 
-bool UI_ClientModernHud(gameClient_t const *client) {
-    return client && client->ps.number < MAX_CLIENTS && hud.client_modern[client->ps.number];
-}
+/* Whether the machine the client's HUD is written for shows the Modern HUD. Kept by player, a co-op guest's choice also
+ * laid out the host's HUD (#3303). */
+bool UI_ClientModernHud(gameClient_t const *client) { return client && hud.modern & G_ClientViewBit(client); }
 
 bool UI_SetClientModernHud(gameClient_t const *client, bool modern) {
-    if (!client || client->ps.number >= MAX_CLIENTS) return false;
-    bool changed = hud.client_modern[client->ps.number] != modern;
-    hud.client_modern[client->ps.number] = modern;
-    return changed;
+    if (!client || UI_ClientModernHud(client) == modern) return false;
+    hud.modern ^= G_ClientViewBit(client);
+    return true;
 }
 
 bool UI_IsModernHud(void) { return UI_ClientModernHud(ui_current_client); }

@@ -54,7 +54,8 @@ A gameplay transmission does not set `CLIENT_UI_CINEMATIC`. When it expires,
 the HUD restores the selected-unit portrait. [The subtitle](#the-subtitle-line) is a game text by then and fades.
 
 For gameplay, `UI_ShowTransmissionText` samples the player's `cl_subtitles` preference and
-`ForceCinematicSubtitles` override at scene start.
+`ForceCinematicSubtitles` override at scene start. The preference is each machine's own where two play one player
+([co-op campaign](coop-campaign.md#options-of-each-machine)): the line remembers which of them hide it.
 Hiding the combined speaker and dialogue line leaves the portrait, game text, chat and message log intact.
 The option still defaults to on here. The override is local to the player's HUD and is not serialized.
 

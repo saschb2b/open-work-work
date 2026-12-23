@@ -180,13 +180,14 @@ void G_ResumeGame(edict_t *ent) {
 
 /* A paused game runs no frame, and the frame writes each player's messages (G_RunFrame), so a line given while a
  * player pause holds, the pause line or chat, is written after the command that gave it: 1.29.2 showed both while
- * paused. */
+ * paused. The player whose machine gave the command waits for the next paused frame when it has two: now only that
+ * machine is written to, and the other one missed the line. */
 static void PauseWriteMessages(void) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         edict_t *ent = G_GetPlayerEntityByNumber(client->ps.number);
-        if (!client->connected || !client->presentation_dirty || !ent) continue;
-        UI_WriteDialoguePresentation(ent);
+        if (!client->connected || !client->presentation_dirty || !ent || G_ClientActingView(client) >= 0) continue;
+        FOR_CLIENT_VIEWS(client) UI_WriteDialoguePresentation(ent);
         client->presentation_dirty = false;
     }
 }

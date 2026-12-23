@@ -5,6 +5,7 @@ player_t *NAME = NAME##Context && NAME##Context->unit ? G_GetPlayerByNumber(NAME
 extern player_t *currentplayer;
 
 #include "games/warcraft-3/common/w3_regions.h"
+#include "player/camera_prefs.h"
 
 /* Every retail machine runs a native that presents to its own player (camera, interface, user control,
  * transmissions, a display query). Called in the shared context (a timer, a trigger without a player, map init or a
@@ -181,12 +182,6 @@ static void G_SyncCameraStateImmediate(gameClient_t *gc, camerasetup_t const *ta
     gc->ps.viewangles.y = target->viewangles.y;
     if (!gc->camera.rotate.active) gc->ps.viewangles.z = target->viewangles.z;
     gc->ps.vieworigin.z = gc->camera.target_height + target->z_offset;
-}
-
-/* Whether the camera's distance is the script's own, which the player's default must not replace when their client
- * begins after main() (G_ApplyClientCameraPreference, #3006). */
-static void G_CameraDistanceScripted(gameClient_t const *gc, bool scripted) {
-    level.camera_preferences[gc->ps.number].scripted = scripted;
 }
 
 /* Start a scalar field transition from the current in-flight setup for the current JASS player. */

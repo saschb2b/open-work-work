@@ -189,8 +189,9 @@ added one, toggled in Options or with `/time`. It is each player's own, on until
   Options screens. The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
   each change ([runtime flags](../../architecture/runtime.md#flags)). `/time` typed into chat (any case, alone) flips
   it for the rest of the game and is no chat: no one gets the line and no `EVENT_PLAYER_CHAT` trigger fires. The
-  checkbox stays what each game starts with. The game keeps the choice in `game_timer_clients`
-  (`hud/hud_game_timer.c`), a bit per client that is never saved, since the client sends it again before each begin.
+  checkbox stays what each game starts with. The game keeps the choice in `game_timer_machines`
+  (`hud/hud_game_timer.c`), a bit per [machine](coop-campaign.md#options-of-each-machine) that is never saved, since the
+  client sends it again before each begin.
 - **The frame.** For a player with it on, `UI_WriteConsoleBackdrop` writes one `FT_TEXT` under the clock (classic
   and Modern HUD alike): the clock strip's width (`TIME_OF_DAY_HOVER_*`, `hud_local.h`), right below its 0.06 height,
   in `ResourceBarGoldText`'s font and shadow. Turning it on or off makes `G_RefreshResourceBar` write the console

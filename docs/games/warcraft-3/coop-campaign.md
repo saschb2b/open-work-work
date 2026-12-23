@@ -18,7 +18,7 @@ would change what the script sees.
 | Host | Single Player, Campaign, a campaign, the play pop-up above Back on Local Area Network, a mission: its LAN lobby plays it as the host's campaign. Or LAN, Create Game, a map with one User player (every campaign mission; `Maps\Campaign\*.w3m` from the data), Play: a plain multiplayer game on that map |
 | Lobby | the map's rows, then one Open row on the User player's map number: team "Share Units", N/A handicap, the player's race and colour, nothing to pick |
 | Guest | LAN, the game in the list, Join: the guest takes the Share Units row (the computers fill every other row) |
-| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection, and hears its own units' replies to its clicks and orders; a chat line names who typed it |
+| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera, selection and [options](#options-of-each-machine), and hears its own units' replies to its clicks and orders; a chat line names who typed it |
 | A cinematic | the host's Escape skips it for both machines; a guest's does not, and the guest's machine alone shows "Only the host can skip the cinematic." above the bottom letterbox for a few seconds ([who skips](#who-skips-a-cinematic)) |
 | A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on, and the guest may come back to the running mission through the LAN list (Join on the game, as LAN rejoin) |
 | The next mission | the guest follows the host into it on the same player, through the loading screen, with its own camera and selection again |
@@ -87,6 +87,28 @@ to end the scene for both: a guest could skip a scene the host was watching. Now
   it (`WAITING_FOR_HOST` is the lobby's). A data set without the file shows the key, said once on stderr.
 - The cheat `cinematic stop` still ends the scene from any machine.
 
+## Options of each machine
+
+Options belong to the person at the screen, so what is chosen on one machine counts on that machine (#3303):
+
+| Choice | What each machine has of its own |
+|---|---|
+| Camera distance | where its camera starts in each mission, and what the script's `ResetToGameCamera` gives back |
+| Custom Keyboard Shortcuts, the Hotkeys page | the hotkeys, places and tips of its command card |
+| Quick Cast | whether its keys cast at once, and the area spell that waits for its key's release |
+| Elapsed game time (`/time` too), worker count over gold mines | what its screen shows |
+| Subtitles | the lines of gameplay scenes; a map that forces them shows them on both |
+| HUD | Classic or Modern |
+| Up to 24 units at once, a drag box leaves workers out | its selections |
+| [Ally Plans](ally-plans.md) | what it shows its allies and sees of theirs |
+
+The game kept all but the last by player. A client tells its choices before each begin and at each change, so the
+guest's replaced the host's as soon as the guest joined, and later whichever machine spoke last won. The guest's camera
+never started at its own distance either, since the host's begin had used up the player's one start.
+
+The two switches beside the minimap, formation movement and creep camps, are no options and still the player's: a press
+on one machine changes both.
+
 ## Data flow
 
 | Step | Where |
@@ -112,7 +134,10 @@ to end the scene for both: a guest could skip a scene the host was watching. Now
 | A snapshot's selection circles are the viewing machine's: the game marks `RF_SELECTED` (the server used to, from the player number) | `G_CustomizeEntity` in `g_main.c` |
 | The frame's view pass runs the camera, cursor, dialogue, command card, info panel and selection sync once per view, each written to its machine only (`gi.UnicastView`) | `FOR_CLIENT_VIEWS` in `g_local.h`; `G_RunClients`, `G_UpdateClientCommandCards`, `G_UpdateClientInfoPanels`, `G_UpdateClientSelections` |
 | A selection layer written with no machine acting (a death, a script) goes to the own view's machine; the others rebuild theirs in that frame's pass | `G_ViewRestLayer` from `UI_WriteEnd` in `hud/hud_write.c`; `G_SyncClientSelection` |
-| A camera change made with no machine acting is copied to every view, by group (position and transition, quick position, target/pan/turn, noise), so a script's earthquake does not move a machine's view | `G_SpreadRestCamera` in `g_views.c` |
+| A camera change made with no machine acting is copied to every view, by group (position and transition, quick position, target/pan/turn, noise), so a script's earthquake does not move a machine's view. The distance goes along only when the script set it: a pan leaves each machine its zoom, and a reset gives each its own default (#3303) | `G_SpreadRestCamera`, `G_SpreadDistance` in `g_views.c`; `G_CameraDistanceScripted` in `player/camera_prefs.c` |
+| What a machine tells of its player's choices (camera distance, CustomKeys.txt, `userinfo`, `ui_hud`) arrives in its own view, before begin as well, and is kept by machine: the place of its selection bit, which is the player's number for the host's and 28 or more for a guest's. When a machine leaves, the game forgets what the next one in its place would not mention: a CustomKeys.txt and the Modern HUD are told only when they are on | `SV_EnterClientView` in `server/sv_user.c`; `G_ClientMachine` in `core/machine.h`; `G_ForgetMachine` in `core/g_views.c`; the choices in `player/` (`camera_prefs.c`, `g_custom_keys.c`, `g_quick_cast.c`, `selection_prefs.c`) and `hud/` (`hud_game_timer.c`, `hud_mine_workers.c`, `hud_cinematic.c`, `hud_write.c`) |
+| A layer that depends on a choice (the console, the boards, the timer dialogs, the Hero and worker buttons, the messages) is written for each machine by itself. In a command only the machine that sent it is written to, and the next frame brings the others up to date. The error line under a command is one machine's, with its own end | `FOR_CLIENT_VIEWS` in the `UI_Write…` functions of `hud/`; `UI_WritePlayerConsole`; `messageLine_t.hidden`; `hud/hud_command_error.c` |
+| The end of a scene and the fade of a text are worked out once per player before the frame's view pass, which then rewrites them on every machine. In the pass only the first machine was told, so a guest kept the faded text and the speaker's portrait | `UI_RunGameTexts` in `hud/hud_cinematic.c` |
 | Escape in a cinematic from a guest's machine is refused and that view keeps the hint's end (`extraView_t.hint`); the view pass rewrites the guest's presentation when the hint ends, in that view's own turn (`G_NextView`), so the layer leaves without it (#2137) | `G_CinematicSkipRefused`, `G_CinematicSkipHint` in `player/g_cinematic_skip.c`; `G_SetViewSkipHint`, `G_ViewSkipHint` in `core/g_views.c`; `CMD_CancelCommand`, `CMD_Cancel` in `player/g_commands.c`; `WriteCinematicSkipHint` in `hud/hud_cinematic.c` |
 
 The engine stays game-neutral: a "shared seat" is any player with more than one connection; nothing in `server/`
@@ -124,7 +149,7 @@ save format is unchanged.
 
 ## What is left
 
-Nothing from #558's follow-ups (#1318 to #1322, #1391, #1392, #2137) is open. A level change typed at the console (`map`)
+Nothing from #558's follow-ups (#1318 to #1322, #1391, #1392, #2137, #3303) is open. A level change typed at the console (`map`)
 is no campaign session on LAN, as it is none alone: the campaign carries only through the mission's own
 ChangeLevel.
 
@@ -134,7 +159,8 @@ ChangeLevel.
 |---|---|
 | `games/warcraft-3/tests/test_server_shared_seat.c` | both connections get the player's unicasts and owner sounds, both machines' input reaches the one client and both snapshots carry its state, a guest leaving keeps the player, the lobby seats the guest on the host's map player |
 | `games/warcraft-3/tests/test_menu_lobby_shared.c` | the host's lobby on a one-User map (`Maps\SlotList-solo.w3m`, `tools/wc3fixturegen.py solo`) publishes the Share Units row; a two-User map gets none |
-| `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, tells its preferences before begin in it, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
+| `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, tells its camera distance, its CustomKeys.txt and its options before begin in it, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
+| `games/warcraft-3/game/tests/t_shared_options.c`, `wc3_mine_workers.each_machine_of_a_player_shows_its_own` | every choice of [the table above](#options-of-each-machine) stays its machine's, whoever speaks last; a script's pan leaves each its zoom, its distance reaches both and its reset gives each its own; a guest that left leaves nothing behind; the end of a text, a scene, an error and a line of a paused game reach the machines they are for |
 | `games/warcraft-3/tests/test_server_shared_seat_carry.c` | a level change from a running game reconnects the Share Units guest on the host's player and sends it the next map's loading screen; a player of a seat of its own is let go |
 | `games/warcraft-3/tests/test_server_shared_seat_name.c` | each view of a seat answers its connection's name; a view no machine plays, another seat's machine and a guest still loading answer none |
 | `games/warcraft-3/tests/test_server_shared_seat_sound.c` | an owner sound reaches only the view the game addressed, and both machines when it addressed none |

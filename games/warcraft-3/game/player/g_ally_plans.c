@@ -22,6 +22,7 @@
 #include "common/build_grid.h"
 #include "common/cursor.h"
 #include "common/peers.h"
+#include "core/machine.h"
 #include "hud/hud_local.h"
 #include "player/ally_plans.h"
 #include "skills/s_skills.h"
@@ -102,9 +103,7 @@ static uint32_t plans_watched; /* the slots whose cursor or next order somebody 
 
 _Static_assert(MAX_PEERS == 8 * sizeof(((edict_t *)0)->selected), "a plan for each selection bit");
 
-static uint32_t G_PlanSlot(gameClient_t const *client) { return (uint32_t)__builtin_ctz(G_ClientViewBit(client)); }
-
-static plan_t *G_ClientPlan(gameClient_t const *client) { return plans + G_PlanSlot(client); }
+static plan_t *G_ClientPlan(gameClient_t const *client) { return plans + G_ClientMachine(client); }
 
 /* The client that plays the plan's player in the game now; NULL when it takes no part, only watches, was taken out or
  * has left. */
@@ -361,7 +360,7 @@ static uint32_t G_FitPlans(planView_t *view, uint32_t size) {
 /* The BZ_GAME_DATAGRAM_PEERS section for one machine; 0 when nobody shows it anything. */
 uint32_t G_WriteAllyPlans(edict_t const *clent, uint8_t *data, uint32_t size) {
     gameClient_t *viewer = clent ? clent->client : NULL;
-    uint32_t const seen = viewer ? G_PlansSeen(G_PlanSlot(viewer)) : 0;
+    uint32_t const seen = viewer ? G_PlansSeen(G_ClientMachine(viewer)) : 0;
     uint32_t players = 0; /* whose ordered sites it sees */
 
     if (!seen) return 0;

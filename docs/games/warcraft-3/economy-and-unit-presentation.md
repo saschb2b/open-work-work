@@ -200,10 +200,11 @@ It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, which
 A worker sent elsewhere drops out at once; a dead one does not count.
 
 The client's cvar is a `CVAR_USERINFO` preference ([game timer](time-of-day.md#game-timer) has the path): the game
-keeps one bit per client (`hud_mine_workers.c`, not saved) and counts only for players who have it on. A cutscene hides
-the interface, so it takes these numbers away too until it ends. Each (mine, player) pair with workers gets a permanent
-text tag, sent with `G_SendTextTag` to that player alone, attached to the mine 210 units over its origin (just above a
-Gold Mine's roof) at height 0.03 of the viewport, larger than the 0.024 gain texts. Ids sit above `MAX_TEXTTAGS`, so
+keeps one bit per [machine](coop-campaign.md#options-of-each-machine) (`hud_mine_workers.c`, not saved) and counts only
+for those that have it on. A cutscene hides the interface, so it takes these numbers away too until it ends. Each (mine,
+machine) pair with workers gets a permanent text tag, sent with `G_UnicastTextTag` to that machine alone, attached to
+the mine 210 units over its origin (just above a Gold Mine's roof) at height 0.03 of the viewport, larger than the 0.024
+gain texts. Ids sit above `MAX_TEXTTAGS`, so
 script text tags never collide. A tag is sent only when its count changes; at 0 it is removed, so an empty mine shows
 nothing. `G_ClientBegin` resends every label. 64 labels are kept (24 players on two mines each, with room); past that
 one log line names the mine.

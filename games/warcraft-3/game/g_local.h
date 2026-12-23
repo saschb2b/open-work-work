@@ -9,6 +9,7 @@
 
 #include "common/common.h"
 #include "common/weather.h"
+#include "common/peers.h"
 #include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
@@ -832,6 +833,7 @@ typedef struct {
 /* One game message (DisplayTextToPlayer and the engine's own notices): opaque until end_time, then fading out. */
 typedef struct {
     uint32_t end_time; /* game time (ms) the fade starts; WC3_MESSAGE_PERMANENT never */
+    uint32_t hidden;   /* bit per machine (G_ClientViewBit) that had Subtitles off when this one came; it never shows it */
     uint8_t alpha;     /* opacity last authored to the client; 0 once faded, kept as a spacer until scrolled out */
     bool inuse;
     char text[1024];
@@ -2691,10 +2693,11 @@ struct edict_s {
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
-    /* The place in the camp and the serial of the creep that began it, 0 for a unit that never was a creep
-     * (units/creep_camp.c): who sees or suffers an enemy calls its whole camp (#2267). */
+    /* The place in the camp, the serial of the creep that began it, 0 for a unit that never was a creep, and where that
+     * one was made (units/creep_camp.c): a fight calls the whole camp (#2267), its minimap disc stands there (#3254). */
     uint8_t camp_slot;
     uint32_t creep_camp;
+    vec2_t camp_spot;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -3289,7 +3292,7 @@ struct level_locals {
     bool cinematic_debug_result_window; /* per-map debug latch for result-window tracing */
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
-    clientCameraPreference_t camera_preferences[MAX_PLAYERS]; /* runtime signon state, outside serialized clients */
+    clientCameraPreference_t camera_preferences[MAX_PEERS]; /* by machine (core/machine.h); runtime signon state */
     /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
      * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
     uint32_t spawn_overlaps;
@@ -3420,7 +3423,6 @@ void G_SetCameraBounds(float const bounds[8]);
 box2_t G_CameraBoundsRect(float const bounds[8]);
 box2_t G_PlayableMapBounds(void);
 void G_PublishMinimapBounds(void);
-float G_ClientCameraDefaultDistance(gameClient_t const *client);
 void G_ClearCameraTarget(gameClient_t *client, cstring_t func);
 void G_ClearCameraPan(gameClient_t *client);
 float G_CameraRotateAtTime(gameClient_t const *client, uint32_t now, vec2_t *position);
@@ -3834,10 +3836,6 @@ void G_TextTagPresentation(texttag_t *tag, bool remove);
 /* One text tag message: id names it on the client (the script's below MAX_TEXTTAGS, the game's own above), players
  * is the mask of player numbers that see it. */
 void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t players, bool remove);
-/* hud_mine_workers.c: the Gold Mine Workers labels (docs/games/warcraft-3/economy-and-unit-presentation.md). */
-void G_UpdateMineWorkerLabels(void);
-void G_ResendMineWorkerLabels(void);
-void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
@@ -4195,11 +4193,11 @@ cstring_t G_DataConfigValue(cstring_t, cstring_t);
 bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or command by this name */
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 
-/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
+/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips, by machine (custom-keys.md) */
 void G_ResetCustomKeys(void);
-uint32_t G_SetCustomKeys(uint32_t player, cstring_t text);
+uint32_t G_SetCustomKeys(uint32_t machine, cstring_t text);
 void G_ClientUserText(edict_t *ent, cstring_t text);
-cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key);
+cstring_t G_CustomKeyValue(uint32_t machine, cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
 bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
@@ -4723,7 +4721,7 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
 // g_views.c: each machine's own camera and selection on a client several machines play (issue #1318)
 #define VIEW_PASS_DONE 0xFFFFFFFFu // G_NextView's answer after the client's last view
 /* Run the statement once for each machine's view of client, that view in place and what it writes addressed to that
- * machine; once, as before, for a client one machine plays. */
+ * machine; once, as before, for a client one machine plays, and for the machine that acts while one does. */
 #define FOR_CLIENT_VIEWS(client) \
     for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
