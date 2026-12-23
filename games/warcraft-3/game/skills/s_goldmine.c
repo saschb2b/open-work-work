@@ -1114,6 +1114,10 @@ void S_MineOverlayRelease(edict_t *overlay) {
     G_InvalidateUnitShortcutsForUnit(parent);
     if (parent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(parent);
+    /* Fix (#3299): RemoveUnit baked the ground as it hid the overlay, with the mine still covered, and G_FreeEdict
+     * bakes no hidden building again. The mine stood there without its footprint, so units went through its middle
+     * and a Zeppelin over it let them out on another side than in 1.29.2 (hold-over-building.j). */
+    CM_BakeStaticObstacles();
 #ifdef WC3_DEBUG_MINING
     fprintf(stderr, "WC3_MINING restored parent=%ld id=%.4s hidden=%d paused=%d noclient=%d "
             "model=%d dead=%d gold=%u\n", (long)(parent - globals.edicts), (cstring_t)&parent->class_id,

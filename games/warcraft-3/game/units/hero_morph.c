@@ -36,8 +36,8 @@ bool G_HeroMorphSave(edict_t const *unit, heroMorph_t *out) {
 }
 
 /* The new type keeps the Hero's level, XP, learned abilities and attribute values; its permanent attribute gains take
- * the two rows' difference, so the values stay and level-ups grow from them. Its armor stays the Hero's own, and an
- * Attack a script removed comes back. A morph into a type that is no Hero keeps none of it. */
+ * the two rows' difference, so the values stay and level-ups grow from them. Its armor stays the Hero's own; an Attack a
+ * script removed comes back as any unit's does (G_FormTake). A morph into a type that is no Hero keeps none of it. */
 void G_HeroMorphTake(edict_t *unit, heroMorph_t const *in) {
     doodadHero_t *hero = &unit->unit_state->hero;
     int32_t level[3];
@@ -51,5 +51,4 @@ void G_HeroMorphTake(edict_t *unit, heroMorph_t const *in) {
     S_AuraProviderOwnershipChanged(unit);
     G_HeroApplyLevel(unit, hero->level); /* derives the attributes, the form's own strength (Robo-Goblin) and stats */
     G_ApplyPermanentArmorBonus(unit, in->armor - hero_morph_armor(unit));
-    G_ActorRestoreSkill(unit, BZ_AATK);
 }

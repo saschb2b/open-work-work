@@ -25,8 +25,9 @@ establish that a later frame still had less than 32 life. Run `tools/oww.py test
 | A Farm or a Footman that holds gold (`Agld`) | shown |
 
 `SetUnitInvulnerable(u, true)` adds `Avul` in 1.29.2 (`GetUnitAbilityLevel(u, 'Avul')` reads 1), so the two are one
-case. The game leaves the health string out for a structure that `S_UnitInvulnerable` reports. It did so for every type with
-`Agld` too, until `tools/parity/probes/info-panel-gold.j` showed the Farm's and the Footman's.
+case. Ours adds it too (#3267). The game leaves the health string out for a structure that `S_UnitInvulnerable` reports.
+It did so for every type with `Agld` too, until `tools/parity/probes/info-panel-gold.j` showed the Farm's and the
+Footman's.
 Before issue #732 an invulnerable building showed its hit points, and DotA's Circle of Power its `150000 / 150000`.
 
 ## Text too wide for the portrait

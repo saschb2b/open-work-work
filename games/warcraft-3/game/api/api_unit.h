@@ -969,10 +969,15 @@ uint32_t SetUnitExploded(jass_t *j) {
     }
     return 0;
 }
+/* 1.29.2 gives the unit Invulnerable itself, or takes it: GetUnitAbilityLevel(u, 'Avul') reads 1, a change of type drops
+ * it and UnitMakeAbilityPermanent keeps it (morph-abilities2.j, #3267). Ours set the flag alone, which read 0 and stayed. */
 uint32_t SetUnitInvulnerable(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
+    if (!whichUnit) return 0;
+    if (flag) G_ActorAddSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    else G_ActorRemoveSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
     return 0;
 }
 uint32_t PauseUnit(jass_t *j) {

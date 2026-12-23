@@ -40,15 +40,15 @@ bool G_TrainSelectedGroup(edict_t *clent, edict_t *producer, uint32_t class_id) 
 
     if (!client || !producer || !class_id) return false;
     count = G_CollectSortedProducers(client, producer, class_id, false, producers, WC3_SELECTION_MAX);
-    if (!count) return SP_TrainUnit(producer, class_id);
-    if (count == 1) return SP_TrainUnit(producers[0], class_id);
+    if (!count) return SP_TrainUnitEx(producer, class_id, PRODUCE_CLICK);
+    if (count == 1) return SP_TrainUnitEx(producers[0], class_id, PRODUCE_CLICK);
 
     FOR_LOOP(i, count) {
         bool const has_room = G_ProductionQueueCount(producers[i]) < MAX_BUILD_QUEUE;
-        if (SP_TrainUnitEx(producers[i], class_id, false)) trained++;
+        if (SP_TrainUnitEx(producers[i], class_id, PRODUCE_CLICK_QUIET)) trained++;
         else if (!best_fail && has_room) best_fail = producers[i];
     }
-    if (!trained) SP_TrainUnitEx(best_fail ? best_fail : producers[0], class_id, true);
+    if (!trained) SP_TrainUnitEx(best_fail ? best_fail : producers[0], class_id, PRODUCE_CLICK);
     return trained > 0;
 }
 
@@ -62,14 +62,14 @@ bool G_ResearchSelectedGroup(edict_t *clent, edict_t *producer, uint32_t upgrade
 
     if (!client || !producer || !upgrade_id) return false;
     count = G_CollectSortedProducers(client, producer, upgrade_id, true, producers, WC3_SELECTION_MAX);
-    if (!count) return G_QueueResearch(producer, upgrade_id);
-    if (count == 1) return G_QueueResearch(producers[0], upgrade_id);
+    if (!count) return G_QueueResearchEx(producer, upgrade_id, PRODUCE_CLICK);
+    if (count == 1) return G_QueueResearchEx(producers[0], upgrade_id, PRODUCE_CLICK);
 
     FOR_LOOP(i, count) {
         bool const has_room = G_ProductionQueueCount(producers[i]) < MAX_BUILD_QUEUE;
-        if (G_QueueResearchEx(producers[i], upgrade_id, false)) return true;
+        if (G_QueueResearchEx(producers[i], upgrade_id, PRODUCE_CLICK_QUIET)) return true;
         if (!best_fail && has_room) best_fail = producers[i];
     }
-    G_QueueResearchEx(best_fail ? best_fail : producers[0], upgrade_id, true);
+    G_QueueResearchEx(best_fail ? best_fail : producers[0], upgrade_id, PRODUCE_CLICK);
     return false;
 }
