@@ -3157,7 +3157,7 @@ TEST(wc3_time, set_day_night_models_publishes_registered_dnc_models) {
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetDayNightModels(\"Environment\\DNC\\Terrain.mdl\", \"Environment\\DNC\\Unit.mdl\")\n"
+        "  call SetDayNightModels(\"Environment\\\\DNC\\\\Terrain.mdl\", \"Environment\\\\DNC\\\\Unit.mdl\")\n"
         "endfunction\n"));
 
     T_EQ(dnc_model_index_calls, 2);
@@ -3389,7 +3389,7 @@ TEST(wc3_api, set_sky_model_publishes_registered_model) {
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetSkyModel(\"Environment\\Sky\\Sky.mdx\")\n"
+        "  call SetSkyModel(\"Environment\\\\Sky\\\\Sky.mdx\")\n"
         "endfunction\n"));
 
     T_EQ(sky_model_index_calls, 1);
@@ -3516,15 +3516,17 @@ TEST(wc3_api, direct_local_player_text_call_reaches_each_player_once) {
     T_NULL(currentplayer);
 }
 
+/* The literal's escape breaks the line. A backslash and an n that a script joins stay two characters, as in 1.29.2
+ * (tools/parity/probes/input-escape-texts.j, #3364): the message layer turned those into a line break too. */
 TEST(wc3_api, display_text_converts_escaped_newline) {
     gameClient_t *gc = &game.clients[0];
 
     level.time = 100;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\")\n"
+        "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\" + \"\\\\\" + \"n\")\n"
         "endfunction\n"));
-    T_STREQ(gc->message.lines[0].text, "First.\nSecond.");
+    T_STREQ(gc->message.lines[0].text, "First.\nSecond.\\n");
 }
 
 TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
@@ -9546,7 +9548,7 @@ TEST(wc3_api, campaign_stub_natives_accept_calls_without_crash) {
         "function main takes nothing returns nothing\n"
         "  call SetCampaignMenuRaceEx(1)\n"
         "  call DoNotSaveReplay()\n"
-        "  call SetAltMinimapIcon(\"UI\\MiniMap\\Human.blp\")\n"
+        "  call SetAltMinimapIcon(\"UI\\\\MiniMap\\\\Human.blp\")\n"
         "endfunction\n"));
 }
 

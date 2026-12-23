@@ -110,19 +110,14 @@ A point effect uses the supplied world X/Y and `CM_GetHeightAtPoint` for Z.
 Temporary effects try `birth`, then `stand`, and free when that sequence completes. If neither sequence exists, the temporary edict is freed rather than leaked indefinitely.
 
 Persistent effects try `birth`, transition to looping `stand`, and remain until `G_DestroyEffect`. Destruction
-detaches the effect and attempts `death`. If a point effect is destroyed on its creation tick and has no Death
+attempts `death`, on the unit if the effect hangs on a point of one. If a point effect is destroyed on its creation tick and has no Death
 sequence, it plays its initial Birth or Stand once and frees its edict at the end of that sequence. A repeated
 destroy leaves that playback in progress. Later destruction without Death frees the effect immediately.
 The [timed retail probe](leak-cleanup-idioms.md#same-frame-point-effects) compares the drawn art with coordinate
 readback after destruction.
 
-`G_EffectSetAttachment` turns every attachment string but `origin` into a socket name (`hand,left` becomes
-`Hand Left`) and sends it with `EF_NAMED_ATTACHMENT`, the parent's entity number in `hover_value` and the name in
-`s.name`. The renderer (`R_W3ResolveAttachmentMatrix` in `r_game.c`) puts the effect on the parent model's first
-visible attachment whose name starts with it, case-insensitively, so `Overhead` finds Footman's `OverHead Ref`.
-`overhead` also keeps its old height in the effect's own origin (the unit's radius x 2.5), which the renderer uses
-when the parent model has no such attachment or is not in the scene. Covered by `t_effect_overhead_attach.c` and
-`renderer_game.overhead_art_sits_at_the_parents_overhead_ref`.
+Which point of the unit's model the art hangs on, what the data and a script may call it and what happens where the model
+lacks it: [the point an effect hangs on](effect-attachment-points.md).
 
 ### Size and place on a unit
 
@@ -138,20 +133,10 @@ Measured in 1.29.2 for [#3109](https://github.com/saschb2b/open-work-work/issues
 - **A socket's bone turns the art.** A treasure chest on a Footman's hand or head leans with it; ours stood upright.
 
 `G_PoseAttachedEffect` (`units/effect_attach.c`) writes the unit's scale and `WC3_PositionModel`'s shift into the
-snapshot of linked art, and into the art itself when `G_DestroyEffect` takes it off. `R_W3ResolveAttachmentMatrix`
-uses the socket's whole matrix, without the parent's scale, which the art's own snapshot already has. No field of the
-snapshot or the save is new. Tests: `t_effect_unit_scale.c`, `renderer_game.socket_art_turns_and_scales_with_the_parents_bone`.
-
-Still different, with what 1.29.2 does:
-
-- Art whose `DestroyEffect` plays a Death sequence goes on walking with its unit, and takes its later scale.
-  Ours stays behind.
-- Art on `origin` sits at the model's `Origin Ref`, which is 64 below a Gryphon Rider's origin, 73 below a Zeppelin's
-  and up to 45 above a building's. Ours sits at the unit's own origin.
-- A script's socket name ends at its first comma and its words count in any order: `hand,left` is `hand`, the first
-  hand in the file (a Footman's right), `left hand` is the left one. A name the model lacks, like `weapon` or `nosuch`
-  on a Farm, takes the model's first socket (`Overhead Ref`). The data's `Targetattach=hand,left` does mean the left.
-- `AddSpecialEffectTarget` on an item shows nothing, at `origin` and `overhead`.
+snapshot of linked art, and into the art itself when `G_DestroyEffect` ends art on no named point.
+`R_W3ResolveAttachmentMatrix` uses the socket's whole matrix, without the parent's scale, which the art's own snapshot
+already has. No field of the snapshot or the save is new. Tests: `t_effect_unit_scale.c`,
+`renderer_game.socket_art_turns_and_scales_with_the_parents_bone`.
 
 ### Buff target art
 
@@ -475,7 +460,6 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- attachment points beyond the first case-insensitive prefix match (`g_effects.c`);
 - playback of `EffectSound` and `EffectSoundLooped` is covered in [Ability Effect Sounds](ability-effect-sounds.md);
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
 - Earthquake `Oeq4`/`Final Area` semantics, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;

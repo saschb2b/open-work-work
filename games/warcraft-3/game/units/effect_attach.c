@@ -40,7 +40,7 @@ vec3_t G_UnitDrawPlace(edict_t const *unit) {
  * Art on the origin also stood half a cell north-east of a unit with an even footprint: the client draws that unit's
  * model on its footprint's centre (WC3_PositionModel) and cannot tell whose art this is. */
 void G_PoseAttachedEffect(edict_t const *effect, entityState_t *state) {
-    edict_t const *unit = effect->goalentity;
+    edict_t const *unit = G_EffectWearer(effect);
     if (!G_UnitHasFlag(effect, UNIT_FLAG_SPECIAL_EFFECT) || effect->movetype != MOVETYPE_LINK || !unit) return;
     state->scale = unit->s.scale;
     unit_draw_place(unit, &state->origin);

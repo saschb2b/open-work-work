@@ -54,6 +54,8 @@ void R_SetupEnvironmentLighting(void);
 /* Advance the frame of each RF_FRAME_CLOCK scene entity from its two server samples to the frame it shows at
  * viewdef->lerpfrac; the game's renderer knows the model's sequences. */
 void R_AdvanceFrameClocks(viewDef_t *viewdef);
+/* Set RF_HIDDEN on scene entities named to a point of their parent's model that the model does not have. */
+void R_HideUnplacedArt(viewDef_t *viewdef);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
 /* Update tr.shader_default lighting for a ground splat (e.g. building ubersplat) at origin/radius. */
 void R_SetSplatLighting(vec3_t const *origin, float radius);

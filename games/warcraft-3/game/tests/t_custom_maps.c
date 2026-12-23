@@ -113,7 +113,7 @@ TEST(wc3_custom_maps, multiboard_sets_every_item_at_once) {
         "    call MultiboardSetColumnCount(mb, 2)\n"
         "    call MultiboardSetItemsValue(mb, \"0\")\n"
         "    call MultiboardSetItemsValueColor(mb, 255, 204, 0, 255)\n"
-        "    call MultiboardSetItemsIcon(mb, \"ReplaceableTextures\\CommandButtons\\BTNFootman.blp\")\n"
+        "    call MultiboardSetItemsIcon(mb, \"ReplaceableTextures\\\\CommandButtons\\\\BTNFootman.blp\")\n"
         "    call MultiboardSetItemsValue(null, \"1\")\n"
         "endfunction\n"));
     board = &level.multiboards[0];

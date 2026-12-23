@@ -1,6 +1,7 @@
 #include "games/warcraft-3/common/effect_rotation.h"
 #include "jass/jass.h"
 #include "script/effect_handle.h"
+#include "units/effect_draw.h"
 
 uint32_t AddWeatherEffect(jass_t *j) {
     box2_t const *where = jass_checkhandle(j, 1, "rect");
@@ -50,13 +51,19 @@ uint32_t AddSpecialEffectLoc(jass_t *j) {
     vec2_t const *where = jass_checkhandle(j, 2, "location");
     return JassPointEffect(j, modelName, where);
 }
+/* 1.29.2 makes nothing for a name without a word. On an item or a destructable it makes an effect that shows nothing,
+ * whatever points the model has (#3135, input-effect-points.j). Both used to show at the widget's origin. */
+static uint32_t JassWidgetEffect(jass_t *j, cstring_t model, edict_t *widget, cstring_t where) {
+    if (!model || !widget || !where || !where[strspn(where, " ")]) return JassPushEffect(j, NULL);
+    edict_t *effect = G_SpawnModelEffect(widget->svflags & SVF_MONSTER ? model : "", NULL, widget, NULL, false);
+    if (effect) G_HangEffect(effect, where, SOCKET_SCRIPT);
+    return JassPushEffect(j, effect);
+}
 uint32_t AddSpecialEffectTarget(jass_t *j) {
     cstring_t modelName = jass_checkstring(j, 1);
     edict_t *targetWidget = jass_checkhandle(j, 2, "widget");
     cstring_t attachPointName = jass_checkstring(j, 3);
-    return JassPushEffect(j, targetWidget
-        ? G_SpawnModelEffect(modelName, NULL, targetWidget, attachPointName, false)
-        : NULL);
+    return JassWidgetEffect(j, modelName, targetWidget, attachPointName);
 }
 static scriptEffect_t *JassEffectHandle(jass_t *j) {
     handle_t value = jass_checkhandle(j, 1, "effect");
@@ -92,7 +99,7 @@ uint32_t AddSpellEffectTargetById(jass_t *j) {
     edict_t *targetWidget = jass_checkhandle(j, 3, "widget");
     cstring_t attachPoint = jass_checkstring(j, 4);
     if (!abilityId || !targetWidget || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
-    return JassPushEffect(j, G_SpawnAbilityEffectTarget(abilityId, type, 0, targetWidget, attachPoint, false));
+    return JassWidgetEffect(j, G_AbilityEffectArt(abilityId, type, 0), targetWidget, attachPoint);
 }
 uint32_t GetAbilityEffectById(jass_t *j) {
     uint32_t abilityId = (uint32_t)jass_checkinteger(j, 1);

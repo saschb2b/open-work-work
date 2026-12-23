@@ -8,6 +8,7 @@
 #include "script/handle_ids.h"
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
+#include "session/save_strings.h"
 #include "units/hero_names.h"
 #include "units/script_clip.h"
 #include "units/unit_model.h"
@@ -336,7 +337,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 193 saves each creep's place in its camp (native 333). */
 /* Browser version 194 counts a lit Immolation's steps from its lighting and knows the fires a script put out (native 334). */
 /* Browser version 195 has a Haunted or Entangled Mine's gold in its own count, not the covered mine's (native 335). */
-static uint32_t const save_version = 195;
+/* Browser version 196 names each effect's model and point and keeps dying art on its unit (native 336). */
+static uint32_t const save_version = 196;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -608,20 +610,20 @@ static uint32_t const save_version = 195;
 /* Version 333 adds edict_t.camp_slot: a creep's place in its camp, whose first living creep leads it (#2139). */
 /* Version 334 adds level.fires_out and counts a lit Immolation's steps from its lighting; marks name their wave (#3216). */
 /* Version 335 has a Haunted or Entangled Mine's gold in its own count and adds mineOverlay_t.spent (#3338). */
-static uint32_t const save_version = 335;
+/* Version 336 names each effect's model and point; a dying effect is still linked, to the unit of its point (#3133). */
+static uint32_t const save_version = 336;
 
 #endif
 
 #define SAVE_STREAM_BUFFER (1u << 20) // bytes; save files are several MB of field writes, so a large stdio buffer avoids per-4 KB syscalls
-#define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
 #define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
 #define MAX_SAVE_TERRAIN_PATHS (1u << 22) // cells; corrupt-save bound only; a 480x480-tile map has 1920x1920 cells
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
-/* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
- * survives a save as a signed offset from a fixed symbol in the same data segment. */
-/* Keep the move anchor in initialized data beside the authored moves, not beyond large pool BSS. */
+/* F_MMOVE anchor: umove_t are file-scope statics, so a move survives a save as its address less this one's, as numbers:
+ * GCC 15's sanitizer takes a pointer walked on from the anchor for a part of it, and reading the move for a read past
+ * its end (#3117). Kept in initialized data beside the authored moves, not beyond large pool BSS. */
 static umove_t umove_reloc = { .animation = "save anchor" };
 
 #ifdef __EMSCRIPTEN__
@@ -1854,8 +1856,6 @@ static bool WriteJassBytes(void *context, void *data, uint32_t size) { return Sa
 static bool ReadJassBytes(void *context, void *data, uint32_t size) { return LoadBytes(context, data, size); }
 static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base);
 static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base);
-static bool WriteString(FILE *f, cstring_t text);
-static bool ReadString(FILE *f, string_t *text);
 static uint32_t ActiveEventCount(void);
 
 static uint32_t SaveHash(uint32_t hash, void const *data, size_t size) {
@@ -2258,28 +2258,6 @@ handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     return JassListHandle(domain, id);
 }
 
-static bool WriteString(FILE *f, cstring_t text) {
-    size_t size = text ? strlen(text) + 1 : 0;
-    uint32_t len;
-
-    if (size > MAX_SAVE_STRING) return false;
-    len = (uint32_t)size;
-    return SaveBytes(f, &len, sizeof(len)) && (!len || SaveBytes(f, text, len));
-}
-
-static bool ReadString(FILE *f, string_t *text) {
-    uint32_t len;
-    string_t value = NULL;
-
-    if (!LoadBytes(f, &len, sizeof(len)) || len > MAX_SAVE_STRING) return false;
-    if (len) {
-        value = malloc(len);
-        if (!value || !LoadBytes(f, value, len) || value[len - 1]) { free(value); return false; }
-    }
-    free(*text); *text = value;
-    return true;
-}
-
 static bool WriteField1(field_t const *field, uint8_t *base) {
     uint32_t count = field->count_ofs != UINT32_MAX ? *(uint32_t *)(base + field->count_ofs) :
         field->array_size ? field->array_size : 1;
@@ -2326,7 +2304,7 @@ static bool WriteField1(field_t const *field, uint8_t *base) {
             }
             *(int32_t *)p = (int32_t)offset;
 #else
-            *(int *)p = (int)((uint8_t const *)move - (uint8_t const *)&umove_reloc);
+            *(int *)p = (int)((intptr_t)(uintptr_t)move - (intptr_t)(uintptr_t)&umove_reloc);
             *(uint32_t *)((uint8_t *)p + 4) = SaveHash(0, move->animation, strlen(move->animation) + 1);
 #endif
             break;
@@ -2433,7 +2411,7 @@ static bool ReadField(FILE *f, field_t const *field, uint8_t *base) {
 #else
             uint32_t hash = *(uint32_t *)((uint8_t *)p + 4);
 #endif
-            umove_t *move = (umove_t *)((uint8_t *)&umove_reloc + index);
+            umove_t *move = (umove_t *)((uintptr_t)&umove_reloc + (uintptr_t)(intptr_t)index);
             if (!index && !hash) { *(umove_t **)p = NULL; break; }
             /* Reject a save written by a different build before dereferencing the move. */
             if (index < -UMOVE_RELOC_RANGE || index > UMOVE_RELOC_RANGE || (uintptr_t)move % _Alignof(umove_t) ||
@@ -3272,6 +3250,7 @@ bool WriteGame(cstring_t filename) {
         }
     }
     if (!WritePools(f)) { fprintf(stderr, "WC3 SaveGame: failed at lifecycle pools\n"); goto done; }
+    if (!G_WriteEffectMedia(f)) { fprintf(stderr, "WC3 SaveGame: failed at effect models\n"); goto done; }
     /* After edicts: the unit and item handles in variables and hashtables call G_LoadJassHandle, which
      * requires restored inuse bits. SV_Map runs main() first, so a pre-edict
      * resolve would see baseline slots and drop script-created units. */
@@ -3470,6 +3449,7 @@ bool ReadGame(cstring_t filename) {
         }
     }
     if (!ReadPools(f)) { fprintf(stderr, "WC3 LoadGame: failed at lifecycle pools\n"); goto failed_entities; }
+    if (!G_ReadEffectMedia(f)) { fprintf(stderr, "WC3 LoadGame: failed at effect models\n"); goto failed_entities; }
     /* Unit and item handles resolve here, after edict inuse is restored.
      * Sound-handle presentation state is part of the VM-owned handle payload;
      * the snapshot version rejects older layouts before reconstruction. */

@@ -1,0 +1,8 @@
+# What texts draw for a script's escapes: messages, floating texts, a multiboard with a timer window, a dialog, a quest.
+wait 2
+move 500 300
+console s1; wait 1; shot 1-messages; wait 20
+console s2; wait 1; shot 2-tags
+console s3; wait 2; shot 3-boards
+console s5; wait 1; key F9; wait 2; shot 5-quest; key F9; wait 1
+console s4; wait 1; shot 4-dialog; wait 1

@@ -1,0 +1,5 @@
+# The script of input-effect-words.j at 1024x768.
+wait 2
+move 900 40
+console s1; wait 2.5; shot s1a
+console s2; wait 3; shot s2a; wait 1.5; shot s2b

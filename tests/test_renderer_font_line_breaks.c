@@ -46,3 +46,11 @@ TEST(renderer_font_line_breaks, cr_does_not_count_toward_word_wrap) {
     T_FEQ(lb_size("A A\r\nB", DRAW_WORD_WRAP, width).y, lb_size("A A\nB", DRAW_WORD_WRAP, width).y, 0.000001f);
     T_FEQ(lb_size("A A\rB", DRAW_WORD_WRAP, width).y, lb_size("A A\nB", DRAW_WORD_WRAP, width).y, 0.000001f);
 }
+
+/* A script's "\t", "\b" and "\f" (#3364): 1.29.2 draws "AB" for each (tools/parity/probes/input-escape-texts.j). */
+TEST(renderer_font_line_breaks, other_control_characters_take_no_room) {
+    fb_setup();
+    lb_same("A\tB", "AB");
+    lb_same("A\bB", "AB");
+    lb_same("A\f\fB", "AB");
+}

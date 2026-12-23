@@ -5,7 +5,7 @@
 #include "games/warcraft-3/common/effect_rotation.h"
 #include "r_lightning.h"
 #include "r_peer_cursor.h"
-#include "mdx/r_mdx.h"
+#include "r_socket.h"
 #include "w3m/r_war3map.h"
 #include "r_weather.h"
 #include "common/stb_slk.h"
@@ -1646,79 +1646,6 @@ static uint32_t R_W3ViewMatrixSceneIndex(renderEntity_t const *entity) {
     if (index >= wc3_view_matrices.num_entities || index >= MAX_GAME_ENTITIES)
         return UINT32_MAX;
     return (uint32_t)index;
-}
-
-/* Scene slot of each entity number, so an attached effect finds its parent unit without scanning the scene:
- * a scan per attachment per pass was O(attachments x entities). Built once per scene array and render time;
- * the first slot with a number wins, as the scan's did. A hit is re-checked against the live array, and a
- * stale index (other array, other time, moved entity) is rebuilt once before reporting a miss. */
-static struct {
-    renderEntity_t const *scene;
-    uint32_t count, time;
-    uint16_t epoch;
-    uint16_t number_epoch[MAX_GAME_ENTITIES];
-    uint16_t number_slot[MAX_GAME_ENTITIES];
-} wc3_scene_numbers;
-
-static renderEntity_t const *R_W3SceneEntityByNumber(uint32_t number) {
-    renderEntity_t const *scene = tr.viewDef.entities;
-    uint32_t const count = MIN(tr.viewDef.num_entities, (uint32_t)MAX_GAME_ENTITIES);
-    if (!scene || number >= MAX_GAME_ENTITIES) return NULL;
-    FOR_LOOP(pass, 2) {
-        bool const current = wc3_scene_numbers.scene == scene && wc3_scene_numbers.count == count &&
-                             wc3_scene_numbers.time == tr.viewDef.time;
-        if (current && wc3_scene_numbers.number_epoch[number] == wc3_scene_numbers.epoch) {
-            renderEntity_t const *hit = scene + wc3_scene_numbers.number_slot[number];
-            if (hit->number == number) return hit;
-        } else if (current) {
-            return NULL;
-        }
-        if (pass) break;
-        if (++wc3_scene_numbers.epoch == 0) {
-            memset(wc3_scene_numbers.number_epoch, 0, sizeof(wc3_scene_numbers.number_epoch));
-            wc3_scene_numbers.epoch = 1;
-        }
-        wc3_scene_numbers.scene = scene;
-        wc3_scene_numbers.count = count;
-        wc3_scene_numbers.time = tr.viewDef.time;
-        FOR_LOOP(i, count) {
-            uint32_t const n = scene[i].number;
-            if (n >= MAX_GAME_ENTITIES || wc3_scene_numbers.number_epoch[n] == wc3_scene_numbers.epoch) continue;
-            wc3_scene_numbers.number_epoch[n] = wc3_scene_numbers.epoch;
-            wc3_scene_numbers.number_slot[n] = (uint16_t)i;
-        }
-    }
-    return NULL;
-}
-
-static bool R_W3ResolveAttachmentMatrix(renderEntity_t const *entity, mat4_t *matrix) {
-    renderEntity_t const *parent;
-    mdxAttachmentPosition_t attachments[1];
-    mat4_t parent_matrix;
-    uint32_t count;
-    if (!entity || !entity->attachment_entity || !entity->attachment_name || !*entity->attachment_name)
-        return false;
-    parent = R_W3SceneEntityByNumber(entity->attachment_entity);
-    if (!parent || !parent->model || parent->model->modeltype != ID_MDLX || !parent->model->mdx)
-        return false;
-    R_GetEntityMatrix(parent, &parent_matrix);
-    /* Only the first visible match is used; its node chain is all that gets evaluated, in the parent's own pose: what
-     * hangs on a tower's head turns with it (r_mdx_aim.c). */
-    mdxAnimationTimeScope_t scope;
-    MDLX_PushEntityAnimationTime(parent, &scope);
-    count = MDLX_CollectAttachmentPositionsWithPose(parent->model->mdx, &parent_matrix,
-        parent->frame, parent->oldframe, entity->attachment_name, attachments,
-        sizeof(attachments) / sizeof(attachments[0]), 0);
-    MDLX_PopEntityAnimationTime(&scope);
-    if (!count) return false;
-    /* Fix (#3109): the art took the parent's heading alone and stood upright in a raised hand. 1.29.2 turns and
-     * scales it with the socket's bone. The entity's own scale already is the parent's (G_PoseAttachedEffect), so
-     * the parent's leaves the socket's axes first. */
-    float const scale = parent->scale > 0.0f ? entity->scale / parent->scale : 1.0f;
-    *matrix = attachments[0].transform;
-    FOR_LOOP(i, 3) *(vec3_t *)matrix->m[i] = Vector3_scale((vec3_t *)matrix->m[i], scale);
-    *(vec3_t *)matrix->m[3] = attachments[0].origin;
-    return true;
 }
 
 #ifdef BZ_TESTS

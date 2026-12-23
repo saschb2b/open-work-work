@@ -545,23 +545,6 @@ jassModule_t jass_operators[] = {
  * String utilities
  * ========================================================================= */
 
-void removeDoubleBackslashes(string_t str) {
-    size_t len = strlen(str);
-    size_t j = 0;
-    for (size_t i = 0; i < len; i++) {
-        if (str[i] == '\\' && str[i + 1] == '"') {
-            str[j++] = '"';
-            i++;
-            continue;
-        }
-        str[j++] = str[i];
-        if (str[i] == '\\' && str[i + 1] == '\\') {
-            i++;
-        }
-    }
-    str[j] = '\0';
-}
-
 bool is_integer(cstring_t tok) {
     string_t endptr;
     if (!tok || !*tok) return false;
@@ -2150,7 +2133,6 @@ uint32_t jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len) {
     JASS_ADD_STACK(j, var, jasstype_string);
     jass_store_value(var, value, len+1);
     ((string_t)var->value)[len] = '\0';
-    removeDoubleBackslashes(var->value);
     return 1;
 }
 

@@ -210,10 +210,11 @@ retry:
         else
             g->xadvance /= k;
     }
-    if (idx == 0) {
-        /* make tab and newline glyphs invisible */
-        set->glyphs['\t'].x1 = set->glyphs['\t'].x0;
-        set->glyphs['\n'].x1 = set->glyphs['\n'].x0;
+    /* 1.29.2 draws a tab, a backspace or a form feed not at all and leaves it no room (input-escape-texts.j, #3364): a
+     * tab took a blank's room here and the others drew the font's box for a missing glyph. */
+    for (int i = 0; idx == 0 && i < ' '; i++) {
+        set->glyphs[i].x1 = set->glyphs[i].x0, set->glyphs[i].xadvance = 0.0f;
+        set->ink[i][0] = set->ink[i][1] = 0.0f;
     }
 
     /* Stem darkening, as FreeType, Skia and DirectWrite do for small text: an anti-aliased stem under a pixel wide

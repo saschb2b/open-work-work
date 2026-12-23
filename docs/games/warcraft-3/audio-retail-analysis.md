@@ -152,6 +152,14 @@ The authored flag-name table at `6fab7c50` maps:
 | DUPUSERNAMEPREEMPT | 0x100 | 0x800 |
 | IGNOREUSERNAME | 0x8000 | 0x8000 |
 
+1.29.2 has the same table at 0xe911c8, with 18 words (`SCALEPRIORITY`, `NOECHODELAY`, `RANDOMPITCH`, `ZOOMEDINONLY`,
+`DYNAMICOCCLUSION`, `INGAMEONLY`, `CINEMATICSONLY` and `DONOTATTENUATE2D` beside the ten above). Its reader (0x5bfb00)
+ends a word at a blank or a comma, never at a `|`, and compares it whatever its case. So the 2437 `DialogSounds.slk`
+rows with `CHANNELFULLPREEMPT|LISTFULLPREEMPT` as one word set neither flag, and `LOOPING` in a sound row is no flag
+either. `G_SoundRowFlags` (`g_sound.c`) reads them so and logs any word that is in no stock row
+([#2927](https://github.com/saschb2b/open-work-work/issues/2927)). Behind a blank the stock rows have only `RANDOMPITCH`
+and `DYNAMICOCCLUSION`, which nothing here uses yet. Test: `wc3_sound_bus.*`.
+
 FootmanWhat in the local ROC UnitAckSounds table has priority 1000, channel 1,
 and `WANT3D,NODUPEUSERNAMES,CHANNELFULLPREEMPT,RANDOMPITCH`. Channel 1's default
 cap is **three**, not one. The combination matters; a global one-bark gate is not

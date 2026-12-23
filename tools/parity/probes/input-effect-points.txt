@@ -1,0 +1,8 @@
+# The script of input-effect-points.j at 1024x768.
+wait 2
+move 900 40
+console s1; wait 3; shot s1a
+console s2; wait 2; shot s2a
+console s3; wait 5; shot s3a; wait 0.6; shot s3b
+console s4; wait 2; shot s4a
+console s5; wait 0.25; shot s5a; wait 0.6; shot s5b; wait 0.8; shot s5c

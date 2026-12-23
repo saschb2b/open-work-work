@@ -12,6 +12,7 @@
  */
 #include "world/effect_sight.h"
 #include "g_minimap_markers.h"
+#include "units/effect_draw.h"
 #include "units/stock.h"
 
 bool G_SnapshotCanSeePoint(uint32_t player, vec3_t const *point) {
@@ -36,8 +37,13 @@ bool G_LightningInDatagram(uint32_t player, gLightning_t const *beam) {
 
 bool G_EffectInSnapshot(uint32_t player, edict_t const *effect) {
     if (effect->status_effect_code == WC3_EFFECT_SHOP_PATRON_ARROW && !G_ShopArrowInView(player, effect)) return false;
-    if (effect->goalentity && effect->movetype == MOVETYPE_LINK)
-        return G_SnapshotCanSeeEntity(player, effect->goalentity);
+    /* A unit that a script, a mine or a Zeppelin hides takes its art along, and so does one that is gone: the hidden
+     * unit's own player still had the art, which stood on the ground alone. 1.29.2 shows none (#3133,
+     * input-effect-points.j, stage s5). */
+    if (effect->movetype == MOVETYPE_LINK) {
+        edict_t const *wearer = G_EffectWearer(effect);
+        return !S_UnitIsHiddenFromPlayer(wearer, player) && G_SnapshotCanSeeEntity(player, wearer);
+    }
     /* A coin of a kill bounty is its recipient's, as the bounty text is (m_unit.c, hud_resource_text.c). */
     if (player >= MAX_PLAYERS || (effect->svflags & SVF_OWNER_ONLY))
         return G_FowPlayerCanSeeEntity(player, effect);
