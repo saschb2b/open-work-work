@@ -16,8 +16,8 @@ A creep with such a spell orders it at once at the enemy in question. Out of ran
 | A creep of its camp is hit while it fights already | the one that hit the mate |
 | It sees an enemy itself | that one, only if it is a Hero and another creep of its camp is near |
 
-Near means within `[Misc] CreepCallForHelp` (600) to the caster's edge. The mate may be paused, unarmed or busy with
-another enemy. The mates a sighting calls have their turn before the creep that saw the enemy, and the victim of a
+Near means within `[Misc] CreepCallForHelp` (600) to the caster's edge. The mate may be paused, unarmed, a building or
+busy with another enemy. The mates a sighting calls have their turn before the creep that saw the enemy, and the victim of a
 hit before its mates.
 
 A moment that passes is gone. A creep whose spell was not ready, or that had no enemy to its liking, throws nothing until
@@ -52,7 +52,7 @@ build/bin/maptool -jassgen build/flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mp
 python3 tools/oww.py parity tools/parity/probes/creep-opener.j --stock "$PWD/build/gen.w3x" --record --timeout 240
 ```
 
-57 of 64 rows agree in both engines. The others are ordinary turns after a hit (#3255). 1.29.2's creeps ordered Ensnare
+58 of 65 rows agree in both engines. The others are ordinary turns after a hit (#3255). 1.29.2's creeps ordered Ensnare
 within 0.7 s of the hit, ours later or not at all. Ours cast Cripple, Hex, Entangling Roots and in some runs Polymorph
 there, and 1.29.2's never did. `BZ_COMPAT_GUESS`: Siphon Mana (`AHdr`) follows its sibling Drain Life.
 

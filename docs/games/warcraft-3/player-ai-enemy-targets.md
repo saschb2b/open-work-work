@@ -83,10 +83,28 @@ What weighs: a unit its level in `UnitBalance`, a Hero 4 and half his level, a w
 enemy's, Guard, Cannon, Watch and Spirit Tower and Ancient Protector 3, an Orc Burrow 1, Halls of the Dead and Black
 Citadel 4.
 
-A way is searched for from the unit to the hall over squares of 64 to 512 units, as for [a building
-site](ai-build-site.md#the-rule), with up to 5000 steps for the first and 100 more than the last way took for the next
-hall of the same unit (0x8a2270, 0xac22d4). What stands at either end does not bar it. From ground nobody walks on, where
-only a flyer is, it is as long as the crow flies (0x8a4a60).
+### The way on foot
+
+A way is searched for from the computer's end, its hall or its captain, to the unit (0x7fd610), over squares of 64 to
+512 units as for [a building site](ai-build-site.md#the-rule). It takes up to 5000 steps for the first and 100 more than
+the last way took for the next hall of the same unit (0x8a2270, 0xac22d4).
+
+It wants the room of a mover two cells of 64 wide. What lies under either end does not bar it: the ground of a building,
+or the path cells a unit's collision takes, with their far edge, are open for the search (0x8b7b30, 0x8bc900). A flyer
+in the midst of trees is still out of reach, because the trees beside it stand. `ai-ways.j`, with a pair of a Gnoll and
+a Footman near and another one 5200 off, asks `GetCreepCamp` and `GetEnemyBase`, and all 12 rows agree:
+
+| Round the near pair | Answer | Scene |
+|---|---|---|
+| nothing | the near pair | 1 |
+| a ring of path blockers | the far pair | 2 |
+| a ring with a gap of 64 units | the far pair | 3 |
+| a ring with a gap of 128 units | the near pair | 4 |
+| nothing, but a blocker on its very spot | the near pair | 5 |
+| a ring, and a blocker on the captain's spot | the far pair | 6 |
+
+Open Work Work searched from the unit's end and let the way through any gap until #2139. On Twisted Meadows a [camp
+behind trees](player-ai-creep-camps.md#measured-in-1292) passed for the nearest one.
 
 ## Where 1.29.2 goes wrong
 
@@ -114,3 +132,6 @@ Tests: `games/warcraft-3/game/tests/t_bot_enemy.c` (`wc3_bot_enemy.*`).
 In scene 27 the enemy has three Town Halls with 12500, 8000 and 10000 gold at their mines. 1.29.2 answered nobody there
 and ours the first hall. Asked 45 more times about the same three halls and nothing else, 1.29.2 answered the first hall
 every time. What sets the one scene apart is not known.
+
+1.29.2's search also goes through an open Way Gate: the cell with the gate is one step of length 2 from its partner's
+(read, not tried). Ours does not, so on a map with Way Gates it can take a place for farther off than 1.29.2 does.

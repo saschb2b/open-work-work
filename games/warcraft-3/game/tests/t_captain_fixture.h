@@ -73,6 +73,14 @@ static inline void capt_world(uint8_t const *cells) {
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-half, -half}, .max = {half, half}));
 }
 
+/* Ground nobody walks on, in world units, for the cells of such a world. */
+static inline void capt_wall(uint8_t *cells, box2_t box) {
+    int32_t const mid = CAPT_CELLS / 2;
+    for (int32_t y = mid + (int32_t)box.min.y / 32; y < mid + (int32_t)box.max.y / 32; y++)
+        for (int32_t x = mid + (int32_t)box.min.x / 32; x < mid + (int32_t)box.max.x / 32; x++)
+            cells[y * CAPT_CELLS + x] = CM_PATHING_UNWALKABLE;
+}
+
 /* That world, open, with the computer's captain at rest at (CAPT_BASE, 0), as after a first trip, and `count` Footmen
  * there in its group. */
 static inline player_t *capt_camp(int count) {

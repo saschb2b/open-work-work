@@ -81,14 +81,6 @@ static edict_t *ben_base(player_t *player) {
     return G_BotGetEnemyBase(player);
 }
 
-/* Ground nobody walks on, in world units. */
-static void ben_wall(uint8_t *cells, box2_t box) {
-    int32_t const mid = CAPT_CELLS / 2;
-    for (int32_t y = mid + (int32_t)box.min.y / 32; y < mid + (int32_t)box.max.y / 32; y++)
-        for (int32_t x = mid + (int32_t)box.min.x / 32; x < mid + (int32_t)box.max.x / 32; x++)
-            cells[y * CAPT_CELLS + x] = CM_PATHING_UNWALKABLE;
-}
-
 TEST(wc3_bot_enemy, base_is_the_nearest_unit_whatever_it_is) {
     player_t *player = ben_begin();
     edict_t *hall = ben_unit(BEN_HALL, 1700, 0, CAPT_FOE), *farm = ben_unit(BEN_FARM, 900, 0, BEN_THIRD);
@@ -135,20 +127,22 @@ TEST(wc3_bot_enemy, base_is_looked_for_from_any_building_the_map_calls_a_town_ha
     ben_end();
 }
 
-/* A wall from the south of the world almost to its north: the Footman behind it is the nearer one as the crow flies.
- * Above trees or rocks, where nobody walks, it would be a flyer, and that is as far as the crow flies. */
+/* A wall from the south of the world almost to its north: the Footman behind it is the nearer one as the crow flies. In
+ * the midst of trees, where only a flyer gets, he is not reached at all. Ours once took such a one to be as far as the
+ * crow flies. */
 TEST(wc3_bot_enemy, base_is_measured_on_foot) {
     static uint8_t cells[CAPT_CELLS * CAPT_CELLS];
     player_t *player = ben_begin();
     edict_t *behind = capt_unit(400, 0, CAPT_FOE), *around = capt_unit(-200, -1700, CAPT_FOE);
     T_EQ(ben_base(player), behind);
     memset(cells, 0, sizeof(cells));
-    ben_wall(cells, MAKE(box2_t, .min = {0, -2048}, .max = {64, 1536}));
+    capt_wall(cells, MAKE(box2_t, .min = {0, -2048}, .max = {64, 1536}));
     capt_world(cells);
     T_EQ(ben_base(player), around);
-    ben_wall(cells, MAKE(box2_t, .min = {320, -64}, .max = {512, 64}));
+    memset(cells, 0, sizeof(cells));
+    capt_wall(cells, MAKE(box2_t, .min = {128, -256}, .max = {704, 256}));
     capt_world(cells);
-    T_EQ(ben_base(player), behind);
+    T_EQ(ben_base(player), around);
     ben_end();
 }
 
@@ -161,9 +155,9 @@ TEST(wc3_bot_enemy, base_is_reached_over_the_ground_of_both_buildings) {
     edict_t *farm = ben_unit(BEN_FARM, 512, 0, CAPT_FOE), *around = capt_unit(-200, -1700, CAPT_FOE), *hall = NULL;
     FILTER_EDICTS(it, it->class_id == BEN_HALL) hall = it;
     memset(cells, 0, sizeof(cells));
-    ben_wall(cells, MAKE(box2_t, .min = {0, -2048}, .max = {64, 1536}));
-    ben_wall(cells, MAKE(box2_t, .min = {512 - 128, -128}, .max = {512 + 128, 128}));
-    ben_wall(cells, MAKE(box2_t, .min = {BEN_HOME - 128, -128}, .max = {BEN_HOME + 128, 128}));
+    capt_wall(cells, MAKE(box2_t, .min = {0, -2048}, .max = {64, 1536}));
+    capt_wall(cells, MAKE(box2_t, .min = {512 - 128, -128}, .max = {512 + 128, 128}));
+    capt_wall(cells, MAKE(box2_t, .min = {BEN_HOME - 128, -128}, .max = {BEN_HOME + 128, 128}));
     capt_world(cells);
     farm->pathtex = hall->pathtex = (pathTex_t *)&core;
     T_EQ(ben_base(player), around);
@@ -179,10 +173,10 @@ TEST(wc3_bot_enemy, base_is_nobody_the_army_cannot_walk_to) {
     edict_t *farm = ben_unit(BEN_FARM, 1700, 0, CAPT_FOE), *fenced = capt_unit(0, 0, CAPT_FOE);
     T_EQ(ben_base(player), fenced);
     memset(cells, 0, sizeof(cells));
-    ben_wall(cells, MAKE(box2_t, .min = {-256, -256}, .max = {256, -192}));
-    ben_wall(cells, MAKE(box2_t, .min = {-256, 192}, .max = {256, 256}));
-    ben_wall(cells, MAKE(box2_t, .min = {-256, -256}, .max = {-192, 256}));
-    ben_wall(cells, MAKE(box2_t, .min = {192, -256}, .max = {256, 256}));
+    capt_wall(cells, MAKE(box2_t, .min = {-256, -256}, .max = {256, -192}));
+    capt_wall(cells, MAKE(box2_t, .min = {-256, 192}, .max = {256, 256}));
+    capt_wall(cells, MAKE(box2_t, .min = {-256, -256}, .max = {-192, 256}));
+    capt_wall(cells, MAKE(box2_t, .min = {192, -256}, .max = {256, 256}));
     capt_world(cells);
     T_EQ(ben_base(player), farm);
     G_FreeEdict(farm);

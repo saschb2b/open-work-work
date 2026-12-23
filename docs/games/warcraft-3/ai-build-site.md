@@ -29,8 +29,11 @@ It takes a local copy of terrain no-walk cells and the solid parts of live footp
 building margin counts for clearance but admits walkers. On the 64 grid an aligned 512-unit square
 is a single node until an obstacle splits it into quarters, recursively down to one cell. Enter an
 edge from its low end first when it splits. Try south, east, north and west, then open corners.
-The first entry point into each square stays fixed for that trip. A site search needs a two-cell
-entrance. A woodcutting trip takes one.
+The first entry point into each square stays fixed for that trip. A woodcutting trip takes an entrance
+of one cell. A site search and [the way to an enemy](player-ai-enemy-targets.md#the-way-on-foot) take
+one of two: the cells east, north and north-east of it are free as well, without those that 1.29.2
+takes for granted from the square left, and at the end of an edge the way round the corner is open
+too (`br_rooms`, 0x8a2ed0 to 0x8a5200).
 
 The priority is the cost so far plus the estimate to the goal, truncating each Euclidean segment
 at 24 units per cell. Equal priorities rise on insertion and the right child wins ties on removal.

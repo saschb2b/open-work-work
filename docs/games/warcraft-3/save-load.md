@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 332 (browser 192) adds `edict_t.camp_slot`, a creep's place [in its
+camp](neutral-creep-guard.md#which-creeps-make-a-camp), whose first living creep leads it (#2139). The byte lies in what
+was padding of the raw record. An older save has 0 there for everybody. Regression:
+`wc3_creep_camp.the_camp_survives_a_save`.
+
 Version 331 (browser 191) has `workCast_t.finished`: a repair whose target was no building site as the work began, which
 [ends when the worker next looks at the purse](building-construction/repair-orders.md#payment) (#3274). An older save's
 repair would end as its target is whole.

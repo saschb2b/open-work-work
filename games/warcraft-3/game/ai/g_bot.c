@@ -21,7 +21,6 @@
 #define BOT_MINE_FACE_REACH 2.0f // ratio to a mine's nearest ground; BZ_COMPAT_GUESS: a square footprint's face is up to
                                  // sqrt(2) as far, plus cell rounding; tells the mine's own face from ground past trees
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
-#define BOT_CREEP_CAMP_RADIUS 600.0f // world units; BZ_COMPAT_GUESS: exact retail creep-camp grouping radius is unknown
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
@@ -321,17 +320,6 @@ static void G_BotAttackMove(edict_t *unit, edict_t *waypoint) {
     if (!S_SpellIsChanneling(unit)) order_attackmove(unit, waypoint);
 }
 
-/* GetCreepCamp returns a representative unit from the nearest Neutral Hostile camp whose
- * total creep level lies in [min_power,max_power]. Retail-facing documentation defines camp
- * power as the sum of UnitBalance levels and optionally excludes camps containing flyers.
- * BZ_COMPAT_GUESS: Blizzard does not expose camp membership geometry; group Neutral Hostile
- * units by connected proximity using BOT_CREEP_CAMP_RADIUS, then choose the qualifying camp
- * nearest the caller's primary town (or first live owned unit when no town exists). */
-static bool G_BotCreepFlyer(edict_t const *unit) {
-    cstring_t move = unit && unit->data.UnitData ? unit->data.UnitData->moveTypeName : NULL;
-    return move && !strcasecmp(move, "fly");
-}
-
 static bool G_BotCreepCandidate(edict_t *unit) {
     return G_BotUnitAlive(unit) && unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
         (unit->svflags & SVF_MONSTER) && !G_UnitIsBuilding(unit->class_id);
@@ -341,83 +329,6 @@ static bool G_BotCreepCandidate(edict_t *unit) {
 bool G_BotCreepsOnMap(void) {
     FILTER_EDICTS(unit, G_BotCreepCandidate(unit)) return true;
     return false;
-}
-
-static edict_t *G_BotCreepSearchOrigin(player_t *player) {
-    edict_t *town = G_BotMainHall(player);
-    if (town) return town;
-    if (!player) return NULL;
-    FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && (unit->svflags & SVF_MONSTER))
-        return unit;
-    return NULL;
-}
-
-/* Only creeps can join a camp. Compact the eligible edicts once per query so the
- * breadth-first search does not recheck every unrelated unit/effect for every
- * member of a camp. Candidate order remains increasing edict number. */
-typedef struct botCreepCandidate_s {
-    uint32_t edict_index;
-    bool visited;
-} botCreepCandidate_t;
-
-edict_t *G_BotGetCreepCamp(player_t *player, int32_t min_power, int32_t max_power, bool flyers_ok) {
-    edict_t *origin, *best = NULL;
-    float best_dist = 0.0f;
-    uint32_t count, candidate_count = 0, *queue;
-    botCreepCandidate_t *candidates;
-
-    if (!player || min_power > max_power) return NULL;
-    origin = G_BotCreepSearchOrigin(player);
-    if (!origin) return NULL;
-
-    count = globals.num_edicts;
-    candidates = gi.MemAlloc((count ? count : 1) * sizeof(*candidates));
-    queue = gi.MemAlloc((count ? count : 1) * sizeof(*queue));
-    for (uint32_t i = 0; i < count; i++) {
-        if (!G_BotCreepCandidate(globals.edicts + i)) continue;
-        candidates[candidate_count++] = (botCreepCandidate_t){ .edict_index = i };
-    }
-
-    for (uint32_t seed_index = 0; seed_index < candidate_count; seed_index++) {
-        uint32_t head = 0, tail = 0;
-        int32_t power = 0;
-        bool has_flyer = false;
-        edict_t *representative = NULL;
-        float representative_dist = 0.0f;
-
-        if (candidates[seed_index].visited) continue;
-        candidates[seed_index].visited = true;
-        queue[tail++] = seed_index;
-
-        while (head < tail) {
-            edict_t *creep = globals.edicts + candidates[queue[head++]].edict_index;
-            int32_t level = creep->data.UnitBalance ? creep->data.UnitBalance->level : 0;
-            float dist = Vector2_distance(&origin->s.origin2, &creep->s.origin2);
-            power += level;
-            has_flyer |= G_BotCreepFlyer(creep);
-            if (!representative || dist < representative_dist) { representative = creep; representative_dist = dist; }
-
-            for (uint32_t other_index = 0; other_index < candidate_count; other_index++) {
-                edict_t *other;
-                if (candidates[other_index].visited) continue;
-                other = globals.edicts + candidates[other_index].edict_index;
-                /* Most camps are spatially separate: reject them without a square root,
-                 * but keep the original exact distance comparison at the boundary. */
-                if (fabsf(creep->s.origin2.x - other->s.origin2.x) > BOT_CREEP_CAMP_RADIUS ||
-                    fabsf(creep->s.origin2.y - other->s.origin2.y) > BOT_CREEP_CAMP_RADIUS) continue;
-                if (Vector2_distance(&creep->s.origin2, &other->s.origin2) > BOT_CREEP_CAMP_RADIUS) continue;
-                candidates[other_index].visited = true;
-                queue[tail++] = other_index;
-            }
-        }
-
-        if (!representative || power < min_power || power > max_power || (!flyers_ok && has_flyer)) continue;
-        if (!best || representative_dist < best_dist) { best = representative; best_dist = representative_dist; }
-    }
-
-    gi.MemFree(queue);
-    gi.MemFree(candidates);
-    return best;
 }
 
 /* PurchaseZeppelin is a common.ai convenience action. Retail-facing

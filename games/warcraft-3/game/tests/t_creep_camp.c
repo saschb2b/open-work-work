@@ -118,6 +118,71 @@ TEST(wc3_creep_camp, the_camp_outlives_its_leader) {
     }
 }
 
+/* The third creep is made 700 from the second and 1400 from where the first one died. Only its camp calls it from there
+ * (tools/parity/probes/ai-creep-camps.j, scene 17). The camp took in nobody any more once the first was dead. */
+TEST(wc3_creep_camp, the_next_living_creep_leads_after_the_first) {
+    float const hour = G_GetTimeOfDay();
+    cc_world();
+    edict_t *first = cc_creep(0), *second = cc_creep(-700);
+    G_SetHealth(first, 0);
+    first->die(first, NULL);
+    edict_t *third = cc_creep(-1400);
+    cc_call((edict_t *[]){ second, third }, 2, CC_SIGHT, -400, "xx");
+    G_SetTimeOfDay(hour);
+    G_UpdateTimeOfDay();
+    reset_entities();
+}
+
+/* The last one stands 800 from the others, near enough to join their camp and too far for a call: it comes as the
+ * twelfth and not as the thirteenth, which begins a camp of its own (ai-creep-camps.j, scenes 23, 26 and 27). */
+TEST(wc3_creep_camp, a_camp_has_twelve_places) {
+    FOR_LOOP(full, 2) {
+        float const hour = G_GetTimeOfDay();
+        cc_world();
+        edict_t *caller = cc_creep(0);
+        FOR_LOOP(i, 10 + full) cc_creep(64.0f * (i + 1));
+        edict_t *last = cc_creep(-800);
+        cc_call((edict_t *[]){ caller, last }, 2, CC_SIGHT, 300, full ? "x." : "xx");
+        G_SetTimeOfDay(hour);
+        G_UpdateTimeOfDay();
+        reset_entities();
+    }
+}
+
+/* A Gnoll Hut of the creeps, which cannot strike. */
+static edict_t *cc_hut(float x) {
+    static UnitWeapons_t const none;
+    edict_t *hut = boulder_unit("ngnh", 0, x);
+    hut->data.UnitWeapons = &none;
+    hut->runtime.flags |= UNIT_BALANCE_BUILDING;
+    hut->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
+    G_CreepGuardInit(hut);
+    return hut;
+}
+
+/* Maps make their creeps' buildings before the creeps, so a camp round a hut is the hut's (creep-camp.j, the last rows).
+ * Ours left buildings out, and the two Gnolls were strangers 1600 apart. */
+TEST(wc3_creep_camp, a_hut_leads_the_creeps_round_it) {
+    float const hour = G_GetTimeOfDay();
+    FOR_LOOP(call, 2) {
+        cc_world();
+        cc_hut(-800);
+        edict_t *east = cc_creep(0), *west = cc_creep(-1600);
+        cc_call((edict_t *[]){ east, west }, 2, call, 300, "xx");
+    }
+    /* Built last it unites nobody, and hit it calls nobody. */
+    cc_world();
+    edict_t *east = cc_creep(0), *west = cc_creep(-1600);
+    cc_hut(-800);
+    cc_call((edict_t *[]){ east, west }, 2, CC_HIT, 300, "x.");
+    cc_world();
+    edict_t *hut = cc_hut(0), *mate = cc_creep(-800);
+    cc_call((edict_t *[]){ hut, mate }, 2, CC_HIT, 300, "..");
+    G_SetTimeOfDay(hour);
+    G_UpdateTimeOfDay();
+    reset_entities();
+}
+
 /* Probes remove a map's creeps and make their own at once: those still joined the removed one's camp in 1.29.2. */
 TEST(wc3_creep_camp, a_creep_removed_this_frame_still_leads) {
     float const hour = G_GetTimeOfDay();
@@ -142,10 +207,12 @@ TEST(wc3_creep_camp, the_camp_survives_a_save) {
     uint32_t const camp = leader->serial, west = (uint32_t)(cc_creep(-1600) - g_edicts), east = (uint32_t)(cc_creep(0) - g_edicts);
     G_FreeEdict(leader);
     T_ASSERT(WriteGame(filename));
-    g_edicts[west].creep_camp = g_edicts[east].creep_camp = 0;
+    g_edicts[west].creep_camp = g_edicts[east].creep_camp = g_edicts[west].camp_slot = g_edicts[east].camp_slot = 0;
     T_ASSERT(ReadGame(filename));
     T_EQ(g_edicts[west].creep_camp, camp);
+    T_EQ(g_edicts[west].camp_slot, 1);
     T_EQ(g_edicts[east].creep_camp, camp);
+    T_EQ(g_edicts[east].camp_slot, 2);
     remove(filename);
     G_SetTimeOfDay(hour);
     G_UpdateTimeOfDay();

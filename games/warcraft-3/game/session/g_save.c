@@ -332,7 +332,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 189 has item cooldowns under keys of their own and spell missiles with a rank (native 329). */
 /* Browser version 190 saves a computer's search for its nearest enemy and its mega target (native 330). */
 /* Browser version 191 marks a repair whose target was no building site as it began (native 331). */
-static uint32_t const save_version = 191;
+/* Browser version 192 saves each creep's place in its camp (native 332). */
+static uint32_t const save_version = 192;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -600,7 +601,8 @@ static uint32_t const save_version = 191;
 /* Version 329 has item cooldowns under keys of their own (#3345) and spell missiles that carry their rank (#3182). */
 /* Version 330 has bot_t.enemies, for enemy_base_target, _ready_time and _search_active: a computer's search (#2139). */
 /* Version 331 has workCast_t.finished: a repair whose target was no building site as it began (#3274). */
-static uint32_t const save_version = 331;
+/* Version 332 adds edict_t.camp_slot: a creep's place in its camp, whose first living creep leads it (#2139). */
+static uint32_t const save_version = 332;
 
 #endif
 

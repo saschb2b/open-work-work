@@ -2391,7 +2391,8 @@ invalidation. The query allocates two transient buffers and releases them on
 completion. The candidate order, inclusive 600-unit membership rule, transitive
 camps, flyer filter and nearest representative are unchanged. Tests cover
 non-creep decoys, the exact radius boundary, death/removal, flight type and
-membership changes.
+membership changes. Since #2139 the query takes the camps the creeps were put into as
+they were made and searches [the way to each](player-ai-creep-camps.md) instead.
 
 This addresses a source-level repeated scan, not a confirmed 1.94% reduction:
 `G_BotUnitAlive` is also used by other AI queries. Compare matched NightElf07
