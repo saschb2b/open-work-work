@@ -14,6 +14,7 @@
 #include "player/click_target.h"
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
+#include "player/select_army.h"
 #include "player/selectable.h"
 #include "player/selection_focus.h"
 #include "player/selection_prefs.h"
@@ -791,6 +792,11 @@ CLIENTCOMMAND(IdleWorker) {
     uint32_t hinted_number = argc >= 2 ? (uint32_t)atoi(argv[1]) : 0;
     G_PrepareUnitShortcut(clent);
     G_ActivateIdleWorkerShortcut(clent, hinted_number, G_CommandQueueRequested(argc, argv, 1));
+}
+
+CLIENTCOMMAND(SelectArmy) {
+    G_PrepareUnitShortcut(clent);
+    G_SelectArmy(clent);
 }
 
 void CMD_CancelCommand(edict_t *ent) {
@@ -3651,6 +3657,7 @@ clientCommand_t clientCommands[] = {
     { "herobutton", CMD_HeroButton },
     { "herokey", CMD_HeroKey },
     { "idleworker", CMD_IdleWorker },
+    { "selectarmy", CMD_SelectArmy },
     { "point", CMD_Point },
     { "quickcast", CMD_QuickCast },
     { "-quickcast", CMD_QuickCastRelease },

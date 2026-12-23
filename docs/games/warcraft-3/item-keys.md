@@ -11,7 +11,8 @@ Measured in 1.29.2 with `tools/parity/probes/input-number-pad.j`, `input-no-cont
 | 0, 3, 6, 9 | none |
 
 The keys stand as the slots do. A key is a click on the slot: an item that needs a target opens its cursor, and Escape
-puts the cursor away with nothing spent.
+puts the cursor away with nothing spent. 1.29.2 cannot move them. Here a player can, for a keyboard without a number
+pad: the Hotkeys page's [Items and army](hotkey-editor.md#items-and-army).
 
 ## When a key uses nothing
 

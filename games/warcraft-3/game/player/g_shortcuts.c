@@ -191,7 +191,7 @@ void G_SetReservedHeroButtons(int32_t player, int32_t places) {
 }
 
 /* Selects those of the units the player may select and control; additive toggles a single one. */
-static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
+bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
     gameClient_t *client;
     edict_t *able[WC3_SELECTION_MAX], *next[WC3_SELECTION_MAX];
     uint32_t bit, nable = 0, nnext = 0;

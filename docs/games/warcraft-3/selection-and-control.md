@@ -81,7 +81,7 @@ A Prologue02 investigation showed the Orc Great Hall (`ogre`) had no collision s
 
 What a click, a Shift-click and a drag box keep follows retail 1.29.2's rules, in [Click And Box Selection Rules](selection-rules.md): a box keeps only controllable units (own before shared-control ones, structures only when it holds no controllable unit, and then one type of structure), a box over nothing the player controls selects its first unit alone, and a unit the player does not control is only ever selected alone, to inspect it. The authoritative server selection is capped at the [selection limit](selection-limit.md) even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
 
-Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
+Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). The [army key](army-key.md), unbound from the start, selects every own unit that walks and has a weapon or mana, without workers, buildings, illusions, units in training or in a transport, and in parts when they are more than one selection holds. Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
 
 Targeted ability callbacks (`menu.on_entity_selected`) are a separate path: a left click completes the pending target action instead of replacing the unit selection.
 
