@@ -151,6 +151,33 @@ TEST(wc3_home_army_alarm, a_nearer_attacker_is_next) {
     }
 }
 
+/* With its units at rest round it the captain sets out half a second after them: one that had walked on alone was 1171 from its
+ * home 4.9 s after the alarm (ai-home-late.j, scene 4). So at the look 3 s after a hit from afar it is not away from its home
+ * yet, and though it lets him go they walk on without a word (ally-defend.j, scene 4). One whose units still come to it sets
+ * out at once and calls them all home then (scene 7). Ours always did, in the middle of the way to a player it helps. */
+TEST(wc3_home_army_alarm, the_captain_sets_out_after_its_units) {
+    FOR_LOOP(coming, 2) {
+        player_t *player = hom_world(coming ? 0 : 3, true);
+        FOR_LOOP(i, coming ? 3 : 0) hom_made(CAPT_BASE + 900, 40.0f * i);
+        if (coming) capt_run(2000);
+        FOR_EACH_ARRAY(edict_t *const, member, hom_guards()->units) T_EQ(!!G_GetCurrentOrderId(*member), coming);
+        float const home = hom_guards()->at.x;
+        T_Damage(hom_hall(), capt_idler(CAPT_BASE + HOM_FAR, 0), 5);
+        capt_run(400);
+        T_EQ(hom_guards()->at.x > home, coming);
+        capt_run(2600);
+        T_ASSERT(hom_all("AImove", CAPT_BASE + HOM_FAR, 0));
+        T_ASSERT(G_BotCaptainInCombat(player, false));
+        capt_run(100);
+        T_ASSERT(!G_BotCaptainInCombat(player, false));
+        T_ASSERT(!G_BotTownThreatened(player));
+        T_ASSERT(coming ? hom_all("move", CAPT_BASE, 0) : hom_all("AImove", CAPT_BASE + HOM_FAR, 0));
+        capt_run(2500);
+        T_EQ(hom_all("attack", CAPT_BASE + HOM_FAR, 0), !coming);
+        hom_done();
+    }
+}
+
 /* He flies, and one of three can hit him. The other two go to him like that one, and stay there with their captain. */
 TEST(wc3_home_army_alarm, who_cannot_hit_him_comes_along) {
     hom_world(3, true);

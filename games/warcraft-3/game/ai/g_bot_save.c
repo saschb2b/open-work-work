@@ -70,6 +70,7 @@ static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     BOT_FIELD(cap->foe_at);
     BOT_FIELD(cap->blow);
     BOT_FIELD(cap->turned);
+    BOT_FIELD(cap->late);
     BOT_FIELD(cap->state);
     return cap->claimed <= ARRAY_COUNT(cap->units) && (uint32_t)cap->state <= BOT_CAPTAIN_RETREATING;
 }

@@ -38,6 +38,7 @@ after a walk home. Nobody is gathered because another one was released.
 | A second attacker changes something only when he is nearer to the captain than the one it knows. It then goes for the Hero of the two, or else for the one with siege damage, or else for the nearer one | 0xac3890, 0xac4260 |
 | The wave comes too when the building hit has less than 60 % of its life, or when the enemies within 1200 of the attacker have more than 8 levels in all. A Hero counts half of his, rounded up, and 4. A suicide wave never comes, nor one of fewer than three that is away from its home. A melee script calls the waves of its computer allies in the same way | 0xac3890 |
 | For a script that called `SetMeleeAI` he becomes the captain's enemy at its next look, once a second counted from `CreateCaptains`. Nobody gets an order for that | 0xacd6d0 |
+| With its units at rest round it the captain sets out after them: 0.56 s in scene 4 of `ai-home-late.j`, where it had come 1171 from its home 4.9 s after the alarm. The recordings with a hit from afar bound it at 0.38 and 0.87 s. While they still come to it, it sets out with them | recorded |
 | Whose walk ends before the captain is there gets 851974 and `attack` where the attacker stands. When the captain comes within 200 of him all the others get `attack`, wherever they are | 0xac9560, 0xaca2b0 |
 | Without `SetMeleeAI` it only meets him at the end of its walk, as any other enemy near it | 0xacd6d0 |
 | A group of either captain's that was called together goes to him with `AImove` once everybody is there, and keeps its goal | 0xace24d, 0xad21a0 |
@@ -50,7 +51,7 @@ after a walk home. Nobody is gathered because another one was released.
 | Rule | Where |
 |---|---|
 | At the third look after the last hit on the town, or the sixth after it took an enemy by itself. A look that finds a weapon of its units cooling down begins the count anew, but not one of the first three after it took him, and only for units that fight hand to hand. Shooters alone let him go every six seconds and take him again in that instant | 0xacd987, 0xb21320 |
-| From more than 710.6 off it is at home at once then, and all of them get `move` home. Nearer than that it stays and nobody gets an order | 0xacb170 |
+| From more than 710.6 off it is at home at once then, and all of them get `move` home. Nearer than that nobody gets an order, and those on their way to him walk on. A further alarm to that place, or to one less than 200 from it, is silent for them too | 0xacb170, 0xacc4a0 |
 | When its enemy is dead they go on to the next one near, or gather at its goal with `AImove`. For the town's attacker that is the place where he fell, and it stays there. Fewer than three go home | 0xacd360, 0xacb210 |
 | The same when a script removes him and the captain had fought him before he struck the town. If the town's alarm had called it, they go back to the goal it had ([recorded](ai-unit-flee.md#what-follows-a-step)) | 0xacd360 |
 | `SetGroupsFlee` does not concern it: it fights on however outweighed it is | 0xad1d00 |
@@ -139,8 +140,9 @@ Tests: `t_home_army.c`, `t_home_army_gather.c`, `t_home_army_alarm.c`, `t_home_a
 
 ## Left open
 
-- 1.29.2's captain is a mover with a size of its own. With its units at rest round it, it sets out 0.4 to 2 s after them, so
-  they arrive before it. Ours sets out with them and gives the `attack` that much earlier.
+- 1.29.2's captain is a mover with a size of its own, and its units hold it up on the way and at the enemy as well: it came
+  1.7 s after a straight walk in scene 7 of `ai-home-army.j`. Ours only sets out late, and all of them get the `attack` about
+  a second earlier.
 - It orders its group newest first. Ours goes by the places in the formation.
 - The last unit to come home gives 851974 twice at the first gathering of most scenes, once later. Ours gives it once.
 - A main hall of the computer's that comes into the captain's sight, half as far as its group may spread, while it is over

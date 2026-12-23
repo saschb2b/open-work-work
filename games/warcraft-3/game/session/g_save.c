@@ -628,7 +628,7 @@ static uint32_t const save_version = 204;
 /* Version 342 has a mark before edict_t.animation_request that says how a clip's variants are drawn (clipDraw_t, #3228). */
 /* Version 343 has edict_t.camp_spot, a creep camp's place, and campMemory_t.camp, a remembered camp's name (#3254), and
  * messageLine_t.hidden, the machines of a player that do not show a message (#3303). */
-/* Version 344 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, early and immune (#3391). */
+/* Version 344 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
 static uint32_t const save_version = 344;
 
 #endif

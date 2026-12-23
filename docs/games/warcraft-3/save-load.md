@@ -256,9 +256,10 @@ weapon hit, a running AI uses the saved order to decide which potion to try firs
 
 Version 344 (browser 204) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
 knows `BOT_HOMING_LED`, a walk that several were sent on together. `botCaptain_t` has whether its script has sent the captain
-to die (`suicide`), whether its town has called it and to which place (`called`, `call`), and of its enemy whether it fought
-him before he struck the town (`early`) and whether nobody could hurt him then (`immune`). `edict_t.call_time` is when a unit
-last [called for help](guard-position.md#call-for-help-between-a-players-units). `bot_t.defend_policy_last_scan` and
+to die (`suicide`), whether its town has called it and to which place (`called`, `call`), until when it waits for its units
+to set out before it (`late`), and of its enemy whether it fought him before he struck the town (`early`) and whether nobody
+could hurt him then (`immune`). `edict_t.call_time` is when a unit last
+[called for help](guard-position.md#call-for-help-between-a-players-units). `bot_t.defend_policy_last_scan` and
 `defend_player_active` are gone. Regressions: `wc3_home_army.survives_a_save`,
 `wc3_captain_step.who_met_him_first_decides_where_they_go` and
 `wc3_captain_step.an_invulnerable_attacker_of_the_town_stays_the_enemy`.
