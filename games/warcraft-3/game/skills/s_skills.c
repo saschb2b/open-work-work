@@ -908,7 +908,7 @@ void S_RunAbilityUpdates(edict_t *ent) {
         } else if (proc == CAbilityExhumeCorpses &&
                    !update_may_have_ability(ent, MAKEFOURCC('A','e','x','h'))) {
             continue;
-        } else if (proc == CAbilityPhoenixMorphing && (!ent || !ent->phoenix_hatch_ms)) {
+        } else if (proc == CAbilityPhoenixMorphing && (!ent || !G_GetPhoenix(ent))) {
             continue;
         } else if (proc == CAbilityPhoenixFire &&
                    !update_may_have_ability(ent, MAKEFOURCC('A','p','x','f'))) {

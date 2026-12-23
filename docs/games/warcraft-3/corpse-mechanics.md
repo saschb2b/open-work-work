@@ -105,8 +105,7 @@ With the stock constants, `creep-death.j` reads the same lifetimes in both engin
 death time ends (3.05 s for a Footman, 0.35 s at a death time of 0.3), types 2 and 3 stay as a corpse. A tower
 defense whose creeps vanish sets one of these, removes the dead unit, or kills with artillery.
 
-Not measured: a script-exploded Phoenix still leaves its egg in 1.29.2 and leaves none here, and what a second Phoenix
-cast does with the first bird.
+A script-exploded Phoenix [turns into its egg](phoenix.md#a-phoenix-turns-into-its-egg) like any other.
 
 ## Cannibalize (`Acan`)
 

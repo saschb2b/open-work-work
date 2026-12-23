@@ -254,13 +254,17 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 340 (browser 200) carries JSVM snapshot version 22, which has all that a sleeping script thread has open: its
+Version 341 (browser 201) carries JSVM snapshot version 22, which has all that a sleeping script thread has open: its
 functions, blocks, loops and branches, and the calls, assignments and `and`/`or` in whose middle it
 [sleeps](jass-timers.md#a-sleep-inside-an-expression), each with the values read so far (#3393). It also says whether a
 wait runs on the script clock, which a load had to guess from the statement before the thread's place. A thread had
 nothing but its functions' statements before. Regressions: `wc3_jass_sleep_in_expression.*` and
 `wc3_jass_player_return.*`, which play each script again with a save and a load before every frame, and
 `wc3_jass_sleep_in_expression.a_damaged_thread_is_refused_or_plays_on`.
+
+Version 340 (browser 200) adds the pool of `phoenix_t`, the step of a unit that
+[turns into its egg and back](phoenix.md#a-phoenix-turns-into-its-egg), and drops `edict_t.phoenix_hatch_ms`, the
+deadline of the second unit that was the egg (#3077). Regression: `wc3_phoenix_egg.a_save_keeps_the_step`.
 
 Version 339 (browser 199) has whom a computer's attack captain [waits for](player-ai-captain-group.md) and whether it has
 turned home since its last enemy (`botCaptain_t.strays` and `homeward`, #3389), and whether its side is the

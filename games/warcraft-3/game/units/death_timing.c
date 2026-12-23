@@ -96,8 +96,10 @@ void G_StartAuthoredUnitDeath(edict_t *unit) {
 }
 
 /* 1.29.2's killed unit sees on for its type's death time, as far as before, a Hero and a building too (dead-sight.j,
- * dead-sight-far.j). Its sight went with the killing blow here, and a chain it had cast stopped, blind (#3185). */
+ * dead-sight-far.j). Its sight went with the killing blow here, and a chain it had cast stopped, blind (#3185). One that
+ * turns into its egg with no life left does not die and sees on (s_phoenix_egg.c). */
 bool G_DyingUnitSees(edict_t const *unit) {
+    if (!G_UnitDied(unit)) return true;
     return unit->unit_state && unit->unit_state->death_deadline &&
            (int32_t)(unit->unit_state->death_deadline - G_Time()) > 0;
 }
