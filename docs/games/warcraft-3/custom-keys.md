@@ -61,9 +61,10 @@ above is.
 
 ## Whose card it changes
 
-Only its own player's: the game keeps one set per player and answers with the set of the player the HUD is written for
-(`ui_current_client`). A player whose client sent nothing (the option off) keeps
-the data's card, and the in-game Options row says Off for that player. `tools/lan_pair.py --guest native --keys`
+Only its own player's: the game keeps one set per machine and answers with the set of the machine the HUD is written for
+(`ui_current_client` and the view in place). A player whose client sent nothing (the option off) keeps the data's card,
+and the in-game Options row says Off for that player. The two machines of a co-op player each have
+[a set of their own](coop-campaign.md#options-of-each-machine) (#3303). `tools/lan_pair.py --guest native --keys`
 gives the guest a file and checks the host's game read it for the guest's player alone.
 
 ## Measured in 1.29.2

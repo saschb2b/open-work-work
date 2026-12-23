@@ -86,6 +86,57 @@ TEST(player_bindings, a_retired_default_the_player_binds_again_stays) {
     pbd_end();
 }
 
+/* A command's key is the player's own before a shipped default, and a button's tip names that key alone, after its first
+ * line: 1.29.2's tips name no key for an item, and the server that writes them cannot know this one (#2963). */
+TEST(player_bindings, a_tip_names_the_key_the_player_chose) {
+    uiFrame_t slot = { .tooltip = "Boots of Speed|n|cffffffffWalks faster.|r", .onclick = "inventory 0" };
+    uint32_t mods = 0;
+    char label[32];
+    int key = 0;
+    pbd_start("bind ALT+Q \"cmd inventory 0\"\n");
+    T_ASSERT(Key_OfCommand("cmd inventory 0", &key, &mods) && key == 'q' && mods == KEY_MOD_ALT);
+    T_ASSERT(Key_OwnLabel("cmd inventory 0", label, sizeof(label)));
+    T_STREQ(label, "Alt+Q");
+    T_STREQ(SCR_GetTooltipText(&slot), "Boots of Speed (|cffffcc00Alt+Q|r)|n|cffffffffWalks faster.|r");
+    slot.onclick = "inventory 1"; /* still on the number pad's 8, the default */
+    T_ASSERT(Key_OfCommand("cmd inventory 1", &key, &mods) && key == K_KP_8 && mods == 0);
+    T_ASSERT(!Key_OwnLabel("cmd inventory 1", label, sizeof(label)));
+    T_STREQ(SCR_GetTooltipText(&slot), slot.tooltip);
+    slot.onclick = NULL; /* a slot that cannot be used */
+    T_STREQ(SCR_GetTooltipText(&slot), slot.tooltip);
+    T_ASSERT(!Key_OfCommand("cmd selectarmy", &key, &mods)); /* no key from the start (#2964) */
+    pbd_end();
+}
+
+/* Every key that has words for the Hotkeys page can be written to the player's file and read back: a key the file could
+ * not hold would work until the next start. Neither Alt alone, the mouse nor a pad has words. */
+TEST(player_bindings, every_key_with_words_survives_the_file) {
+    char command[32], label[48];
+    uint32_t offered = 0;
+    pbd_start("");
+    FOR_LOOP(m, KEY_MOD_COUNT) FOR_LOOP(i, MAX_KEYS) {
+        if (!Key_Label((int)i, m, label, sizeof(label))) continue;
+        snprintf(command, sizeof(command), "cmd key %u %u", (unsigned)m, (unsigned)i);
+        Key_SetBinding((int)i, m, command);
+        offered++;
+    }
+    T_ASSERT(offered > 8 * 60); /* the letters, the digits, F1 to F12, the pad's ten, the arrows */
+    pbd_write();
+    pbd_start(NULL);
+    FOR_LOOP(m, KEY_MOD_COUNT) FOR_LOOP(i, MAX_KEYS) {
+        if (!Key_Label((int)i, m, label, sizeof(label))) continue;
+        snprintf(command, sizeof(command), "cmd key %u %u", (unsigned)m, (unsigned)i);
+        T_STREQ(Key_GetBinding((int)i, m), command);
+    }
+    T_ASSERT(!Key_Label(K_LALT, KEY_MOD_ALT, label, sizeof(label)) && !Key_Label(K_MOUSE1, 0, label, sizeof(label)) &&
+             !Key_Label(K_JOY_A, 0, label, sizeof(label)) && !Key_Label(0, 0, label, sizeof(label)));
+    T_ASSERT(Key_Label(K_KP_7, KEY_MOD_CTRL | KEY_MOD_SHIFT, label, sizeof(label)));
+    T_STREQ(label, "Ctrl+Shift+Num 7");
+    T_STREQ(Key_GetBinding(1105954078, 0), ""); /* SDL's keycode of a key the engine has no number for */
+    pbd_start("");
+    pbd_end();
+}
+
 /* The defaults of cvars that this version changed ("cvarretired", common/cvar.c): an earlier version wrote its own into
  * the player's file, as it does every cvar, so the mine workers' count, on from the start since then, stayed off for
  * everyone who had played before. `python3 tools/oww.py test wc3-engine 'changed_defaults.*'` */

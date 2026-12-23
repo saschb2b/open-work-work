@@ -1,6 +1,7 @@
 #include "s_cargo_query.h"
 #include "s_skills.h"
 #include "ai/bot_spawn_guard.h"
+#include "units/blocked_ground.h"
 
 #define GUARD_STOP_SHORT 48.0f // world units; 1.29.2's units end the way back this far from their place (guard-home.j)
 
@@ -123,10 +124,14 @@ BZ_ABILITY_PROC(CAbilityStop) {
         AbilityStop_Command(call && call->entity ? call->entity : ent);
         return true;
     }
-    if (msg == A_AUTO_COMBAT_START) guard_fight_begins(ent);
-    else if (msg == A_AUTO_COMBAT_END) return guard_fight_ends(ent);
+    if (msg == A_AUTO_COMBAT_START) {
+        G_LeaveBlockedGround(ent);
+        guard_fight_begins(ent);
+    } else if (msg == A_AUTO_COMBAT_END) return guard_fight_ends(ent);
     else if (msg == A_ORDER_ACCEPTED) {
         G_ClearUnitGuardPosition(ent);
+        G_LeaveBlockedGround(ent);
+        if (G_GetCargo(ent)) S_CargoFetchOrdered(ent, call->order);
         if (G_GetCargo(ent) && !strcmp(call->order, "stop")) S_CargoKeepAboard(ent);
     }
     return false;

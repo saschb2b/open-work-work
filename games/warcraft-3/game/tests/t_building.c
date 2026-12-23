@@ -1363,9 +1363,11 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_EQ(G_GetFood(building)->used, 3);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 1);
     T_ASSERT(building->aiflags & AI_HOLD_FRAME);
-    T_EQ(level.events.write, 2);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_UPGRADE_START);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_UPGRADE_START);
+    T_EQ(level.events.write, 4); /* the order's two events, then the start's (t_production_orders.c) */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[1].type, EVENT_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_START);
+    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_START);
 
     T_ASSERT(G_CancelBuildingUpgrade(building));
     T_ASSERT(!G_BuildingUpgradeActive(building));
@@ -1376,9 +1378,9 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_EQ(G_GetFood(building)->used, 2);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_ASSERT(!(building->aiflags & AI_HOLD_FRAME));
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_CANCEL);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_UPGRADE_CANCEL);
 
     building_restore_morph_data(rows);
 }
@@ -1454,9 +1456,9 @@ TEST(wc3_building, building_upgrade_completion_morphs_in_place_and_preserves_hea
     T_EQ(G_GetFood(building)->made, 14);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_EQ(G_GetPlayerTechCountValue(client, target_id), 1);
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_FINISH);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_UPGRADE_FINISH);
 
     building_restore_morph_data(rows);
 }
@@ -1778,32 +1780,34 @@ TEST(wc3_building, research_events_publish_producer_and_rawcode_context) {
         "endfunction\n"));
 
     T_ASSERT(G_QueueResearch(producer, upgrade));
-    T_EQ(level.events.write, 2);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_RESEARCH_START);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_RESEARCH_START);
-    T_ASSERT(level.events.queue[0].edict == producer && level.events.queue[1].edict == producer);
-    T_EQ((uint32_t)level.events.queue[0].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[1].value, upgrade);
+    T_EQ(level.events.write, 4); /* the order's two events, then the start's (t_production_orders.c) */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[1].type, EVENT_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_RESEARCH_START);
+    T_EQ(level.events.queue[3].type, EVENT_UNIT_RESEARCH_START);
+    T_ASSERT(level.events.queue[2].edict == producer && level.events.queue[3].edict == producer);
+    T_EQ((uint32_t)level.events.queue[2].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[3].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyStart", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
 
     T_ASSERT(G_CancelTrainingQueueItem(producer, 0, true));
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_RESEARCH_CANCEL);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_RESEARCH_CANCEL);
-    T_EQ((uint32_t)level.events.queue[2].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[3].value, upgrade);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_RESEARCH_CANCEL);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_RESEARCH_CANCEL);
+    T_EQ((uint32_t)level.events.queue[4].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[5].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyCancel", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
 
     T_ASSERT(G_QueueResearch(producer, upgrade));
-    T_EQ(level.events.write, 6);
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_RESEARCH_START);
-    T_EQ(level.events.queue[5].type, EVENT_UNIT_RESEARCH_START);
+    T_EQ(level.events.write, 10);
+    T_EQ(level.events.queue[8].type, EVENT_PLAYER_UNIT_RESEARCH_START);
+    T_EQ(level.events.queue[9].type, EVENT_UNIT_RESEARCH_START);
     G_RunEvents();
     jass_runevents(level.vm);
     T_NOT_NULL(producer->build);
@@ -1812,11 +1816,11 @@ TEST(wc3_building, research_events_publish_producer_and_rawcode_context) {
     T_NOT_NULL(producer->currentmove);
     T_NOT_NULL(producer->currentmove->think);
     producer->currentmove->think(producer);
-    T_EQ(level.events.write, 8);
-    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_RESEARCH_FINISH);
-    T_EQ(level.events.queue[7].type, EVENT_UNIT_RESEARCH_FINISH);
-    T_EQ((uint32_t)level.events.queue[6].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[7].value, upgrade);
+    T_EQ(level.events.write, 12);
+    T_EQ(level.events.queue[10].type, EVENT_PLAYER_UNIT_RESEARCH_FINISH);
+    T_EQ(level.events.queue[11].type, EVENT_UNIT_RESEARCH_FINISH);
+    T_EQ((uint32_t)level.events.queue[10].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[11].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyFinish", false);

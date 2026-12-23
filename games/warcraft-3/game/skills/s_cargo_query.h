@@ -4,6 +4,7 @@
 #include "s_skills.h"
 
 uint32_t S_CargoActorAbilityAlias(edict_t *ent, uint32_t base_code);
+uint32_t S_CargoLastAbilityAlias(edict_t *ent, uint32_t base_code); /* of several */
 uint32_t S_CargoLivingHoldAlias(edict_t *transport);
 uint32_t S_CargoHoldAlias(edict_t *transport);
 uint32_t S_CargoSeats(edict_t const *unit);           /* the seats this unit takes in a hold */
@@ -19,5 +20,12 @@ bool S_CargoIsLeaving(edict_t *holder, edict_t const *unit);
 void S_CargoKeepAboard(edict_t *holder);
 void S_CargoHolderPaused(edict_t *holder);
 void S_CargoIconClicked(edict_t *holder, uint32_t slot);
+
+/* s_cargo.c: the unit orders that lead aboard. */
+bool S_CargoOrderSmart(edict_t *unit, edict_t *transport);
+bool S_CargoOrderBoardByName(edict_t *unit, edict_t *transport);
+
+/* s_cargo_fetch.c: the transport took an order, or was paused (NULL): nobody waits for it any more. */
+void S_CargoFetchOrdered(edict_t *transport, cstring_t order);
 
 #endif

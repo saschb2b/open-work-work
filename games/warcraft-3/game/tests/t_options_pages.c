@@ -108,14 +108,17 @@ static bool opg_follows(EscMenuOptionsPanel_t const *o, frameDef_t const *page) 
 }
 
 /* The one table, before any screen builds from it: a pop-up has three choices or more, no more than the client takes, each
- * a value of its own and one of them what the setting starts at; every other setting has no choices to list. */
+ * a value of its own and one of them what the setting starts at; a checkbox may name the two values its tick chooses
+ * between, the lower one without a tick; every other setting has no choices to list. */
 TEST(wc3_options_pages, a_popup_has_three_choices_or_more) {
     FOR_LOOP(i, OPTC_COUNT) {
         optionsControl_t const *control = &options_controls[i];
         uint32_t starts = 0;
-        if (control->kind != OPT_CHOICE) T_ASSERT(!control->items && !control->count);
+        if (control->kind != OPT_CHOICE && control->kind != OPT_CHECK) T_ASSERT(!control->items);
+        T_ASSERT(!control->items == !control->count);
         if (!control->items) continue; /* Output Device: the main menu lists what the computer has */
-        T_ASSERT(control->count >= 3 && control->count <= OPG_CHOICES);
+        if (control->kind == OPT_CHECK) T_ASSERT(control->count == 2 && control->items[0].value < control->items[1].value);
+        else T_ASSERT(control->count >= 3 && control->count <= OPG_CHOICES);
         FOR_LOOP(j, control->count) {
             starts += control->items[j].value == (int32_t)control->fallback;
             FOR_LOOP(k, j) T_ASSERT(control->items[k].value != control->items[j].value);

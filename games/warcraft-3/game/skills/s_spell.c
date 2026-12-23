@@ -1758,11 +1758,11 @@ static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code) {
     if (ms) cast->phase = hold ? CAST_HOLD : CAST_RISE, cast->phase_end = (timed ? S_CastTime() : G_Time()) + ms;
 }
 
-/* Whether a morph holds `unit`'s order (CAST_HOLD, CAST_RISE), whatever move it is in. */
+/* Whether a morph holds `unit`'s order (CAST_HOLD, CAST_RISE, a Phoenix's), whatever move it is in. */
 bool S_SpellIsHeld(edict_t const *unit) {
     FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
         if (spell_phase_holds(G_GetChannel(thinker))) return true;
-    return false;
+    return S_PhoenixHolds(unit);
 }
 
 bool S_SpellIsRising(edict_t const *unit) {

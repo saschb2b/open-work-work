@@ -196,7 +196,7 @@ Each entry in `SEQS` describes one named clip:
 | `interval` | `DWORD[2]` | [startFrame, endFrame] in milliseconds |
 | `moveSpeed` | `float` | Ground speed during the animation |
 | `flags` | `DWORD` | `1` = non-looping |
-| `rarity` | `float` | Random weight for stand variations |
+| `rarity` | `float` | A step up halves the clip's chance among its [numbered variants](../unit-animation-properties.md#numbered-variants) |
 | `syncPoint` | `DWORD` | Sync reference frame |
 | `extent` | `Extent` | Bounding box + sphere for this clip |
 

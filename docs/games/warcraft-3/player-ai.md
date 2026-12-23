@@ -140,6 +140,15 @@ marker and trained on the user slots too. `wc3_ai_start_slots.*` covers the gate
 campaign and direct starts. The LEFT state and other controller types retain their existing handling.
 [#2341](https://github.com/saschb2b/open-work-work/issues/2341)
 
+**Texts from natives.** Every script has a string table of its own, and a string is a number in it. In 1.29.2 a native
+that returns a text adds it to the table of the map's script and returns its number there (0x474ce0, 0x8d7230), but a
+computer's script looks that number up in its own table. So `SubString`, `StringCase`, `I2S`, `R2S`, `R2SW`,
+`GetPlayerName`, `GetObjectName`, `LoadStr` and `GetLocalizedString` give it another text, one with 0 to 22 letters for
+`"Foot"` or `"1234"`, and now and then the right one by chance. Two texts that the script joins itself are right. So is
+the answer of all nine when the map's script had made the same text before it started the computer's: that table seems
+to begin as a copy of the map's, and a map can use this to get around the fault. Recorded with `ai-strings.j`. Ours
+gives every script the right text (`t_ai_texts.c`, [#3393](https://github.com/saschb2b/open-work-work/issues/3393)).
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary
@@ -221,11 +230,11 @@ Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include li
 
 `CreateCaptains` initializes bot-owned assault and defense captain state and discards prior membership when scripts recreate captains. A bounded ROC Human02 run now passes captain creation and reports `IgnoredUnits` as the next unresolved native while translating campaign defender requests into build totals.
 
-`CaptainInCombat(true)` answers for [the attack captain's own fight](player-ai-captain-fight.md), `CaptainInCombat(false)` for the defense roster: true when any live member has an enemy as its `combatentity`; stale, removed, or dead targets are cleared through `unit_affectingcombat`. A bounded ROC Human02 run now passes the defense economy check and reports `AddDefenders` as the next unresolved native.
+`CaptainInCombat(true)` answers for [the attack captain's own fight](player-ai-captain-fight.md), `CaptainInCombat(false)` for the one of [the captain at home](player-ai-home-army.md): true as long as it has an enemy, also without a unit to send at him. A bounded ROC Human02 run now passes the defense economy check and reports `AddDefenders` as the next unresolved native.
 
-`AddDefenders(qty, id)` idempotently fills the defense captain from live, completed, owned units of the requested type without stealing members already assigned to either captain. `common.ai` separately owns the production request; the boolean result reports whether the requested roster quantity is currently satisfied. A bounded ROC Human02 run now passes defender assignment and reports `FillGuardPosts` as the next unresolved native.
+The defense captain leads every new fighter by itself once the script has called `StopGathering` and `CreateCaptains`. `AddDefenders(qty, id)` gives it live, completed, owned units of the requested type that no captain has yet, until it has that many. `common.ai` separately owns the production request; the boolean result reports whether the requested roster quantity is currently satisfied. A bounded ROC Human02 run now passes defender assignment and reports `FillGuardPosts` as the next unresolved native.
 
-`InitAssault` forgets the script's requests and leaves the attack captain, its group, its march and the defense roster alone ([measured](player-ai-captain-walk.md#what-its-natives-change)). Each `AddAssault(qty, id)` adds that request to the captain's desired total, counts the units of the type the captain already leads and then takes free ones, never a defense member; its boolean result reports whether that typed request got its units. `FormGroup` repeats both on every retry before testing captain fullness and readiness.
+`InitAssault` forgets the script's requests and leaves the attack captain, its group, its march and the defense roster alone ([measured](player-ai-captain-walk.md#what-its-natives-change)). Each `AddAssault(qty, id)` adds that request to the captain's desired total, counts the units of the type the captain already leads and then takes [those at home](player-ai-home-army.md#whom-it-leads) and free ones; its boolean result reports whether that typed request got its units. `FormGroup` repeats both on every retry before testing captain fullness and readiness.
 
 `CaptainGroupSize` and `CaptainIsEmpty` count the attack captain's living members. `CaptainIsFull` is true when every `AddAssault` since the last `InitAssault` got its units, so a captain without requests is both empty and full, which lets Blizzard's zero-unit formation path complete, and later losses change nothing. A removed member leaves the roster in the next frame, a dead one once its corpse is gone.
 
@@ -267,7 +276,7 @@ r2 -q -e bin.cache=true -A -c 's 0x6f3122e0' -c pdf -c q data/Warcraft3demo/Game
 build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat Scripts/common.ai | grep -n -C 8 CaptainReadiness
 ```
 
-`AddGuardPost` stores persistent typed map positions authored by campaign AI and tracks how many replacements each post has consumed against the bot's current `SetReplacementCount` limit. `FillGuardPosts` first reserves completed owned units not already assigned to captains or another post; when no spare exists and that post still has replacements, it requests one ordinary trained unit through `SetProduce`/`SP_TrainUnit`, marks that replacement pending so repeated fill passes cannot duplicate the queue request, and decrements the post budget only after training is accepted. The retail default replacement limit is three until `SetReplacementCount` changes it. Assigned guards contribute to `IgnoredUnits`. `ReturnGuardPosts` preserves valid combat targets and returns idle guards that drift more than the documented 82.006 world-unit tolerance from their authored position. Human02 defines no posts, so its periodic fill/return cycle remains observably empty.
+`AddGuardPost` stores persistent typed map positions authored by campaign AI and tracks how many replacements each post has consumed against the bot's current `SetReplacementCount` limit. `FillGuardPosts` first reserves completed owned units not already assigned to captains or another post; when no spare exists and that post still has replacements, it requests one ordinary trained unit through `SetProduce`/`SP_TrainUnit`, marks that replacement pending so repeated fill passes cannot duplicate the queue request, and decrements the post budget only after training is accepted. The retail default replacement limit is three until `SetReplacementCount` changes it. A new unit takes an open post of its type as it comes into play, before [the captain at home](player-ai-home-army.md#whom-it-leads) gets it. `ReturnGuardPosts` preserves valid combat targets and returns idle guards that drift more than the documented 82.006 world-unit tolerance from their authored position. Human02 defines no posts, so its periodic fill/return cycle remains observably empty.
 
 TFT `common.ai` uses JASS `debug call`, `debug set`, and `debug if` statements. The parser preserves the following ordinary statement as an AST node marked `TF_DEBUG`, and release execution skips that node. Parser failures now report the source line and next token, while staged bot loading identifies `common.j`, `common.ai`, or the requested script separately.
 
@@ -291,7 +300,7 @@ path; they do not trace every JASS native or modify retail scripts.
 
 Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol order. `Trig_Uther_Patrol_to_01_Actions` and `_02_Actions` issue alternating point `attack` orders; the corresponding region-entry triggers disable themselves, wait 12 seconds with `TriggerSleepAction`, enable the opposite reach/patrol triggers, and execute the next leg. Region conditions identify Uther through `GetEnteringUnit()`, so that native must return `JASSCONTEXT.unit` (the event subject), not `JASSCONTEXT.trigger`. Returning the trigger handle causes the generated `GetEnteringUnit() == <Uther>` condition to fail after the first leg and permanently stops the scripted patrol.
 
-`IgnoredUnits` counts live, matching, bot-owned members across the assault and defense captain rosters. `common.ai` adds this value to desired production because captain members still contribute to `TownCount` after assignment away from town duties. A bounded ROC Human02 run now passes this query and reports `CommandsWaiting` as the next unresolved native.
+`IgnoredUnits` counts the live units of a type that neither a captain nor a guard post has: those the script [released](player-ai-released-units.md) (0xabca60). `common.ai` adds this value to desired production, as they still contribute to `TownCount`. Ours counted everybody else, so a campaign's computer trained its whole army over again. A bounded ROC Human02 run now passes this query and reports `CommandsWaiting` as the next unresolved native.
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
@@ -371,7 +380,8 @@ twinked-hero limit). The natives answer from `fs_expansion`
 
 TFT melee initialization adds `Amic` to each starting town hall and marks it permanent before race AI starts.
 `UnitAddAbility` and `UnitRemoveAbility` therefore maintain per-unit runtime additions and suppressions over immutable
-`UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes.
+`UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes
+([what a change of type keeps](form-abilities.md)).
 Duplicate adds, absent removes, and permanence requests for absent abilities return false. Runtime skill queries consume
 the same overlay, and entity removal, level shutdown, and test resets release its storage.
 
@@ -401,16 +411,16 @@ rules remain authoritative. Existing dirty-policy reconciliation applies changes
 applies the policy to newly trained or created workers.
 
 `SetUnitsFlee` steps a unit 189 straight away from the enemy whose attack lands on it under 150 life, and
-`SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)). `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
-`ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
-within an accessible shop's activation range. A Hero checks carried potions and keeps its Town Portal scroll whatever
-these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
-attacked, mutually allied player's position and returns it to its authored home after the threat ends. 1.29.2 sends the
-computer's idle units to the attacked building or unit itself ([measured](player-ai-captain-measured.md#allied-defence), #1627). `BZ_COMPAT_GUESS`:
-flee threshold/radius/cadence, item scan radius/cadence and `ItemData.prio` ranking,
-purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
-policy for these details is not established. These policies use the normal order, item, and shop systems, preserving their
-target, inventory, stock, access, and resource checks.
+`SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)).
+`SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by `ItemData.prio`;
+`SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already within an accessible
+shop's activation range. A Hero checks carried potions and keeps its Town Portal scroll whatever these two settings say
+([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` has the computer answer for the buildings of an ally
+without a script as for its own: a hit there sends [the captain at home](player-ai-home-army.md#the-towns-attacker) to the
+attacker ([measured](player-ai-captain-measured.md#allied-defence), #1627). `BZ_COMPAT_GUESS`: item scan radius/cadence,
+`ItemData.prio` ranking and purchase cadence/ranking are isolated in `g_bot.c`; retail engine policy for these details is not
+established. These policies use the normal order, item, and shop systems, preserving their target, inventory, stock, access,
+and resource checks.
 
 For #1575 a flat TFT map ran stock `Scripts\human.ai` with a finished Hall, Altar, two Farms, Arcane Vault,
 five Peasants, a mine, 50,000 gold and 5,000 lumber. At five-second samples the level-one Paladin stayed
@@ -479,11 +489,11 @@ natives only share target state: Blizzard scripts explicitly form groups and iss
 Open Work Work implements this coordination contract without minimap signaling or automatic group/order behavior. Other
 alliance arbitration and expiration policies remain separate compatibility work.
 
-`RemoveInjuries()` removes dead entries and live attack-captain members below 50% health from that roster, then orders
-injured units toward the invoking player's primary town hall when one exists. The AI Editor documents below 50% as
-the injured threshold and describes returning injured assault units home or to a healing location. `BZ_COMPAT_GUESS`:
-the exact preference between a captain home, town, and nearby Fountain of Health is unresolved; Open Work Work uses the main
-town hall and keeps that destination choice inside this behavior.
+`RemoveInjuries()` hands one member of the attack captain's group to [the captain at home](player-ai-home-army.md#whom-it-leads)
+at each call: the worst wounded, at half of its life or less, but no Hero, illusion or summoned unit. The AI Editor describes
+this as returning injured assault units home or to a healing location. 1.29.2 sends them to a Fountain of Health that the
+captain has come by. Open Work Work does not, as its captain remembers none. A computer without an army at home sends them to
+its main hall.
 
 ### Unit Conversion
 
@@ -545,8 +555,8 @@ leaves fighting units alone are not visible in the scripts.
 ### Threatened Town Query
 
 `TownThreatened()` is true for up to 4 s after an enemy's hit on the computer's buildings or workers, or on its army near
-one of them. Stock melee AI uses it as a defense gate before launching attacks and while refreshing
-`AttackMoveKill` pursuit. What counts, how near and how long is measured in
+one of them, and longer while [the units at home](player-ai-home-army.md) fight him. Stock melee AI uses it as a defense gate
+before launching attacks and while refreshing `AttackMoveKill` pursuit. What counts, how near and how long is measured in
 [When A Computer's Town Is Threatened](ai-town-threatened.md).
 
 ### Whom To Attack
@@ -1026,16 +1036,12 @@ Both require a running computer script.
 
 ### Assault And Town Queries
 
-`RemoveSiege()` compacts the attack-captain roster and removes live members classified as siege units before the next
-melee assault group is assembled. This matches stock `common.ai`, where `InitMeleeGroup()` calls `RemoveInjuries()` and
-then `RemoveSiege()` before adding the new assault specification. Removed siege units remain ordinary owned world units;
-the native does not issue movement/attack orders or destroy them, leaving artillery policy separate from roster cleanup.
-`BZ_COMPAT_GUESS`: Blizzard does not document the native's exact siege classifier. Open Work Work currently treats a unit as
-siege when either authored attack slot uses `ATK_SIEGE`. This is data-driven and matches the stock siege-engine combat
-profile without baking race/unit rawcodes into AI code, but direct retail/native reverse engineering could reveal an
-additional unit-class or weapon-type test. Keep that classifier local to `G_BotRemoveSiege`.
+`RemoveSiege()` hands the attack captain's siege units to [the captain at home](player-ai-home-army.md#whom-it-leads) before
+the next melee assault group is assembled. This matches stock `common.ai`, where `InitMeleeGroup()` calls `RemoveInjuries()`
+and then `RemoveSiege()` before adding the new assault specification. A unit is siege when one of its weapons has the siege
+attack type and reaches over 600 (0xaccdd0), so a Raider and a Siege Engine stay in the wave.
 
-Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` selects and caches a free gold mine no town stands at; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at the selected mine. How a mine counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
+Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` chooses a gold mine for ten seconds; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same mine; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at it. Which mine it is, how one counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and
@@ -1104,15 +1110,14 @@ and captain milestones; detailed traces remain disabled in normal builds.
 as an engine-state query in `SleepUntilAtGoal` and `CommonSleepUntilTargetDead`; the defense captain's state does not affect
 this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than remaining registration-only state.
 
-The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
-(`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
-damage), while the captain fights 700 or more from its home and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
-power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
-times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
-event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
-and with no persistence delay ([measured](player-ai-captain-measured.md#group-retreat)). Retreat clears
-live members' combat targets and sends them toward the attack captain's `home`. It ends when the captain itself, running
-ahead of its group, is within 500 of that home, or when the script sends it out again
+With `BOT_GROUPS_FLEE` the captain weighs both sides twice a second while it fights (`G_BotCaptainWeigh` in
+`ai/g_bot_captain_odds.c`), and what it found last counts when an attack hits a member (`G_BotCaptainHit` in
+`ai/g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the damage) or when its enemy
+is lost, away from its home. The rule is [measured](player-ai-captain-measured.md#group-retreat) and read in 1.29.2's code
+([#3390](https://github.com/saschb2b/open-work-work/issues/3390)). The captain enters `BOT_CAPTAIN_RETREATING` before
+homeward orders are issued, so the next JASS event pass observes the state. Retreat clears live members' combat targets and
+sends them toward the attack captain's `home`. It ends when the captain itself, running ahead of its group, is within 500
+of that home with half of the group near it, or when the script sends it out again
 ([the captain's walk](player-ai-captain-walk.md)).
 
 An attack captain sent at a goal runs home in the frame its last enemy there dies (`G_BotCaptainLost`,
@@ -1123,16 +1128,11 @@ that is in [its fight](player-ai-captain-fight.md), which is also what `CaptainI
 A script calls `SetCaptainHome` once and `InitAssault` before each wave, so `InitAssault` keeps the home. A
 memset there once sent every retreat to map (0, 0) (#1621).
 
-The following values are deliberately `BZ_COMPAT_GUESS` because retail exposes the policy/state but not its internal
-battle-strength formula: nearby enemies are collected within 1200 world units of a captain member, Neutral Hostile
-creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); and unit
-power is authored unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one
-unit type). These constants are isolated in `g_bot_captain.c`. Do not replace the comparison with
-`CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately from `CaptainRetreating()`, proving
-they are distinct escape conditions.
+Do not replace the comparison with `CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately
+from `CaptainRetreating()`, proving they are distinct escape conditions.
 
 With this lifecycle, every `common.ai` native in the previously inventoried stock melee-AI reachable set has a callback and
-the captain-retreat query has a real state producer. Exact retail disadvantage scoring still needs direct capture.
+the captain-retreat query has a real state producer.
 
 1.29.2's retreat, its walk home after a cleared goal and its order events are measured in
 [attack captain and allied defence, measured](player-ai-captain-measured.md) (#1621, #1622, #1623).

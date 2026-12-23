@@ -522,11 +522,13 @@ static const char slk_racial_goldmine_test_data[] =
     "C;Y9;X2;K\"Aro1\"\n"
     "C;Y9;X16;K1\n"
     "C;Y9;X17;K1\n"
+    "C;Y10;X1;K\"Slo2\"\n"
+    "C;Y10;X2;K\"Aloa\"\n"
     "E\n";
 
 static UnitAbilities_t const test_haunted_mine = { .abilList = "Abgm" };
 static UnitAbilities_t const test_acolyte_harvest = { .abilList = "Aaha" };
-static UnitAbilities_t const test_entangled_mine = { .abilList = "Aegm,Aenc" };
+static UnitAbilities_t const test_entangled_mine = { .abilList = "Aenc,Slo2,Aegm" }; /* a Load too, as 1.29.2's */
 static UnitAbilities_t const test_entangle_caster = { .abilList = "Aent,Aro1" };
 
 static slkTestData_t *install_racial_goldmine_test_data(slkTestData_t **rows_out) {
@@ -2694,9 +2696,8 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
     vec2_t const target_origin = {432.0f, 272.0f};
     char target_number[16];
     cstring_t command[2] = { "smart", target_number };
-    bool reachable_advanced = false, blocked_unreachable = false;
+    bool reachable_advanced = false;
     bool reachable_jumped = false, blocked_jumped = false, target_jumped = false;
-    float blocked_start_x;
 
     reset_entities(); setup_test_world();
     clent = &g_edicts[0];
@@ -2731,7 +2732,6 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t,
         .min = {0.0f, 0.0f}, .max = {512.0f, 512.0f}));
-    blocked_start_x = blocked->s.origin2.x;
     snprintf(target_number, sizeof(target_number), "%u", (unsigned)target->s.number);
     G_ClientCommand(clent, 2, command);
     T_ASSERT(blocked->goalentity == target);
@@ -2741,11 +2741,11 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
         vec2_t const old_blocked = blocked->s.origin2;
         vec2_t const old_reachable = reachable->s.origin2;
         vec2_t const old_target = target->s.origin2;
+        level.time += FRAMETIME;
         CM_ProcessPathJobs(4096);
         if (blocked->currentmove && blocked->currentmove->think) blocked->currentmove->think(blocked);
         if (reachable->currentmove && reachable->currentmove->think) reachable->currentmove->think(reachable);
         reachable_advanced |= Vector2_distance(&old_reachable, &reachable->s.origin2) > 0.01f;
-        blocked_unreachable |= blocked->movement->flow_unreachable;
         blocked_jumped |= Vector2_distance(&old_blocked, &blocked->s.origin2) > unit_movedistance(blocked) + 1.0f;
         reachable_jumped |= Vector2_distance(&old_reachable, &reachable->s.origin2) >
             unit_movedistance(reachable) + 1.0f;
@@ -2754,15 +2754,16 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
 
     T_ASSERT(reachable_advanced);
     T_ASSERT(Vector2_distance(&reachable->s.origin2, &target->s.origin2) < 112.0f);
-    T_ASSERT(blocked_unreachable);
-    T_ASSERT(blocked->s.origin2.x < 224.0f - blocked->collision);
-    /* The blocked member may approach the impassable water edge via its
-     * partial local route, but it must stay on its original side. */
-    T_ASSERT(blocked->s.origin2.x >= blocked_start_x);
+    /* The blocked member walks to the water's edge nearest the target, on its own side, and its order ends there
+     * (#3160). It kept the order and stood where the field first answered. */
+    T_ASSERT(blocked->s.origin2.x <= 224.0f - blocked->collision);
+    T_FEQ(blocked->s.origin2.x, 208.0f, 16.0f);
+    T_FEQ(blocked->s.origin2.y, target_origin.y, 16.0f);
     T_ASSERT(!blocked_jumped);
     T_ASSERT(!reachable_jumped);
     T_ASSERT(!target_jumped);
-    T_ASSERT(blocked->goalentity == target);
+    T_ASSERT(blocked->goalentity != target);
+    T_ASSERT(blocked->currentmove->think == ai_stand);
     T_ASSERT(reachable->goalentity == target);
     T_FEQ(target->s.origin2.x, target_origin.x, 0.01f);
     T_FEQ(target->s.origin2.y, target_origin.y, 0.01f);

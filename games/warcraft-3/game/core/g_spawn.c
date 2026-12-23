@@ -19,6 +19,7 @@
 #include "script/jass_ability_presentation.h"
 #include "hud/card_order.h"
 #include "hud/chat_lines.h"
+#include "player/player_machine.h"
 #include "player/player_name.h"
 #include "core/map_control.h"
 
@@ -167,6 +168,7 @@ void G_InitJassHost(void) {
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
         .GetPlayerByNumber = G_GetLanePlayer,
+        .PlayerHasMachine = G_PlayerHasMachine,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
@@ -463,8 +465,8 @@ static void SP_SpawnDoodad(edict_t *edict) {
     loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;
     if (loop && (edict->s.sound = (uint16_t)G_SoundLabelIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
     else if (loop) fprintf(stderr, "WC3 doodad %.4s: soundLoop '%s' names no sound\n", (char const *)&row->id, loop);
-    /* Frame zero may show portrait-only geometry. Start the authored world sequence. */
-    G_DoodadSetAnimation(edict, "stand", false);
+    /* Frame zero may show portrait-only geometry. Start one of the stands, drawn as in 1.29.2: a geyser bursts (#2977). */
+    G_DoodadSetAnimation(edict, "stand", true);
 }
 
 static void SP_SpawnDestructable(edict_t *edict) {

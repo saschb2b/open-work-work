@@ -51,6 +51,7 @@ uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint3
         snprintf((char *)dul_file + dul_file_size, 80, "%s", seqs[i].name);
         memcpy(dul_file + dul_file_size + 80, interval, sizeof(interval));
         dul_file[dul_file_size + 92] = seqs[i].once; /* behind the interval and the move speed */
+        memcpy(dul_file + dul_file_size + 96, &seqs[i].rarity, sizeof(seqs[i].rarity));
         dul_file_size += DUL_SEQ_SIZE;
     }
     snprintf(dul_model_path, sizeof(dul_model_path), "Units\\Test\\dul_%s.mdx", unique_name);

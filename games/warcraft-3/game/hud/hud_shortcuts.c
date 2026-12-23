@@ -105,8 +105,8 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
     UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
-void UI_WriteUnitShortcutLayer(edict_t *clent) {
-    gameClient_t *client;
+static void WriteUnitShortcutLayer(edict_t *clent) {
+    gameClient_t *client = clent->client;
     edict_t *first_idle = NULL;
     edict_t *heroes[WC3_HERO_BUTTONS];
     uint32_t living = 0;
@@ -115,7 +115,6 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     char command[64];
     char tooltip[512]; /* a map's IDLE_PEON and IDLE_PEON_DESC with their colour codes */
 
-    if (!clent || !(client = clent->client)) return;
     if (client->ps.stats[PLAYERSTATE_OBSERVER]) {
         G_ClearUnitShortcutVitals(client);
         UI_WriteTournament(clent);
@@ -193,4 +192,10 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
 
     UI_WriteEnd(clent);
     UI_SetCurrentClient(NULL);
+}
+
+/* For each machine of the player's by itself: the tooltip stands where that one's HUD, Classic or Modern, has it. */
+void UI_WriteUnitShortcutLayer(edict_t *clent) {
+    if (!clent || !clent->client) return;
+    FOR_CLIENT_VIEWS(clent->client) WriteUnitShortcutLayer(clent);
 }

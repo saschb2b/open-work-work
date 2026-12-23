@@ -19,8 +19,6 @@
 
 #define BOT_GUARD_RETURN_RANGE 82.006f // world units; avoid resetting movement for guards already standing near their post
 #define BOT_BUILD_GRID 32.0f // world units; WC3 structures snap to this placement-cell interval
-#define BOT_MINE_FACE_REACH 2.0f // ratio to a mine's nearest ground; BZ_COMPAT_GUESS: a square footprint's face is up to
-                                 // sqrt(2) as far, plus cell rounding; tells the mine's own face from ground past trees
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
@@ -41,7 +39,6 @@
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
 #define BOT_FIGURINE_ENEMIES 3 // enemies; 1.29.2 kept the Book against two even at 20% life
 #define BOT_FIGURINE_RADIUS 500.0f // world units to the counted unit's edge (Peasant 516, Footman 531, Knight 532)
-#define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 /* G_BotHarvestTarget's lists: the player's finished gold drop-offs, gathered once so the owner of each mine is told
  * from them instead of from a scan of every edict per mine (#1267), and the mines or trees it chooses from, in edict
@@ -298,13 +295,6 @@ static void G_BotTraceClearWaits(uint32_t player) {
 #else
     (void)player;
 #endif
-}
-
-static void G_BotClearCaptains(bot_t *bot) {
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
-        if (bot->captains[i].units) gi.MemFree(bot->captains[i].units);
-        memset(bot->captains + i, 0, sizeof(bot->captains[i]));
-    }
 }
 
 /* KillUnit changes life immediately while ordinary death also carries SVF_DEADMONSTER. Fix: an owner-only edict is
@@ -625,170 +615,6 @@ static bool G_BotFreeMine(player_t *player, edict_t *mine) {
     return !S_GoldMineIsOverlay(mine) && S_GoldMineGoldFor(PLAYER_NUM(player), mine) > 0;
 }
 
-edict_t *G_BotExpansionMine(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botExpansion_t *expansion = bot ? &bot->expansion : NULL;
-    edict_t *mine;
-    if (!expansion || !expansion->valid || expansion->entity_number >= globals.num_edicts) return NULL;
-    mine = globals.edicts + expansion->entity_number;
-    if (!mine->inuse || mine->spawn_time != expansion->spawn_time || !G_BotFreeMine(player, mine)) {
-        expansion->valid = false;
-        return NULL;
-    }
-    return mine;
-}
-
-/* A mine a town stands at: a town hall or a gold drop-off of any player, finished or not, stands within the build
- * search's reach and has no other mine nearer. Only the drop-off nearest the mine on the whole map was looked at,
- * which always belonged to someone, so GetNextExpansion found no mine for any race; and a Necropolis or a Tree of
- * Life, which take no gold, claimed none. A Haunted or Entangled mine on it is no free mine (G_BotFreeMine).
- * BZ_COMPAT_GUESS: how 1.29.2 tells a taken mine from a free one is not known. */
-static bool G_BotMineTaken(edict_t *mine) {
-    float const reach = BOT_BUILD_SEARCH_RINGS * BOT_BUILD_GRID;
-    FILTER_EDICTS(hall, G_BotUnitAlive(hall) && (G_UnitHasClassification(hall, WC3_UNIT_TYPE_TOWNHALL) ||
-                        S_UnitTypeReturnsGold(hall->class_id))) {
-        float dist = Vector2_distance(&hall->s.origin2, &mine->s.origin2);
-        bool other = false;
-        if (MAX(fabsf(hall->s.origin2.x - mine->s.origin2.x), fabsf(hall->s.origin2.y - mine->s.origin2.y)) > reach)
-            continue;
-        FILTER_EDICTS(it, it != mine && it->inuse && !M_IsDead(it) && S_GoldMineIsMine(it) &&
-                          Vector2_distance(&hall->s.origin2, &it->s.origin2) < dist) { other = true; break; }
-        if (!other) return true;
-    }
-    return false;
-}
-
-int32_t G_BotNextExpansion(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    edict_t *main_town = G_BotMainHall(player), *best = NULL;
-    float best_dist = 0;
-    if (!bot || !main_town) { if (bot) bot->expansion.valid = false; return -1; }
-    if (G_BotExpansionMine(player)) {
-        edict_t *builder = NULL;
-        if (!bot->expansion.build_accepted) return 0;
-        FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-                            (unit->orders ? unit->orders->build_project : 0) == bot->expansion.hall_id) { builder = unit; break; }
-        if (builder) return 0;
-        G_BotTrace(PLAYER_NUM(player), NULL, "expansion_order_lost", "hall=%.4s mine=(%.1f,%.1f)",
-            (cstring_t)&bot->expansion.hall_id, bot->expansion.position.x, bot->expansion.position.y);
-        bot->expansion.valid = false;
-        bot->expansion.build_accepted = false;
-        bot->expansion.hall_id = 0;
-    }
-    /* BZ_COMPAT_GUESS: rank viable unclaimed mines by distance to the first owned town hall. */
-    FILTER_EDICTS(mine, G_BotFreeMine(player, mine) && !G_BotMineTaken(mine)) {
-        float dist = Vector2_distance(&main_town->s.origin2, &mine->s.origin2);
-        if (!best || dist < best_dist || (dist == best_dist && mine->s.number < best->s.number)) {
-            best = mine; best_dist = dist;
-        }
-    }
-    if (!best) { bot->expansion.valid = false; return -1; }
-    bot->expansion.entity_number = best->s.number;
-    bot->expansion.spawn_time = best->spawn_time;
-    bot->expansion.position = best->s.origin2;
-    bot->expansion.hall_id = 0;
-    bot->expansion.valid = true;
-    bot->expansion.build_accepted = false;
-    return 0;
-}
-
-vec2_t G_BotExpansionPosition(player_t *player) {
-    edict_t *mine = G_BotExpansionMine(player);
-    return mine ? mine->s.origin2 : MAKE(vec2_t, 0, 0);
-}
-
-/* A worker free to found an expansion: one that gathers gold by any race's ability class (S_HarvestGathers) and
- * builds something, standing in the open. It was an Ahar worker, so an Undead or Night Elf computer had none:
- * common.ai's StartExpansion gives GetExpansionPeon to SetExpansion with the race's hall or UNDEAD_MINE. A Wisp
- * inside its Entangled Mine is hidden cargo and takes no build order. */
-static bool G_BotExpansionWorker(player_t *player, edict_t *worker) {
-    return G_BotUnitAlive(worker) && worker->s.player == PLAYER_NUM(player) && !G_GetConstruction(worker) &&
-        !G_UnitHasFlag(worker, UNIT_FLAG_TRAINING) && !(worker->orders ? worker->orders->build_project : 0) &&
-        !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) && !G_BotGuardRemoved(worker) && !G_BuildingUpgradeActive(worker) &&
-        S_HarvestGathers(worker, RETURN_RESOURCE_GOLD) && worker->data.UnitProfile && worker->data.UnitProfile->builds;
-}
-
-edict_t *G_BotExpansionPeon(player_t *player) {
-    edict_t *mine = G_BotExpansionMine(player), *best = NULL;
-    float best_dist = 0;
-    if (!mine || !player) return NULL;
-    FILTER_EDICTS(worker, G_BotExpansionWorker(player, worker)) {
-        float dist = Vector2_distance(&mine->s.origin2, &worker->s.origin2);
-        if (!best || dist < best_dist || (dist == best_dist && worker->s.number < best->s.number)) {
-            best = worker; best_dist = dist;
-        }
-    }
-    return best;
-}
-
-/* A hall serves its mine only from a site its workers walk straight to the mine from: stepping from the mine's centre
- * toward the site, the first ground a worker can stand on, within `reach`, is the mine's face on that side, and the
- * line from there to the site must be walkable. A site in the worker's walkable region can still be behind a tree line
- * from the mine; past `reach` the first ground is beyond trees that hug the mine. */
-static bool G_BotSiteFacesMine(vec2_t const *mine, vec2_t const *site, float radius, float reach) {
-    float const len = Vector2_distance(mine, site);
-    for (float t = 0.0f; t <= MIN(len, reach); t += BOT_BUILD_GRID * 0.5f) {
-        vec2_t const face = Vector2_lerp(mine, site, t / len);
-        if (CM_PointIsPathableForRadius(&face, radius)) return CM_LineIsWalkableForRadius(&face, site, radius);
-    }
-    return false;
-}
-
-bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    edict_t *mine = G_BotExpansionMine(player);
-    UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
-    UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
-    float const radius = MAX(0.0f, worker ? worker->collision : 0.0f);
-    uint32_t region, count;
-    float reach;
-    vec2_t center, face;
-    vec2_t const *sites;
-    if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
-        !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
-        player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
-        player->stats[PLAYERSTATE_RESOURCE_LUMBER] < balance->lumberCost) return false;
-    center = bot->expansion.position;
-    /* Fix: a site was taken only on a straight walkable line from the worker, in the main base thousands of units
-     * away. On Lost Temple there was none, and SetExpansion's false ends every pass of common.ai's OneBuildLoop before
-     * the House, Keep and army it asks for after the expansion (#585). A line from beside the mine failed as well:
-     * the pathable point nearest a mine backed by trees is behind it, out of sight of the open side. The site and the
-     * mine must be in the worker's walkable region (it gets there by its own routing), and the site must face the
-     * mine. */
-    if (!(region = CM_StaticRegionForRadius(&worker->s.origin2, radius)) || CM_StaticRegionForRadius(&center, radius) != region ||
-        !CM_ClosestPathablePointForRadius(&center, radius, &face)) return false;
-    reach = BOT_MINE_FACE_REACH * Vector2_distance(&center, &face);
-    /* undead.ai expands with UNDEAD_MINE: a building made on a mine (isBuildOn) goes on the mine itself, as the
-     * player's own Haunt order and Blizzard.j's IssueBuildOrderByIdLocBJ put it. The ring search below never
-     * reaches a mine's centre, so the Acolyte never left. */
-    if (G_UnitData(hall_id)->isBuildOn) {
-        if (!G_IssueBuildOrder(worker, hall_id, &center)) return false;
-        bot->expansion.hall_id = hall_id; bot->expansion.build_accepted = true;
-        return true;
-    }
-    /* Fix (#1605): 1.29.2's Peasant went to the build-grid site nearest the mine (G_BotExpansionSites); the first
-     * site of 32-unit rings from 544 out stood (-544,-544) and (384,544) off Plunder Isle's mines where 1.29.2's
-     * stood (-576,-512) and (512,576). A hall that takes no gold (Necropolis, Tree of Life) starts beside the mine,
-     * where a Tree of Life can entangle it. */
-    sites = G_BotExpansionSites(&center, hall_id, &count);
-    FOR_LOOP(i, count) {
-        vec2_t const point = sites[i];
-        if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
-            continue;
-        if (G_IssueBuildOrder(worker, hall_id, &point)) {
-            bot->town_spot_valid = false;
-            bot->expansion.hall_id = hall_id;
-            bot->expansion.build_accepted = true;
-            G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
-                worker->s.number, (cstring_t)&hall_id, point.x, point.y);
-            return true;
-        }
-    }
-    G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
-        worker->s.number, (cstring_t)&hall_id, center.x, center.y);
-    return false;
-}
-
 uint32_t G_BotMinesOwned(player_t *player) {
     uint32_t count = 0;
     for (int32_t town = 0, towns = G_BotTownCount(player); town < towns; town++)
@@ -1084,19 +910,18 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
-            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) &&
-            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, unit)) {
+            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) && !G_BotHarvesterReserved(bot, unit)) {
             bool const led = G_BotCaptainLeads(bot, BOT_CAPTAIN_ATTACK, unit);
             /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
              * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
-             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of no captain before the others. */
+             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of the wave after the others. */
             if (!best || (led == best_led ? unit->serial > best->serial : best_led)) best = unit, best_led = led;
         }
         if (!best) return;
         /* Fix (#2139): the attack captain's units stayed with it. 1.29.2's pass for more Ghouls than were free took all
          * three of the group back to the trees (ai-captain-wood.j), which is how undead.ai gets those it no longer
-         * asks AddAssault for. */
-        if (best_led) G_BotLeaveCaptains(best);
+         * asks AddAssault for. A new Ghoul is the defence captain's until then (#3391). */
+        G_BotLeaveCaptains(best);
         G_BotReserveHarvester(bot, best);
         /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
         if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
@@ -1117,6 +942,7 @@ void G_BotCreateCaptains(player_t *player) {
     G_BotClearCaptains(bot);
     if (!bot->threat.captains) bot->threat.beat = level.time;
     bot->threat.captains = true;
+    bot->home.valid = false; /* the computer's own place comes from the town it has now, not from the one at its AI's start */
     /* common.ai recreates the captains after startup, which erased the destination of every new unit. */
     if (bot->vm) G_BotTownHome(bot);
     botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
@@ -1124,15 +950,16 @@ void G_BotCreateCaptains(player_t *player) {
     captain->fresh = captain->home_valid;
 }
 
-/* Captain members remain in TownCount, so common.ai adds this count when requesting their replacements. */
+/* Units that no captain and no guard post has, in practice those the script released (0xabca60). They remain in TownCount,
+ * and common.ai adds this answer to the number it wants. Ours counted all but those, so a campaign's computer trained its
+ * whole army over again. */
 uint32_t G_BotIgnoredUnits(player_t *player, uint32_t class_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     uint32_t count = 0;
     if (!bot) return 0;
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) FOR_EACH_ARRAY(edict_t *, unit, bot->captains[i].units)
-        if (G_BotUnitAlive(*unit) && (*unit)->s.player == PLAYER_NUM(player) && (*unit)->class_id == class_id) count++;
-    FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards)
-        if (G_BotUnitAlive(post->unit) && post->unit->s.player == PLAYER_NUM(player) && post->unit->class_id == class_id) count++;
+    FOR_EACH_ARRAY(botHoming_t const, it, bot->removed_guards)
+        count += G_BotUnitAlive(it->unit) && it->unit->spawn_time == it->spawn_time && it->unit->s.player == PLAYER_NUM(player) &&
+            it->unit->class_id == class_id;
     return count;
 }
 
@@ -1199,6 +1026,7 @@ void G_BotRecycleGuardPosition(edict_t *unit) {
          * replacement; the slot's position and class are preserved. */
         post->unit = NULL;
         post->replacement_pending = false;
+        G_BotEnlist(unit);
         return;
     }
 }
@@ -1206,11 +1034,6 @@ void G_BotRecycleGuardPosition(edict_t *unit) {
 void G_BotRemoveAllGuardPositions(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (bot) ARRAY_COUNT(bot->guards) = 0;
-}
-
-static bool G_BotGuardHasUnit(bot_t *bot, edict_t *unit) {
-    FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards) if (post->unit == unit) return true;
-    return false;
 }
 
 static bool G_BotGuardReplacementTraining(player_t *player, uint32_t class_id) {
@@ -1222,16 +1045,18 @@ static bool G_BotGuardReplacementTraining(player_t *player, uint32_t class_id) {
 
 /* Guard posts reserve ordinary completed units independently from the two captain rosters.
  * If a vacant post has exhausted the spare pool, FillGuardPosts requests one ordinary trained
- * replacement at a time and consumes the per-post replacement budget only after queue acceptance. */
+ * replacement at a time and consumes the per-post replacement budget only after queue acceptance. That one goes to the
+ * post as it comes into play (G_BotTakePost). A Hero stays with the defence captain and still counts for his post. */
 void G_BotFillGuardPosts(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
     FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards) {
-        if (G_BotUnitAlive(post->unit) && post->unit->s.player == PLAYER_NUM(player) && post->unit->class_id == post->class_id) continue;
+        if (G_BotPostHeld(bot, post)) continue;
         post->unit = NULL;
         FILTER_EDICTS(unit, !post->unit && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
             unit->class_id == post->class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
-            G_BotUnitFree(bot, unit) && !G_BotGuardHasUnit(bot, unit)) post->unit = unit;
+            (G_BotUnitFree(bot, unit) || (G_UnitIsHero(unit) && G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, unit))) &&
+            !G_BotHoldsPost(bot, unit)) post->unit = unit;
         if (post->unit) { post->replacement_pending = false; continue; }
         if (post->replacement_pending) {
             if (G_BotGuardReplacementTraining(player, post->class_id)) continue;
@@ -1504,7 +1329,10 @@ static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) 
         float const dist = Vector2_distance(&bot->captains[BOT_CAPTAIN_ATTACK].at, &ent->s.origin2);
         if (!best || dist < nearest) best = ent, nearest = dist;
     }
-    if (best || bot->stage_valid) G_BotCaptainSend(bot, bot->stage_valid ? &bot->stage : &best->s.origin2, best);
+    if (best || bot->stage_valid) {
+        G_BotCaptainSend(bot->captains + BOT_CAPTAIN_ATTACK, bot->stage_valid ? &bot->stage : &best->s.origin2, best);
+        bot->captains[BOT_CAPTAIN_ATTACK].suicide = true;
+    }
     return true;
 }
 
@@ -1546,6 +1374,7 @@ static void G_BotCaptainVsTarget(player_t *player, player_t *enemy, bool units_o
         }
     }
     if (!best) return; /* Retain previous orders/goal when no valid target is visible. */
+    if (captain->state != BOT_CAPTAIN_ACTIVE && !captain->foe) G_BotCaptainJoin(captain);
     G_BotCaptainSetOut(captain, &best->s.origin2, best);
     FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) order_attack(*member, best);
 }
@@ -1833,9 +1662,9 @@ static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
  * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
  * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250.
  * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
- * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
+ * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); its code compares with those numbers
+ * (0xba94a0). */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
-    G_BotCaptainHit(unit, attacker); /* the group's turn home comes before a unit's own step back (#1621) */
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     float const hundred = floorf(life / 100.0f) * 100.0f;
     bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
@@ -2111,59 +1940,6 @@ void G_BotUpdateHeroItems(player_t *player) {
         G_BotUseRestoreItem(unit, !unit_affectingcombat(unit) && !G_BotHostileNear(player, unit, false));
 }
 
-static edict_t *G_BotAlliedThreat(player_t *player) {
-    uint32_t self = PLAYER_NUM(player);
-    FILTER_EDICTS(attacker, G_BotUnitAlive(attacker) && attacker->currentmove &&
-        attacker->currentmove->proc == CAbilityAttack && G_BotUnitAlive(attacker->goalentity) &&
-        attacker->goalentity->s.player < MAX_PLAYERS) {
-        uint32_t ally = attacker->goalentity->s.player;
-        player_t *ally_player;
-        if (ally == self || ally == attacker->s.player) continue;
-        ally_player = G_GetPlayerByNumber(ally);
-        if (!ally_player || !G_GetPlayerAlliance(player, ally_player, ALLIANCE_PASSIVE) ||
-            !G_GetPlayerAlliance(ally_player, player, ALLIANCE_PASSIVE)) continue;
-        if (!G_BotIsHostile(player, attacker) || !G_BotIsHostile(ally_player, attacker)) continue;
-        return attacker->goalentity;
-    }
-    return NULL;
-}
-
-/* BZ_COMPAT_GUESS: redirect only the defense captain to the first actively attacked,
- * mutually allied player's position, then return it to its authored home. */
-void G_BotUpdateDefendPlayer(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    edict_t *threat;
-    uint32_t now;
-    if (!bot) return;
-    now = G_Time();
-    if ((uint32_t)(now - bot->defend_policy_last_scan) < BOT_DEFEND_PLAYER_SCAN_MS) return;
-    bot->defend_policy_last_scan = now;
-    captain = bot->captains + BOT_CAPTAIN_DEFENSE;
-    threat = (bot->flags & BOT_DEFEND_PLAYER) ? G_BotAlliedThreat(player) : NULL;
-    if (threat) {
-        bool any = false;
-        edict_t *waypoint = Waypoint_addShared(&threat->s.origin2);
-        FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) {
-            any = true; G_BotAttackMove(*member, waypoint);
-        }
-        if (any) {
-            captain->goal = threat->s.origin2;
-            captain->state = BOT_CAPTAIN_ACTIVE;
-            bot->defend_player_active = true;
-        }
-        return;
-    }
-    if (bot->defend_player_active) {
-        edict_t *waypoint = Waypoint_addShared(&captain->home);
-        FOR_EACH_ARRAY(edict_t *, member, captain->units)
-            if (G_BotUnitAlive(*member)) { unit_leavecombat(*member); order_move(*member, waypoint); }
-        captain->goal = captain->home;
-        captain->state = BOT_CAPTAIN_IDLE;
-        bot->defend_player_active = false;
-    }
-}
-
 void G_BotUnitReady(edict_t *unit) {
     bot_t *bot = unit && unit->s.player < MAX_PLAYERS ? G_BotState(unit->s.player) : NULL;
     G_BotApplyRepairToUnit(bot, unit);
@@ -2334,7 +2110,6 @@ void G_BotRunFrame(void) {
         G_BotApplyRepairPolicy(bot);
         G_BotCaptainWalk(bot);
         if (!G_BotStep(player)) continue;
-        G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotUpdateSalves(bot->player);

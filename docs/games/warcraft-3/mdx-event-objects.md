@@ -116,6 +116,17 @@ sets its translation to the transformed authored pivot.  This mirrors the MDX
 node transform consumed by attachments while ensuring a non-zero event pivot
 places the spawned model at the event point rather than at the parent origin.
 
+A row names its model as an `.mdl`.  `r_model_file.h` reads the `.mdx` of that very name, and only where the archives
+have none the one without the name's last digit.  The digit went first, so an Obsidian Statue's pieces
+(`ObsidianStatueCrumble2.mdl`, 3.9 s) came from `ObsidianStatueCrumble.mdx` and lay for 12 s (#3333), and an Infernal's
+second and third stone looked like its first.  Eight stock models have such a twin.  Scene for both games:
+`tools/parity/probes/input-statue-pieces.j`.  Test:
+`mdx_texture.a_models_name_keeps_its_digit_where_that_file_is_there`.
+
+A spawned piece has no owner (`TEAM_NONE`), so its team textures draw white.  The spear tips of the statue's pieces are
+the only stock case; they took the owner's colour here and are white in that scene in 1.29.2.  Test:
+`mdx_texture.a_model_without_an_owner_draws_its_team_colour_white`.
+
 `SpawnData.slk` rows cache registered model handles lazily.  Map registration
 releases those borrowed handles, reloads the table while the map archive is the
 priority source, and clears active transients.  That keeps model-cache ownership
@@ -153,7 +164,7 @@ be batched across intervening model draws. See
 
 `SPL` and `FPT` event objects resolve `Splats\SplatData.slk` in renderer asset scope. The event snapshots its animated node's world position into the same bounded renderer-only pool as `UBR`. The row is the event's own, or the one its `Water` names when the node is [under water](#stains-water-and-height). Its `Sound` plays at once at that place, through `AnimLookups` and `AnimSounds` like an `SND` key.
 
-The splat is a level square of twice `Scale`, 2 above the node. Atlas cells are numbered left-to-right, top-to-bottom from zero. During `Lifespan` the picture runs `LifespanRepeat` times from `UVLifespanStart` to `UVLifespanEnd` while the colour goes once from Start to Middle. During `Decay` it runs `DecayRepeat` times from `UVDecayStart` to `UVDecayEnd` while the colour goes once from Middle to End.
+The splat is a level square of twice `Scale`, 2 above the node. Its picture is a cell of the sheet of the row `INIT` ([one sheet for the table](#splats-in-1292)). Atlas cells are numbered left-to-right, top-to-bottom from zero. During `Lifespan` the picture runs `LifespanRepeat` times from `UVLifespanStart` to `UVLifespanEnd` while the colour goes once from Start to Middle. During `Decay` it runs `DecayRepeat` times from `UVDecayStart` to `UVDecayEnd` while the colour goes once from Middle to End.
 
 Stains on the ground are drawn before the models and under their shadows. One more than 20 above the ground (`WC3_SPLAT_RAISED`) is drawn after the models, because the bridge it lies on would cover it, and before the water.
 
@@ -169,7 +180,12 @@ Measured with `tools/parity/probes/splat-blend.py` and `input-splat-blend.j`, a 
 | `BlendMode` 2, 3, 4 | multiplied, multiplied twice as bright, cut out where alpha is low. No stock row has them; here they warn once and blend | not read |
 | Direction | the picture's upper side points the way the model faces, so footprints follow the walker | never turned |
 | Colours | the low byte of the number: 256 is 0, 300 is 44, 1 is 1 of 255 | the same. `HFS1`, the first of Flame Strike's two marks, has an alpha of 256 at its height and is never seen |
+| Picture | cut out of one sheet for the whole table: `Dir`, `file`, `Rows` and `Columns` of the row `INIT` | `Dir` and `file` of the row itself |
 
+- A row's own `Dir`, `file`, `Rows` and `Columns` are read by nothing (#3224). Stage s6 of `input-splat-water.j` has a row
+  that names another sheet and still leaves the picture of the common one. `Warcraft III.exe` looks these columns up by the
+  key `INIT` alone and takes 1 for a missing `Rows` or `Columns`. All stock rows name the same sheet as `INIT`. A table
+  without `INIT` was not measured; ours then uses each row's own sheet.
 - The stain of an effect on a unit lies as if the effect faced east. Here that holds for art in a named socket; art on the
   `origin` does not tell the client whose it is, and its stains turn with the unit.
 - `BlzSetSpecialEffectYaw` squashes an effect's stain by the cosine of the angle, so from 90 to 270 degrees none is seen.
@@ -211,8 +227,8 @@ archive overrides take the same precedence as `SPN`.  The row supplies `Dir`,
 values. [1.29.2 reads neither `BlendMode` nor `Sound`](#splats-in-1292).  The event snapshots the animated event-node world position into a
 bounded renderer-only transient.  Birth interpolates Start -> Middle, Pause
 holds Middle, and Decay interpolates Middle -> End.  The renderer uses the same
-terrain-conforming splat primitive as existing entity UberSplats; no gameplay
-entity or save/network state is created.
+terrain-conforming splat primitive as the [ground textures of buildings](building-ground-textures.md),
+which lie under it; no gameplay entity or save/network state is created.
 
 The generic splat primitive uses the engine's alpha-blended UberSplat path for
 every row, as [1.29.2 does](#splats-in-1292). A row without any of its times

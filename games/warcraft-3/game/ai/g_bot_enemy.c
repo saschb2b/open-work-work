@@ -17,6 +17,8 @@
 #define BENEMY_TOWER_REACH 1200.0f // world units from IsTowered's unit to a tower (0x112d7fc): 1100 counted, 1300 did not
 #define BENEMY_TOWERS 2 // buildings that shoot within that reach for IsTowered to say yes; one is not enough
 #define BENEMY_FOE_REACH 1500.0f // world units from the next expansion's mine to who is in its way (0x11b4ab8)
+#define BENEMY_FOE_POPS 128 // queue pops for the way from the mine to the first of them (0x68ea9a)
+#define BENEMY_FOE_SPARE 32 // queue pops the next one's way gets beyond what the nearest one's took (0x69646b)
 #define BENEMY_MEGA_LOOK 10000 // ms from CreateCaptains between two looks for a mega target (0x112d7e4)
 #define BENEMY_MEGA_STRENGTH 20 // the computer's own strength, ten Footmen, under which it never has a mega target
 #define BENEMY_HERO_STRENGTH 4 // what a Hero weighs beside half his level, rounded down
@@ -59,7 +61,7 @@ static bool benemy_stands(edict_t *unit) {
 static bool benemy_is_building(edict_t *unit) { return G_UnitIsBuilding(unit->class_id) && !G_GetConstruction(unit); }
 
 /* What a player's base is known by. */
-static bool benemy_is_seat(edict_t *unit) {
+bool G_BotIsSeat(edict_t *unit) {
     return unit->class_id == MAKEFOURCC('u','g','o','l') || G_UnitHasClassification(unit, WC3_UNIT_TYPE_TOWNHALL);
 }
 
@@ -150,7 +152,7 @@ static edict_t *benemy_richest(uint32_t owner) {
             edict_t *unit = benemy_units[j];
             if (Vector2_distance(&unit->s.origin2, &benemy_mines[i]->s.origin2) > BENEMY_MINE_REACH) continue;
             if (!gold) gold = S_GoldMineGoldFor(owner, benemy_mines[i]), held++;
-            if (gold > best || (gold == best && benemy_is_seat(unit))) best = gold, seat = unit;
+            if (gold > best || (gold == best && G_BotIsSeat(unit))) best = gold, seat = unit;
         }
     }
     return held > 1 ? seat : NULL;
@@ -199,7 +201,7 @@ static edict_t *benemy_mega(bot_t *bot) {
         uint32_t const owner = unit->s.player;
         bool const enemy = G_BotIsHostile(bot->player, unit);
         int32_t const weight = benemy_strength(unit, enemy);
-        if (enemy && benemy_is_building(unit) && benemy_is_seat(unit) &&
+        if (enemy && benemy_is_building(unit) && G_BotIsSeat(unit) &&
             (!seats[owner] || unit->serial < seats[owner]->serial)) seats[owner] = unit;
         if (owner == PLAYER_NUM(bot->player)) own += weight, side += weight;
         else if (G_GetPlayerAlliance(G_GetPlayerByNumber(owner), bot->player, ALLIANCE_HELP_RESPONSE)) side += weight;
@@ -229,16 +231,24 @@ bool G_BotIsTowered(edict_t *target) {
     return towers >= BENEMY_TOWERS;
 }
 
-/* GetExpansionFoe: whoever stands nearest to the next expansion's mine, a creep as well. */
+/* GetExpansionFoe: of all who stand near the next expansion's mine, creeps too, the one nearest to it on foot. The search
+ * is a short one, and who is not found is in nobody's way. Ours named the nearest as the crow flies, also one shut in by
+ * trees, and the army was sent at him again and again. */
 edict_t *G_BotExpansionFoe(player_t *player) {
     edict_t *mine = player ? G_BotExpansionMine(player) : NULL, *best = NULL;
-    float nearest = BENEMY_FOE_REACH;
+    int32_t nearest = 0;
     if (!mine) return NULL;
-    FILTER_EDICTS(unit, unit != mine && G_BotIsHostile(player, unit) && benemy_stands(unit) && !S_UnitInvulnerable(unit)) {
-        float const dist = Vector2_distance(&mine->s.origin2, &unit->s.origin2);
-        if (dist > nearest || (best && dist == nearest)) continue;
+    botWalk_t walk = { .hall = mine, .limit = BENEMY_FOE_POPS };
+    FILTER_EDICTS(unit, unit != mine && G_BotIsHostile(player, unit) && benemy_stands(unit) && !S_UnitInvulnerable(unit) &&
+                  Vector2_distance(&mine->s.origin2, &unit->s.origin2) <= BENEMY_FOE_REACH) {
+        uint32_t const limit = walk.limit;
+        walk.to = unit;
+        int32_t const steps = G_BotWalk(&walk);
+        walk.limit = limit;
+        if (steps < 0 || (best && steps >= nearest)) continue;
         best = unit;
-        nearest = dist;
+        nearest = steps;
+        walk.limit = MIN(limit, walk.used + BENEMY_FOE_SPARE);
     }
     return best;
 }

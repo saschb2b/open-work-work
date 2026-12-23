@@ -654,13 +654,6 @@ TEST(wc3_unit, birth_sets_wait_from_build_time) {
     T_EQ((int)ent->wait, G_UnitBalance(ent->class_id)->buildTime);
 }
 
-TEST(wc3_unit, birth_sets_no_ubersplat_flag) {
-    reset_test_entities();
-    edict_t *ent = make_unit(0, 0);
-    unit_birth(ent);
-    T_ASSERT(ent->s.renderfx & RF_NO_UBERSPLAT);
-}
-
 /* -----------------------------------------------------------------------
  * Stand tests
  * --------------------------------------------------------------------- */
@@ -720,14 +713,6 @@ TEST(wc3_unit, stand_clears_build_pointer) {
     ent->build = ent;
     unit_stand(ent);
     T_NULL(ent->build);
-}
-
-TEST(wc3_unit, stand_clears_no_ubersplat_flag) {
-    reset_test_entities();
-    edict_t *ent = make_unit(0, 0);
-    ent->s.renderfx |= RF_NO_UBERSPLAT;
-    unit_stand(ent);
-    T_ASSERT(!(ent->s.renderfx & RF_NO_UBERSPLAT));
 }
 
 TEST(wc3_unit, spawned_building_is_immobile) {
@@ -805,7 +790,9 @@ static int phoenix_spawn_model_index(cstring_t path) {
     return 77;
 }
 
-TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
+/* #3077: the stock egg shows the Phoenix's model, as its row says, in that model's "alternate" clips (t_phoenix_egg.c). It
+ * showed PhoenixEgg.mdx here, a file 1.29.2's egg does not use. */
+TEST(wc3_unit, phoenix_egg_uses_the_model_of_its_row) {
     struct game_import old = gi;
     gameTestMedia_t const saved_media_overrides = game_test_media;
     UnitUI_t ui = { .id = MAKEFOURCC('h','p','x','e'), .modelFile = "units\\human\\phoenix\\phoenix",
@@ -820,7 +807,7 @@ TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
     game_test_media.ModelIndex = phoenix_spawn_model_index;
     phoenix_spawn_model[0] = '\0';
     SP_SpawnUnit(egg);
-    T_STREQ(phoenix_spawn_model, "Units\\Human\\Phoenix\\PhoenixEgg.mdx");
+    T_STREQ(phoenix_spawn_model, "units\\human\\phoenix\\phoenix.mdx");
 
     ui.modelFile = "Custom\\Phoenix\\Egg.mdx";
     phoenix_spawn_model[0] = '\0';
@@ -2334,7 +2321,7 @@ TEST(wc3_unit, submerge_rejects_walkable_land_and_morphs_on_deep_water) {
     install_submerge_test_data(&rows, &old, &ui_rows, &old_ui);
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.5f, 0.5f);
     unit->svflags |= SVF_MONSTER;
-    T_ASSERT(G_ActorAddSkill(unit, asb1));
+    T_ASSERT(G_ActorAddSkill(unit, asb1) && G_ActorSetSkillPermanent(unit, asb1, true)); /* or its morph takes it (#3267) */
 
     CM_SetupTestPathmap(1, 1, land);
     T_ASSERT(!unit_issueimmediateorder(unit, "submerge"));
@@ -2389,7 +2376,7 @@ TEST(wc3_unit, submerge_toggle_state_selects_surface_button) {
     CM_SetupTestPathmap(1, 1, water);
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.5f, 0.5f);
     unit->svflags |= SVF_MONSTER;
-    T_ASSERT(G_ActorAddSkill(unit, asb1));
+    T_ASSERT(G_ActorAddSkill(unit, asb1) && G_ActorSetSkillPermanent(unit, asb1, true)); /* or its morph takes it (#3267) */
     T_ASSERT(G_BuildCommandButton(unit, "Asb1", false, 0, &button));
     T_STREQ(button.tooltip, "Submerge");
     T_STREQ(button.ubertip, "Hide beneath the water.");

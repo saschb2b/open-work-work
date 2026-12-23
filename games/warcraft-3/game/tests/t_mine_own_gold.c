@@ -6,6 +6,9 @@
  */
 #include "t_utils.h"
 
+#define MOG_CELLS 64 // pathmap cells per side, 32 world units each, the origin in the middle
+#define MOG_SIDE 8 // texels per side of a mine's no-walk middle (PathTextures\16x16Goldmine.tga)
+
 static char const mog_slk[] =
     "ID;PWXL;N;E\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"DataA1\"\nC;X4;K\"DataB1\"\nC;X5;K\"DataC1\"\nC;X6;K\"DataD1\"\nC;X7;K\"Rng1\"\n"
@@ -52,6 +55,13 @@ static edict_t *mog_mine(uint32_t kind, edict_t **covered) {
     if (!kind) mine->think = blight_mine_think;
     T_ASSERT(S_MineOverlayBind(mine, *covered));
     return mine;
+}
+
+static pathTex_t *mog_footprint(void) {
+    pathTex_t *tex = gi.MemAlloc(sizeof(*tex) + MOG_SIDE * MOG_SIDE * sizeof(color32_t));
+    tex->width = tex->height = MOG_SIDE;
+    memset(tex->map, 255, MOG_SIDE * MOG_SIDE * sizeof(color32_t));
+    return tex;
 }
 
 static edict_t *mog_acolyte(edict_t *mine) {
@@ -108,6 +118,30 @@ TEST(wc3_mine_own_gold, the_end_hands_the_gold_back) {
         T_EQ(!!(covered->s.renderfx & RF_HIDDEN), empty);
         T_ASSERT(!G_UnitHasFlag(covered, UNIT_FLAG_PAUSED));
         T_EQ(covered->resources, empty ? 5000 : 1234);
+        mog_end(&fix);
+    }
+}
+
+/* The mine that is back closes the ground again, also after RemoveUnit, which hides the other one first (#3299). */
+TEST(wc3_mine_own_gold, the_mine_that_is_back_closes_the_ground) {
+    static uint8_t open[MOG_CELLS * MOG_CELLS];
+    vec2_t const middle = { 16.0f, 16.0f };
+    mogFix_t fix;
+    FOR_LOOP(removed, 2) {
+        edict_t *covered, *mine;
+        uint8_t flags = 0;
+        mog_begin(&fix);
+        CM_SetupTestPathmap(MOG_CELLS, MOG_CELLS, open);
+        mine = mog_mine(1, &covered);
+        mine->pathtex = mog_footprint(), covered->pathtex = mog_footprint();
+        mine->s.flags |= EF_BUILDING, covered->s.flags |= EF_BUILDING;
+        CM_BakeStaticObstacles();
+        T_ASSERT(CM_GetPathingFlagsAt(&middle, &flags) && (flags & CM_PATHING_UNWALKABLE));
+        if (removed) G_DeferScriptUnitRemoval(mine), G_RunDeferredFrees();
+        else unit_die(mine, NULL);
+        T_ASSERT(!(covered->s.renderfx & RF_HIDDEN));
+        flags = 0;
+        T_ASSERT(CM_GetPathingFlagsAt(&middle, &flags) && (flags & CM_PATHING_UNWALKABLE));
         mog_end(&fix);
     }
 }

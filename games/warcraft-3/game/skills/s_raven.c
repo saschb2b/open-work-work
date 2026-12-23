@@ -63,16 +63,22 @@ static void raven_begin_rise(edict_t *unit) {
     }
 }
 
-/* Destroyer Form's rise, whose start the ability knows: raven_update carries it out, as the crow's. */
-void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds) {
+/* Stone Form's way from the unit's present height to another one, up or down, whose start the ability knows:
+ * raven_update carries it out, as the crow's rise. */
+void S_ChangeHeight(edict_t *unit, float height, uint32_t delay_ms, float seconds) {
     raven_t *raven = G_AddRaven(unit);
     raven->fly_height = height;
     raven->rise_start = (float)(G_Time() + delay_ms);
     raven->rise_duration = seconds;
     raven->rise_state = RAVEN_RISE_ACTIVE;
-    unit->unitinfo.FlyHeight = 0.0f;
     M_CheckGround(unit);
     gi.LinkEntity(unit);
+}
+
+/* Destroyer Form's, which begins on the ground. */
+void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds) {
+    unit->unitinfo.FlyHeight = 0.0f;
+    S_ChangeHeight(unit, height, delay_ms, seconds);
 }
 
 /* Fix (#3323): 1.29.2's GetUnitFlyHeight read the new form's 240 inside the order that turned a statue or a Druid
@@ -88,7 +94,7 @@ static void raven_forward_end(edict_t *unit) {
     unit_stand(unit);
 }
 
-/* Advance the authored takeoff height (Raven Form's, Destroyer Form's) independently from animation. */
+/* Advance the authored height (Raven Form's, Destroyer Form's, Stone Form's) independently from animation. */
 static void raven_update(edict_t *unit) {
     float elapsed;
     raven_t *raven = G_GetRaven(unit);
@@ -100,11 +106,15 @@ static void raven_update(edict_t *unit) {
     if (raven->rise_state != RAVEN_RISE_ACTIVE) return;
     elapsed = (float)G_Time() - raven->rise_start;
     if (elapsed < 0.0f) return; /* Destroyer Form's: its clip still breaks the statue */
-    if (elapsed >= raven->rise_duration * 1000.0f) {
+    float const left = raven->rise_duration * 1000.0f - elapsed;
+    if (left < 0.5f) { /* half a millisecond, which game time does not count */
         unit->unitinfo.FlyHeight = raven->fly_height;
         raven->rise_state = RAVEN_RISE_NONE;
     } else {
-        unit->unitinfo.FlyHeight = raven->fly_height * elapsed / (raven->rise_duration * 1000.0f);
+        /* The rest of the way takes the rest of the time: a straight line from whatever height the unit began at. */
+        unit->unitinfo.FlyHeight += (raven->fly_height - unit->unitinfo.FlyHeight) * elapsed / (elapsed + left);
+        raven->rise_start += elapsed;
+        raven->rise_duration = left / 1000.0f;
     }
     M_CheckGround(unit);
     gi.LinkEntity(unit);

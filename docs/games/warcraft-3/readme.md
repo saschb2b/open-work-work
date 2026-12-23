@@ -131,6 +131,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Click And Box Selection Rules](selection-rules.md)
 - [Selecting Items And Destructables](widget-selection.md)
 - [Team Colors](team-colors.md)
+- [Health Bar Colors](health-bar-colors.md): the bars over units by life or by side, and the set for red-green color blindness
 - [Shift Order Queue](order-queue.md)
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
@@ -139,13 +140,14 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar
 - [The panel of a hold](hold-panel.md): passengers' seats, icons and life bars, measured in 1.29.2
 - [The level and class under a unit's name](unit-class-line.md): who shows `Level 3` or `Mechanical` in the info panel
-- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, and how one comes for a unit that is sent aboard, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
 - [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order, a creep out of the hitter's reach.
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
+- [The army key](army-key.md): one key for the whole army, unbound from the start, and who belongs to it
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, an Interface option after Reforged 2.0
 - [Command card layout: buttons that share a cell](command-card-layout.md)
@@ -156,6 +158,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   selections, and hide your own from them
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
+- [A unit on ground it cannot stand on](blocked-ground.md): what `SetUnitX/Y` leaves there, and the order that moves it out
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
@@ -168,7 +171,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
-- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home
+- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home;
+  before a closed room the attacker walks to the nearest place and his order ends.
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
@@ -187,6 +191,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Turret heads](turret-heads.md): towers, wards and rooted Ancients turn their head to what they attack.
 - [Unit types with an empty or zero field](empty-unit-fields.md): what 1.29.2 makes of them, and Move as an ability.
 - [Moving buildings](moving-buildings.md): unit types marked as a building that have a speed, and what they leave behind.
+- [Building ground textures](building-ground-textures.md): how the picture under a building comes, goes and lies under craters.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
@@ -207,7 +212,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
-- [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.
+- [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, a `return` in one player's branch, accepted desync limits.
 - [Runtime Unit Spawn Lifecycle](unit-spawn-lifecycle.md)
 - [Human07 Mission Troubleshooting](human07-troubleshooting.md): mission-end, AI assault, removal, spawn, collision, and Birth regressions.
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
@@ -280,7 +285,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Camera height](camera-height.md)
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
-- [JASS Timers](jass-timers.md)
+- [JASS Timers](jass-timers.md): expiry order and periods shorter than a frame, script sleeps and a sleep in the middle of an expression
 - [The steps of the game clock](tick-clock.md): on which side of a script's look a production ends
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)
@@ -307,13 +312,14 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
-- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [Footman Frenzy's research order](footman-frenzy-ai-research.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [the units a script takes from it](player-ai-released-units.md), [where a computer builds](ai-build-site.md), [where its expansion hall goes](ai-expansion-site.md), [when its units step back from a fight](ai-unit-flee.md), [when its town is threatened](ai-town-threatened.md), [when its Hero drinks a healing potion](ai-hero-potion-hit.md), [whom it is told to attack](player-ai-enemy-targets.md), [which creep camp it goes for](player-ai-creep-camps.md), [the walk of its attack captain](player-ai-captain-walk.md), [that captain's fight](player-ai-captain-fight.md) and [its retreat and allied defence, measured](player-ai-captain-measured.md).
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [Footman Frenzy's research order](footman-frenzy-ai-research.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [the units a script takes from it](player-ai-released-units.md), [where a computer builds](ai-build-site.md), [where its expansion hall goes](ai-expansion-site.md), [when its units step back from a fight](ai-unit-flee.md), [when its town is threatened](ai-town-threatened.md), [when its Hero drinks a healing potion](ai-hero-potion-hit.md), [whom it is told to attack](player-ai-enemy-targets.md), [which creep camp it goes for](player-ai-creep-camps.md), [the walk of its attack captain](player-ai-captain-walk.md), [how that keeps its group together](player-ai-captain-group.md), [its fight](player-ai-captain-fight.md), [its retreat and allied defence, measured](player-ai-captain-measured.md), [the units it keeps at home](player-ai-home-army.md) and [AMAI, a computer the community wrote](player-ai-amai.md).
 - [Computer against computer](match-runner.md): `tools/oww.py match`, series of games between two computers without a window, and who wins how often.
 - [Spell Events Of Repairing, Loading And Unloading](work-spell-events.md): when Repair, Load, Drop and a Burrow's Battle Stations and Stand Down raise the spell events, what they name, and which work raises none.
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [The hold after an instant cast](instant-cast-acquire-hold.md): an instant cast or a toggle stops the unit acquiring until its next ordinary order.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [The autocast of a form and of a late research](form-autocast.md): each form of a unit keeps its own switch, and a research switches the default it unlocks on, measured in 1.29.2.
+- [The abilities a unit keeps as its type changes](form-abilities.md): what a script gave goes with a morph or an upgrade unless it was made permanent, and what it took comes back, measured in 1.29.2.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
 - [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.

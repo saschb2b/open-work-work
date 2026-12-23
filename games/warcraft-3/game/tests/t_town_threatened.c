@@ -93,29 +93,36 @@ TEST(wc3_town_threatened, a_hit_counts_until_the_next_even_second) {
     tth_done();
 }
 
-/* A melee script looks each second from its CreateCaptains: an answer standing then lasts three more looks, 27.102 s to
- * 30.625 with captains from 5.6 s, and one that an even second ends first does not, 19.805 to 20.023. */
+/* The defence captain of a melee script takes the attacker as his enemy at his next look, once a second from CreateCaptains,
+ * and the answer lasts three more looks, 27.102 s to 30.625 with captains from 5.6 s. Each further hit starts the three
+ * anew: with hits from 6.5 to 11.5 s it ended at 14.5 (ai-home-army.j, scenes 9 and 21). One that an even second ends
+ * first does not last, 19.805 to 20.023. */
 TEST(wc3_town_threatened, a_melee_answer_lasts_three_looks) {
     tth_world(true, true);
     T_ASSERT(tth_hit(4900, tth_farm, tth_foe));
-    T_ASSERT(tth_hit(6100, tth_farm, tth_foe));
     tth_run_to(8000);
     T_ASSERT(tth_is());
     tth_run_to(8100);
     T_ASSERT(!tth_is());
-    T_ASSERT(tth_hit(9600, tth_farm, tth_foe));
-    tth_run_to(10000);
+    T_ASSERT(tth_hit(10900, tth_farm, tth_foe));
+    T_ASSERT(tth_hit(12100, tth_farm, tth_foe));
+    tth_run_to(15000);
+    T_ASSERT(tth_is());
+    tth_run_to(15100);
+    T_ASSERT(!tth_is());
+    T_ASSERT(tth_hit(17600, tth_farm, tth_foe));
+    tth_run_to(18000);
     T_ASSERT(!tth_is());
     tth_done();
 }
 
 /* A unit made while the script runs belongs to its army: hit in the field it is no threat to the town, only within 899
- * of an owned building's collision. */
+ * of an owned building's collision. The two hits are half a second apart, the pause between two calls of a computer's. */
 TEST(wc3_town_threatened, a_hit_on_the_army_counts_only_near_a_building) {
     tth_world(true, true);
     edict_t *unit = unit_create(TTH_BOT, MAKEFOURCC('h','f','o','o'), &MAKE(vec2_t, -1800 + 980, 0), 270);
     unit->health.value = 1000;
-    T_ASSERT(!tth_hit(1500, unit, tth_foe));
+    T_ASSERT(!tth_hit(1100, unit, tth_foe));
     unit->s.origin2 = MAKE(vec2_t, -1800 + 965, 0);
     gi.LinkEntity(unit);
     T_ASSERT(tth_hit(1600, unit, tth_foe));
@@ -142,7 +149,7 @@ TEST(wc3_town_threatened, a_hit_on_the_army_counts_beside_a_worker) {
     T_ASSERT(!tth_hit(500, unit, tth_foe));
     unit->s.origin2 = MAKE(vec2_t, TTH_FAR - 1800, 912);
     gi.LinkEntity(unit);
-    T_ASSERT(tth_hit(600, unit, tth_foe));
+    T_ASSERT(tth_hit(1000, unit, tth_foe));
     tth_done();
 }
 
@@ -237,7 +244,7 @@ TEST(wc3_town_threatened, needs_the_captains) {
     tth_world(false, false);
     T_ASSERT(!tth_hit(500, tth_farm, tth_foe));
     G_BotCreateCaptains(&game.clients[TTH_BOT].ps);
-    T_ASSERT(tth_hit(600, tth_farm, tth_foe));
+    T_ASSERT(tth_hit(1000, tth_farm, tth_foe));
     tth_done();
 }
 

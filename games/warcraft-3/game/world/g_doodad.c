@@ -8,6 +8,7 @@
  * convert the doodad into a destructable.
  */
 #include "g_local.h"
+#include "core/g_model.h"
 #include <float.h>
 
 static umove_t doodad_scripted_move = { .animation = "stand", .think = NULL, .endfunc = G_DoodadAnimationEnd };
@@ -39,9 +40,11 @@ void G_DoodadAnimationEnd(edict_t *ent) {
     ent->s.flags &= ~EF_FRAME_CLOCK; /* held, not looping: the renderer must not run it on */
 }
 
-/* Apply a named scripted animation without changing the doodad footprint. */
+/* Apply a named scripted animation without changing the doodad footprint. With `random_animation` each loop draws one of the
+ * clip's numbered variants by its rarity, as a placed doodad's stand does; without it the model's first one stays. */
 bool G_DoodadSetAnimation(edict_t *ent, cstring_t anim_name, bool random_animation) {
     animation_t const *anim;
+    char request[sizeof(anim->name) + 1];
 
     if (!G_IsDoodad(ent) || !anim_name || !*anim_name) return false;
 
@@ -56,18 +59,19 @@ bool G_DoodadSetAnimation(edict_t *ent, cstring_t anim_name, bool random_animati
         return true;
     }
 
-    anim = G_GetAnimationVariant(ent->s.model, anim_name, NULL, random_animation);
+    anim = G_ScriptAnimation(ent->s.model, anim_name, NULL);
     if (!anim) return false;
 
-    /* Persist the resolved sequence name so an animRandom choice survives save/load. */
-    ent->animation_request = G_InternAnimationName(anim->name);
+    /* The request says how each loop draws; the saved frame tells which variant plays (G_VariantAtFrame). */
+    snprintf(request, sizeof(request), "%s%s", random_animation ? "" : "=", anim->name);
+    ent->animation_request = G_InternAnimationName(request);
     ent->animation = anim;
     ent->currentmove = &doodad_scripted_move;
     ent->aiflags &= ~AI_HOLD_FRAME;
     /* The renderer advances a running doodad's frame between snapshots (issue #1317): 10 Hz samples of Tree Tag's
      * 300 ms bolt Stand drew its transparent first frame for a whole tick of every three. */
     ent->s.flags |= EF_FRAME_CLOCK;
-    ent->s.frame = anim->interval[0];
+    G_RestartClip(ent);
     ent->think = monster_think;
     return true;
 }

@@ -480,7 +480,7 @@ uint32_t QueueUnitAnimation(jass_t *j) {
 }
 uint32_t SetUnitAnimation(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), false);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), CLIP_ANY);
     return 0;
 }
 uint32_t SetUnitAnimationByIndex(jass_t *j) {
@@ -491,7 +491,7 @@ uint32_t SetUnitAnimationByIndex(jass_t *j) {
 uint32_t SetUnitAnimationWithRarity(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *rarity = jass_checkhandle(j, 3, "raritycontrol");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1 ? CLIP_RARE : CLIP_FREQUENT);
     return 0;
 }
 uint32_t AddUnitAnimationProperties(jass_t *j) {
@@ -969,10 +969,15 @@ uint32_t SetUnitExploded(jass_t *j) {
     }
     return 0;
 }
+/* 1.29.2 gives the unit Invulnerable itself, or takes it: GetUnitAbilityLevel(u, 'Avul') reads 1, a change of type drops
+ * it and UnitMakeAbilityPermanent keeps it (morph-abilities2.j, #3267). Ours set the flag alone, which read 0 and stayed. */
 uint32_t SetUnitInvulnerable(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
+    if (!whichUnit) return 0;
+    if (flag) G_ActorAddSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    else G_ActorRemoveSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
     return 0;
 }
 uint32_t PauseUnit(jass_t *j) {
@@ -1396,7 +1401,7 @@ uint32_t IsUnitType(jass_t *j) {
     if (!whichUnit || !whichUnitType) return jass_pushboolean(j, 0);
     switch (*whichUnitType) {
     case 0: return jass_pushboolean(j, G_UnitIsHero(whichUnit)); /* UNIT_TYPE_HERO */
-    case 1: return jass_pushboolean(j, M_IsDead(whichUnit)); /* UNIT_TYPE_DEAD */
+    case 1: return jass_pushboolean(j, G_UnitDied(whichUnit)); /* UNIT_TYPE_DEAD */
     case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsStructure(whichUnit));
     case 3: return jass_pushboolean(j, (whichUnit->aiflags & AI_FLYING) != 0); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, api_unit_is_ground(whichUnit));

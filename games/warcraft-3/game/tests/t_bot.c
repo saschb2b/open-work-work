@@ -254,8 +254,9 @@ TEST(wc3_bot, mines_belong_to_the_nearest_owned_town) {
     T_EQ(G_BotGoldOwned(player), 2000);
 }
 
+/* The expansion's mine lies 2560 from the hall: two mines less than 2240 apart on foot are one place for a hall (#3392). */
 TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
-	enum { CELLS = 64 };
+	enum { CELLS = 128 };
 	static uint8_t pathmap[CELLS * CELLS];
     player_t *player = &game.clients[2].ps;
     uint32_t const hall_id = MAKEFOURCC('h','h','o','u');
@@ -266,19 +267,19 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     vec2_t position;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {3584.0f, 3584.0f}));
     main_hall = make_bot_harvest_unit(hall_id, 0, 0, 2, &bot_hall_abilities);
     /* The main hall's own mine is nearer to it than the expansion and is no expansion; it used to be the only mine.
      * Neutral Passive, as a map's mines are, so it is no foe of the expansion. */
     home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
     home->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
-    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
+    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 2560, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
     worker = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 128, 0, 2, &bot_harvester_abilities);
     worker->data.UnitProfile = &worker_profile;
-    foe = make_bot_harvest_unit(MAKEFOURCC('o','f','o','o'), 700, 256, 3, NULL);
+    foe = make_bot_harvest_unit(MAKEFOURCC('o','f','o','o'), 2560, 256, 3, NULL);
     G_InitUnitOrders(foe);
     foe->svflags |= SVF_MONSTER;
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = 10000;
@@ -287,13 +288,13 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     G_SetPlayerAlliance(player, &game.clients[3].ps, ALLIANCE_PASSIVE, false);
     T_ASSERT(!G_GetPlayerAlliance(player, &game.clients[3].ps, ALLIANCE_PASSIVE));
 
-    T_EQ(G_BotNextExpansion(player), 0);
+    T_EQ(G_BotNextExpansion(player), 1); /* the main hall's mine is site 0 */
     position = G_BotExpansionPosition(player);
     T_FEQ(position.x, mine->s.origin2.x, 0.001f); T_FEQ(position.y, mine->s.origin2.y, 0.001f);
     T_EQ(G_BotExpansionMine(player), mine);
     T_EQ(G_BotExpansionFoe(player), foe);
     T_EQ(G_BotExpansionPeon(player), worker);
-    requested = MAKE(vec2_t, 700.0f - WC3_GOLD_MINE_MIN_DISTANCE - 32.0f, 0.0f);
+    requested = MAKE(vec2_t, 2560.0f - WC3_GOLD_MINE_MIN_DISTANCE - 32.0f, 0.0f);
     T_EQ(G_GetBuildCommandState(PLAYER_CLIENT(player), worker, hall_id, NULL, 0), BUILD_COMMAND_AVAILABLE);
     T_EQ(G_EvaluateBuildPlacement(worker, hall_id, &requested, NULL), PLACE_OK);
     T_ASSERT(!G_BotSetExpansion(player, worker, MAKEFOURCC('x','x','x','x')));
@@ -307,7 +308,7 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
 }
 
 TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
-	enum { CELLS = 64 };
+	enum { CELLS = 128 };
 	static uint8_t pathmap[CELLS * CELLS];
     player_t *player = &game.clients[2].ps;
     UnitProfile_t worker_profile = { .builds = "hhou" };
@@ -315,12 +316,12 @@ TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
     edict_t *hall, *home, *mine, *worker;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {3584.0f, 3584.0f}));
     hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
     home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
     home->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
-    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
+    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 2560, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
     worker = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 128, 0, 2, &bot_harvester_abilities);
@@ -982,7 +983,9 @@ TEST(wc3_bot, create_captains_resets_both_bot_owned_captains) {
     }
 }
 
-TEST(wc3_bot, ignored_units_counts_only_live_owned_captain_members) {
+/* 1.29.2's IgnoredUnits counts whom neither a captain nor a guard post has, in practice those the script released
+ * (0xabca60). Ours counted the captains' own, and common.ai trained a campaign's army over again (#3391). */
+TEST(wc3_bot, ignored_units_counts_only_live_owned_released_units) {
     bot_t *bot = level.bots + 2;
     edict_t *attack = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     edict_t *defense = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 32, 0);
@@ -990,22 +993,25 @@ TEST(wc3_bot, ignored_units_counts_only_live_owned_captain_members) {
     edict_t *removed = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 96, 0);
     edict_t *wrong_type = alloc_test_unit(MAKEFOURCC('h','r','i','f'), 128, 0);
     edict_t *wrong_owner = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 160, 0);
+    edict_t *first = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 192, 0);
+    edict_t *second = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 224, 0);
+    edict_t *const released[] = { dead, removed, wrong_type, wrong_owner, first, second };
 
-    attack->s.player = defense->s.player = dead->s.player = removed->s.player = wrong_type->s.player = 2;
-    wrong_owner->s.player = 1;
-    attack->health.value = defense->health.value = removed->health.value = wrong_type->health.value = 100;
-    wrong_owner->health.value = 100; dead->health.value = 0; removed->inuse = false;
     T_ASSERT(G_BotStart(&game.clients[2].ps, "test_ignored_units.ai", BOT_CAMPAIGN));
-    bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(3 * sizeof(edict_t *));
-    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 3;
+    attack->s.player = defense->s.player = 2;
+    attack->health.value = defense->health.value = 100;
+    bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(sizeof(edict_t *));
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 1;
     bot->captains[BOT_CAPTAIN_ATTACK].units[0] = attack;
-    bot->captains[BOT_CAPTAIN_ATTACK].units[1] = dead;
-    bot->captains[BOT_CAPTAIN_ATTACK].units[2] = wrong_type;
-    bot->captains[BOT_CAPTAIN_DEFENSE].units = gi.MemAlloc(3 * sizeof(edict_t *));
-    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units) = 3;
+    bot->captains[BOT_CAPTAIN_DEFENSE].units = gi.MemAlloc(sizeof(edict_t *));
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units) = 1;
     bot->captains[BOT_CAPTAIN_DEFENSE].units[0] = defense;
-    bot->captains[BOT_CAPTAIN_DEFENSE].units[1] = removed;
-    bot->captains[BOT_CAPTAIN_DEFENSE].units[2] = wrong_owner;
+    FOR_LOOP(i, sizeof(released) / sizeof(*released)) {
+        released[i]->s.player = 2;
+        released[i]->health.value = 100;
+        G_BotRemoveGuardPosition(released[i]);
+    }
+    wrong_owner->s.player = 1; dead->health.value = 0; removed->inuse = false;
 
     T_EQ(G_BotIgnoredUnits(&game.clients[2].ps, MAKEFOURCC('h','f','o','o')), 2);
     T_EQ(G_BotIgnoredUnits(&game.clients[2].ps, MAKEFOURCC('h','r','i','f')), 1);
@@ -1057,9 +1063,9 @@ static bool bot_unit_sent(edict_t const *unit, cstring_t order, float x, float y
         Vector2_distance(&at, &MAKE(vec2_t, x, y)) < 0.01f;
 }
 
-/* 1.29.2 turned the group home in the tick a member took a hit while the enemy outweighed it (player-ai-captain-measured.md,
- * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls), but for the
- * first 0.3 s after the captain took that enemy. The retreat is over once the captain itself is home
+/* 1.29.2 turned the group home in the tick a member took a hit while it was too weak for its enemy (player-ai-captain-measured.md,
+ * "Group retreat"): no persistence, the hit itself retreats (G_BotCaptainHit is what the damage path calls), but for the
+ * first 0.3 s after the captain took that enemy, when nobody has weighed the two. The retreat is over once the captain itself is home
  * (player-ai-captain-walk.md), wherever its Footmen are by then. */
 TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) {
     static UnitBalance_t const friendly_balance = { .maxHealth = 100, .level = 1 };
@@ -1097,11 +1103,11 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     level.time = 1000;
     G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* in combat but not hit yet: no turn */
-    level.time += 200;
-    G_BotFleeHit(first, enemy, first->health.value);
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_BotCaptainWalk(bot);
+    G_BotCaptainHit(first, enemy);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    level.time += 200;
-    G_BotFleeHit(first, enemy, first->health.value);
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_BotCaptainWalk(bot);
+    G_BotCaptainHit(first, enemy);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
     T_ASSERT(G_BotCaptainRetreating(player));
     T_NULL(first->combatentity); T_NULL(second->combatentity);
@@ -1138,7 +1144,7 @@ TEST(wc3_bot, group_flee_policy_disabled_does_not_enter_retreat) {
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = member;
     unit_entercombat(member, enemy);
 
-    level.time = 1000; G_BotFleeHit(member, enemy, member->health.value); G_BotCaptainWalk(bot);
+    level.time = 1000; G_BotCaptainHit(member, enemy); G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
 }
 
@@ -1171,6 +1177,7 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     edict_t *second = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 32, 0, 2, NULL);
     edict_t *dead = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 64, 0, 2, NULL);
     edict_t *target = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 512, 256, 1, NULL);
+    edict_t *other = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 768, -64, 1, NULL);
 
     dead->health.value = 0;
     bot->player = &game.clients[2].ps;
@@ -1188,20 +1195,24 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     T_ASSERT(bot_unit_sent(first, "AImove", 512, 256) && bot_unit_sent(second, "AImove", 512, 256));
     T_NULL(dead->goalentity);
 
-    target->s.origin2 = MAKE(vec2_t, 768, -64);
+    /* 1.29.2 does nothing for the unit its captain goes for already, one that has walked off either (0xac9640). common.ai
+     * repeats the call every three seconds, and each sent the whole group on here. */
+    target->s.origin2 = MAKE(vec2_t, 1024, 512);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
+    T_ASSERT(bot_unit_sent(first, "AImove", 512, 256) && bot_unit_sent(second, "AImove", 512, 256));
+
+    G_BotAttackMoveKill(&game.clients[2].ps, other);
     T_ASSERT(bot_unit_sent(first, "AImove", 768, -64) && bot_unit_sent(second, "AImove", 768, -64));
 
     target->health.value = 0;
-    target->s.origin2 = MAKE(vec2_t, 0, 512);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
     T_ASSERT(bot_unit_sent(first, "AImove", 768, -64));
 }
 
-/* The attack captain answers for its own fight, not for whom a member fought once: a Footman that its own Blood Mage's
- * Flame Strike had burnt kept a stock computer from ever attacking again (#2139). The defence captain's answer is still
- * its members'. */
-TEST(wc3_bot, captain_in_combat_asks_its_own_captain_and_clears_stale_targets) {
+/* Each captain answers for its own fight, not for whom a member fought once: a Footman that its own Blood Mage's Flame
+ * Strike had burnt kept a stock computer from ever attacking again (#2139). The defence captain's answer was its members'
+ * until it led them (#3391). */
+TEST(wc3_bot, captain_in_combat_asks_its_own_captain_and_ends_with_its_enemy) {
     bot_t *bot = level.bots + 2;
     player_t *player = &game.clients[2].ps;
     edict_t *attack = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
@@ -1216,20 +1227,22 @@ TEST(wc3_bot, captain_in_combat_asks_its_own_captain_and_clears_stale_targets) {
     bot->captains[BOT_CAPTAIN_ATTACK].units[0] = attack;
     bot->captains[BOT_CAPTAIN_DEFENSE].units[0] = defense;
     G_SetPlayerAlliance(player, &game.clients[1].ps, ALLIANCE_PASSIVE, false);
-    attack->combatentity = enemy;
+    attack->combatentity = defense->combatentity = enemy;
+    enemy->svflags |= SVF_MONSTER;
 
     T_ASSERT(!G_BotCaptainInCombat(player, true));
+    T_ASSERT(!G_BotCaptainInCombat(player, false));
     bot->captains[BOT_CAPTAIN_ATTACK].foe = enemy;
     T_ASSERT(G_BotCaptainInCombat(player, true));
     T_ASSERT(!G_BotCaptainInCombat(player, false));
     bot->captains[BOT_CAPTAIN_ATTACK].foe = NULL;
-    defense->combatentity = enemy;
+    bot->captains[BOT_CAPTAIN_DEFENSE].foe = enemy;
     T_ASSERT(!G_BotCaptainInCombat(player, true));
     T_ASSERT(G_BotCaptainInCombat(player, false));
-    enemy->s.player = 2; /* hurt by its own side it is in no fight */
+    FOR_LOOP(i, BOT_CAPTAIN_COUNT) bot->captains[i].foe = enemy, bot->captains[i].foe_born = enemy->spawn_time;
+    G_DeferScriptUnitRemoval(enemy);
+    T_ASSERT(!G_BotCaptainInCombat(player, true));
     T_ASSERT(!G_BotCaptainInCombat(player, false));
-    enemy->s.player = 1; enemy->inuse = false;
-    T_ASSERT(!G_BotCaptainInCombat(player, false)); T_NULL(defense->combatentity);
 }
 
 TEST(wc3_bot, add_defenders_fills_idempotently_from_completed_owned_units) {
@@ -1252,6 +1265,8 @@ TEST(wc3_bot, add_defenders_fills_idempotently_from_completed_owned_units) {
     T_ASSERT(G_BotAddDefenders(&game.clients[2].ps, 0, type));
 }
 
+/* AddAssault takes the free ones and those at home, the newest first (0xabaeb0). Ours left the defenders at home, where
+ * 1.29.2 keeps every unit no wave has (#3391). */
 TEST(wc3_bot, assault_init_resets_attack_only_and_fill_tracks_desired_roster) {
     bot_t *bot = level.bots + 2;
     uint32_t type = MAKEFOURCC('h','f','o','o');
@@ -1266,14 +1281,17 @@ TEST(wc3_bot, assault_init_resets_attack_only_and_fill_tracks_desired_roster) {
     G_BotInitAssault(&game.clients[2].ps);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_IDLE);
     T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units), 1);
-    T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 2, type));
-    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 1);
+    T_EQ(bot->captains[BOT_CAPTAIN_DEFENSE].units[0], first);
+    T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 2, type));
+    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 2);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].units[0], second);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].units[1], first);
+    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units), 0);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].desired, 2);
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 2, type));
-    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 1);
+    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 2);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].desired, 4);
-    T_ASSERT(first != second && building != enemy);
+    T_ASSERT(building != enemy);
 }
 
 TEST(wc3_bot, add_assault_consumes_each_duplicate_common_ai_entry_additively) {
@@ -1336,6 +1354,7 @@ TEST(wc3_bot, suicide_player_launches_full_and_timeout_partial_assaults_at_targe
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 3, type));
     T_ASSERT(!G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), true));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_IDLE);
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].strays) = 0; /* the captain has found the two near by now */
 
     T_ASSERT(G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), false));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
@@ -1398,6 +1417,7 @@ TEST(wc3_bot, suicide_player_native_runs_in_player_bound_ai_vm) {
     G_BotCreateCaptains(&game.clients[2].ps);
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 1, MAKEFOURCC('h','f','o','o')));
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].strays) = 0; /* the captain has found it near by now */
     level.time = FRAMETIME; /* between two looks of the captain, which would take an enemy this near before the script runs */
     G_BotRunFrame();
     T_NOT_NULL(bot->vm);
@@ -1434,7 +1454,8 @@ TEST(wc3_bot, captain_size_counts_only_live_assault_members_and_full_their_reque
     T_ASSERT(!G_BotCaptainIsFull(&game.clients[2].ps));
 }
 
-TEST(wc3_bot, remove_injuries_drops_sub_half_health_assault_members_and_sends_them_home) {
+/* One of them at each call, the worst first, and half his life is little enough (0xaccb70). Ours took all of them at once. */
+TEST(wc3_bot, remove_injuries_sends_home_one_wounded_assault_member_a_call) {
     bot_t *bot = level.bots + 2;
     uint32_t type = MAKEFOURCC('h','f','o','o');
     edict_t *hall;
@@ -1472,6 +1493,11 @@ TEST(wc3_bot, remove_injuries_drops_sub_half_health_assault_members_and_sends_th
     T_FEQ(injured->goalentity->s.origin2.y, hall->s.origin2.y, 0.001f);
     T_NULL(half->currentmove);
     T_NULL(healthy->currentmove);
+    FOR_LOOP(i, 2) {
+        G_BotRemoveInjuries(&game.clients[2].ps);
+        T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 1);
+        T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].units[0], healthy);
+    }
 }
 
 TEST(wc3_bot, remove_injuries_native_runs_in_player_bound_ai_vm) {
@@ -1500,29 +1526,39 @@ TEST(wc3_bot, remove_injuries_native_runs_in_player_bound_ai_vm) {
     T_NULL(hall->goalentity);
 }
 
-TEST(wc3_bot, remove_siege_drops_siege_attack_members_without_ordering_them) {
+/* A siege weapon that reaches farther than 600, in either slot (0xaccdd0). Ours took the Raiders and Siege Engines out of
+ * the wave as well, which tear a building down from beside it. */
+TEST(wc3_bot, remove_siege_drops_far_siege_attack_members_without_ordering_them) {
     bot_t *bot = level.bots + 2;
     uint32_t type = MAKEFOURCC('h','f','o','o');
     edict_t *siege1 = make_bot_harvest_unit(type, 256, 0, 2, NULL);
     edict_t *siege2 = make_bot_harvest_unit(type, 288, 0, 2, NULL);
     edict_t *normal = make_bot_harvest_unit(type, 320, 0, 2, NULL);
     edict_t *dead = make_bot_harvest_unit(type, 352, 0, 2, NULL);
+    edict_t *raider = make_bot_harvest_unit(type, 384, 0, 2, NULL);
 
     siege1->unit_state->attack1.type = ATK_SIEGE;
+    siege1->unit_state->attack1.range = 1150;
     siege2->unit_state->attack2.type = ATK_SIEGE;
+    siege2->unit_state->attack2.range = 601;
     normal->unit_state->attack1.type = ATK_NORMAL;
+    normal->unit_state->attack1.range = 1150;
+    raider->unit_state->attack1.type = ATK_SIEGE;
+    raider->unit_state->attack1.range = 600;
     dead->health.value = 0;
-    bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(4 * sizeof(edict_t *));
-    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 4;
+    bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(5 * sizeof(edict_t *));
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 5;
     bot->captains[BOT_CAPTAIN_ATTACK].units[0] = siege1;
     bot->captains[BOT_CAPTAIN_ATTACK].units[1] = normal;
     bot->captains[BOT_CAPTAIN_ATTACK].units[2] = dead;
     bot->captains[BOT_CAPTAIN_ATTACK].units[3] = siege2;
+    bot->captains[BOT_CAPTAIN_ATTACK].units[4] = raider;
 
     G_BotRemoveSiege(&game.clients[2].ps);
 
-    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 1);
+    T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 2);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].units[0], normal);
+    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].units[1], raider);
     T_NULL(siege1->currentmove);
     T_NULL(siege2->currentmove);
     T_NULL(normal->currentmove);
@@ -1533,6 +1569,7 @@ TEST(wc3_bot, remove_siege_native_runs_in_player_bound_ai_vm) {
     edict_t *siege = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 256, 0, 2, NULL);
 
     siege->unit_state->attack1.type = ATK_SIEGE;
+    siege->unit_state->attack1.range = 1150; /* a Mortar Team's */
     bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(sizeof(edict_t *));
     ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 1;
     bot->captains[BOT_CAPTAIN_ATTACK].units[0] = siege;
@@ -1604,7 +1641,7 @@ TEST(wc3_bot, guard_posts_fill_typed_units_without_stealing_captain_members) {
     T_EQ(ARRAY_COUNT(bot->guards), 2);
     T_EQ(bot->guards[0].unit, first); T_EQ(bot->guards[1].unit, second);
     T_FEQ(bot->guards[0].origin.x, 100, 0.001f); T_FEQ(bot->guards[1].origin.y, 400, 0.001f);
-    T_EQ(G_BotIgnoredUnits(&game.clients[2].ps, type), 3);
+    T_EQ(G_BotIgnoredUnits(&game.clients[2].ps, type), 0); /* none of them is released */
 }
 
 TEST(wc3_bot, guard_posts_replace_dead_members_and_leave_missing_types_empty) {
@@ -1865,39 +1902,6 @@ TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     T_NOT_NULL(enemy);
 }
 
-TEST(wc3_bot, defend_player_redirects_only_defense_captain_and_returns_home) {
-    static umove_t attack_move = { "attack", NULL, NULL, CAbilityAttack };
-    player_t *player = &game.clients[2].ps;
-    player_t *ally = &game.clients[1].ps;
-    edict_t *defender, *ally_unit, *attacker;
-    reset_entities();
-    memset(level.bots + 2, 0, sizeof(level.bots[2]));
-    defender = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 0, 0, 2, NULL);
-    ally_unit = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 400, 0, 1, NULL);
-    attacker = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 450, 0, 0, NULL);
-    G_SetPlayerAlliance(player, ally, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(ally, player, ALLIANCE_PASSIVE, true);
-    G_BotCreateCaptains(player);
-    T_ASSERT(G_BotAddDefenders(player, 1, defender->class_id));
-    G_BotSetCaptainHome(player, 2, 0, 0);
-    level.bots[2].flags = BOT_DEFEND_PLAYER;
-    attacker->goalentity = ally_unit;
-    attacker->currentmove = &attack_move;
-    level.time = 1000;
-
-    G_BotUpdateDefendPlayer(player);
-    T_EQ(level.bots[2].captains[BOT_CAPTAIN_DEFENSE].state, BOT_CAPTAIN_ACTIVE);
-    T_NOT_NULL(defender->currentmove);
-    T_EQ(defender->currentmove->proc, CAbilityAttack);
-
-    attacker->currentmove = NULL;
-    level.time += 600;
-    G_BotUpdateDefendPlayer(player);
-    T_EQ(level.bots[2].captains[BOT_CAPTAIN_DEFENSE].state, BOT_CAPTAIN_IDLE);
-    T_NOT_NULL(defender->currentmove);
-    T_EQ(defender->currentmove->proc, CAbilityMove);
-}
-
 /* TeleportCaptain puts the attack captain itself on the point and leaves everything else (ai-captain-again.j). */
 TEST(wc3_bot, teleport_captain_preserves_home_goal_and_members) {
     player_t *player = &game.clients[2].ps;
@@ -1915,7 +1919,7 @@ TEST(wc3_bot, teleport_captain_preserves_home_goal_and_members) {
     T_FEQ(attack->goal.x, 400.0f, 0.01f);
     T_FEQ(attack->home.x, 100.0f, 0.01f);
     T_FEQ(defense->home.x, 700.0f, 0.01f);
-    T_FEQ(defense->at.x, 0.0f, 0.01f);
+    T_FEQ(defense->at.x, 700.0f, 0.01f); /* where its first home put it */
     T_ASSERT(G_BotCaptainAtGoal(player));
 }
 

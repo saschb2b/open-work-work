@@ -388,7 +388,7 @@ order for `Dur` (`spell_rise_ms`, phase `CAST_RISE`, #3293): `FINISH` and `ENDCA
 Destroyer Form), and orders wait as in any morph. Either hold starts ahead of the effect (`spell_hold_start`), because
 the new form's stand would end the order. The landings' `A_EXECUTE` plays the morph clip and keeps the type;
 `spell_hold_end` sends `A_MORPH_END` and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`,
-`submerge_turn`, `stone_form_execute`, `raven_form_turn`). A death during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
+`submerge_turn`, `stone_form_turn`, `raven_form_turn`). A death during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
 form it is becoming. Every unit morph ends on the timer clock after
 tied timers, before regeneration can round the [trained mana](research-and-upgrades.md) in the wrong form (#1890, and

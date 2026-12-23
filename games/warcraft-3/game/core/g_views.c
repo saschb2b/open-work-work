@@ -15,14 +15,20 @@
  * Camera: the client's own view is the camera at rest, where scripts move it. A change made to it while no machine
  * acts in it (a script's pan, a cinematic's camera, a target controller) is copied to every other view; what a machine
  * does to its own view stays its own.
+ *
+ * Options: what a player chose in Options is the choice of the machine that told it, kept by its place (core/machine.h).
  */
 #include "g_local.h"
+#include "core/machine.h"
+#include "hud/hud_local.h"
 #include "player/ally_plans.h"
+#include "player/camera_prefs.h"
 #include "player/shortcuts.h"
 #include "player/cinematic_skip.h"
 #include "units/stock.h"
 
 #define MAX_EXTRA_VIEWS (32 - MAX_PLAYERS) // views; one edict_t.selected bit each, above the players' bits
+#define VIEW_PASS_ONE (VIEW_PASS_DONE - 1) // G_FirstView's answer while a machine acts: its view, and no other after it
 
 /* What one view holds of its client while another view is in place (G_ExchangeView swaps the two). */
 typedef struct {
@@ -46,12 +52,20 @@ typedef struct {
     viewState_t state; /* the view's own fields while it is not in place */
 } extraView_t;
 
+/* What a script did with the distance of the camera at rest since the last spread (G_SpreadRestCamera). */
+typedef enum {
+    VIEW_DISTANCE_KEPT,   /* nothing: each machine's zoom stays */
+    VIEW_DISTANCE_SCRIPT, /* set it: every machine's */
+    VIEW_DISTANCE_RESET,  /* gave it back: each machine's own default */
+} viewDistance_t;
+
 /* Per client index: which view is in place (0 its own, else extra[n - 1]), whether a machine acts in it now, the dirty
  * flags a view pass hands every view, and the own view's camera as its machine last left it. */
 typedef struct {
     uint8_t resident, home; /* home: the view in place before FOR_SELECTING_VIEWS, put back after it */
     bool acting, resync;    /* resync: a view not in place had its selection changed; the next view pass syncs all */
     bool commands, selection, presentation;
+    viewDistance_t distance;
     clientCamera_t rest;
     shopView_t shop;
 } clientViews_t;
@@ -107,6 +121,17 @@ static void G_PutView(gameClient_t *c, uint8_t slot) {
     cv->resident = slot;
 }
 
+/* The distance of an extra view that has just taken the own view's camera, `had` its own until then: the script's when
+ * that set it, the machine's default after a reset, else the zoom it had. It took the host's zoom and default (#3303).
+ * Two machines at one distance move on together, also in the middle of a script's timed change. */
+static void G_SpreadDistance(clientViews_t const *cv, uint32_t i, float had) {
+    clientCamera_t *camera = &extra[i].state.camera;
+    if (cv->distance == VIEW_DISTANCE_SCRIPT) return;
+    if (cv->distance == VIEW_DISTANCE_KEPT && had == cv->rest.state.target_distance) return;
+    camera->old_state.target_distance = had;
+    camera->state.target_distance = cv->distance == VIEW_DISTANCE_RESET ? G_MachineCameraDistance(MAX_PLAYERS + i) : had;
+}
+
 /* Copy to every other view what changed in the own view's camera while no machine acted in it (a script). */
 static void G_SpreadRestCamera(gameClient_t *c) {
     clientViews_t *cv = &views[G_ClientIndex(c)];
@@ -114,10 +139,21 @@ static void G_SpreadRestCamera(gameClient_t *c) {
     FOR_LOOP(g, sizeof(camera_groups) / sizeof(camera_groups[0])) {
         size_t const start = camera_groups[g].start, size = camera_groups[g].end - start;
         uint8_t const *now = (uint8_t const *)&c->camera + start;
-        if (!memcmp(now, (uint8_t const *)&cv->rest + start, size)) continue;
-        FOR_LOOP(i, MAX_EXTRA_VIEWS) if (extra[i].client == c) memcpy((uint8_t *)&extra[i].state.camera + start, now, size);
+        bool const state = !g; /* the group the distance is in */
+        if (!memcmp(now, (uint8_t const *)&cv->rest + start, size) && !(state && cv->distance)) continue;
+        FOR_LOOP(i, MAX_EXTRA_VIEWS) if (extra[i].client == c) {
+            float const had = extra[i].state.camera.state.target_distance;
+            memcpy((uint8_t *)&extra[i].state.camera + start, now, size);
+            if (state) G_SpreadDistance(cv, i, had);
+        }
     }
-    cv->rest = c->camera;
+    cv->rest = c->camera, cv->distance = VIEW_DISTANCE_KEPT;
+}
+
+/* A script set the distance of the client's camera, or a reset gave it back (G_CameraDistanceScripted). */
+void G_SpreadCameraDistance(gameClient_t const *c, bool scripted) {
+    clientViews_t *cv = G_ClientInRange(c) ? &views[G_ClientIndex(c)] : NULL;
+    if (cv && !cv->resident) cv->distance = scripted ? VIEW_DISTANCE_SCRIPT : VIEW_DISTANCE_RESET;
 }
 
 /* The slot of the extra view a connection plays, 0 (the own view) when it has none. */
@@ -211,6 +247,14 @@ bool G_ViewRestLayer(edict_t *ent, uint32_t layer) {
     return true;
 }
 
+/* The next machine in this one's place tells its player's choices before it begins, but it says nothing of what it has
+ * off: no CustomKeys.txt, the HUD of 4:3. */
+void G_ForgetMachine(uint32_t machine) {
+    G_ForgetCameraPreference(machine);
+    G_SetCustomKeys(machine, NULL);
+    hud.modern &= ~(1u << machine);
+}
+
 /* game_export.ClientView: the server's calls for one machine of ent's client, or that machine leaving. */
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
     gameClient_t *c = ent ? ent->client : NULL;
@@ -231,11 +275,12 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
             break;
         case CLIENT_VIEW_GONE: {
             uint8_t const slot = G_FindViewSlot(c, view);
-            uint32_t const bit = slot ? 1u << (MAX_PLAYERS + slot - 1) : 1u << c->ps.number;
+            uint32_t const machine = slot ? MAX_PLAYERS + slot - 1 : c->ps.number, bit = 1u << machine;
             G_PutView(c, 0);
             FOR_LOOP(e, globals.num_edicts) g_edicts[e].selected &= ~bit; /* its selection leaves with its machine */
             G_ClearShopView(slot ? &extra[slot - 1].shop : &cv->shop);
             G_ForgetPlan(bit);
+            G_ForgetMachine(machine);
             if (slot) extra[slot - 1].client = NULL;
             c->selection_dirty = true;
             break;
@@ -258,10 +303,12 @@ int32_t G_ClientActingView(gameClient_t const *c) {
     return !cv || !cv->acting ? -1 : cv->resident ? (int32_t)extra[cv->resident - 1].view : 0;
 }
 
-/* FOR_CLIENT_VIEWS: start the client's view pass in its own view; VIEW_PASS_DONE when it has no other. */
+/* FOR_CLIENT_VIEWS: start the client's view pass in its own view; VIEW_PASS_DONE when it has no other. While a machine
+ * acts, in a command of its own or in a pass around this one, what is written is that machine's alone. */
 uint32_t G_FirstView(gameClient_t *c) {
     if (!G_ClientInRange(c) || !G_HasExtraViews(c)) return 0;
     clientViews_t *cv = &views[G_ClientIndex(c)];
+    if (cv->acting) return VIEW_PASS_ONE;
     G_PutView(c, 0);
     G_SpreadRestCamera(c);
     cv->commands = c->commands_dirty, cv->selection = c->selection_dirty || cv->resync, cv->presentation = c->presentation_dirty;
@@ -273,14 +320,15 @@ uint32_t G_FirstView(gameClient_t *c) {
 
 /* The next view of the pass, its dirty flags as the pass began; VIEW_PASS_DONE after the last, the own view back. */
 uint32_t G_NextView(gameClient_t *c, uint32_t slot) {
-    if (!G_ClientInRange(c) || !G_HasExtraViews(c)) return VIEW_PASS_DONE;
+    if (slot == VIEW_PASS_ONE || !G_ClientInRange(c) || !G_HasExtraViews(c)) return VIEW_PASS_DONE;
     clientViews_t *cv = &views[G_ClientIndex(c)];
     if (!slot) cv->rest = c->camera; /* what the pass did to the own view is the own view's */
     for (uint32_t i = slot; i < MAX_EXTRA_VIEWS; i++) {
         if (extra[i].client != c) continue;
         c->commands_dirty = cv->commands, c->selection_dirty = cv->selection, c->presentation_dirty = cv->presentation;
-        /* The hint's end rewrites this machine's presentation, in its own turn, so the layer leaves without it. */
-        if (extra[i].hint && G_Time() >= extra[i].hint) extra[i].hint = 0, c->presentation_dirty = true;
+        /* The hint's end rewrites this machine's presentation, in its own turn, so the layer leaves without it. The
+         * views after it are told too, since a pass that writes something else leaves the flag for the next one. */
+        if (extra[i].hint && G_Time() >= extra[i].hint) extra[i].hint = 0, cv->presentation = c->presentation_dirty = true;
         G_PutView(c, (uint8_t)(i + 1));
         gi.UnicastView(G_ViewEdict(c), (int32_t)extra[i].view);
         return i + 1;

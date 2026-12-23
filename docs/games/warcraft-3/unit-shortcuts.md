@@ -232,7 +232,7 @@ the shortcut layout, so the sprite needs no selection or animation updates from 
 
 ### Shared Health Bar Colouring
 
-The Hero shortcut fills, world-hover health bars and multi-unit status-panel health bars all use the same smooth health fraction tint: 0% red, 25% orange, 50% yellow, 75% yellow-green, 100% green. The client derives the tint from the same current fraction used to clip the fill. WC3 authoring marks hover and Hero bars with `UIFLAG_HEALTH_GRADIENT`; multiselect HP fills use the shared helper directly. Mana, cargo and unrelated status bars retain their existing colours. The black backings remain independent of this fill tint.
+The Hero shortcut fills, world-hover health bars and multi-unit status-panel health bars all use the same smooth health fraction tint: 0% red, 25% orange, 50% yellow, 75% yellow-green, 100% green. The client derives the tint from the same current fraction used to clip the fill. WC3 authoring marks hover and Hero bars with `UIFLAG_HEALTH_GRADIENT`; multiselect HP fills use the shared helper directly. Mana, cargo and unrelated status bars retain their existing colours. The black backings remain independent of this fill tint. A player can have the bars over units, and only those, [coloured by whose unit it is](health-bar-colors.md) instead.
 
 ### Live Hero Health And Mana Bars
 

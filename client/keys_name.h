@@ -29,6 +29,7 @@ static keyname_t const key_names[] = {
     { "LEFT", K_LEFTARROW }, { "RIGHT", K_RIGHTARROW },
     { "PAGEUP", K_PAGEUP }, { "PAGEDOWN", K_PAGEDOWN },
     { "PGUP", K_PAGEUP }, { "PGDN", K_PAGEDOWN },
+    { "HOME", K_HOME }, { "END", K_END },
     { "LALT", K_LALT }, { "RALT", K_RALT },
     { "PRINTSCREEN", K_PRINTSCREEN },
     { "KP_0", K_KP_0 }, { "KP_1", K_KP_1 }, { "KP_2", K_KP_2 }, { "KP_3", K_KP_3 }, { "KP_4", K_KP_4 },
@@ -89,6 +90,20 @@ static keyname_t const key_names[] = {
     { "AUX30", K_AUX1 + 29 },
     { "AUX31", K_AUX1 + 30 },
     { "AUX32", K_AUX1 + 31 },
+    { NULL, 0 },
+};
+
+/* What a player reads for the keys without a sign of their own (Key_Label). */
+static keyname_t const key_labels[] = {
+    { "Tab", K_TAB }, { "Enter", K_ENTER }, { "Esc", K_ESCAPE }, { "Space", K_SPACE },
+    { "F1",  K_F1  }, { "F2",  K_F2  }, { "F3",  K_F3  }, { "F4",  K_F4  },
+    { "F5",  K_F5  }, { "F6",  K_F6  }, { "F7",  K_F7  }, { "F8",  K_F8  },
+    { "F9",  K_F9  }, { "F10", K_F10 }, { "F11", K_F11 }, { "F12", K_F12 },
+    { "Up", K_UPARROW }, { "Down", K_DOWNARROW }, { "Left", K_LEFTARROW }, { "Right", K_RIGHTARROW },
+    { "Page Up", K_PAGEUP }, { "Page Down", K_PAGEDOWN }, { "Home", K_HOME }, { "End", K_END },
+    { "Print Screen", K_PRINTSCREEN },
+    { "Num 0", K_KP_0 }, { "Num 1", K_KP_1 }, { "Num 2", K_KP_2 }, { "Num 3", K_KP_3 }, { "Num 4", K_KP_4 },
+    { "Num 5", K_KP_5 }, { "Num 6", K_KP_6 }, { "Num 7", K_KP_7 }, { "Num 8", K_KP_8 }, { "Num 9", K_KP_9 },
     { NULL, 0 },
 };
 

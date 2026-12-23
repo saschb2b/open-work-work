@@ -53,7 +53,7 @@ void UI_TestSetCasterRankTooltip(frameDef_t *icon, cstring_t rank_names,
 
 #include "../game/hud/hud_utils.h"
 #include "../hud/hud_local.h"
-#include "../../../renderer/r_local.h"
+#include "renderer/r_local.h"
 
 /* Forward declarations for internal functions not exposed in any header. */
 bool  M_IsDead(edict_t const *ent);
@@ -5617,7 +5617,6 @@ SAVE_PTR_FIELD_TEST(field_wander_goal_round_trip, "wander->goal", wander->goal, 
 SAVE_PTR_FIELD_TEST(field_wander_waypoint_round_trip, "wander->waypoint", wander->waypoint, 0)
 SAVE_INT_FIELD_TEST(field_summon_ability_round_trip, summon_ability, MAKEFOURCC('A', 'O', 's', 'f'))
 SAVE_SCALAR_FIELD_TEST(field_phoenix_fire_cooldown_round_trip, "phoenix_fire_next_ms", unit->phoenix_fire_next_ms[1], 8300, F_INT, SAVE_CHECK_INT)
-SAVE_INT_FIELD_TEST(field_phoenix_egg_hatching_round_trip, phoenix_hatch_ms, 12400)
 SAVE_INT_FIELD_TEST(field_phoenix_caster_incarnation_round_trip, phoenix_owner_spawn_time, 6570)
 
 TEST(wc3_save, channel_follow_through_thinker_round_trip) {

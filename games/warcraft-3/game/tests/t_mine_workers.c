@@ -4,6 +4,7 @@
  * (docs/games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers). */
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "../hud/mine_workers.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);
@@ -19,6 +20,7 @@ bool run_test_jass(cstring_t src);
 /* One text tag the frame sent: what the client is told about a mine's label. */
 typedef struct {
     int32_t id, players, attached;
+    int32_t view; /* the machine of the player it is addressed to, -1 each */
     bool remove;
     char text[32];
 } mwkLabel_t;
@@ -30,6 +32,7 @@ static struct {
     uint32_t count;
     mwkLabel_t labels[MWK_LABELS];
     uint32_t nlabels;
+    int32_t view; /* the machine addressed now (gi.UnicastView) */
     uint32_t max_clients; /* game.max_clients before the test */
 } mwk;
 
@@ -49,19 +52,21 @@ static void mwk_write(pfWriteType_t type, void const *value) {
     if (type == PF_STRING) strlcpy(mwk.text, value, sizeof(mwk.text));
 }
 
-/* A sent message: keep it when it is a text tag with a game-owned id (the script's own run below MAX_TEXTTAGS). */
-static void mwk_multicast(vec3_t const *origin, multicast_t to) {
-    (void)origin, (void)to;
+/* A message sent to one client: keep it when it is a text tag with a game-owned id (the script's own run below
+ * MAX_TEXTTAGS). */
+static void mwk_unicast(edict_t *ent) {
+    (void)ent;
     if (mwk.count >= 5 && mwk.ints[0] == svc_temp_entity && mwk.ints[1] == TE_TEXT_TAG && mwk.ints[2] >= MAX_TEXTTAGS &&
         mwk.nlabels < MWK_LABELS) {
         mwkLabel_t *l = &mwk.labels[mwk.nlabels++];
-        *l = (mwkLabel_t){ .id = mwk.ints[2], .remove = mwk.ints[4] == 0 };
+        *l = (mwkLabel_t){ .id = mwk.ints[2], .remove = mwk.ints[4] == 0, .view = mwk.view };
         if (!l->remove) l->players = mwk.ints[5], l->attached = mwk.ints[7], strlcpy(l->text, mwk.text, sizeof(l->text));
     }
     mwk.count = 0;
 }
 
-static void mwk_unicast(edict_t *ent) { (void)ent, mwk.count = 0; }
+static void mwk_multicast(vec3_t const *origin, multicast_t to) { (void)origin, (void)to, mwk.count = 0; }
+static void mwk_unicast_view(edict_t *ent, int32_t view) { (void)ent, mwk.view = view; }
 
 /* What client i's player chose in Options, as its client tells the game before begin and on each change. */
 static void mwk_option(uint32_t i, cstring_t value) {
@@ -100,9 +105,9 @@ static edict_t *mwk_worker(uint32_t class_id, uint32_t player, float x) {
 /* Two clients, players 0 and 1, client 0 with the option on. */
 static void mwk_begin(void) {
     memset(&mwk, 0, sizeof(mwk));
-    mwk.max_clients = game.max_clients;
+    mwk.max_clients = game.max_clients, mwk.view = -1;
     reset_entities(); setup_test_world(); level.time = 0;
-    gi.Write = mwk_write, gi.multicast = mwk_multicast, gi.unicast = mwk_unicast;
+    gi.Write = mwk_write, gi.multicast = mwk_multicast, gi.unicast = mwk_unicast, gi.UnicastView = mwk_unicast_view;
     game.max_clients = MAX(game.max_clients, 2u);
     game.clients[0].ps.number = 0, game.clients[1].ps.number = 1;
     mwk_option(0, "1"), mwk_option(1, "0");
@@ -235,6 +240,37 @@ TEST(wc3_mine_workers, the_option_off_shows_nothing) {
     T_EQ(mwk.nlabels, 1);
     T_ASSERT(mwk.labels[0].remove);
 
+    mwk_end(&saved, old, rows);
+}
+
+/* Two machines on one player (the co-op campaign) choose for themselves, and each is told of its own labels alone. The
+ * choice was the player's, so a guest's showed the counts on the host's screen or took them away (#3303). */
+TEST(wc3_mine_workers, each_machine_of_a_player_shows_its_own) {
+    struct game_import const saved = gi;
+    slkTestData_t *rows = parse_slk_string(mwk_slk), *old = G_SetSLKRows("AbilityData", rows);
+    static struct { uint32_t view; cstring_t box; bool remove; } const steps[] = {
+        { 1, "0", false }, /* the guest's box off: the host's label, which was on, is the only one */
+        { 1, "1", false }, /* on: its own */
+        { 0, "0", true },  /* the host's off: the guest's stays */
+        { 1, "0", true },
+    };
+    static int32_t const told[] = { 0, 1, 0, 1 }; /* the machine each step tells something */
+    edict_t *mine;
+
+    mwk_begin();
+    mine = mwk_mine(0);
+    T_ASSERT(harvest_gold_order(mwk_worker(MAKEFOURCC('h','p','e','a'), 0, 0), mine));
+    FOR_LOOP(i, sizeof(steps) / sizeof(*steps)) {
+        globals.ClientView(&g_edicts[0], steps[i].view, CLIENT_VIEW_ENTER);
+        mwk_option(0, steps[i].box);
+        globals.ClientView(&g_edicts[0], steps[i].view, CLIENT_VIEW_EXIT);
+        mwk_frame();
+        T_EQ(mwk.nlabels, 1);
+        T_EQ(mwk.labels[0].view, told[i]);
+        T_EQ(mwk.labels[0].remove, steps[i].remove);
+        if (!steps[i].remove) T_STREQ(mwk.labels[0].text, "1");
+    }
+    G_ResetClientViews();
     mwk_end(&saved, old, rows);
 }
 

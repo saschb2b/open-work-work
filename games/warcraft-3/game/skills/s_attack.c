@@ -23,11 +23,12 @@
 #include "attack_lost.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
-#include "../ai/bot_defend.h"
 #include "../ai/bot_hit.h"
 #include "../ai/bot_spawn_guard.h"
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
+#include "../core/g_model.h"
+#include "../units/call_for_help.h"
 #include "../units/creep_camp.h"
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
@@ -657,12 +658,13 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
         target ? Vector2_distance(&attacker->s.origin2, &target->s.origin2) : 0.0f,
         attacker->orders->attackmove_waypoint != NULL,
         attacker->orders->patrol_a != NULL, attacker->orders->follow_target != NULL);
-    if (reason && !strcmp(reason, "chase_unreachable") && attacker->orders &&
-        (attacker->orders->attackmove_waypoint || attacker->orders->patrol_a ||
-         attacker->orders->follow_target) && target) {
-        attacker->orders->failed_chase_target = (edict_t *)target;
-        attacker->orders->failed_chase_target_spawn = target->spawn_time;
-        attacker->orders->failed_chase_retry_at = level.time + 1500u;
+    /* One with a way of its own leaves the target alone for a while. An idle one only starts home and takes it up again
+     * at its next look, to and fro for good as 1.29.2's does (#3160, chase-ends.j); ours stood at its wall. */
+    if (reason && !strcmp(reason, "chase_unreachable")) {
+        unitOrders_t *o = attacker->orders;
+        o->failed_chase_target = (edict_t *)target;
+        o->failed_chase_target_spawn = target->spawn_time;
+        o->failed_chase_retry_at = level.time + (o->attackmove_waypoint || o->patrol_a || o->follow_target ? 1500 : FRAMETIME);
     }
     if (attacker->orders) attacker->orders->chase_unreachable_since = 0;
     unit_leavecombat(attacker);
@@ -1085,7 +1087,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
 }
 
 /* A damage trigger can replace an early order. Never issue it again after the callback. HIT_QUIET is a buff's tick. */
-typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED, HIT_QUIET } hitResponse_t;
+typedef enum { HIT_PENDING, HIT_FLED, HIT_QUIET } hitResponse_t;
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
@@ -1205,8 +1207,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
         if (G_UnitIsStructure(target)) {
-            G_BotAllyHit(target, attacker);
-            response = HIT_DEFENDED;
+            if (G_UnitCallsForHelp(target, attacker)) G_BotTownHit(target, attacker);
         } else if (damage > 0 && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
                    attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker)) {
             response = HIT_FLED;
@@ -1244,23 +1245,30 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     return true;
 }
 
+/* A unit that was hit calls its side: a computer's captains first, then whoever stands idle near it. */
+static void attack_call_side(edict_t *target, edict_t *attacker) {
+    if (!G_UnitCallsForHelp(target, attacker)) return;
+    G_BotTownHit(target, attacker);
+    G_UnitCallForHelp(target, attacker);
+}
+
 /* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response) {
     edict_t *target = hit->target;
     float const damage = hit->damage;
+    bool const lethal = damage_is_lethal(target, damage);
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
-    G_BotTownHit(target, attacker); /* a lethal hit threatens the town too (#2908) */
 
     /* Notify the camp while the victim is still alive: killing blows must
-     * alert surviving allies too. This is a single non-recursive fan-out.
+     * alert surviving allies too (#2908). This is a single non-recursive fan-out.
      * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
      * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
     if (response != HIT_QUIET) {
-        G_CreepGuardCallForHelp(target, attacker, damage_is_lethal(target, damage));
-        G_UnitCallForHelp(target, attacker);
+        G_CreepGuardCallForHelp(target, attacker, lethal);
+        if (lethal) attack_call_side(target, attacker);
     }
-    if (damage_is_lethal(target, damage)) {
+    if (lethal) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         G_DenyEvent(target, attacker); /* Deny Indicator: a kill by the unit's own side (hud_deny_text.c) */
@@ -1276,8 +1284,11 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    if (response != HIT_DEFENDED) G_BotAllyHit(target, attacker);
-    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
+    /* The orders of a computer's in 1.29.2's sequence: the unit's own step back (#868), its town's, its captain's (#1372).
+     * The last one counts, before anybody has moved. */
+    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage);
+    if (response != HIT_QUIET) attack_call_side(target, attacker);
+    if (hit->is_attack) G_BotCaptainHit(target, attacker);
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
@@ -2591,21 +2602,9 @@ static void ai_attack_walk(edict_t *ent) {
             if (attack_retarget_nearer(ent) || (move_chase_blocked(ent) && attack_retarget_in_crowd(ent))) return;
             unit_changeangle_for_radius(ent, ent->collision);
         }
-        /* A pending shared field is not a failed chase. For a confirmed
-         * unreachable automatic child, retry for a bounded interval, then
-         * return to the still-owned Patrol/Follow/Attack Move destination. */
-        if (ent->movement && ent->movement->flow_unreachable &&
-            ent->movement->flow_generation && ent->orders &&
-            (ent->orders->patrol_a || ent->orders->attackmove_waypoint ||
-             ent->orders->follow_target)) {
-            if (!ent->orders->chase_unreachable_since)
-                ent->orders->chase_unreachable_since = level.time ? level.time : 1;
-            if ((uint32_t)(level.time - ent->orders->chase_unreachable_since) >= 1200u) {
-                attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
-                return;
-            }
-        } else if (ent->orders) {
-            ent->orders->chase_unreachable_since = 0;
+        if (S_AttackChaseIsOver(ent)) {
+            attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
+            return;
         }
         if (ent->movement->flow_unreachable) return;
         S_MoveChaseStep(ent, before);
@@ -2974,10 +2973,9 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
     S_ArrowCastSwing(self);
     if (!self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     unit_setmove(self, move);
-    /* #2309: a repeat shot can select the same sequence before it ends.
-     * Its old frame would enter recovery before the new damage point. */
-    if (attack_animation_can_finish(self))
-        self->s.frame = self->animation->interval[0];
+    /* Each swing draws one of the attack clips (#3228). It starts at its first frame, also a repeat shot's that comes before
+     * the last one's clip ends (#2309): the old frame would enter recovery before the new damage point. */
+    if (attack_animation_can_finish(self)) G_RestartClip(self);
     self->wait = dmgpt;
     self->unit_state->attack_hit_time = G_Time() + hit_ms;
     /* A zero damage point is due now. Zero wait means already dealt to unit_runwait, so custom

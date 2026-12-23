@@ -123,7 +123,8 @@ BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
 void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from the ground, under any order */
-float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise ends at */
+void S_ChangeHeight(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from where it is, up or down */
+float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise or a landing ends at */
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);
@@ -152,7 +153,7 @@ BZ_ABILITY_PROC(CAbilityModalSpell);
 BZ_ABILITY_PROC(S_AbilityMessage);
 bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
 void S_BuildOrderRefund(edict_t *builder); /* skills/s_build.c: a pending build order's cost back (#1704) */
-void S_BuildFootprint(edict_t const *building, entityState_t *state);
+void S_BuildingGround(edict_t const *ent, entityState_t *state); /* skills/s_building_ground.c */
 intptr_t S_UnitStatusAbilityEvent(edict_t *ent, abilityMsg_t msg, abilityCall_t const *payload);
 BZ_ABILITY_PROC(CAbilityNoop);
 BZ_ABILITY_PROC(CAbilityPassive);

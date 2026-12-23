@@ -168,7 +168,7 @@ void MDLX_DrawModelParticles(void) {
         age = (seq->flags & 1) ? MIN(age, span - 1) : age % span;
         renderEntity_t child = {
             .model = p->model, .number = MAX_GAME_ENTITIES + MDX_MODEL_PARTICLE_NUMBER + i, .generation = p->serial,
-            .team = p->team, .flags = p->flags | RF_NO_SHADOW | RF_NO_UBERSPLAT, .scale = p->scale,
+            .team = p->team, .flags = p->flags | RF_NO_SHADOW, .scale = p->scale,
             .frame = seq->interval[0] + age, .oldframe = seq->interval[0] + age, .tint = COLOR32_WHITE,
         };
         MDX_RenderModel(&child, p->model->mdx, &matrix);

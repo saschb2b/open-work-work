@@ -152,6 +152,43 @@ publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_e
 A spell's target and point orders come first too, also when the caster walks into range (`spell-order-forms.j`,
 #3065): `S_IssueSpellOrder` hands the order to the cast, and `spell_publish_issued` publishes it.
 
+## Production orders
+
+A building's order to train, research or upgrade itself raises the issued-order event with its rawcode in 1.29.2, for a
+player's click as for a script's order. Its triggers run before the payment, and what they change counts
+(`tools/parity/probes/input-production-orders.txt`, `order-event-purse.j`):
+
+| Given by | Current order in this event and the next ones | Then |
+| --- | --- | --- |
+| A click on Train or Research | none | the payment, then `TRAIN_START` or `RESEARCH_START` |
+| A click on Upgrade | the rawcode | the payment, `undefend`, then `UPGRADE_START` |
+| A script, all three | the rawcode, and 0 once the native returns | the same |
+| A click on a second Footman while the first trains | none | the payment alone |
+| A click on Cancel | 851976 | `TRAIN_CANCEL` or `RESEARCH_CANCEL` ahead of the refund, `UPGRADE_CANCEL` after it |
+| A click without the gold | no event | nothing |
+
+Two selected Barracks take their turns: the order and the start of the first, then those of the second.
+
+| The order's trigger | 1.29.2 |
+| --- | --- |
+| takes the gold | nothing begins, and the native answers true |
+| orders the same again | both are paid, and one waits |
+| removes the building | the gold stays |
+| orders a Peasant while the hall is to become a Keep | the Peasant trains, and there is no Keep |
+| orders `cancel` while the hall is to become a Keep | the Keep begins |
+
+`G_ProductionOrderRuns` (`units/production_order.c`) raises the order and runs its triggers. `S_TrainOrder` and
+`S_ResearchOrder` (`skills/s_train.c`), `G_TryStartBuildingUpgrade` (`units/building_upgrade.c`) and `G_IssueCancelOrder`
+(`units/g_cancel_order.c`) then ask again whether there is something to begin or to cancel. `G_ProductionOrderEnds` runs
+the triggers of that and ends the order. Ours raised the event for a script alone, after the payment and the start, so
+a map that watches what its players train saw nothing. The orders of a computer player come the same way, which is not
+measured. Test: `tools/oww.py test wc3-engine 'wc3_production_orders.*'`.
+
+A structure to build is a point order, and its worker's trigger runs before the payment too. A worker whose trigger took
+the gold has no order left. Still different in `order-event-purse.j`: 1.29.2 takes a script's build order without the
+gold (true, the event, no effect) where ours refuses it, and a `stop` in the order's trigger leaves the Farm to be paid
+and built where ours drops it.
+
 ## Off orders as a unit goes
 
 1.29.2 issues Defend's `undefend` (852056) and Immolation's `unimmolation` (852178) as their unit goes out of play or
@@ -172,6 +209,9 @@ Measured with `tools/parity/probes/undefend-events.j` and `owner-pause-events.j`
 | `PauseUnit(u, false)` | once, after the script; none when a `stop` waits ([held orders](held-orders.md)) | 1 |
 | `UnitRemoveAbility` | twice, in the call | 0, 0 |
 | `ReviveHero` | once, in the call, alive | 1 |
+| A unit turns into its other form | twice, as the new type, between the turn and the cast's `FINISH` | 0, 0 |
+| A building's upgrade begins | once, after the payment and before `UPGRADE_START` | 1 |
+| A building's upgrade is done | once, as the new type, before `UPGRADE_FINISH` | 0 |
 | `ShowUnit` off and on, `UnitAddAbility`, a second `PauseUnit(u, true)` | nothing | |
 
 `SetUnitOwner` stops every unit, also a Priest, a Peasant and a Knight without either toggle, and a walking Knight
@@ -182,7 +222,9 @@ Open Work Work issues them from `units/leave_orders.c`. `G_PublishUnitDeath` que
 `G_RunDeferredFrees` issues them before it frees a `RemoveUnit` unit. That one's life ends first when it is alive
 (`G_PublishRemovedUnitDeath`), and then its toggles are taken away, before its items leave (`remove-order.j`). The
 decay's end (`unit_decay_gone`, `corpse_decay.c`) takes them away too. The natives `SetUnitOwner`,
-`PauseUnit`, `UnitRemoveAbility` and `ReviveHero` issue theirs. They are events alone: the unit's current order stays.
+`PauseUnit`, `UnitRemoveAbility` and `ReviveHero` issue theirs. A turn issues those of the toggles that the new type
+does not have ([what a script gave](form-abilities.md#what-a-script-gave-or-took), #3267, `morph-abilities2.j`), none for
+one made permanent. They are events alone: the unit's current order stays.
 A `RemoveUnit` unit's other queued events are dropped, but these run (`G_LeaveOrderEvent`). `undefend` is refused
 while Defend is off, as [every toggle's off order](ability-procedures.md#toggle-orders) is. Taking Defend while it is on
 ends it (`A_DISABLE`), so the second `undefend` reads 0 as 1.29.2's did. Its status used to stay, reading 1, and the
@@ -196,9 +238,6 @@ Still different or not measured:
 - An exploded unit reads hidden in its off order and death event. 1.29.2's does not.
 - After `PauseUnit(u, false)`, `owner-pause-events.j` saw 1.29.2 raise a target order 851973 at `+0.09` and the off
   order at `+0.35`. `undefend-events.j` saw the off order at `+0.0`. Ours raises the off order at once.
-
-- A morph drops a script's Defend that is not permanent and issues `undefend` twice, reading 0, when the morph is done
-  ([#3267](https://github.com/saschb2b/open-work-work/issues/3267)). Ours keeps the ability.
 - Not measured: Magic Defense and the other toggles, Defend hidden with `SetPlayerAbilityAvailable` before the unit
   goes, `SetUnitOwner` or `PauseUnit` on a dead unit, and where the off order of `SetUnitOwner` and `ReviveHero` falls
   against their change-owner and revive events.
@@ -214,7 +253,6 @@ Still different or not measured:
   and on) as a point, target or immediate order, as in 1.29.2 ([the slot order](script-item-use.md#the-slot-order)).
 
 - The order table holds all 348 orders of Warcraft III 1.29.2, so every order the engine dispatches by name has its retail id; a string outside it gives 0. Build orders use the structure rawcode directly.
-- Training, upgrading and researching publish the immediate issued-order event only when a JASS order native starts them; the command card's buttons and the AI do not publish it yet.
 - Point rally changes now publish point-order events, but entity-target rally changes still return through the older rally metadata path without target-order publication.
 - Shift-queued spell casts are not accepted yet; a spell-aware queued-order representation is required before those can preserve Warcraft cast semantics.
 - Order event callback data is only meaningful while handling an issued-order event; callers should not treat the getters as durable unit state.

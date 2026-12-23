@@ -2,11 +2,13 @@
  * an error or a notice for a fixed time, or "Select Target" while a command waits for its target
  * (docs/games/warcraft-3/select-target-hint.md). */
 #include "g_local.h"
+#include "core/machine.h"
 #include "skills/s_skills.h"
 
 #define WC3_COMMAND_ERROR_LIFETIME_MS 10000u // ms; 1.29.2 still showed an error 8.4 s after the click, and none at 11 s
 
-/* One player's line. Game-owned and rebuilt on a map change or a load: a loaded game has no waiting command. */
+/* One machine's line. Game-owned and rebuilt on a map change or a load: a loaded game has no waiting command. With one
+ * line for a co-op player's two machines, an error on the guest's stayed there for good: the host's took its end. */
 typedef struct {
     uint32_t end_time; /* when the error goes; 0: no error on the line */
     bool fresh;        /* an error came since the last frame */
@@ -16,19 +18,16 @@ typedef struct {
     uint32_t ability;
 } commandLine_t;
 
-static commandLine_t command_lines[MAX_CLIENTS];
+static commandLine_t command_lines[MAX_PEERS];
 
 void G_CommandErrorReset(void) { memset(command_lines, 0, sizeof(command_lines)); }
 
 static commandLine_t *command_line(edict_t const *clent) {
-    if (!clent || !clent->client || clent->client->ps.number >= MAX_CLIENTS) return NULL;
-    return &command_lines[clent->client->ps.number];
+    return clent && clent->client ? &command_lines[G_ClientMachine(clent->client)] : NULL;
 }
 
-void G_ShowCommandNotificationText(edict_t *clent, cstring_t text) {
+static void command_line_show(edict_t *clent, cstring_t text) {
     commandLine_t *line = command_line(clent);
-
-    if (!line || !text || !text[0]) return;
     if (!clent->client->connected) {
         line->end_time = 0;
         return;
@@ -36,6 +35,12 @@ void G_ShowCommandNotificationText(edict_t *clent, cstring_t text) {
     UI_WriteCommandError(clent, text);
     line->end_time = G_Time() + WC3_COMMAND_ERROR_LIFETIME_MS;
     line->fresh = true;
+}
+
+/* On the machine whose command it answers, or on each of the player's when it answers none. */
+void G_ShowCommandNotificationText(edict_t *clent, cstring_t text) {
+    if (!clent || !clent->client || !text || !text[0]) return;
+    FOR_CLIENT_VIEWS(clent->client) command_line_show(clent, text);
 }
 
 /* 1.29.2 wrote SELECTTARGET on the error line when a command began to wait for its target and left it there until the

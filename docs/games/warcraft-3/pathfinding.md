@@ -163,7 +163,7 @@ Tests cover sub-cell rectangles, blocked intersecting cells, and live occupancy 
 
 ### Escaping a baked footprint
 
-A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Human construction and power building](building-construction/human-power-building.md)), and scripts can place units inside a structure. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
+A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Human construction and power building](building-construction/human-power-building.md)). A unit a script put there is instead [moved to a free spot by its next order](blocked-ground.md), and walks from there. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
 
 `move_steer_egress()` therefore runs before any route request. While `CM_PointIsPathableForRadiusFlags()` rejects the mover's own origin, it caches the nearest pathable point from `CM_ClosestPathablePointForRadiusFlags()`, sets the heading straight at it, and marks the escape on `movement_t` (`egress_target`/`egress_valid`). `move_is_valid_policy()` accepts steps while egressing only when they do not move away from that point, so the escape stays local instead of slipping through unrelated walls. `unit_commit_step()` clears the egress as soon as the new origin is pathable, and ordinary direct-line/flow/bounded-A* routing resumes. Live units still constrain every egress step; only static pathing is bypassed, and only for the escape corridor.
 
@@ -614,12 +614,11 @@ candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (gr
 blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
-coordinate setters. The next simulation step tests only the centre cell. In 1.29.2 an idle Forest Troll Berserker
-stayed at (1872, -720) beside a Lost Temple tree through 8 s, even though its footprint overlapped blocked terrain
-([#2532](https://github.com/saschb2b/open-work-work/issues/2532)). Only a blocked centre triggers recovery
-(`G_SettleRepositionedUnit` in `g_events.c`). A unit they put onto other units stays there, as in 1.29.2: settling those
-too spread `move-u-pocket.j`'s wall of overlapping paused Footmen onto a 64-unit grid
-([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
+coordinate setters. A unit they put on closed ground stays there until its next order, as in 1.29.2
+([a unit on ground it cannot stand on](blocked-ground.md)). So did an idle Forest Troll Berserker at (1872, -720) beside
+a Lost Temple tree, its footprint on blocked terrain ([#2532](https://github.com/saschb2b/open-work-work/issues/2532)).
+A unit they put onto other units stays there too: settling those spread `move-u-pocket.j`'s wall of overlapping paused
+Footmen onto a 64-unit grid ([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
 
 This distinction matters for campaign scripts. The Prologue01 Thrall investigation showed `Othr` alive and renderer-visible at the
 scripted destination while a no-depth/white diagnostic exposed his geometry through a nearby structure. The old native assigned X/Y

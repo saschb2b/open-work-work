@@ -10,6 +10,7 @@
 #define WC3_RESERVED_HERO_BUTTONS 3 // places; kept for own Heroes before the first allied one, 1.29.2's default (#3046)
 
 void G_ResetUnitShortcutClicks(void);
+bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive);
 edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after);
 int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 /* Fills the places from the top; NULL is an empty one, as between a lone own Hero and an ally's. */

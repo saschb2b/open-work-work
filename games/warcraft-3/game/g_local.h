@@ -9,6 +9,7 @@
 
 #include "common/common.h"
 #include "common/weather.h"
+#include "common/peers.h"
 #include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
@@ -832,6 +833,7 @@ typedef struct {
 /* One game message (DisplayTextToPlayer and the engine's own notices): opaque until end_time, then fading out. */
 typedef struct {
     uint32_t end_time; /* game time (ms) the fade starts; WC3_MESSAGE_PERMANENT never */
+    uint32_t hidden;   /* bit per machine (G_ClientViewBit) that had Subtitles off when this one came; it never shows it */
     uint8_t alpha;     /* opacity last authored to the client; 0 once faded, kept as a spacer until scrolled out */
     bool inuse;
     char text[1024];
@@ -1866,7 +1868,8 @@ typedef struct shopStockItem_s {
     X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(44, PHOENIX, phoenix, Phoenix, phoenix_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1880,6 +1883,7 @@ typedef enum {
 #include "units/held_orders.h"
 #include "skills/s_work_cast.h"
 #include "skills/s_couple.h"
+#include "skills/s_phoenix_egg.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2676,7 +2680,6 @@ struct edict_s {
     uint32_t variation;
     uint32_t summon_ability; /* creating ability identity for summoned units and owned visual effects */
     uint32_t phoenix_fire_next_ms[MAX_ITEM_ABILITIES]; /* next shot of each Apxf of its own, by their place; ms */
-    uint32_t phoenix_hatch_ms; /* Aphx egg rebirth deadline; zero if not a rebirth egg */
     uint32_t phoenix_owner_spawn_time; /* AHpx caster incarnation for recast; survives egg rebirth */
     uint32_t status_effect_code; /* presentation-only ownership identity; saved so removal can find effects after load */
     auraEffectRole_t aura_effect_role; /* stable source/recipient identity; independent of alias and current art */
@@ -2690,10 +2693,11 @@ struct edict_s {
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
-    /* The place in the camp and the serial of the creep that began it, 0 for a unit that never was a creep
-     * (units/creep_camp.c): who sees or suffers an enemy calls its whole camp (#2267). */
+    /* The place in the camp, the serial of the creep that began it, 0 for a unit that never was a creep, and where that
+     * one was made (units/creep_camp.c): a fight calls the whole camp (#2267), its minimap disc stands there (#3254). */
     uint8_t camp_slot;
     uint32_t creep_camp;
+    vec2_t camp_spot;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -2735,6 +2739,7 @@ struct edict_s {
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
     uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
+    uint32_t call_time; /* level.time of its last call for help (G_UnitCallsForHelp), 0 never */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;
@@ -3043,16 +3048,6 @@ typedef struct {
     bool replacement_pending;
 } botGuardPost_t;
 
-/* AI expansion/town location and construction ownership metadata. */
-typedef struct {
-    uint32_t entity_number;
-    uint32_t spawn_time;
-    uint32_t hall_id;
-    vec2_t position;
-    bool valid;
-    bool build_accepted;
-} botExpansion_t;
-
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -3083,6 +3078,7 @@ typedef struct {
     player_t *player;
     struct jass_function const *hero_levels;
     botCaptain_t captains[BOT_CAPTAIN_COUNT];
+    botHome_t home;
     vec2_t stage; /* SetStagePoint staging area; assault fallback when no enemy target is visible */
     bool stage_valid;
     vec2_t town_spot; /* ShiftTownSpot override for AI construction search; no world entity is moved */
@@ -3107,8 +3103,6 @@ typedef struct {
     uint32_t item_policy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero item policy */
     uint32_t hero_buy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero shop purchases */
     uint32_t flee_policy_last_scan; /* BZ_COMPAT_GUESS cadence for individual flee evaluation */
-    uint32_t defend_policy_last_scan; /* BZ_COMPAT_GUESS cadence for allied-defense response */
-    bool defend_player_active; /* engine-owned defense-captain diversion created by SetDefendPlayer */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
@@ -3297,7 +3291,7 @@ struct level_locals {
     bool cinematic_debug_result_window; /* per-map debug latch for result-window tracing */
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
-    clientCameraPreference_t camera_preferences[MAX_PLAYERS]; /* runtime signon state, outside serialized clients */
+    clientCameraPreference_t camera_preferences[MAX_PEERS]; /* by machine (core/machine.h); runtime signon state */
     /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
      * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
     uint32_t spawn_overlaps;
@@ -3428,7 +3422,6 @@ void G_SetCameraBounds(float const bounds[8]);
 box2_t G_CameraBoundsRect(float const bounds[8]);
 box2_t G_PlayableMapBounds(void);
 void G_PublishMinimapBounds(void);
-float G_ClientCameraDefaultDistance(gameClient_t const *client);
 void G_ClearCameraTarget(gameClient_t *client, cstring_t func);
 void G_ClearCameraPan(gameClient_t *client);
 float G_CameraRotateAtTime(gameClient_t const *client, uint32_t now, vec2_t *position);
@@ -3525,7 +3518,6 @@ void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healin
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
-void G_BotUpdateDefendPlayer(player_t *);
 void G_BotRemoveInjuries(player_t *);
 void G_BotRemoveSiege(player_t *);
 int32_t G_BotCaptainReadiness(player_t *, bool);
@@ -3842,10 +3834,6 @@ void G_TextTagPresentation(texttag_t *tag, bool remove);
 /* One text tag message: id names it on the client (the script's below MAX_TEXTTAGS, the game's own above), players
  * is the mask of player numbers that see it. */
 void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t players, bool remove);
-/* hud_mine_workers.c: the Gold Mine Workers labels (docs/games/warcraft-3/economy-and-unit-presentation.md). */
-void G_UpdateMineWorkerLabels(void);
-void G_ResendMineWorkerLabels(void);
-void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
@@ -3903,9 +3891,7 @@ int          G_RegisterModel(cstring_t filename);
 uint16_t     G_NameConfigstring(cstring_t name);
 animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname);
 animation_t const *G_SelectAnimationForProperties(animation_t const *animations, uint32_t count, cstring_t animname, cstring_t properties);
-animation_t const *G_SelectAnimationVariantForProperties(animation_t const *animations, uint32_t count, cstring_t animname, cstring_t properties, bool randomize);
 animation_t const *G_GetAnimationForProperties(uint32_t modelindex, cstring_t animname, cstring_t properties);
-animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, cstring_t properties, bool randomize);
 bool         G_AnimationHasPrimary(animation_t const *animation, cstring_t primary);
 animation_t const *G_GetUnitAnimation(edict_t *unit, cstring_t animname);
 cstring_t G_InternAnimationName(cstring_t text);
@@ -4205,11 +4191,11 @@ cstring_t G_DataConfigValue(cstring_t, cstring_t);
 bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or command by this name */
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 
-/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
+/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips, by machine (custom-keys.md) */
 void G_ResetCustomKeys(void);
-uint32_t G_SetCustomKeys(uint32_t player, cstring_t text);
+uint32_t G_SetCustomKeys(uint32_t machine, cstring_t text);
 void G_ClientUserText(edict_t *ent, cstring_t text);
-cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key);
+cstring_t G_CustomKeyValue(uint32_t machine, cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
 bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
@@ -4701,7 +4687,6 @@ extern uint8_t g_numTreeFallSounds;
 
 // g_command.c
 #define WC3_SELECTION_MAX 24 // units; Reforged selection capacity, also bounds WC3 stack arrays
-uint32_t G_SelectionLimit(void);
 int32_t G_CompareSelectionOrder(edict_t const *, edict_t const *);
 uint32_t G_GetOrderedSelectedUnits(gameClient_t *, edict_t * *, uint32_t);
 void G_SelectEntity(gameClient_t *, edict_t *);
@@ -4720,6 +4705,7 @@ typedef enum {
     SELECT_ADD = 1 << 0, // Shift: "queue"
     SELECT_BOX = 1 << 1, // a drag box: "box"
     SELECT_SAME_TYPE = 1 << 2, // "sametype": a one-unit expansion adds instead of toggling
+    SELECT_ALL = 1 << 3, // Ctrl with a drag box: "all", workers too (player/selection_prefs.c)
 } selectFlags_t;
 uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // units/g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);
@@ -4733,7 +4719,7 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
 // g_views.c: each machine's own camera and selection on a client several machines play (issue #1318)
 #define VIEW_PASS_DONE 0xFFFFFFFFu // G_NextView's answer after the client's last view
 /* Run the statement once for each machine's view of client, that view in place and what it writes addressed to that
- * machine; once, as before, for a client one machine plays. */
+ * machine; once, as before, for a client one machine plays, and for the machine that acts while one does. */
 #define FOR_CLIENT_VIEWS(client) \
     for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
@@ -5190,6 +5176,7 @@ void exhume_think(edict_t *);
 void graveyard_think(edict_t *);
 void corpse_drop_think(edict_t *);
 void cargo_leave_think(edict_t *);
+void cargo_fetch_think(edict_t *);
 void cannibalize_approach_think(edict_t *);
 void healing_spray_think(edict_t *);
 void cannibalize_think(edict_t *);

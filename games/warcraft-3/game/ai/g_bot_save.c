@@ -41,15 +41,26 @@ static bool bot_ref(botSave_t *io, edict_t **ent) {
 static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     BOT_ARRAY(cap->units);
     FOR_LOOP(i, ARRAY_COUNT(cap->units)) if (!bot_ref(io, &cap->units[i]) || !cap->units[i]) return false;
+    BOT_ARRAY(cap->strays);
+    FOR_EACH_ARRAY(botStray_t, stray, cap->strays) {
+        if (!bot_ref(io, &stray->unit) || !stray->unit) return false;
+        BOT_FIELD(stray->lost);
+    }
     BOT_FIELD(cap->claimed);
     BOT_FIELD(cap->desired);
     BOT_FIELD(cap->full);
-    BOT_FIELD(cap->called);
     BOT_FIELD(cap->home_valid);
     BOT_FIELD(cap->fresh);
     BOT_FIELD(cap->apart);
+    BOT_FIELD(cap->homeward);
+    BOT_FIELD(cap->suicide);
+    BOT_FIELD(cap->called);
+    BOT_FIELD(cap->weak);
+    BOT_FIELD(cap->early);
+    BOT_FIELD(cap->immune);
     BOT_FIELD(cap->home);
     BOT_FIELD(cap->goal);
+    BOT_FIELD(cap->call);
     BOT_FIELD(cap->home_widget);
     BOT_FIELD(cap->at);
     BOT_FIELD(cap->pace);
@@ -85,10 +96,10 @@ static bool bot_homing(botSave_t *io, botHoming_t *list, uint32_t count) {
         BOT_FIELD(entry->spawn_time);
         BOT_FIELD(entry->idle_order);
         BOT_FIELD(entry->state);
-        if ((uint32_t)entry->state > BOT_HOMING_DEFEND) return false;
+        if ((uint32_t)entry->state > BOT_HOMING_LED) return false;
         BOT_FIELD(entry->foe_born);
         BOT_FIELD(entry->foe_at);
-        BOT_FIELD(entry->flee_point);
+        BOT_FIELD(entry->own_point);
     }
     return true;
 }
@@ -131,11 +142,15 @@ static bool bot_lists(botSave_t *io, bot_t *bot) {
 
 static bool bot_policy(botSave_t *io, bot_t *bot) {
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) if (!bot_captain(io, bot->captains + i)) return false;
+    BOT_FIELD(bot->home.at);
+    BOT_FIELD(bot->home.valid);
     BOT_FIELD(bot->stage);
     BOT_FIELD(bot->stage_valid);
     BOT_FIELD(bot->town_spot);
     BOT_FIELD(bot->town_spot_valid);
-    BOT_FIELD(bot->expansion);
+    if (!bot_unit(io, &bot->expansion.mine)) return false;
+    BOT_FIELD(bot->expansion.site);
+    BOT_FIELD(bot->expansion.until);
     if (!bot_ref(io, &bot->alliance_target) || !bot_enemies(io, &bot->enemies)) return false;
     BOT_FIELD(bot->flags);
     BOT_FIELD(bot->replacement_count);
@@ -145,12 +160,11 @@ static bool bot_policy(botSave_t *io, bot_t *bot) {
     BOT_FIELD(bot->item_policy_last_scan);
     BOT_FIELD(bot->hero_buy_last_scan);
     BOT_FIELD(bot->flee_policy_last_scan);
-    BOT_FIELD(bot->defend_policy_last_scan);
-    BOT_FIELD(bot->defend_player_active);
     if (!bot_ref(io, &bot->threat.unit)) return false;
     BOT_FIELD(bot->threat.born);
     BOT_FIELD(bot->threat.beat);
     BOT_FIELD(bot->threat.hold);
+    BOT_FIELD(bot->threat.told);
     BOT_FIELD(bot->threat.captains);
     BOT_FIELD(bot->threat.melee);
     BOT_FIELD(bot->threat.leads);

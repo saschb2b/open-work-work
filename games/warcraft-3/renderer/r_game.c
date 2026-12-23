@@ -1,11 +1,14 @@
 #include "r_cursor_mode.h"
 #include "games/warcraft-3/common/area_preview.h"
+#include "renderer/r_async.h"
 #include "renderer/r_game.h"
 #include "games/warcraft-3/common/wc3_coords.h"
 #include "games/warcraft-3/common/effect_rotation.h"
 #include "r_lightning.h"
+#include "r_model_file.h"
 #include "r_peer_cursor.h"
 #include "r_socket.h"
+#include "r_ubersplat.h"
 #include "w3m/r_war3map.h"
 #include "r_weather.h"
 #include "common/stb_slk.h"
@@ -13,7 +16,6 @@
 #include "games/warcraft-3/common/player_colors.h"
 #include "games/warcraft-3/common/selection_circle.h"
 #include "common/map_load_debug.h"
-#include <ctype.h>
 #include <limits.h>
 #include <math.h>
 
@@ -175,18 +177,6 @@ typedef struct {
     texture_t const *texture;
     bool texture_attempted, unsupported_warned, atlas_warned;
 } wc3SplatData_t;
-typedef struct {
-    cstring_t name;
-    cstring_t dir;
-    cstring_t file;
-    cstring_t blend_mode;
-    float scale, birth_time, pause_time, decay_time;
-    float start_r, start_g, start_b, start_a;
-    float middle_r, middle_g, middle_b, middle_a;
-    float end_r, end_g, end_b, end_a;
-    texture_t const *texture;
-    bool texture_attempted;
-} wc3UberSplatData_t;
 
 typedef struct {
     cstring_t family, name, dir, file;
@@ -258,7 +248,7 @@ static slkField_t const splat_data_schema[] = {
     { "Sound", offsetof(wc3SplatData_t, sound), STB_SLK_STR },
     { NULL, 0, 0 },
 };
-static wc3SplatData_t *splat_data_rows; static uint32_t splat_data_count;
+static wc3SplatData_t *splat_data_rows, *splat_sheet_row; static uint32_t splat_data_count;
 static slkField_t const uber_splat_data_schema[] = {
     { "", offsetof(wc3UberSplatData_t, name), STB_SLK_STR },
     { "Dir", offsetof(wc3UberSplatData_t, dir), STB_SLK_STR },
@@ -330,7 +320,7 @@ static bool event_warning_overflow_logged;
 #define WC3_EVENT_SPAWN_MAX 128 // effects; bounds renderer-owned SPN children without heap growth
 typedef struct {
     model_t *model; model_t const *source_model; uintptr_t source_instance_id; mat4_t transform;
-    uint32_t team, flags, start_time, frame, serial, depth;
+    uint32_t flags, start_time, frame, serial, depth;
     uint32_t event_frame, event_render_time;
     float scale; bool active, event_valid, entity_camera;
 } wc3EventSpawn_t;
@@ -341,7 +331,6 @@ static uint32_t event_spawn_serial;
 #define WC3_SPLAT_RAISED 20.0f // world units; a stain higher above the ground is drawn after the models, of which one may carry it; stock nodes reach 18 in a footprint
 #define WC3_EVENT_MAX_DEPTH 4 // model levels; caps recursive SPN child-event graphs
 typedef enum { WC3_EVENT_SPLAT_SPLAT, WC3_EVENT_SPLAT_UBER } wc3EventSplatKind_t;
-typedef struct { float r, g, b, a; } wc3SplatColorValue_t;
 typedef struct { vec2_t mins, maxs; } wc3SplatUV_t;
 typedef struct {
     wc3EventSplatKind_t kind;
@@ -610,24 +599,9 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
         child.frame = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->frame);
         child.oldframe = old_seq == cur_seq ? R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->oldframe)
                                             : child.frame;
-        child.flags |= RF_NO_SHADOW | RF_NO_FOGOFWAR | RF_NO_UBERSPLAT;
+        child.flags |= RF_NO_SHADOW | RF_NO_FOGOFWAR;
         MDX_RenderModel(&child, model->mdx, &attachments[i].transform);
     }
-}
-
-static bool R_W3PathHasExtension(cstring_t path, cstring_t extension) {
-    size_t pathLen;
-    size_t extLen;
-
-    if (!path || !extension) {
-        return false;
-    }
-    pathLen = strlen(path);
-    extLen = strlen(extension);
-    if (pathLen < extLen) {
-        return false;
-    }
-    return !strcasecmp(path + pathLen - extLen, extension);
 }
 
 static void R_W3ReleaseSpawnModels(void) {
@@ -684,18 +658,23 @@ static model_t *R_W3SpawnModel(wc3SpawnData_t *row) {
 
 static void R_W3FreeSplatData(void) {
     FS_SLKFreeRows(splat_data_schema, splat_data_rows, splat_data_count, sizeof(wc3SplatData_t));
-    splat_data_rows = NULL; splat_data_count = 0;
+    splat_data_rows = splat_sheet_row = NULL; splat_data_count = 0;
+}
+
+static wc3SplatData_t *R_W3SplatData(cstring_t id) {
+    return R_W3EventRow(splat_data_rows, splat_data_count, sizeof(wc3SplatData_t), id);
 }
 
 static void R_W3LoadSplatData(void) {
     R_W3FreeSplatData();
     splat_data_count = R_W3LoadEventTable(&MAKE(wc3EventTable_t, .path = "Splats\\SplatData.slk", .family = "SPL/FPT",
         .schema = splat_data_schema, .rows = (void **)&splat_data_rows, .size = sizeof(wc3SplatData_t)));
+    splat_sheet_row = R_W3SplatData("INIT");
 }
 
-static wc3SplatData_t *R_W3SplatData(cstring_t id) {
-    return R_W3EventRow(splat_data_rows, splat_data_count, sizeof(wc3SplatData_t), id);
-}
+/* Fix (#3224): a stain was cut out of the sheet that its own row names. 1.29.2 reads Dir, file, Rows and Columns of the row
+ * INIT alone and draws the whole table with them. A map's table without that row keeps each row's own. */
+static wc3SplatData_t *R_W3SplatSheet(wc3SplatData_t *row) { return splat_sheet_row ? splat_sheet_row : row; }
 
 /* Resolve and cache one data-row texture; R_LoadTexture owns missing-asset placeholders/logging. */
 static texture_t const *R_W3LoadSplatTexture(wc3SplatTextureParams_t const *params) {
@@ -720,7 +699,7 @@ static texture_t const *R_W3LoadSplatTexture(wc3SplatTextureParams_t const *para
 }
 
 static texture_t const *R_W3SplatTexture(wc3SplatData_t *row) {
-    if (!row) return NULL;
+    if (!(row = R_W3SplatSheet(row))) return NULL;
     return R_W3LoadSplatTexture(&MAKE(wc3SplatTextureParams_t,
         .family = "SplatData", .name = row->name, .dir = row->dir, .file = row->file,
         .texture = &row->texture, .attempted = &row->texture_attempted));
@@ -768,9 +747,22 @@ static texture_t const *R_W3UberSplatTexture(wc3UberSplatData_t *row) {
         .texture = &row->texture, .attempted = &row->texture_attempted));
 }
 
+wc3UberSplatData_t const *R_W3UberSplatOf(texture_t const *texture, float size) {
+    FOR_LOOP(i, uber_splat_count) {
+        wc3UberSplatData_t const *row = uber_splat_rows + i;
+        PATHSTR path;
+        if (!row->dir || !row->file || (uint32_t)row->scale != (uint32_t)size) continue;
+        snprintf(path, sizeof(path), "%s\\%s.blp", row->dir, row->file);
+        if (R_FindCachedTexture(path) == texture) return row;
+    }
+    return NULL;
+}
+
+/* The buildings' grounds go with the events' pictures: both point into the rows, which every map loads anew. */
 static void R_W3ClearEventSplats(void) {
     memset(event_splats, 0, sizeof(event_splats));
     event_splat_serial = 0;
+    R_W3ClearGroundTextures();
 }
 
 static void R_W3ClearEventSpawns(void) {
@@ -1776,6 +1768,7 @@ void R_DrawWorld(void) {
      * terrain update above, but do not replay world decals or child effects
      * into those views; both belong to the actual scene's solid pass. */
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
+    R_W3DrawGroundTextures();
     R_W3DrawEventSplats(false);
     R_W3DrawEventSpawns(false, NULL, 0);
 }
@@ -2139,55 +2132,19 @@ vec2_t R_WorldSize(void) {
 
 model_t *R_LoadModel(cstring_t modelFilename) {
     void *buffer = NULL;
-    int fileSize = ri.FS_ReadFile(modelFilename, &buffer);
+    int const fileSize = R_W3ReadModelFile(modelFilename, &buffer);
     model_t *model = NULL;
 
-    /* WC3 data files reference models with any extension (.MDL, .MDX, variant
-     * digits, etc.).  Strip to the stem via the last dot, optionally remove a
-     * trailing digit (WC3 convention: HeroArcher1.mdl → HeroArcher.mdx), then
-     * retry with .mdx.  Using strrchr avoids the strcasestr case-sensitivity
-     * issue and handles extensions of any length. */
-    if (fileSize < 0) {
-        PATHSTR tempFileName = { 0 };
-        cstring_t dot = strrchr(modelFilename, '.');
-        cstring_t stem_end = dot ? dot : modelFilename + strlen(modelFilename);
-        size_t stemLen;
-
-        if (stem_end > modelFilename && isdigit((unsigned char)*(stem_end - 1))) {
-            stem_end--;
-        }
-        stemLen = (size_t)(stem_end - modelFilename);
-        if (stemLen > sizeof(tempFileName) - 5) {
-            stemLen = sizeof(tempFileName) - 5;
-        }
-        memcpy(tempFileName, modelFilename, stemLen);
-        memcpy(tempFileName + stemLen, ".mdx", 5);
-        fileSize = ri.FS_ReadFile(tempFileName, &buffer);
-    }
-    if (fileSize < 0 || !buffer) {
-        return NULL;
-    }
-    if (*(uint32_t *)buffer == ID_MDLX) {
+    if (fileSize < 0 || !buffer) return NULL;
+    if (R_W3IsMdx(buffer, fileSize)) {
         mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize);
         if (mdx) {
             model = ri.MemAlloc(sizeof(model_t));
             model->mdx = mdx;
             model->modeltype = ID_MDLX;
         }
-    } else if (R_W3PathHasExtension(modelFilename, ".mdl")) {
-        /* Same case-insensitive issue: use stem length, not strstr. */
-        PATHSTR tempFileName = { 0 };
-        size_t stemLen = strlen(modelFilename) - 4;
-
-        if (stemLen > sizeof(tempFileName) - 5) {
-            stemLen = sizeof(tempFileName) - 5;
-        }
-        memcpy(tempFileName, modelFilename, stemLen);
-        memcpy(tempFileName + stemLen, ".mdx", 5);
-        ri.FS_FreeFile(buffer);
-        return R_LoadModel(tempFileName);
     } else {
-        fprintf(stderr, "Unknown model format %.4s in file %s\n", (string_t)buffer, modelFilename);
+        fprintf(stderr, "Unknown model format %.*s in file %s\n", MIN(fileSize, 4), (cstring_t)buffer, modelFilename);
     }
     ri.FS_FreeFile(buffer);
     return model;
@@ -2334,8 +2291,8 @@ static bool R_W3RenderEventSpawn(wc3EventSpawn_t *spawn, uint32_t slot) {
     child.number = MAX_GAME_ENTITIES + slot + 1;
     child.generation = spawn->serial;
     child.instance_id = spawn->source_instance_id;
-    child.team = spawn->team;
-    child.flags = spawn->flags | RF_NO_SHADOW | RF_NO_UBERSPLAT;
+    child.team = TEAM_NONE; /* 1.29.2 hands the piece no owner; it wore the player's colour here */
+    child.flags = spawn->flags | RF_NO_SHADOW;
     child.scale = spawn->scale;
     child.frame = frame;
     child.oldframe = spawn->frame;
@@ -2400,7 +2357,7 @@ static void R_W3EmitSpawnEvent(wc3EventParams_t const *params) {
     slot = (uint32_t)(spawn - event_spawns);
     seq = child_model->mdx->sequences;
     *spawn = (wc3EventSpawn_t){
-        .model = child_model, .team = params->entity->team,
+        .model = child_model,
         .source_model = params->source_model,
         .source_instance_id = params->source_instance_id,
         .entity_camera = params->entity_camera,
@@ -2431,26 +2388,6 @@ static wc3EventSplat_t *R_W3AllocEventSplat(void) {
         if (event_splats[i].serial < oldest->serial) oldest = event_splats + i;
     }
     return oldest;
-}
-
-/* 1.29.2 keeps the low byte of the number: the alpha of 256 of UberSplatData HFS1, the first of Flame Strike's two marks,
- * hides it, 300 is as faint as 44 and 1 is 1 of 255 (#3111). */
-static uint8_t R_W3SplatChannel(float value) {
-    return isfinite(value) && fabsf(value) < INT_MAX ? (uint8_t)((int)value & 0xff) : 0;
-}
-
-static color32_t R_W3SplatColor(wc3SplatColorValue_t const *value) {
-    return MAKE(color32_t, R_W3SplatChannel(value->r), R_W3SplatChannel(value->g),
-                R_W3SplatChannel(value->b), R_W3SplatChannel(value->a));
-}
-
-static color32_t R_W3LerpSplatColor(color32_t a, color32_t b, float t) {
-    t = MAX(0.0f, MIN(1.0f, t));
-    return MAKE(color32_t,
-                (uint8_t)LerpNumber(a.r, b.r, t),
-                (uint8_t)LerpNumber(a.g, b.g, t),
-                (uint8_t)LerpNumber(a.b, b.b, t),
-                (uint8_t)LerpNumber(a.a, b.a, t));
 }
 
 /* Convert normalized phase progress into the authored inclusive atlas-frame range, including reverse ranges. */
@@ -2552,7 +2489,7 @@ static void R_W3EmitSplatEvent(wc3EventParams_t const *params, uint32_t key) {
     vec3_t at = { event_transform.v[12], event_transform.v[13], event_transform.v[14] };
     if (!(row = R_W3SplatInWater(row, &at))) return;
     if (R_W3SplatHasSound(row->sound)) R_W3PlayAnimSound(params, row->sound, key, &at);
-    if (!R_W3SplatAtlasValid(row)) return;
+    if (!R_W3SplatAtlasValid(R_W3SplatSheet(row))) return;
     if (row->scale <= 0.0f) {
         if (R_W3EventWarningShouldLog("invalid-splat-scale", row->name))
             fprintf(stderr, "WC3 renderer: SplatData '%s' has invalid scale %.3f\n", row->name, row->scale);
@@ -2653,7 +2590,7 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
             color = R_W3LerpSplatColor(middle_color, end_color, phase_progress);
             frame = R_W3SplatFrame(row, true, phase_progress);
         }
-        uv = R_W3SplatAtlasUV(row, frame);
+        uv = R_W3SplatAtlasUV(R_W3SplatSheet(row), frame);
         mins = MAKE(vec2_t, splat->origin.x - row->scale, splat->origin.y - row->scale);
         maxs = MAKE(vec2_t, splat->origin.x + row->scale, splat->origin.y + row->scale);
         rectSplatParams_t params = { .mins = &mins, .maxs = &maxs, .uv_mins = &uv.mins,
@@ -2665,27 +2602,11 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
     } else {
         wc3UberSplatData_t *row = splat->uber_row;
         texture_t const *texture;
-        float birth_ms, pause_ms, decay_ms, total_ms;
-        color32_t start_color, middle_color, end_color, color;
 
         if (!row || !(texture = R_W3UberSplatTexture(row))) { splat->active = false; return false; }
-        birth_ms = MAX(0.0f, row->birth_time) * 1000.0f;
-        pause_ms = MAX(0.0f, row->pause_time) * 1000.0f;
-        decay_ms = MAX(0.0f, row->decay_time) * 1000.0f;
-        total_ms = birth_ms + pause_ms + decay_ms;
+        float const total_ms = (MAX(0.0f, row->birth_time) + MAX(0.0f, row->pause_time) + MAX(0.0f, row->decay_time)) * 1000.0f;
         if (total_ms > 0.0f && (float)elapsed >= total_ms) { splat->active = false; return false; }
-        start_color = R_W3SplatColor(&MAKE(wc3SplatColorValue_t, .r = row->start_r, .g = row->start_g,
-            .b = row->start_b, .a = row->start_a));
-        middle_color = R_W3SplatColor(&MAKE(wc3SplatColorValue_t, .r = row->middle_r, .g = row->middle_g,
-            .b = row->middle_b, .a = row->middle_a));
-        end_color = R_W3SplatColor(&MAKE(wc3SplatColorValue_t, .r = row->end_r, .g = row->end_g,
-            .b = row->end_b, .a = row->end_a));
-        if (birth_ms > 0.0f && (float)elapsed < birth_ms)
-            color = R_W3LerpSplatColor(start_color, middle_color, (float)elapsed / birth_ms);
-        else if ((float)elapsed < birth_ms + pause_ms || decay_ms <= 0.0f)
-            color = middle_color;
-        else
-            color = R_W3LerpSplatColor(middle_color, end_color, ((float)elapsed - birth_ms - pause_ms) / decay_ms);
+        color32_t const color = R_W3UberSplatColor(row, elapsed);
         if (event_splat_batch_active) {
             vec2_t mins = { splat->origin.x - row->scale, splat->origin.y - row->scale };
             vec2_t maxs = { splat->origin.x + row->scale, splat->origin.y + row->scale };
@@ -2946,7 +2867,7 @@ void R_RenderModel(renderEntity_t const *entity) {
             fire.scale = entity->scale;
             fire.angle = entity->angle;
             fire.tint = COLOR32_WHITE;
-            fire.flags = RF_NO_SHADOW | RF_NO_UBERSPLAT;
+            fire.flags = RF_NO_SHADOW;
             MDLX_SetEntityAnimationFrame(fire_model, "Stand", &fire);
             R_RenderModel(&fire);
         }

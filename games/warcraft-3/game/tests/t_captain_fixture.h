@@ -6,6 +6,7 @@
  * of four sent with CaptainAttack, in the stock script's order, at Footmen standing at its goal. And for those of the
  * captain's own walk (t_captain_walk.c, t_captain_group.c) a wider world with the captain at rest at its home. */
 #include "t_utils.h"
+#include "../ai/bot_captain.h"
 
 #define CAPT_FOOT MAKEFOURCC('h', 'f', 'o', 'o')
 #define CAPT_BOT 2 // player slot; the computer whose captain attacks
@@ -15,8 +16,10 @@
 #define CAPT_HOME -1500.0f // distance; the attack captain's home west of its Footmen
 #define CAPT_CELLS 128 // path cells a side of the walk's open world, 4096 units: room beyond the 700 that count as home
 #define CAPT_BASE -1200.0f // distance; the resting captain's home, west of that world's middle
+#define CAPT_LASTS 20000.0f // hit points; more than three Footmen take in any of these fights
 
 static UnitWeapons_t const capt_weapons = { .attacksEnabled = 1 };
+static UnitBalance_t const capt_balance = { .speed = 270, .level = 2 }; /* a Footman's; a captain weighs him by his level */
 
 /* A Footman of `player` at (x, y) that acquires and fights under the scheduler. */
 static edict_t *capt_unit(float x, float y, uint32_t player) {
@@ -31,6 +34,7 @@ static edict_t *capt_unit(float x, float y, uint32_t player) {
     unit->targtype = TARG_GROUND;
     unit->runtime.acquisition_range = 500.0f;
     unit->data.UnitWeapons = &capt_weapons;
+    unit->data.UnitBalance = &capt_balance;
     /* A Footman's weapon from 1.29.2's UnitWeapons.slk: 12-13 damage every 1.35 s at melee range. */
     unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 11, .numberOfDice = 1, .sidesPerDie = 2, .cooldown = 1.35f, .damagePoint = 0.5f, .range = 90.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     G_InitUnitOrders(unit);
@@ -39,8 +43,38 @@ static edict_t *capt_unit(float x, float y, uint32_t player) {
     return unit;
 }
 
-/* The computer's four Footmen near the origin, hostile to CAPT_FOE, sent at the goal: SetGroupsFlee, CreateCaptains,
- * SetCaptainHome, InitAssault, AddAssault and CaptainAttack, as the probe script calls them. */
+/* Somewhere else at once, as after a trigger's SetUnitPosition. It keeps its order. */
+static inline void capt_put(edict_t *unit, float x, float y) {
+    unit->s.origin2 = MAKE(vec2_t, x, y);
+    gi.LinkEntity(unit);
+}
+
+/* Off the map by a script's ShowUnit, and back on it. */
+static inline void capt_show(edict_t *unit, bool show) {
+    unit->s.renderfx = show ? unit->s.renderfx & ~RF_HIDDEN : unit->s.renderfx | RF_HIDDEN;
+    G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN, !show);
+}
+
+/* An enemy that stands where it is and strikes nobody, as the probes' paused ones. */
+static inline edict_t *capt_idler(float x, float y) {
+    edict_t *foe = capt_unit(x, y, CAPT_FOE);
+    G_SetUnitFlag(foe, UNIT_FLAG_PAUSED, true);
+    foe->health.value = foe->health.max_value = CAPT_LASTS;
+    return foe;
+}
+
+static inline botCaptain_t *capt_captain(void) { return level.bots[CAPT_BOT].captains + BOT_CAPTAIN_ATTACK; }
+
+/* Whoever AddAssault took is with the captain and on its order home, as after its next round: until then the captain calls
+ * its group together instead of sending it out (t_captain_stray.c). */
+static inline void capt_formed(void) {
+    botCaptain_t *captain = capt_captain();
+    ARRAY_COUNT(captain->strays) = 0;
+    G_BotCaptainOrder(captain, &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
+}
+
+/* The computer's four Footmen near the origin with their captain, hostile to CAPT_FOE, sent at the goal: SetGroupsFlee,
+ * CreateCaptains, SetCaptainHome, InitAssault, AddAssault and CaptainAttack, as the probe script calls them. */
 static inline void capt_attack(void) {
     player_t *player = &game.clients[CAPT_BOT].ps;
     FOR_LOOP(i, 4) capt_unit(-32.0f * (i % 2), 32.0f * (i / 2), CAPT_BOT);
@@ -50,8 +84,10 @@ static inline void capt_attack(void) {
     level.bots[CAPT_BOT].flags |= BOT_GROUPS_FLEE;
     G_BotCreateCaptains(player);
     G_BotSetCaptainHome(player, 1, CAPT_HOME, 0);
+    G_BotTeleportCaptain(player, 0, 0);
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, 4, CAPT_FOOT));
+    capt_formed();
     G_BotCaptainAttack(player, CAPT_GOAL, 0);
 }
 
@@ -97,9 +133,11 @@ static inline player_t *capt_camp(int count) {
     G_BotCreateCaptains(player);
     G_BotSetCaptainHome(player, 1, CAPT_BASE, 0);
     G_BotTeleportCaptain(player, CAPT_BASE, 0);
-    level.bots[CAPT_BOT].captains[BOT_CAPTAIN_ATTACK].fresh = false;
+    capt_captain()->fresh = false;
+    capt_captain()->homeward = true;
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, count, CAPT_FOOT));
+    capt_formed();
     return player;
 }
 

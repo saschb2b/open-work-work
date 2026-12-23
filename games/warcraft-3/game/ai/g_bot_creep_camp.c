@@ -30,10 +30,6 @@ static int bcamp_order(void const *a, void const *b) {
     return (int)x->camp_slot - (int)y->camp_slot;
 }
 
-static int32_t bcamp_level(edict_t const *creep) {
-    return G_UnitIsHero(creep) ? (int32_t)creep->unit_state->hero.level : G_UnitLevel(creep);
-}
-
 static void bcamp_nearer(bcampNearest_t *it, edict_t *leader, int32_t way) {
     if (way < it->way) *it = MAKE(bcampNearest_t, leader, way);
 }
@@ -61,7 +57,7 @@ edict_t *G_BotGetCreepCamp(player_t *player, int32_t least, int32_t most, bool f
         for (; next < count && bcamp_creeps[next]->creep_camp == leader->creep_camp; next++) {
             edict_t const *creep = bcamp_creeps[next];
             bool const flies = creep->aiflags & AI_FLYING;
-            power += bcamp_level(creep) * (flies ? 2 : 1);
+            power += G_BotUnitLevel(creep) * (flies ? 2 : 1);
             airborne |= flies;
             seen |= !S_UnitIsInvisibleToPlayer(creep, PLAYER_NUM(player));
         }

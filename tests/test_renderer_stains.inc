@@ -101,6 +101,38 @@ TEST(renderer_game, a_stain_in_water_is_the_row_of_water_on_the_surface) {
     stain_test_end(&t);
 }
 
+/* A table of a map: the row Own names a sheet of one picture, INIT the common one of two lines of four. */
+static uint32_t stain_load_table(cstring_t path, slkField_t const *schema, void **rows, uint32_t stride) {
+    char table[] = "ID;PWXL;N;E\nB;X6;Y3;D0\n"
+                   "C;X1;Y1;K\"Name\"\nC;X2;K\"Dir\"\nC;X3;K\"file\"\nC;X4;K\"Rows\"\nC;X5;K\"Columns\"\nC;X6;K\"Scale\"\n"
+                   "C;X1;Y2;K\"Own\"\nC;X2;K\"Imported\"\nC;X3;K\"sheet\"\nC;X4;K1\nC;X5;K1\nC;X6;K8\n"
+                   "C;X1;Y3;K\"INIT\"\nC;X2;K\"Splats\"\nC;X3;K\"all\"\nC;X4;K2\nC;X5;K4\nC;X6;K25\nE\n";
+    (void)path;
+    return Stb_SlkLoadBuffer(table, schema, rows, stride);
+}
+
+/* Ours cut a stain out of the sheet that its own row names, by that row's Rows and Columns. 1.29.2 has one sheet for the
+ * whole table, the one of the row INIT (#3224, stage s6 of input-splat-water.j). */
+TEST(renderer_game, every_stain_is_cut_out_of_the_sheet_of_the_row_init) {
+    refImport_t const saved_imports = ri;
+    stainTest_t t;
+    stain_test_begin(&t);
+    splat_data_rows = NULL; splat_data_count = 0; /* loading frees the rows before */
+    ri.LoadSlk = stain_load_table; ri.MemAlloc = test_renderer_alloc; ri.MemFree = test_renderer_free;
+    R_TestSetTextureLoadResult(&test_splat_texture);
+    R_W3LoadSplatData();
+    T_EQ(splat_data_count, 2u);
+    stain_leave(&t, "Own", (vec3_t){ 20, 60, 5 });
+    T_EQ(test_splat_count, 1);
+    T_STREQ(R_TestLastTextureLoad(), "Splats\\all.blp");
+    T_FEQ(test_splat_uv_maxs.x, 0.25f, 0.0001f); T_FEQ(test_splat_uv_maxs.y, 0.5f, 0.0001f);
+    T_FEQ(test_splat_maxs.x - test_splat_mins.x, 16, 0.001f); /* all the rest is the row's own */
+    R_TestSetTextureLoadResult(NULL);
+    R_W3FreeSplatData();
+    ri = saved_imports;
+    stain_test_end(&t);
+}
+
 /* Of 2400 stains made at once 1.29.2 keeps 898, the younger ones. Ours kept 128, so the prints of an army and the blood of
  * a battle went while they were still fresh. */
 TEST(renderer_game, stains_of_an_army_stay) {

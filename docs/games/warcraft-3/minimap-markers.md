@@ -293,16 +293,32 @@ tinted by `UI\MiscData.txt [Minimap]`:
 | `MinimapMiddleCampScale` | 1.3 | a middle camp's small disc is drawn this much larger |
 | `MinimapCampPulseScale` | 0.5 | not drawn yet (see below) |
 
-`Units\MiscData.txt [Misc] CreepCampPathingCellDistance=26` is the camp radius in pathing cells (32 units each).
 All of these are read through `game.config.misc`; a missing key is logged and the markers stay off, there is no
 built-in default.
 
-**How a camp is made** (`BZ_COMPAT_GUESS`: retail's grouping code is not public). Every living Neutral Hostile unit
-that is not a structure belongs to a camp, at its guard position (`creep_guard_origin`, else where it was placed).
-Creeps whose guard positions lie within `CreepCampPathingCellDistance` cells of each other, chained, form one camp.
+**Which creeps share a disc, and where it stands.** Measured 2026-12-23 in 1.29.2 (#3254;
+`tools/parity/probes/camp-disc-rows.j`, `camp-disc-leaders.j` and `camp-disc-sight.j` on 64-tile `-newmap` maps, the
+minimap photographed at 1600x1200, where a pixel is 29 units). Each camp that [creeps fight in](neutral-creep-guard.md#camp-assistance-and-target-eligibility)
+has one disc, exactly where the creep that began it was made:
+
+| Made in `main()`, along x | 1.29.2's discs |
+|---|---|
+| Gnolls at 2400, 1600 and 800, in this order or 2400, 800, 1600 | at 2400 and 800 |
+| five Gnolls 800 apart from 2400 on | at 2400, 800 and -800 |
+| Gnolls at 2400, 2000 and 1200 | at 2400 and 1200 |
+| a Gnoll Hut at 2400, then a Gnoll at 1600 | at 2400 |
+| a Gnoll Hut alone, a Sentry Ward alone | one for the hut, none for the ward |
+| 13 Gnolls within 240 units | two: the thirteenth begins a camp of its own |
+
+The disc stayed at the same place when the creep that began the camp was killed, removed, put elsewhere by
+`SetUnitPosition`, sent away or given to a player, and when another one died. Ours chained creeps by their distance from
+each other, left the buildings out and drew the disc at the mean of the living creeps' guard positions, which moved as
+they died. `G_CreepCampJoin` now gives each creep its camp's place (`edict_t.camp_spot`) beside the camp's name, and
+`mm_want_camps` makes one disc per name.
+
 The camp's level is the sum of its creeps' levels (a hero's hero level); at or above the tough threshold it is red
 on the large disc, at or above the middle threshold orange on the small disc scaled by `MinimapMiddleCampScale`,
-else green on the small disc. The marker sits at the camp's centre and follows the living creeps every frame.
+else green on the small disc.
 
 **The rank is set as `main()` ends** (#1096, measured 2026-12-14; `tools/parity/probes/camp-tier.j` and
 `camp-tier-spot.j` on 64-tile `-newmap` maps). 1.29.2 drew:
@@ -340,35 +356,32 @@ screen):
 So the disc stands for the last camp the player knew of, until the player sees the spot. DotA 6.83c relies on it:
 its `main()` makes and removes a creep at each camp's spawn rect, so the camps have discs before the first creeps come,
 30 s after the pre-game countdown. Ours keeps a marker whose creeps went (`mm_remember`): a bit per player who did not
-see its spot, cleared as each one sees it. A live camp within the link distance takes the spot over only if it holds
-a creep the marker already knew (`mmWanted_t.oldest` at or below `mmMarker_t.known`, the edict serial when the
-marker was last kept), or while `main()` runs: that keeps one disc when a camp's first creep dies, while later
-creeps draw their own disc over the remembered one, as in the table above. A creep made since the last rebuild (`edict_t.serial` past the
+see its spot, cleared as each one sees it. Creeps made there later begin a camp of their own and draw their own disc
+over the remembered one, as in the table above. A creep made since the last rebuild (`edict_t.serial` past the
 rebuild's) makes `RemoveUnit` (`G_DeferFreeEdict`) or `G_FreeEdict` run the rebuild before the creep goes
 (`G_MinimapMarkersUnitRemoved`), so one made and removed between two frames still marks its camp; a creep waiting for
-its deferred free is no camp member. Nothing counts as seen before the map's first fog update (`level.fow.updates`):
+its deferred free has no disc. Nothing counts as seen before the map's first fog update (`level.fow.updates`):
 DotA's `main()` creates and destroys a whole-map `FOG_OF_WAR_VISIBLE` modifier for each base owner after removing its
 camp creeps, and what a modifier writes at creation stays in the visible planes until that update, while 1.29.2 kept
 the discs (and answers masked to fog queries inside `main()`). The remembered discs are saved (save version 217,
 #1197): a load keeps each for the players who had not seen its spot, and seeing it after the load still clears it.
 Tests: `t_minimap_camp_memory.inc`.
 
-**A camp in sight has no disc.** Measured 2026-12-13 in 1.29.2 (#848; probes mc1 to mc3 on a dark-masked map: two
-camps of three paused Frost Wolves 300 apart, a `FOG_OF_WAR_VISIBLE` fog modifier over some of them, PNG shots):
+**A camp in sight has no disc.** Measured in 1.29.2 with a `FOG_OF_WAR_VISIBLE` fog modifier over parts of camps
+(2026-12-13, #848: three paused Frost Wolves 300 apart; 2026-12-23, #3254: `tools/parity/probes/camp-disc-sight.j`):
 
 | In sight | 1.29.2's disc |
 |---|---|
 | nothing | shown |
 | the third creep made, or the second | shown; the seen creep is its own dot |
-| the first creep made, alone or with the second, or the whole camp | gone |
-| nothing again (the modifier stopped) | back, over the explored ground |
+| the place of the first creep, alone or with others | gone |
+| that place, the first creep dead, another alive in the fog | gone |
+| the first creep, put 2400 units away; its old place in the fog | shown at the old place |
+| nothing again (the modifier stopped), the first creep dead, another alive | back, over the explored ground |
 | everything, with `FogEnable(false)` (Hero Arena X) | none on the whole map |
 
-So the disc stands for the camp while its first creep is out of sight, as a mine's or neutral building's marker does
-for its building, except that a creep under fog is not remembered, so the disc comes back. Ours takes the first creep
-in edict order, which is creation order unless a freed slot was reused. Retail's disc sat about 110 units from the
-first creep toward the others, not on the camp's centre 300 units away; not changed. Test:
-`wc3_minimap_camps.a_camp_marker_hides_while_its_first_creep_is_in_sight`.
+So what counts is the disc's own spot (`G_FowPointIsVisible`), not a creep: ours asked for the camp's first creep. Test:
+`wc3_minimap_camps.a_camp_marker_hides_while_its_spot_is_in_sight`.
 
 **How it travels.** Each marker is an edict of its own with the marker's skin model, `RF_HIDDEN` and
 `EF_NOT_SELECTABLE` (never drawn in the world, never picked), its contact in the variant bits, its size in
@@ -376,8 +389,8 @@ first creep toward the others, not on the camp's centre 300 units away; not chan
 visibility goes through `G_SnapshotCanSeeEntity` (`globals.CanSeeEntity`): a mine or neutral-building marker is sent
 to a player who cannot see the building itself, so the real building's contact takes over once explored (a Neutral
 Passive building sent only to be drawn dimmed under the dark mask carries no contact, so the icon is not doubled); a camp
-marker is sent to every player whose camp switch is on (default on) and who does not see the camp's first creep in
-edict order (its `source`). No state struct grew. The renderer draws a
+marker is sent to every player whose camp switch is on (default on) and who does not see its spot. No state struct
+grew. The renderer draws a
 camp from `entity->model`'s first texture, tinted, at the model's own quad times the marker's `scale`
 ([camp discs take their model's size](#camp-discs-take-their-models-size)).
 
@@ -386,7 +399,7 @@ The variant value 2 meant `BUILDING` before and means `CREEP_CAMP` now. The bit 
 
 **Saves.** The markers are not saved: `WriteGame` writes their slots as unused, and `ReadGame` and `G_LoadMap` drop
 the table, so the next frame rebuilds them from the units. The exception is a camp disc remembered after its creeps
-went, which the units cannot rebuild: `G_MinimapCampMemory` hands those to `WriteCampMemory` (spot, scale, tint,
+went, which the units cannot rebuild: `G_MinimapCampMemory` hands those to `WriteCampMemory` (camp, spot, scale, tint,
 remember bits, tough model, owner), after `WriteGame` has run the marker pass once so a camp cleared in the saved
 frame counts, and `G_RestoreMinimapCampMemory` spawns them again after the load's reset (#1197). The camp switch is not saved either; a load keeps the
 current value, a new map turns it back on.
@@ -517,9 +530,8 @@ verified systems separate:
 - Hero pulse timing/alpha is not retail-calibrated;
 - the server still has a hard snapshot capacity; if visible minimap contacts
   alone exceed it, the nearest prioritized set is retained;
-- the camp markers do not pulse: the models' alpha keys and `MinimapCampPulseScale` are not drawn;
-- camp grouping (chained distance between guard positions) and the `>=` thresholds are guesses checked against
-  one retail capture, not recovered from retail code;
+- `MinimapCampPulseScale` is not used: the camp markers pulse with their models' alpha keys;
+- the `>=` thresholds are guesses checked against one retail capture, not recovered from retail code;
 - `CreateMinimapIcon*`, `DestroyMinimapIcon`, visibility/orphan lifetime,
   `SetAltMinimapIcon`, and `UnitSetUsesAltIcon` are not implemented as live
   minimap objects;
@@ -555,7 +567,7 @@ Automated coverage is intentionally split by ownership:
   and cache lifetime without a GL context or pixel upload.
 - `games/warcraft-3/game/tests/t_minimap_camps.c` verifies the strategic markers: mines and neutral buildings
   outside vision, one marker per camp coloured by its total level from `MiscData` values, the tint datagram,
-  grouping by `CreepCampPathingCellDistance`, removal when a camp is cleared or a mine dies, the per-player
+  removal when a camp is cleared or a mine dies, the per-player
   camp switch through `SetCreepCampFilterState`, and that markers stay out of saves and come back after a load;
   `t_minimap_camp_memory_save.inc` that remembered discs survive a load per player and clear on sight after it.
 - `games/warcraft-3/tests/test_server_net.c` verifies that a game-prioritized

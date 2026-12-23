@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "../ai/bot_captain.h"
 #include "../skills/s_skills.h"
 
 enum { CAPTAIN_KILL_FOE = 0, CAPTAIN_KILL_BOT = 1 };
@@ -115,6 +116,7 @@ static captainKillTest_t captain_kill_begin(bool redirect) {
     T_ASSERT(G_BotStart(scene.player, "test_attack_move_kill_event.ai", BOT_MELEE));
     G_BotInitAssault(scene.player);
     T_ASSERT(G_BotAddAssault(scene.player, 3, scene.first->class_id));
+    ARRAY_COUNT(scene.captain->strays) = 0; /* the captain has found them near by now, and sends them instead of calling them */
     scene.dead->health.value = 0.0f;
     jass_t *ai = level.bots[CAPTAIN_KILL_BOT].vm;
     jass_pushfunction(ai, jass_functionbyname(ai, "SetAssaultTarget"));
@@ -156,9 +158,14 @@ TEST(wc3_attack_move_kill_event, publishes_each_live_members_point_order_before_
     jass_runevents(level.vm);
     captain_kill_expect(1);
 
-    /* 1.29.2's AttackMoveKill turns a retreating group round (#2139). */
+    /* 1.29.2's AttackMoveKill turns a retreating group round, which is on its way home by then (#2139). */
     scene.target->health.value = 500.0f;
-    scene.captain->state = BOT_CAPTAIN_RETREATING;
+    G_BotSetCaptainHome(scene.player, 1, -300.0f, 0.0f);
+    G_BotCaptainReturn(scene.captain, BOT_CAPTAIN_RETREATING);
+    G_RunEventsNow();
+    T_EQ(G_GetCurrentOrderId(scene.first), G_OrderId("move"));
+    T_EQ(G_GetCurrentOrderId(scene.second), G_OrderId("move"));
+    captain_kill_expect(1);
     G_BotAttackMoveKill(scene.player, scene.target);
     captain_kill_expect(2);
     T_ASSERT(!captain_kill_walks(scene.dead));

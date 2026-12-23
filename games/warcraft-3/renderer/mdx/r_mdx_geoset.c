@@ -15,8 +15,9 @@ texture_t const *MDLX_GetTexture(mdxModel_t const *model,
                                  texture_t const *overrideTexture, uint32_t overrideSlot) {
     mdxTexture_t const *modeltex = &model->textures[textureID];
     switch (replaceableID) {
-        case TEXREPL_TEAMCOLOR: return tr.texture[TEX_TEAM_COLOR + teamID];
-        case TEXREPL_TEAMGLOW: return tr.texture[TEX_TEAM_GLOW + teamID];
+        /* A model nobody owns (TEAM_NONE) has these parts white in 1.29.2: the spear tips of a statue's pieces. */
+        case TEXREPL_TEAMCOLOR: return tr.texture[teamID < MAX_TEAMS ? TEX_TEAM_COLOR + teamID : TEX_WHITE];
+        case TEXREPL_TEAMGLOW: return tr.texture[teamID < MAX_TEAMS ? TEX_TEAM_GLOW + teamID : TEX_WHITE];
         default:
             if (replaceableID != TEXREPL_NONE && overrideTexture &&
                 (!overrideSlot || replaceableID == overrideSlot)) {

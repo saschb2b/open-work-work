@@ -44,10 +44,11 @@ float UI_BoardsBelowTimerOffset(gameClient_t const *client) {
  * "Time left" dialog over its Status board, a probe's board created after its dialog over the dialog
  * (multiboard-and-texttag.md#boards-and-timer-dialogs). Their two layers trade places to show it; a write that finds the
  * order changed sends the other surface too, into the layer it now owns, so neither layer keeps the other's frames.
- * Team Resources is the game's own board, older than any map frame. */
+ * Each machine of a player has layers of its own, so it is told by itself. Team Resources is the game's own board,
+ * older than any map frame. */
 bool UI_TimerDialogsOnTop(edict_t *ent, bool from_dialogs) {
     gameClient_t *const client = ent->client;
-    uint32_t const bit = 1u << (uint32_t)(client - game.clients), number = client->ps.number;
+    uint32_t const bit = G_ClientViewBit(client), number = client->ps.number;
     multiboard_t const *board = G_VisibleMultiboard((uint32_t)(client - game.clients));
     uint32_t newest = 0;
     bool top;
@@ -110,13 +111,12 @@ static void UI_WriteTimerDialog(timerdialog_t const *dialog, uint32_t column) {
     UI_WriteFrameWithChildren(td->TimerDialog, &hud.corner);
 }
 
-void UI_WriteTimerDialogs(edict_t *ent) {
+static void WriteTimerDialogs(edict_t *ent) {
     TimerDialog_t const *td = &hud.timer_dialog;
-    uint32_t player_num, layer, column = 0;
+    uint32_t const player_num = ent->client->ps.number;
+    uint32_t const layer = UI_TimerDialogsOnTop(ent, true) ? WC3_LAYER_MULTIBOARD : WC3_LAYER_TIMERDIALOG;
+    uint32_t column = 0;
 
-    if (!ent || !ent->client) return;
-    player_num = ent->client->ps.number;
-    layer = UI_TimerDialogsOnTop(ent, true) ? WC3_LAYER_MULTIBOARD : WC3_LAYER_TIMERDIALOG;
     if (!UI_VisibleTimerDialog(player_num) || !td->TimerDialog || !td->TimerDialogTitle || !td->TimerDialogValue) {
         UI_ClearLayer(ent, layer);
         return;
@@ -133,4 +133,9 @@ void UI_WriteTimerDialogs(edict_t *ent) {
     }
     UI_WriteEnd(ent);
     UI_SetCurrentClient(NULL);
+}
+
+void UI_WriteTimerDialogs(edict_t *ent) {
+    if (!ent || !ent->client) return;
+    FOR_CLIENT_VIEWS(ent->client) WriteTimerDialogs(ent);
 }

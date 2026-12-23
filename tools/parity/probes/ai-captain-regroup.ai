@@ -1,0 +1,75 @@
+// Imported by ai-captain-regroup.j. The answers go out as lumber: the size times 100 and one bit for each native.
+globals
+    real rj_x = 0.0
+    real rj_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 100 * CaptainGroupSize()
+        if CaptainIsHome() then
+            set n = n + 1
+        endif
+        if CaptainAtGoal() then
+            set n = n + 2
+        endif
+        if CaptainRetreating() then
+            set n = n + 4
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 8
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function form takes integer footmen, integer other returns nothing
+    call InitAssault()
+    if other != 0 then
+        call AddAssault(1, other)
+    endif
+    call AddAssault(footmen, 'hfoo')
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    set rj_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set rj_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, rj_x - 500.0, rj_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call form(3, 0)
+            elseif c == 2 then
+                call CaptainAttack(rj_x - 2300.0, rj_y + 450.0)
+            elseif c == 4 then
+                call InitAssault()
+                call CaptainGoHome()
+                call TeleportCaptain(rj_x - 500.0, rj_y + 250.0)
+                call SetMeleeAI()
+            elseif c == 5 then
+                call CaptainGoHome()
+            elseif c == 6 then
+                call SetCampaignAI()
+            elseif c == 8 then
+                call form(12, 0)
+            elseif c == 9 then
+                call form(2, 'hmtm')
+            elseif c == 10 then
+                call form(2, 'Hpal')
+            elseif c == 11 then
+                call form(3, 0)
+                call CaptainAttack(rj_x - 2300.0, rj_y + 450.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

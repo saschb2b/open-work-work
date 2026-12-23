@@ -324,15 +324,13 @@ float UI_MultiboardBottom(gameClient_t *client) {
     return bottom;
 }
 
-void UI_WriteMultiboard(edict_t *ent) {
-    gameClient_t *client;
+static void WriteMultiboard(edict_t *ent) {
+    gameClient_t *const client = ent->client;
+    uint32_t const index = (uint32_t)(client - game.clients);
+    uint32_t const layer = UI_TimerDialogsOnTop(ent, false) ? WC3_LAYER_TIMERDIALOG : WC3_LAYER_MULTIBOARD;
     multiboardView_t view;
-    uint32_t index, layer;
     float bottom = 0.0f;
 
-    if (!ent || !(client = ent->client)) return;
-    index = (uint32_t)(client - game.clients);
-    layer = UI_TimerDialogsOnTop(ent, false) ? WC3_LAYER_TIMERDIALOG : WC3_LAYER_MULTIBOARD;
     /* Skin keys (the icons, the minimize arrows) resolve for this viewer's race. */
     UI_SetCurrentClient(client);
     if (MultiboardViewFor(client, &view)) {
@@ -347,6 +345,12 @@ void UI_WriteMultiboard(edict_t *ent) {
         level.leaderboard_dirty_clients |= 1u << index;
     }
     UI_SetCurrentClient(NULL);
+}
+
+/* For each machine of the player's by itself: the boards stand at that one's HUD, Classic or Modern. */
+void UI_WriteMultiboard(edict_t *ent) {
+    if (!ent || !ent->client) return;
+    FOR_CLIENT_VIEWS(ent->client) WriteMultiboard(ent);
 }
 
 /* The leaderboard's backdrop style for the chat message box. */

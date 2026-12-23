@@ -84,67 +84,66 @@ Probes `fleebandA` and `fleebandB` (2026-12-14, the same kit, `build/probe/run.p
 Free from full life, six Footmen stepped at 400.2 to 408.1 and at no other life, and three Riflemen at 501.1 to
 509.5. So every high step seen before falls in a band: the walking Footman's 409 of 420 (#1372), the free scene's
 406, 401 and 509, the 200 Footman at full life, and #868's Knight at 60% (501 of 835) and Footman of 1000 at 60%,
-50% and 40%. Why 1.29.2 tests those lives is not known; the rule only reproduces it. `t_bot_flee_band.c` checks the
-edges.
+50% and 40%. 1.29.2's code compares with those numbers (0xba94a0). `t_bot_flee_band.c` checks the edges.
 
 ## What follows a step
 
-The 366 unit steps of fleebandA, fleebandB, fightfleeA and fightfleeB, each followed to the unit's next order. Every
-step was ended by one of three orders, not by a fixed delay:
+The captain that leads the unit says what it does next: the attack captain for one in a wave, the
+[defence captain](player-ai-home-army.md) for one at home. Ours left the unit standing where the step had brought it until
+it saw an enemy by itself ([#1372](https://github.com/saschb2b/open-work-work/issues/1372)). Read in the code of 1.29.2's
+`Warcraft III.exe` (image base 0x400000):
 
-| Next order | Steps | When | Where the unit was |
+| Rule | Where |
+|---|---|
+| A unit whose order is `move` does not step back from a hit: not on its way to its captain, not on its way home and not during a step | 0xba953b |
+| Nor does a unit whose player does not see the attacker. A Footman with 402 life that was hit out of the fog from 1500 off did not (`ai-home-army.j`, scene 5) | 0xb65a4e |
+| At a hit the step comes first, then the alarm of its town, then the answer of its captain. Each is an order, and the last one is walked | 0xb65b15, 0xac3890 |
+| When its order ends, the unit gives 851974, and in that instant its captain says what is next. One that is not near the captain gets `move` on it. One that is near gets `attack` where the captain's enemy stands now. Without an enemy it gets the captain's last order, on the captain, while that is on its way, and nothing at all once it is at its goal | 0xad8830 |
+
+`tools/parity/probes/ai-captain-step.j` records it on Plunder Isle: three Footmen of a computer, one of them held at 100
+life, and an enemy who attacks only this one from 5.0 s on. The script removes him at 15.0 s.
+
+| Scene | 1.29.2 |
+|---|---|
+| At home, he stands beside them | the captain takes him by itself at 5.0, `attack` for all. First hit at 5.67: the step and `attack` in one instant for this one alone, as the town's alarm sends whoever does not strike. Five more hits: the step, 0.8 to 1.2 s later 851974 and `attack` |
+| The same, he is invulnerable | at the first hit the step, then `AImove` to him for all three, the alarm. He is the captain's enemy from the next look on, though nobody can hurt him. Later hits: the step, then 851974 and `attack` |
+| Made 1500 from the home, hit on the `move` to its captain | no step. The captain takes him, `attack` for all. The next hit comes out of that `attack`: the step, 851974 and `move` on the captain. Half a second later it is near the captain, and gets `attack` |
+| The same, he is invulnerable | nothing, 1083 from the hall |
+| In a wave on its way | `attack` for all at 5.0. Seven hits: the step, 0.8 s later 851974 and `attack` |
+| The same, he is invulnerable | each hit out of the `AImove`: the step, 851974 and `AImove` on the captain, who walks on. Two hits on the way home, a `move`: no step |
+| He is removed | `AImove` for all to his last place, where they stay, if the captain had taken him before he hit anybody. Back to the goal they had if the town's alarm had called them |
+
+The rules also explain the 366 unit steps of fleebandA, fleebandB, fightfleeA and fightfleeB, each followed to the unit's
+next order:
+
+| Next order | Steps | When | Who gives it |
 |---|---|---|---|
-| `attack` (attack-move) in the hit's own frame, or up to 0.23 s later | 68 | with the step | had not moved |
-| `attack` part of the way | 74 | 0.05 s to 1.7 s, median 0.52 s | between start and step point |
-| 851974, then `attack` or `move` in the same frame | 218 | 0.34 s to 4.6 s, median 0.80 s | 164 within 20 of the step point, 51 stopped short |
+| `attack` in the hit's own frame, or up to 0.23 s later | 68 | with the step, before the unit has moved | the captain that takes the attacker, or the town's alarm. Other units of the scene get it in that frame too: those who strike nobody |
+| `attack` part of the way | 74 | 0.05 s to 1.7 s, median 0.52 s, many at a whole second of the AI's | the captain's round, which finds the unit near again (0xace208), or its look, which takes the next enemy |
+| 851974, then `attack` (197) or a `move` on a widget (21) in the same frame | 218 | 0.34 s to 4.6 s, median 0.80 s, 51 of them short of the step's end, blocked by another unit | the captain, at the end of the step. The widget is the captain itself, which walked from the home to the fight at about 260 a second |
 
-- **In the hit's frame.** The hit unit steps, and in the same frame it and other units of its scene get one
-  attack-move to the same point (fleebandA s5: at each hit on U3, U3 and U1 both went to one point). The step is
-  replaced before the unit has moved.
-- **At a whole AI second.** A single attack-move at 3.008, 4.008, 5.008 or 9.008 reaches a unit mid-walk. These are
-  the AI script's tick, and the 4.008 of the walking Footman in `fight` (#1372) is one of them, 94 into its 189.
-- **At the end of the walk.** The unit stops at the step point (or short of it, blocked by another unit), issues
-  the immediate order 851974 (as a computer unit does when an order ends,
-  [When an order ends](player-ai-unit-homing.md#when-an-order-ends)), and in that frame gets the next order. 197 of
-  the 218 were an attack-move on **one enemy's current position**, the same enemy for every unit of the scene at that
-  time (fleebandA s1: Peasant E4 to 6.4 s, then E3). The other 21 were a target `move` on a widget that is no unit
-  and no destructable, the kind of target the [walk home](player-ai-unit-homing.md#units-and-their-orders-on-the-walk)
-  has. This widget was not at the start: it walked from about (85, 291) from the hall toward the fight at about 260
-  a second (fightfleeA s1: (-159, 296) at 2.188 s, (-586, 272) at 3.836 s, (-633, 263) at 4.016 s), as the AI's
-  captain walking out to the fight would. The probes log the order point relative to the hall, so the
-  `to=-3776,-4928` beside 851974 and the target `move` is the map's (0, 0): no point.
+### In the engine
 
-So `fight2` s4's 2.992 was no AI tick and no walk end: it came 138 into the 190 walk, with no hit in that frame, as an
-attack-move on the second attacker F's current position.
+`G_BotFleeStep` publishes the step as a point `move` to both trigger scopes and remembers it for a unit that a captain leads
+(`BOT_HOMING_STEP`, `own_point`). When the step ends, `G_BotStepEnded` asks the captain (`G_BotCaptainNext` in
+`ai/g_bot_captain_orders.c`). `attack_hit_reacts` in `skills/s_attack.c` has the three answers in their order: `G_BotFleeHit`,
+`G_BotTownHit`, `G_BotCaptainHit`. Tests: `t_captain_step.c`, `t_flee_point_order.c`.
 
-An accepted non-Hero step publishes a point `move` to both trigger scopes. The old direct call to `order_move`
-changed the walk alone. During a walk-home fight, `BOT_HOMING_STEP` keeps the original foe while the step is
-current. `G_BotMoveEnded` issues 851974 at the end of that step, including an unobstructed arrival. A move to
-a different point supersedes it. The homing record is transient. See `t_flee_point_order.c`.
+A computer whose script leads nobody at home, without `StopGathering` or `CreateCaptains`, keeps the older answer. In a stock
+melee repeat with one Footman chasing another, steps at 3.523 and 3.664 s both gave way to a point attack at 4.008 s, and
+`G_BotHomeFight` resumes the attack on the gathering tick when the unit is still on its own step and its original attacker
+is the only unit pursuing it. A replacement order or a completed step is left alone (`t_home_step_answer.c`).
 
-In a stock melee repeat with one Footman chasing another, steps at 3.523 and 3.664 s both gave way to a
-point attack at 4.008 s. Shifting the encounters past that tick gave steps at 4.016 and 4.031 s that finished
-at 4.805 and 4.820 s. One then followed a widget and the other attacked. `G_BotHomeFight` now resumes the
-attack on the gathering tick when the unit is still on its own step and its original attacker is the only
-unit pursuing it. A replacement order or a completed step is left alone (`t_home_step_answer.c`).
+## Left open
 
-The captain's choice among several attackers and its choice of point attack or widget move at arrival remain open
-([#1372](https://github.com/saschb2b/open-work-work/issues/1372)).
+The code that decides about the step (0xba94a0) has more cases than the recordings, and ours has only the recorded ones:
 
-## Not settled
-
-These are tracked in [#1372](https://github.com/saschb2b/open-work-work/issues/1372).
-
-- **When the walk ends in a move on the walking widget.** All 21 came between 1.98 s and 4.25 s of the scene, in the
-  first two AI seconds, while that widget was still on its way; attack-moves at the end of a walk came that early too
-  (fightfleeA s1 U3 at 1.914). The unit's history does not decide it: every unit given the move had had an attack order
-  and had fired. Whether #868's long moves (a Rifleman sent 2751, a Mountain King 1809, a Knight 1400 to 1550) are the
-  same target order is not known.
-- **Which enemy the walk's attack-move is on.** It is one enemy for the whole scene and changes during it. It is not the
-  attack captain's goal: in fleebandC (fleebandA's Footman row three times, `run.py` of the homing kit) s2's AI script
-  called `CaptainAttack` on (-1250, 700) from the hall every 0.1 s, and no order of the scene went there; the walk-end
-  attack-moves went to points among the Peasants, such as (-956, 230) and (-907, 278), as in s1 and s3 without the call.
-  The defence captain's target has no native to read it, and a `Preload` from the AI script to log the captains' state
-  crashed 1.29.2 (ACCESS_VIOLATION); without it the same map ran.
-- **Which units share the hit frame's attack-move.** Pairs such as U3 and U1, or U5 and U4, stayed the same through a
-  scene.
+- An illusion never steps back, nor does a unit with a speed under 100. A unit without an attack always does, and nobody
+  does from an attacker without one.
+- The first 10 above 300, 400, 500 and 600 count only if the attacker's range is under 200 or the unit's own is over 200. A
+  melee unit hit by a ranged one steps back at the lower ones alone. There is one more band above 100, which lies under 150.
+- From an attacker that cannot move, a building or one in a net, a unit steps back at any life if its range is the longer one.
+- A Hero steps back at a hit as well: in the first 10 above 300 and 400, under 200 life, under a third of his maximum, and a
+  ranged one from a Hero in melee.
+- 1.29.2's captain says what is next at the end of any order of a member's, a script's too. Ours does at the end of a step
+  and of its own orders to the units at home.

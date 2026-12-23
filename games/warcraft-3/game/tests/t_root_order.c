@@ -99,6 +99,40 @@ TEST(wc3_root_order, an_uprooted_ancient_walks_there_and_roots) {
     rtord_end();
 }
 
+/* The next snapshot's ground texture: none, one that comes, one that is there. */
+typedef enum { RTORD_NO_GROUND, RTORD_GROUND_COMES, RTORD_GROUND_THERE } rtordGround_t;
+
+static rtordGround_t rtord_ground(edict_t *unit) {
+    entityState_t state = unit->s;
+    globals.CustomizeEntity(0, unit, &state);
+    return !state.splat ? RTORD_NO_GROUND : state.renderfx & RF_UBERSPLAT_COMES ? RTORD_GROUND_COMES : RTORD_GROUND_THERE;
+}
+
+/* 1.29.2's goes from the order to uproot on and comes from the beginning of the rooting on (input-ground-fade-2.j, s2 and
+ * s3). Ours showed it for as long as the Ancient counted as a building, so it changed as the morph ended (#3209). */
+TEST(wc3_root_order, its_ground_texture_changes_as_the_morph_begins) {
+    edict_t *unit = rtord_begin(true);
+    vec2_t const asked = { 333.0f, 93.0f };
+    unit->s.splat = 7 | 100 << 16;
+    rtord_run(10); /* past its own first second */
+    T_EQ(rtord_ground(unit), RTORD_GROUND_THERE);
+    T_ASSERT(unit_issueimmediateorder(unit, "unroot"));
+    T_EQ(G_GetAncientRoot(unit)->mode, ANCIENT_UPROOTING);
+    T_EQ(rtord_ground(unit), RTORD_NO_GROUND);
+    rtord_run(27);
+    T_EQ(G_GetAncientRoot(unit)->mode, ANCIENT_UPROOTED);
+    T_EQ(rtord_ground(unit), RTORD_NO_GROUND);
+    T_ASSERT(unit_issueorder(unit, "root", &asked));
+    T_EQ(rtord_ground(unit), RTORD_NO_GROUND); /* on its way */
+    for (uint32_t i = 0; i < 60 && G_GetAncientRoot(unit)->approaching; i++) rtord_run(1);
+    T_EQ(G_GetAncientRoot(unit)->mode, ANCIENT_ROOTING);
+    T_EQ(rtord_ground(unit), RTORD_GROUND_COMES);
+    rtord_run(27);
+    T_ASSERT(S_AncientIsRooted(unit));
+    T_EQ(rtord_ground(unit), RTORD_GROUND_THERE);
+    rtord_end();
+}
+
 TEST(wc3_root_order, a_second_root_on_the_way_sends_it_elsewhere) {
     edict_t *unit = rtord_begin(false);
     vec2_t const east = { 320.0f, 64.0f }, north = { 64.0f, 320.0f };

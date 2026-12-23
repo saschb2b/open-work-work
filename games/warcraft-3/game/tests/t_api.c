@@ -19,7 +19,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
-#include "../skills/s_skills.h"
+#include "../player/selection_prefs.h"
 #include "common/ui_constants.h"
 #include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
@@ -3594,8 +3594,8 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
     T_FEQ(moved->s.origin.y, 240.0f, 0.001f);
 }
 
-/* SetUnitX/Y defer collision settling until the simulation step. Saving
- * before that step must preserve the pending relocation. */
+/* A unit that walks on an order leaves the closed ground SetUnitX/Y put it on at the next simulation step (#3126; one
+ * without an order stays, wc3_blocked_ground.*). Saving before that step must preserve the pending relocation. */
 TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     cstring_t filename = Test_TempPath("wc3-pending-reposition.sav");
     edict_t *moved;
@@ -3604,6 +3604,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local unit mover = CreateUnit(Player(0), 'hpea', 64.0, 64.0, 0.0)\n"
+        "  call IssuePointOrder(mover, \"move\", 64.0, 400.0)\n"
         "  call SetUnitX(mover, 256.0)\n"
         "  call SetUnitY(mover, 256.0)\n"
         "endfunction\n"));
@@ -3620,6 +3621,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     G_RunEntities();
     T_ASSERT(!moved->reposition_pending);
     T_ASSERT(Vector2_distance(&moved->s.origin2, &MAKE(vec2_t, 256.0f, 256.0f)) > 1.0f);
+    T_EQ(G_GetCurrentOrderId(moved), 0u);
     remove(filename);
 }
 
@@ -6565,13 +6567,13 @@ TEST(wc3_api, selection_limit_defaults_to_24_and_accepts_only_classic_12) {
     selection_limit_original_cvar = old_cvar;
     gi.CvarString = selection_limit_test_cvar;
     selection_limit_test_value = "24";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     selection_limit_test_value = "garbage";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "0";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     gi.CvarString = old_cvar;
 }
 
@@ -6626,10 +6628,10 @@ TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     T_ASSERT(dup2(fileno(capture), STDERR_FILENO) >= 0);
     /* An unsupported value still resolves to the Reforged default, but the
      * substitution is reported once instead of silently every frame. */
-    T_EQ(G_SelectionLimit(), 24);
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     fflush(stderr);
     T_ASSERT(dup2(saved_stderr, STDERR_FILENO) >= 0);
     close(saved_stderr);

@@ -1,9 +1,10 @@
 #include "hud_local.h"
 #include "hud_portrait.h"
+#include "core/machine.h"
 #include "world/unit_tint.h"
 
-/* The tint each view's portrait was sent with, by selection bit as the ship panel's health bytes are. */
-static color32_t sent_tint[sizeof(uint32_t) * CHAR_BIT];
+/* The tint each view's portrait was sent with, by machine as the ship panel's health bytes are. */
+static color32_t sent_tint[MAX_PEERS];
 
 /* The unit whose portrait the client shows: the selection's main unit, NULL without a selection. */
 edict_t *HUD_PortraitUnit(gameClient_t *client) {
@@ -17,7 +18,7 @@ edict_t *HUD_PortraitUnit(gameClient_t *client) {
  * invisibility, Shadow Meld, Banish, an illusion (portrait-fade.j, #2943). Only the vertex colour reached it, so an
  * invisible Shade had an opaque portrait. */
 color32_t HUD_PortraitTint(edict_t *viewer, edict_t const *unit) {
-    color32_t *sent = sent_tint + __builtin_ctz(G_ClientViewBit(viewer->client));
+    color32_t *sent = sent_tint + G_ClientMachine(viewer->client);
     if (!G_UnitTint(viewer, unit, sent)) *sent = COLOR32_WHITE;
     return *sent;
 }
@@ -27,7 +28,7 @@ color32_t HUD_PortraitTint(edict_t *viewer, edict_t const *unit) {
 bool HUD_PortraitTintChanged(edict_t *viewer) {
     edict_t const *unit = viewer && viewer->client ? HUD_PortraitUnit(viewer->client) : NULL;
     if (!unit) return false;
-    color32_t const sent = sent_tint[__builtin_ctz(G_ClientViewBit(viewer->client))];
+    color32_t const sent = sent_tint[G_ClientMachine(viewer->client)];
     color32_t const now = HUD_PortraitTint(viewer, unit);
     return memcmp(&now, &sent, sizeof(now)) != 0;
 }
