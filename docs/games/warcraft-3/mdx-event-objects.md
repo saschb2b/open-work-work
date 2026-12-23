@@ -116,6 +116,17 @@ sets its translation to the transformed authored pivot.  This mirrors the MDX
 node transform consumed by attachments while ensuring a non-zero event pivot
 places the spawned model at the event point rather than at the parent origin.
 
+A row names its model as an `.mdl`.  `r_model_file.h` reads the `.mdx` of that very name, and only where the archives
+have none the one without the name's last digit.  The digit went first, so an Obsidian Statue's pieces
+(`ObsidianStatueCrumble2.mdl`, 3.9 s) came from `ObsidianStatueCrumble.mdx` and lay for 12 s (#3333), and an Infernal's
+second and third stone looked like its first.  Eight stock models have such a twin.  Scene for both games:
+`tools/parity/probes/input-statue-pieces.j`.  Test:
+`mdx_texture.a_models_name_keeps_its_digit_where_that_file_is_there`.
+
+A spawned piece has no owner (`TEAM_NONE`), so its team textures draw white.  The spear tips of the statue's pieces are
+the only stock case; they took the owner's colour here and are white in that scene in 1.29.2.  Test:
+`mdx_texture.a_model_without_an_owner_draws_its_team_colour_white`.
+
 `SpawnData.slk` rows cache registered model handles lazily.  Map registration
 releases those borrowed handles, reloads the table while the map archive is the
 priority source, and clears active transients.  That keeps model-cache ownership

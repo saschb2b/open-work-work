@@ -1,0 +1,4 @@
+# The script of input-clip-variants.j at 1024x768: a shot every 0.4 seconds.
+wait 2; move 1000 500
+console s1; wait 0.4; shot v01; wait 0.4; shot v02; wait 0.4; shot v03; wait 0.4; shot v04; wait 0.4; shot v05; wait 0.4; shot v06; wait 0.4; shot v07; wait 0.4; shot v08; wait 0.4; shot v09; wait 0.4; shot v10; wait 0.4; shot v11; wait 0.4; shot v12; wait 0.4; shot v13; wait 0.4; shot v14; wait 0.4; shot v15; wait 0.4; shot v16; wait 0.4; shot v17; wait 0.4; shot v18; wait 0.4; shot v19; wait 0.4; shot v20; wait 0.4; shot v21; wait 0.4; shot v22; wait 0.4; shot v23; wait 0.4; shot v24; wait 0.4; shot v25; wait 0.4; shot v26; wait 0.4; shot v27; wait 0.4; shot v28; wait 0.4; shot v29; wait 0.4; shot v30
+wait 1

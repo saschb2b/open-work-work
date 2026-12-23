@@ -1,5 +1,6 @@
 #include "g_local.h"
-#include "units/script_clip.h"
+#include "core/g_model.h"
+#include "core/g_state_hash.h"
 #include <ctype.h>
 #include <stdlib.h>
 #ifdef BZ_TESTS
@@ -106,6 +107,7 @@ TEST(wc3_model, empty_mdlx_sequence_name_does_not_break_animation_loading) {
 typedef struct {
     animation_t *animations;
     uint32_t        num_animations;
+    uint16_t    *families; /* per animation, the first of its numbered variants; made with the first draw */
     char         filename[MAX_PATHLEN];
     bool         loaded;   /* load attempted (success or failure) — avoids
                               re-reading/parsing the model from the MPQ every
@@ -415,61 +417,112 @@ animation_t const *G_GetAnimationForProperties(uint32_t modelindex, cstring_t an
     return G_GetAnimation(modelindex, animname);
 }
 
-/* Select numbered variants without crossing the selected sequence's tag set. */
-animation_t const *G_SelectAnimationVariantForProperties(animation_t const *animations, uint32_t count,
-                                                    cstring_t animname, cstring_t properties, bool randomize) {
-    animation_t const *selected;
-    animation_t const *choice = NULL;
-    animationTagSet_t selected_tags = {0};
+typedef struct {
     char primary[WC3_ANIMATION_TAG_SIZE];
-    char candidate_primary[WC3_ANIMATION_TAG_SIZE];
-    uint32_t matches = 0;
+    animationTagSet_t tags;
+} clipWords_t;
 
-    selected = G_SelectAnimationForProperties(animations, count, animname, properties);
-    if (!selected || !randomize) return selected;
-    AnimationParseRequest(selected->name, primary, &selected_tags);
-    FOR_LOOP(i, count) {
-        animation_t const *candidate = animations + i;
-        animationTagSet_t candidate_tags = {0};
-        AnimationParseRequest(candidate->name, candidate_primary, &candidate_tags);
-        if (candidate->syncpoint != selected->syncpoint) continue;
-        /* A shared sync point does not make Stand a variant of Walk. */
-        if (strcasecmp(primary, candidate_primary)) continue;
-        if (!AnimationTagSetsEqual(&selected_tags, &candidate_tags)) continue;
-        matches++;
-        if ((uint32_t)(G_Rand() % matches) == 0) choice = candidate;
+/* Numbered variants share the primary name and the tags: "Stand - 1" and "Stand 2", not "Stand Ready". They had to share
+ * the text before the number too, which "Stand  Alternate - 2" with its two spaces does not. */
+static uint16_t const *clip_families(g_cmodel_t *model) {
+    if (model->families) return model->families;
+    clipWords_t *words = gi.MemAlloc(model->num_animations * sizeof(*words));
+    model->families = gi.MemAlloc(model->num_animations * sizeof(*model->families));
+    memset(words, 0, model->num_animations * sizeof(*words));
+    FOR_LOOP(i, model->num_animations) {
+        uint32_t first = 0;
+        AnimationParseRequest(model->animations[i].name, words[i].primary, &words[i].tags);
+        while (first < i && (strcasecmp(words[first].primary, words[i].primary) ||
+                             !AnimationTagSetsEqual(&words[first].tags, &words[i].tags))) first++;
+        model->families[i] = (uint16_t)first;
     }
-    return choice ? choice : selected;
+    gi.MemFree(words);
+    return model->families;
 }
 
-/* Select an authored animation variant while preserving the ordinary selector's fallback. */
-animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, cstring_t properties, bool randomize) {
-    g_cmodel_t *model = GetModel(modelindex);
-    if (!model) return NULL;
-    return G_SelectAnimationVariantForProperties(model->animations, model->num_animations,
-                                                  animname, properties, randomize);
+static bool clip_of_model(g_cmodel_t const *model, animation_t const *clip) {
+    uintptr_t const at = (uintptr_t)clip, first = model ? (uintptr_t)model->animations : 0;
+    return first && at >= first && at < first + model->num_animations * sizeof(*clip);
 }
 
-/* The clip of a script's request (units/script_clip.c). Where no clip has both its words and the type's `authored` names,
- * the words win: "stand upgrade third" shows a Guard Tower ("upgrade,first") as an Arcane one (#3206). */
-animation_t const *G_ScriptAnimation(uint32_t modelindex, cstring_t animname, cstring_t authored, bool randomize) {
-    animation_t const *both = G_GetAnimationVariant(modelindex, animname, authored, randomize), *literal;
+/* A clip an ability or a test took from elsewhere has no variants, itself included. */
+static bool clips_are_variants(g_cmodel_t *model, animation_t const *a, animation_t const *b) {
+    if (!clip_of_model(model, a) || !clip_of_model(model, b)) return false;
+    return clip_families(model)[a - model->animations] == clip_families(model)[b - model->animations];
+}
+
+/* Where this entity's draw of this moment starts. 1.29.2's sprites draw from a stream of their own, so no clip moves a
+ * script's GetRandomInt. This reads the simulation's random state and takes no step of it, as each walk did: two runs of
+ * one seed play the same clips, and nothing more is saved. */
+static uint32_t clip_seed(edict_t const *ent) {
+    uint64_t const state = G_RandomState();
+    uint32_t v = (uint32_t)(ent - g_edicts) * 0x9e3779b9u ^ G_Time() * 0x85ebca6bu ^ (uint32_t)(state >> 32) ^ (uint32_t)state;
+    v = (v ^ v >> 16) * 0x85ebca6bu;
+    v = (v ^ v >> 13) * 0xc2b2ae35u;
+    return v ^ v >> 16;
+}
+
+/* 0 to 1, without 1. The high bits: the low ones of such a stream repeat soon. */
+static float clip_random(uint32_t *seed) {
+    *seed = *seed * 1664525u + 1013904223u;
+    return (*seed >> 8) / 16777216.0f;
+}
+
+/* One of a clip's numbered variants, by the rule of 1.29.2 (#3228, #2977): each has the weight 1 / 2^rarity (0xcc81d0),
+ * and RARITY_RARE and RARITY_FREQUENT leave only the lightest and the heaviest ones (0x966c10). */
+animation_t const *G_DrawVariant(edict_t const *ent, animation_t const *clip, clipDraw_t draw) {
+    g_cmodel_t *model = GetModel(ent->s.model);
+    animation_t const *drawn = clip;
+    uint32_t seed = clip_seed(ent);
+    float sum = 0, best = -INFINITY;
+    if (draw == CLIP_FIRST || draw == CLIP_INDEX || !clip_of_model(model, clip)) return clip;
+    FOR_LOOP(i, model->num_animations) {
+        animation_t const *at = model->animations + i;
+        float const weight = exp2f(-at->rarity);
+        float const rank = draw == CLIP_RARE ? -weight : draw == CLIP_FREQUENT ? weight : 0;
+        if (rank < best || !clips_are_variants(model, clip, at)) continue;
+        if (rank > best) best = rank, sum = 0;
+        sum += weight;
+        if (clip_random(&seed) * sum < weight) drawn = at;
+    }
+    return drawn;
+}
+
+/* The variant a loaded entity's frame lies in: a clip's pointer is not saved. */
+animation_t const *G_VariantAtFrame(edict_t const *ent, animation_t const *clip) {
+    g_cmodel_t *model = GetModel(ent->s.model);
+    uint32_t const frame = ent->s.frame;
+    if (!clip_of_model(model, clip) || (frame >= clip->interval[0] && frame < clip->interval[1])) return clip;
+    FOR_LOOP(i, model->num_animations) {
+        animation_t const *at = model->animations + i;
+        if (frame >= at->interval[0] && frame < at->interval[1] && clips_are_variants(model, clip, at)) return at;
+    }
+    return clip;
+}
+
+/* The clip that plays starts over, with a variant drawn anew: the end of a loop and the next swing. */
+void G_RestartClip(edict_t *ent) {
+    ent->animation = G_DrawVariant(ent, ent->animation, G_ClipDraw(ent->animation_request));
+    ent->s.frame = ent->animation->interval[0];
+}
+
+/* Where no clip has both a script's words (units/script_clip.c) and the type's `authored` names, the words win: "stand
+ * upgrade third" shows a Guard Tower ("upgrade,first") as an Arcane one (#3206). */
+animation_t const *G_ScriptAnimation(uint32_t modelindex, cstring_t animname, cstring_t authored) {
+    g_cmodel_t const *model = GetModel(modelindex);
+    animation_t const *both, *literal;
     animationTagSet_t words = {0}, tags = {0};
     char primary[WC3_ANIMATION_TAG_SIZE];
+    if (!model) return NULL;
+    both = G_SelectAnimationForProperties(model->animations, model->num_animations, animname, authored);
     if (!both) return NULL;
     AnimationParseRequest(animname, primary, &words);
     AnimationParseWords(both->name, &tags);
     if (AnimationTagSetContainsAll(&tags, &words)) return both;
-    literal = G_GetAnimationVariant(modelindex, animname, NULL, randomize);
+    literal = G_SelectAnimationForProperties(model->animations, model->num_animations, animname, NULL);
     memset(&tags, 0, sizeof(tags));
     AnimationParseWords(literal->name, &tags);
     return AnimationTagSetContainsAll(&tags, &words) ? literal : both;
-}
-
-static animation_t const *AnimationVariantForProperties(g_cmodel_t *model, cstring_t animname, cstring_t properties) {
-    if (!model) return NULL;
-    return G_SelectAnimationVariantForProperties(model->animations, model->num_animations,
-                                                  animname, properties, true);
 }
 
 bool G_AnimationHasPrimary(animation_t const *animation, cstring_t primary) {
@@ -533,18 +586,21 @@ animation_t const *G_GetUnitAnimation(edict_t *unit, cstring_t animname) {
     return unit ? G_GetAnimationForProperties(unit->s.model, animname, unit->animation_props) : NULL;
 }
 
+/* Draws one of the clip's numbered variants. Only a walk did, each variant as likely as the next, so an idle unit stood in
+ * its first stand for ever (#3228). Most moves ask for their clip again and again: the variant that plays goes on. */
 void G_SetUnitAnimation(edict_t *unit, cstring_t animname) {
     cstring_t request;
+    animation_t const *clip;
     char primary[WC3_ANIMATION_TAG_SIZE];
     animationTagSet_t request_tags = {0};
 
     if (!unit || !animname) return;
     G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_CLIP, false);
     request = unit->animation_request = G_InternAnimationName(animname);
+    clip = G_GetUnitAnimation(unit, request);
+    if (!clips_are_variants(GetModel(unit->s.model), clip, unit->animation))
+        unit->animation = G_DrawVariant(unit, clip, CLIP_ANY);
     AnimationParseRequest(request, primary, &request_tags);
-    unit->animation = !strcasecmp(primary, "walk") ?
-        AnimationVariantForProperties(GetModel(unit->s.model), request, unit->animation_props) : NULL;
-    if (!unit->animation) unit->animation = G_GetUnitAnimation(unit, request);
     G_SetMovementLoopSound(unit, !strcasecmp(primary, "walk"));
 }
 
@@ -580,7 +636,12 @@ void G_RunDestructableAnimation(edict_t *ent) {
         ent->animation = anim;
         ent->animation_request = G_InternAnimationName(anim->name);
     }
-    ent->s.frame = (anim->flags & 1) ? end - 1 : start + (next - start) % (end - start);
+    if (anim->flags & 1) {
+        ent->s.frame = end - 1;
+        return;
+    }
+    G_RestartClip(ent);
+    if (ent->animation == anim) ent->s.frame += (next - start) % (end - start);
 }
 
 void G_AddUnitAnimationProperties(edict_t *unit, cstring_t properties, bool add) {
@@ -643,6 +704,7 @@ void G_FreeModels(void) {
         if (g_models[i].animations) {
             gi.MemFree(g_models[i].animations);
         }
+        if (g_models[i].families) gi.MemFree(g_models[i].families);
         memset(&g_models[i], 0, sizeof(g_models[i]));
     }
 }

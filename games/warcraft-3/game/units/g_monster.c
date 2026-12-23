@@ -180,9 +180,11 @@ void M_MoveFrame(edict_t *self) {
             return;
         }
         if (!(self->aiflags & AI_HOLD_FRAME)) {
-            if (self->currentmove == move && self->animation == anim &&
-                !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE) && G_AnimationHasPrimary(anim, "walk"))
-                G_SetUnitAnimation(self, self->animation_request);
+            /* The same clip goes on with a variant drawn anew: every clip of 1.29.2 (#3228), a walk alone here. */
+            if (self->currentmove == move && self->animation == anim && !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) {
+                G_RestartClip(self);
+                return;
+            }
             /* End callbacks may install a different move/animation. Restart
              * whichever animation is active after the callback; resetting to
              * the completed clip's first frame leaves the replacement model

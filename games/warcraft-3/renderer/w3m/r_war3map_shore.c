@@ -128,9 +128,9 @@ uint32_t R_W3ShoreWaveCount(void) {
     return shore_wave_count;
 }
 
-/* The stand a wave plays next, for a draw of 0 to 1. Each step of a sequence's rarity halves its chance: in 1.29.2
- * "Stand 3" of Shoreline0.mdx, the white burst, came once in nine stands at its stock rarity 3 and once in three at
- * rarity 1, beside "Stand 2" of rarity 0 (docs/games/warcraft-3/terrain-tiles-and-water.md). */
+/* The stand a wave plays next, for a draw of 0 to 1. Each step of a sequence's rarity halves its chance, the rule of every
+ * clip in 1.29.2 (docs/games/warcraft-3/unit-animation-properties.md#numbered-variants): "Stand 3" of Shoreline0.mdx, the
+ * white burst, came once in nine stands at its stock rarity 3 and once in three at rarity 1, beside "Stand 2" of rarity 0. */
 static uint32_t R_W3PickShoreStand(mdxModel_t const *model, float roll) {
     float total = 0;
     FOR_LOOP(i, model->num_sequences) total += exp2f(-model->sequences[i].rarity);

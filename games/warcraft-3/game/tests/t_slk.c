@@ -1704,23 +1704,28 @@ TEST(wc3_slk, missing_ready_animation_falls_back_to_land_stand_before_swim_stand
 }
 
 TEST(wc3_slk, randomized_walk_variants_keep_the_selected_tag_set) {
-    animation_t animations[] = {
-        { .name = "Walk - 1", .syncpoint = 17 },
-        { .name = "Walk - 2", .syncpoint = 17 },
-        { .name = "Walk - 1 Alternate", .syncpoint = 17 },
-        { .name = "Walk - 2 Alternate", .syncpoint = 17 },
-        { .name = "Stand - 1", .syncpoint = 17 },
+    static testSeq_t const seqs[] = {
+        { "Walk - 1", 0, 100 },
+        { "Walk - 2", 100, 200 },
+        { "Walk - 1 Alternate", 200, 300 },
+        { "Walk - 2 Alternate", 300, 400 },
+        { "Stand - 1", 400, 500 },
     };
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
 
-    G_SeedRandom(1);
-    for (int i = 0; i < 64; i++) {
-        animation_t const *generic = G_SelectAnimationVariantForProperties(animations, 5, "walk", "", true);
-        animation_t const *alternate = G_SelectAnimationVariantForProperties(animations, 5, "walk", "alternate", true);
-        T_NOT_NULL(generic);
-        T_NOT_NULL(alternate);
-        if (generic) T_ASSERT(!strncmp(generic->name, "Walk", 4) && strstr(generic->name, "Alternate") == NULL);
-        if (alternate) T_ASSERT(!strncmp(alternate->name, "Walk", 4) && strstr(alternate->name, "Alternate") != NULL);
+    unit->s.model = test_register_model("walk_variants", seqs, 5);
+    FOR_LOOP(i, 128) {
+        bool const alternate = i & 1;
+        level.time += FRAMETIME;
+        unit->animation = NULL;
+        unit->animation_props = alternate ? "alternate" : "";
+        G_SetUnitAnimation(unit, "walk");
+        T_NOT_NULL(unit->animation);
+        if (!unit->animation) break;
+        T_ASSERT(!strncmp(unit->animation->name, "Walk", 4));
+        T_EQ(strstr(unit->animation->name, "Alternate") != NULL, alternate);
     }
+    reset_entities();
 }
 
 /* #3221: 1.29.2 shows a created Edmm and Eilm as the elf (tools/parity/probes/input-script-clips3.j); ours the demon. */

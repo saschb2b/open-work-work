@@ -463,8 +463,8 @@ static void SP_SpawnDoodad(edict_t *edict) {
     loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;
     if (loop && (edict->s.sound = (uint16_t)G_SoundLabelIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
     else if (loop) fprintf(stderr, "WC3 doodad %.4s: soundLoop '%s' names no sound\n", (char const *)&row->id, loop);
-    /* Frame zero may show portrait-only geometry. Start the authored world sequence. */
-    G_DoodadSetAnimation(edict, "stand", false);
+    /* Frame zero may show portrait-only geometry. Start one of the stands, drawn as in 1.29.2: a geyser bursts (#2977). */
+    G_DoodadSetAnimation(edict, "stand", true);
 }
 
 static void SP_SpawnDestructable(edict_t *edict) {

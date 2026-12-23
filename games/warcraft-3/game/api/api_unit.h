@@ -480,7 +480,7 @@ uint32_t QueueUnitAnimation(jass_t *j) {
 }
 uint32_t SetUnitAnimation(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), false);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), CLIP_ANY);
     return 0;
 }
 uint32_t SetUnitAnimationByIndex(jass_t *j) {
@@ -491,7 +491,7 @@ uint32_t SetUnitAnimationByIndex(jass_t *j) {
 uint32_t SetUnitAnimationWithRarity(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *rarity = jass_checkhandle(j, 3, "raritycontrol");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1 ? CLIP_RARE : CLIP_FREQUENT);
     return 0;
 }
 uint32_t AddUnitAnimationProperties(jass_t *j) {
