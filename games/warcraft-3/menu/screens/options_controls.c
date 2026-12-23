@@ -100,7 +100,7 @@ static void OptionsLive_Show(frameDef_t *frame, optionsControl_t const *control)
                                      (frame->Slider.MaxValue - frame->Slider.MinValue);
         return;
     }
-    frame->CheckBox.Checked = (value != 0) == (control->kind == OPT_CHECK);
+    frame->CheckBox.Checked = OptionsCheck_Ticked(control, value);
     frame->ui_flags = frame->CheckBox.Checked ? frame->ui_flags | UIFLAG_CHECKED : frame->ui_flags & ~UIFLAG_CHECKED;
 }
 
@@ -111,7 +111,7 @@ static void OptionsLive_Write(frameDef_t const *frame, optionsControl_t const *c
         float const share = (shown - frame->Slider.MinValue) / (frame->Slider.MaxValue - frame->Slider.MinValue);
         snprintf(text, sizeof(text), control->kind == OPT_SPEED ? "%.0f" : "%.2f", OptionsLive_ValueOf(frame, control->kind, share));
     } else {
-        snprintf(text, sizeof(text), "%d", (shown != 0) == (control->kind == OPT_CHECK));
+        snprintf(text, sizeof(text), "%d", (int)OptionsCheck_Value(control, shown != 0));
     }
     mi.Cvar_Set(control->cvar, text);
 }

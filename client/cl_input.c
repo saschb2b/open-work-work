@@ -3045,7 +3045,7 @@ void IN_SelectUp(void) {
             return;
         /* Shift+drag asks the game to add the box to the selection. The client used to merge the two itself, so a
          * box of foreign units could never replace the selection the way the game's box rule says. */
-        CL_SelectBox(selected, num, SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT));
+        CL_SelectBox(selected, num, CL_BindMods(SDL_GetModState()));
     }
 }
 
@@ -3226,7 +3226,6 @@ void CL_InitInput(void) {
     Cmd_AddCommand("+back", IN_BackDown); Cmd_AddCommand("-back", IN_BackUp);
     Cmd_AddCommand("+moveleft", IN_MoveLeftDown); Cmd_AddCommand("-moveleft", IN_MoveLeftUp);
     Cmd_AddCommand("+moveright", IN_MoveRightDown); Cmd_AddCommand("-moveright", IN_MoveRightUp);
-    Cvar_Get("cl_selection_limit", "64", 0);
     Cvar_Get("cl_same_type_select", "0", 0);
     Cvar_Get("cl_group_focus", "1", 0);
     Cvar_Get("cl_hover_health_only", "1", 0);
@@ -3542,6 +3541,7 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
 }
 
 #include "cl_shift_double_select_test.inc"
+#include "cl_box_modifiers_test.inc"
 
 TEST(client_input, point_only_target_click_over_entity_sends_ground_point) {
     uint8_t data[128];

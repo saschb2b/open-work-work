@@ -19,7 +19,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
-#include "../skills/s_skills.h"
+#include "../player/selection_prefs.h"
 #include "common/ui_constants.h"
 #include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
@@ -6567,13 +6567,13 @@ TEST(wc3_api, selection_limit_defaults_to_24_and_accepts_only_classic_12) {
     selection_limit_original_cvar = old_cvar;
     gi.CvarString = selection_limit_test_cvar;
     selection_limit_test_value = "24";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     selection_limit_test_value = "garbage";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "0";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     gi.CvarString = old_cvar;
 }
 
@@ -6628,10 +6628,10 @@ TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     T_ASSERT(dup2(fileno(capture), STDERR_FILENO) >= 0);
     /* An unsupported value still resolves to the Reforged default, but the
      * substitution is reported once instead of silently every frame. */
-    T_EQ(G_SelectionLimit(), 24);
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     fflush(stderr);
     T_ASSERT(dup2(saved_stderr, STDERR_FILENO) >= 0);
     close(saved_stderr);

@@ -13,6 +13,7 @@
 #include "hud_window_state.h"
 #include "player/ally_plans.h"
 #include "player/quick_cast.h"
+#include "player/selection_prefs.h"
 
 #define GAME_TIMER_CVAR "cl_game_timer" // the client's Options checkbox (common/options_controls.h) the timer follows
 #define GAME_TIMER_HEIGHT 0.012f // FDF units; one line of the resource bar's font, right under the clock's listener
@@ -44,6 +45,8 @@ void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         hud.subtitles[player].hidden = !atoi(argv[2]);
     } else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
     else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
+    else if (!strcmp(argv[1], "cl_selection_limit")) G_SetSelectionLimit(ent, atoi(argv[2])); /* player/selection_prefs.c */
+    else if (!strcmp(argv[1], "cl_box_army")) G_SetBoxArmy(ent, atoi(argv[2]) != 0);
     else if (!G_SetPlanOption(ent, argv[1], atoi(argv[2]) != 0)) /* player/g_ally_plans.c */
         fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
 }

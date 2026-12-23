@@ -4693,7 +4693,6 @@ extern uint8_t g_numTreeFallSounds;
 
 // g_command.c
 #define WC3_SELECTION_MAX 24 // units; Reforged selection capacity, also bounds WC3 stack arrays
-uint32_t G_SelectionLimit(void);
 int32_t G_CompareSelectionOrder(edict_t const *, edict_t const *);
 uint32_t G_GetOrderedSelectedUnits(gameClient_t *, edict_t * *, uint32_t);
 void G_SelectEntity(gameClient_t *, edict_t *);
@@ -4712,6 +4711,7 @@ typedef enum {
     SELECT_ADD = 1 << 0, // Shift: "queue"
     SELECT_BOX = 1 << 1, // a drag box: "box"
     SELECT_SAME_TYPE = 1 << 2, // "sametype": a one-unit expansion adds instead of toggling
+    SELECT_ALL = 1 << 3, // Ctrl with a drag box: "all", workers too (player/selection_prefs.c)
 } selectFlags_t;
 uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // units/g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);

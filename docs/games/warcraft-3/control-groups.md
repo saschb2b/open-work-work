@@ -4,7 +4,7 @@
 
 Numbered control groups are a generic client feature stored on `cl.groups`. Warcraft III ships default 0–9 binds. Recalling a group uses the normal server-authoritative selection mechanism.
 
-For classic 12-unit selection, set `wc3_selection_limit 12` and also `cl_selection_limit 12` to make local box selection match the authoritative cap. See [Selection Limit](selection-limit.md).
+How many units one selection holds, 24 or the classic 12, is each player's own choice in the Options, up to what the host allows ([Selection Limit](selection-limit.md)). A group keeps its members when the limit drops: with 24 in it, its key selects the first 12.
 
 ## Key Bindings
 
@@ -39,7 +39,7 @@ DWORD group_last;
 DWORD group_last_ms;
 ```
 
-Each group stores up to `MAX_SELECTED_ENTITIES` (64) entity IDs. Warcraft III's authoritative `CMD_Select` path uses `wc3_selection_limit` (24 by default, or 12 in classic mode) when the group is recalled. The client storage ceiling remains independent of the game-specific limit.
+Each group stores up to `MAX_SELECTED_ENTITIES` (64) entity IDs. Warcraft III's authoritative `CMD_Select` path uses the player's limit (`G_SelectionLimit`) when the group is recalled. The client storage ceiling remains independent of the game-specific limit.
 
 ### Command
 

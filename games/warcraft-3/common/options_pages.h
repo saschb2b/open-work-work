@@ -39,7 +39,7 @@ typedef struct {
 
 #define OPT_LINE(ID, FLAGS) { OPTL_CONTROL, NULL, &options_controls[ID], FLAGS }
 
-/* Interface: what this client shows and how it casts. */
+/* Interface: what this client shows, and what the player's own box, selection and spell hotkeys do. */
 static optionsLine_t const interface_lines[] = {
     { OPTL_HEADING, "Show during a game:" },
     OPT_LINE(OPTC_GAME_TIMER, 0),
@@ -48,7 +48,9 @@ static optionsLine_t const interface_lines[] = {
     { OPTL_HEADING, "Appearance:" },
     OPT_LINE(OPTC_MODERN_HUD, 0),
     OPT_LINE(OPTC_REFORGED_COLORS, 0),
-    { OPTL_HEADING, "Quick Cast:" },
+    { OPTL_HEADING, "Selecting and casting:" },
+    OPT_LINE(OPTC_SELECT_24, 0),
+    OPT_LINE(OPTC_BOX_ARMY, 0),
     OPT_LINE(OPTC_QUICK_CAST, 0),
 };
 /* Multiplayer: what allies see of each other's plans (docs/games/warcraft-3/ally-plans.md). */
