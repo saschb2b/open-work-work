@@ -58,6 +58,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground shadows: how dark, building shadows and `war3map.shd` in one grid, the red mark of a shadow picture | [docs/games/warcraft-3/ground-shadows.md](games/warcraft-3/ground-shadows.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
+| WC3 building ground textures (`uberSplat`, `UberSplatData.slk`): when they come and go, and what lies over them | [docs/games/warcraft-3/building-ground-textures.md](games/warcraft-3/building-ground-textures.md) |
 | Entity sound architecture | [docs/architecture/sound.md](architecture/sound.md) |
 | WC3 retail audio admission, Ghidra/r2 setup, recovered structures and parity gaps | [docs/games/warcraft-3/audio-retail-analysis.md](games/warcraft-3/audio-retail-analysis.md) |
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |

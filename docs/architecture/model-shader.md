@@ -199,13 +199,14 @@ tree, building and unit two shadows pointing different ways and doubles the dark
 real-time shadow already lies at noon. The baked map also holds cliff shadows, which the cliff casters now draw from
 the real light.
 
-**Classic draw order.** In the solid pass `R_DrawEntities` (`renderer/r_ents.c`) draws every visible building's
-ground texture (its ubersplat, `R_DrawUberSplats`), then every Classic shadow texture in one batch
-(`R_DrawEntityShadows`), then the models. A ground texture is ground, so shadows lie on it. Commit 34a556f2 moved the
-batched shadows ahead of the entity loop while each ubersplat still drew with its own model, after the shadows: every
+**Classic draw order.** In the solid pass `R_DrawWorld` draws the ground, every
+[building's ground texture](../games/warcraft-3/building-ground-textures.md) (its ubersplat, `R_W3DrawGroundTextures`)
+and the pictures of the models' events. `R_DrawEntities` (`renderer/r_ents.c`) then draws every Classic shadow texture in
+one batch (`R_DrawEntityShadows`) and the models. A ground texture is ground, so shadows lie on it. Commit 34a556f2 moved
+the batched shadows ahead of the entity loop while each ubersplat still drew with its own model, after the shadows: every
 ubersplat covered the part of its building's shadow that lay on it, and every unit shadow on it. A Town Hall's shadow
 then started outside its stone ring, a gold mine showed none and sat in a bright ring, and workers at the mine had
-none. Test: `renderer_shadow.classic_shadows_lie_on_building_ground_textures`. `war3map.shd` and the shadows of
+none. Test: `renderer_building_grounds.classic_shadows_lie_on_them`. `war3map.shd` and the shadows of
 buildings and destructables are one grid that the terrain shader reads, for the ground, the cliffs and the ubersplats
 alike, as 1.29.2 does ([the ground's shadow grid](../games/warcraft-3/ground-shadows.md)).
 

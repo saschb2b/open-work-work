@@ -44,7 +44,6 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     preview->svflags = SVF_OWNER_ONLY;
     preview->s.flags = EF_NOT_SELECTABLE |
         (!data || !data->moveTypeName || strcmp(data->moveTypeName, "float") ? EF_GROUND_CONFORM : 0);
-    preview->s.renderfx = RF_NO_UBERSPLAT;
     G_InitializeUnitTeamColor(preview);
     G_ResetUnitAnimationProperties(preview);
     M_CheckGround(preview);
