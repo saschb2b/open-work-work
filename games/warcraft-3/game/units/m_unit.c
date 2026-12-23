@@ -412,9 +412,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     mineOverlay_t *ovl = G_GetMineOverlay(self);
     gameClient_t *owner;
     uint32_t selected_mask;
-    bool summon_explodes, script_explodes, phoenix_to_egg;
+    bool summon_explodes, script_explodes;
 
-    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
+    if (!self || (self->svflags & SVF_DEADMONSTER) || S_PhoenixTurns(self)) return;
     S_LocustSwarmCancelForCaster(self);
     S_LavaSpawnRelease(self);
     G_DeathAtSite(self);
@@ -426,8 +426,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
     selected_mask = self->selected;
     summon_explodes = (self->aiflags & AI_SUMMON_EXPLODES_ON_DEATH) != 0;
     script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) && G_UnitBlowsUp(self);
-    phoenix_to_egg = !(self->aiflags & AI_SCRIPT_EXPLODED) && self->class_id == MAKEFOURCC('h','p','h','x') &&
-                     G_UnitAbilityLevel(self, MAKEFOURCC('A','p','h','x')) != 0;
     S_AvatarExpire(self);
     /* A dead polymorphed unit must not later restore as a living unit when its
      * timed buff expires.  Keep the death presentation chosen at the time of
@@ -472,8 +470,8 @@ void unit_die(edict_t *self, edict_t *attacker) {
     self->s.renderfx |= RF_NO_SHADOW; /* 1.29.2 takes the shadow with the killing blow; a revival gives it back (#2764) */
     self->aiflags &= ~AI_HOLD_FRAME;
     /* Models without a Death clip hide on death while keeping authored corpse lifetime (1.29.2, #2803/#2798). */
-    bool const no_death_clip = !summon_explodes && !script_explodes && !phoenix_to_egg && G_UnitLacksDeathClip(self);
-    unit_setmove(self, (summon_explodes || script_explodes || phoenix_to_egg) ? &unit_move_decay_remove : &unit_move_death);
+    bool const no_death_clip = !summon_explodes && !script_explodes && G_UnitLacksDeathClip(self);
+    unit_setmove(self, (summon_explodes || script_explodes) ? &unit_move_decay_remove : &unit_move_death);
     /* Warsmash advances the render Death animation after KillUnit even when
      * the simulation unit is paused by a cinematic. Keep the explicit frame
      * override active until the death move reaches its decay transition. */

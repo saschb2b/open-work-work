@@ -805,7 +805,9 @@ static int phoenix_spawn_model_index(cstring_t path) {
     return 77;
 }
 
-TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
+/* #3077: the stock egg shows the Phoenix's model, as its row says, in that model's "alternate" clips (t_phoenix_egg.c). It
+ * showed PhoenixEgg.mdx here, a file 1.29.2's egg does not use. */
+TEST(wc3_unit, phoenix_egg_uses_the_model_of_its_row) {
     struct game_import old = gi;
     gameTestMedia_t const saved_media_overrides = game_test_media;
     UnitUI_t ui = { .id = MAKEFOURCC('h','p','x','e'), .modelFile = "units\\human\\phoenix\\phoenix",
@@ -820,7 +822,7 @@ TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
     game_test_media.ModelIndex = phoenix_spawn_model_index;
     phoenix_spawn_model[0] = '\0';
     SP_SpawnUnit(egg);
-    T_STREQ(phoenix_spawn_model, "Units\\Human\\Phoenix\\PhoenixEgg.mdx");
+    T_STREQ(phoenix_spawn_model, "units\\human\\phoenix\\phoenix.mdx");
 
     ui.modelFile = "Custom\\Phoenix\\Egg.mdx";
     phoenix_spawn_model[0] = '\0';

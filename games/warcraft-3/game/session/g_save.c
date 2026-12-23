@@ -341,7 +341,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 197 keeps the clocks and the running help of every aura family, not of two (native 337). */
 /* Browser version 198 has units that wait for a transport and units left on closed ground (native 338). */
 /* Browser version 199 saves a computer's home, its next mine and whom its attack captain waits for (native 339). */
-static uint32_t const save_version = 199;
+/* Browser version 200 has the step of a unit that turns into its egg and back (native 340). */
+static uint32_t const save_version = 200;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -618,7 +619,8 @@ static uint32_t const save_version = 199;
 /* Version 338 registers cargo_fetch_think, units that wait for a transport (#3002); a unit a script put on closed ground
  * stays there for good (#3126). */
 /* Version 339 has botCaptain_t's strays, homeward and weak for called, bot_t.home and a computer's next mine (#3389). */
-static uint32_t const save_version = 339;
+/* Version 340 has phoenix_t, the step of a unit that turns into its egg and back, for edict_t.phoenix_hatch_ms (#3077). */
+static uint32_t const save_version = 340;
 
 #endif
 
@@ -1764,7 +1766,6 @@ static field_t const sound_fields[] = {
 field_t edict_fields[] = {
     F(edict_s, summon_ability, F_INT),
     F(edict_s, phoenix_fire_next_ms, F_INT),
-    F(edict_s, phoenix_hatch_ms, F_INT),
     F(edict_s, phoenix_owner_spawn_time, F_INT),
     F(edict_s, components, F_IGNORE, 0, FIELD_RUNTIME),
     F(edict_s, unit_state, F_IGNORE, 0, FIELD_RUNTIME),

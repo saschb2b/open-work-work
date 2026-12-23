@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_form_clip.h"
 #include "hud/command_card_refresh.h"
 
 cstring_t const stone_form_orders[] = { "stoneform", "unstoneform", NULL };
@@ -30,24 +31,9 @@ static float stone_form_climb(edict_t const *unit, uint32_t code) {
     return S_SpellData(code, MAX(1u, S_SpellLevel(unit, code)), 3);
 }
 
-/* Fix (#3222): the two forms changed into each other without a clip. Both are one model, whose clips between them have
- * no tag: the statue's is lifted to select them and is back at once for whatever comes next (raven_play_morph). */
-static void stone_form_play(edict_t *unit, umove_t *move, bool stone) {
-    animation_t const *clip;
-    G_AddUnitAnimationProperties(unit, "alternate", false);
-    unit_setmove(unit, move);
-    clip = unit->animation;
-    G_AddUnitAnimationProperties(unit, "alternate", stone);
-    if (!clip) {
-        unit_stand(unit); /* a custom model may have none */
-        return;
-    }
-    unit->animation = clip;
-    unit->s.frame = clip->interval[0];
-}
-
 /* The unit takes its other type. A statue goes on with the clip and the way down the Gargoyle began, a Gargoyle rises
- * once its order is over, Dur after it (input-stone-form.j). */
+ * once its order is over, Dur after it (input-stone-form.j). Fix (#3222): the two changed into each other without a
+ * clip. */
 static bool stone_form_turn(edict_t *unit, uint32_t code) {
     bool const landing = !stone_form_is_on(unit, code);
     animation_t const *const clip = unit->currentmove == &stone_form_landing ? unit->animation : NULL;
@@ -74,9 +60,9 @@ static bool stone_form_turn(edict_t *unit, uint32_t code) {
     unit->unitinfo.FlyHeight = height;
     if (!landing) {
         S_ChangeHeight(unit, to, hold, stone_form_climb(unit, code));
-        stone_form_play(unit, &stone_form_takeoff, false);
+        S_PlayFormClip(unit, &stone_form_takeoff, false);
     } else if (clip) {
-        stone_form_play(unit, &stone_form_landing, true);
+        S_PlayFormClip(unit, &stone_form_landing, true);
         if (unit->animation == clip) unit->s.frame = frame;
     }
     return true;
@@ -89,7 +75,7 @@ static bool stone_form_execute(edict_t *unit, uint32_t code) {
     if (stone_form_is_on(unit, code)) return stone_form_turn(unit, code);
     S_ChangeHeight(unit, 0.0f, 0, stone_form_climb(unit, code));
     if (!S_SpellMorphMs(unit, code)) return stone_form_turn(unit, code);
-    stone_form_play(unit, &stone_form_landing, false);
+    S_PlayFormClip(unit, &stone_form_landing, false);
     return true;
 }
 

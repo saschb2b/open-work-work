@@ -403,7 +403,7 @@ void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
 
 bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     TEST_SELECTION_CHECK();
-    return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !M_IsDead(ent) &&
+    return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !G_UnitDied(ent) &&
         !(ent->s.flags & EF_NOT_SELECTABLE) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
          G_SelectionLastsInside(client, ent) ||

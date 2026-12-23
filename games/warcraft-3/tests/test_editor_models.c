@@ -233,14 +233,14 @@ TEST(editor, model_rules_follow_the_game) {
     T_STREQ(out, "Doodads\\Test\\Wall\\Wall1.mdx"); /* dir\file\file, the variation at most numVar - 1 */
     T_ASSERT(W3_ObjectModel(&full, NULL, out, sizeof(out)));
     T_STREQ(out, "Doodads\\Test\\Wall.mdx");
-    w3UnitModel_t unit = { MAKEFOURCC('h', 'p', 'x', 'e'), "Units\\Human\\Phoenix\\Phoenix", 0, 1 };
+    w3UnitModel_t unit = { "Units\\Human\\Phoenix\\Phoenix", 0, 1 };
     W3_UnitModel(&unit, NULL, out, sizeof(out));
-    T_STREQ(out, "Units\\Human\\Phoenix\\PhoenixEgg.mdx");
+    T_STREQ(out, "Units\\Human\\Phoenix\\Phoenix.mdx"); /* the bird's row and its egg's alike (#3077) */
     unit.file = "Units\\Test\\Egg.mdl";
     W3_UnitModel(&unit, NULL, out, sizeof(out));
     T_STREQ(out, "Units\\Test\\Egg.mdl");
     /* 1.29.2: the edition's own model where the type's versions and the data have one, else the file itself */
-    w3UnitModel_t own = { MAKEFOURCC('h', 'm', 'p', 'r'), "Units\\Test\\Priest.mdl", 2, 1 };
+    w3UnitModel_t own = { "Units\\Test\\Priest.mdl", 2, 1 };
     W3_UnitModel(&own, tmo_versions, out, sizeof(out));
     T_STREQ(out, "Units\\Test\\Priest_V1.mdx");
     own.edition = 0;
@@ -249,7 +249,7 @@ TEST(editor, model_rules_follow_the_game) {
     own.versions = 1;
     W3_UnitModel(&own, tmo_versions, out, sizeof(out));
     T_STREQ(out, "Units\\Test\\Priest_V0.mdx");
-    own = (w3UnitModel_t){ own.id, "Units\\Test\\Wall", 3, 1 };
+    own = (w3UnitModel_t){ "Units\\Test\\Wall", 3, 1 };
     W3_UnitModel(&own, tmo_versions, out, sizeof(out));
     T_STREQ(out, "Units\\Test\\Wall.mdx");
     T_EQ(W3_UnitColor(-1, true, 5, 3), 5u);  /* the placement's, where customTeamColor allows */
