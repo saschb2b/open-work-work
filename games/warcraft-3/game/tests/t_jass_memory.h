@@ -1,5 +1,6 @@
 #ifndef t_jass_memory_h
 #define t_jass_memory_h
+#ifdef BZ_TESTS
 
 /* The map script's VM saved to memory and loaded from it again, for tests of what a save keeps of a script. */
 #include "t_utils.h"
@@ -35,4 +36,5 @@ static inline bool jass_memory_reload(void) {
            jass_readsnapshot(level.vm, &(jassSnapshot_t){ &memory, jass_memory_read }) && memory.at == memory.size;
 }
 
+#endif
 #endif
