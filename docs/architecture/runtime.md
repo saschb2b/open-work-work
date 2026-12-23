@@ -159,6 +159,10 @@ new or changed one and `unbind KEY` for a default they took off. `Com_ExecConfig
 file's bindings as the defaults, and `Key_WriteBindings` writes what differs from them. A default changed in a later
 version therefore reaches everyone who did not change that key.
 
+A page that shows or changes bindings asks `client/keys.c`, the menu through `menuImport_t`: `Key_OfCommand` finds the key
+a command is on, the player's own before a default, and `Key_Label` writes a key as a player reads it ("Alt+Q",
+"Num 7"). It answers only for keys the file can hold, so neither `+`, `;` and quotes nor the mouse and pads.
+
 Up to 0.21.0 the file held every binding, so a default outlived the version that shipped it. `Q` opened the Quest Log up
 to 0.17.1 (`bind q "cmd quests"`). A player who came from there still had that line, and a binding goes before the
 command card: no card's Q button could be pressed, and the open log took the keys that followed

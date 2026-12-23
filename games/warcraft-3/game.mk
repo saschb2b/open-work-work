@@ -616,6 +616,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_host_saves.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys.c \
+	$(WC3_TEST_DIR)/test_menu_hotkeys_items.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys_plate.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys_quick_cast.c \
 	$(WC3_TEST_DIR)/test_menu_join_in_progress.c \

@@ -41,6 +41,7 @@ static cstring_t const play_commands[] = {
     "repeatlastspell",
     "research",
     "select",
+    "selectarmy",
     "smart",
     "smartpoint",
     "upgrade",

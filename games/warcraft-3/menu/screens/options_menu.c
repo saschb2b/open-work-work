@@ -254,7 +254,9 @@ static void OptionsMenu_Draw(void) {
     }
 }
 
-static bool OptionsMenu_TakeKey(int key) { return current_page == OPTIONS_HOTKEYS && OptionsMenu_HotkeysKey(key); }
+static bool OptionsMenu_TakeKey(int key, uint32_t mods) {
+    return current_page == OPTIONS_HOTKEYS && OptionsMenu_HotkeysKey(key, mods);
+}
 
 static void OptionsMenu_KeyEvent(int key, bool down) {
     if (!down) {

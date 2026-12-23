@@ -671,7 +671,7 @@ void M_KeyEvent(int key, uint32_t mods, bool down, uint32_t time) {
 
     /* Delegate to current screen. A key it waits for is its own; any other goes to its buttons first. */
     uiScreen_t *screen = UI_GetCurrentScreen();
-    if (!screen || (down && ((screen->take_key && screen->take_key(key)) || UI_ButtonKey(key, mods)))) return;
+    if (!screen || (down && ((screen->take_key && screen->take_key(key, mods)) || UI_ButtonKey(key, mods)))) return;
     if (screen->key_event) {
         screen->key_event(key, down);
     }
