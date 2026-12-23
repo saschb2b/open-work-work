@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 339 (browser 199) adds the pool of `phoenix_t`, the step of a unit that
+[turns into its egg and back](phoenix.md#a-phoenix-turns-into-its-egg), and drops `edict_t.phoenix_hatch_ms`, the
+deadline of the second unit that was the egg (#3077). Regression: `wc3_phoenix_egg.a_save_keeps_the_step`.
+
 Version 338 (browser 198) adds `cargo_fetch_think` to the callbacks, one for each transport that
 [units wait for](transport-script-orders.md#a-unit-that-sends-itself-aboard) (#3002), and a unit that a script left on
 [closed ground](blocked-ground.md) stays there after a load too (#3126). Regressions:

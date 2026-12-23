@@ -2,12 +2,8 @@
 #include "../script/region_walk.h"
 #include "units/ability_ranks.h"
 
-/* Stock Phoenix morphing uses unit objects, not a timed summon. In particular
+/* A Phoenix is a unit of its own, not a timed summon. In particular
  * neither Dispel Magic nor the generic summoned-unit limit may destroy hphx. */
-#define PHOENIX_UNIT MAKEFOURCC('h','p','h','x') // rawcode; stock Phoenix unit restored when its egg hatches
-#define PHOENIX_EGG MAKEFOURCC('h','p','x','e') // rawcode; stock temporary egg form during rebirth
-#define PHOENIX_MORPH MAKEFOURCC('A','p','h','x') // rawcode; stock Phoenix Egg rebirth ability
-#define PHOENIX_HATCH_MS 10000u // milliseconds; authored Phoenix Egg lifetime before rebirth completes
 #define PHOENIX_FIRE_TICK_MS 1000u // milliseconds; authored cadence for Phoenix Fire self-damage ticks
 
 static void phoenix_fire_impact(edict_t *missile);
@@ -22,35 +18,14 @@ static float phoenix_fire_missile_speed(uint32_t code) {
     return speed > 0.0f ? speed : 900.0f;
 }
 
-/* Resolve a unit's Phoenix Morphing (Aphx or custom w3a alias) normal and egg
- * unit rawcodes from AbilityData DataA1 / UnitID1, falling back to stock
- * hphx/hpxe only when a minimal fixture omits those fields on stock Aphx. */
-static bool phoenix_morph_types(edict_t const *ent, uint32_t *bird_out, uint32_t *egg_out) {
-    abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)ent, PHOENIX_MORPH);
-    uint32_t bird, egg;
-    if (!ref.alias) return false;
-    bird = S_SpellDataId(ref.alias, ref.level, 1);
-    egg = S_SpellUnitId(ref.alias, ref.level);
-    if (ref.alias == PHOENIX_MORPH) {
-        if (!bird) bird = PHOENIX_UNIT;
-        if (!egg) egg = PHOENIX_EGG;
-    }
-    if (bird_out) *bird_out = bird;
-    if (egg_out) *egg_out = egg;
-    return bird != 0 || egg != 0;
-}
-
-static bool phoenix_egg_matches(edict_t const *egg, uint32_t unit_id) {
-    uint32_t bird = 0, egg_id = 0;
-    if (!egg || !egg->phoenix_hatch_ms) return false;
-    if (phoenix_morph_types(egg, &bird, &egg_id)) return bird == unit_id;
-    return unit_id == PHOENIX_UNIT && egg->class_id == PHOENIX_EGG;
+/* Whether `old` is a unit of the type the spell brings, as itself or as its egg (s_phoenix_egg.c). */
+static bool phoenix_is_of(edict_t const *old, uint32_t unit_id) {
+    phoenix_t const *bird = G_GetPhoenix(old);
+    return old->class_id == unit_id || (bird && bird->form == unit_id);
 }
 
 /* The Blood Mage replaces an existing Phoenix with a normal unit, without
- * timed life, summon identity or summon-damage bonuses. Use the spell's UnitID
- * and each unit's Aphx DataA1/UnitID1 so custom w3u/w3a Phoenix/Egg pairs
- * follow the exact same rebirth and recast-replacement contract (1.29.2). */
+ * timed life, summon identity or summon-damage bonuses. */
 void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     uint32_t unit_id;
     edict_t *created;
@@ -60,13 +35,10 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     if (!unit_id) return;
     /* Recast replaces only this Blood Mage's previous Phoenix. The owner
      * pointer alone is insufficient: its edict slot may have been recycled. */
-    FILTER_EDICTS(old, old->inuse && !M_IsDead(old) && old->s.player == caster->s.player &&
+    FILTER_EDICTS(old, old->inuse && !G_UnitDied(old) && old->s.player == caster->s.player &&
                   old->owner == caster &&
-                  old->phoenix_owner_spawn_time == caster->spawn_time &&
-                  (old->class_id == unit_id || phoenix_egg_matches(old, unit_id))) {
-        /* Recast replacement is terminal; unlike combat death it must not
-         * leave a second, independently hatching Phoenix Egg. */
-        if (old->class_id == unit_id) old->aiflags |= AI_SCRIPT_EXPLODED;
+                  old->phoenix_owner_spawn_time == caster->spawn_time && phoenix_is_of(old, unit_id)) {
+        G_AddPhoenix(old)->stage = PHOENIX_LAST; /* it dies, also one on its way to an egg, and leaves none */
         if (old->die) old->die(old, caster);
         else unit_die(old, caster);
     }
@@ -75,43 +47,6 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     if (!created) return;
     created->phoenix_owner_spawn_time = caster->spawn_time;
     G_PublishSummonEvents(caster, created); /* 1.29.2 fires SUMMON for the Phoenix at EFFECT (#1379) */
-}
-
-BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
-    uint32_t bird_id = 0, egg_id = 0;
-    if (!ent) return false;
-    /* Fix (#2824): previously gated on literal hphx/hpxe/Aphx, breaking custom w3u/w3a
-     * Phoenix/Egg pairs. Retail 1.29.2 spawns Aphx's UnitID1 on death for any non-egg
-     * carrier and hatches the egg back into Aphx's DataA1. */
-    if (msg == A_DEATH && !(ent->aiflags & AI_SCRIPT_EXPLODED) &&
-        phoenix_morph_types(ent, &bird_id, &egg_id) && egg_id && ent->class_id != egg_id) {
-        edict_t *egg = SP_SpawnAtLocationNoBirth(egg_id, ent->s.player, &ent->s.origin2);
-        if (!egg) return false;
-        egg->arrival = ARRIVAL_NONE; /* 1.29.2's egg enters no region (enter-ways.j) */
-        egg->owner = ent->owner;
-        egg->phoenix_owner_spawn_time = ent->phoenix_owner_spawn_time;
-        egg->phoenix_hatch_ms = G_Time() + PHOENIX_HATCH_MS;
-        G_ActivateUnitFood(egg);
-        if (egg->stand) egg->stand(egg);
-        /* The Phoenix dies normally for triggers, scores and experience, but
-         * its old visual must not overlap the newly created egg or yield a corpse. */
-        ent->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
-        ent->s.renderfx |= RF_HIDDEN;
-        ent->wait = FRAMETIME / 1000.0f;
-        return true;
-    }
-    if (msg == A_UPDATE && ent->phoenix_hatch_ms && !M_IsDead(ent) &&
-        (int32_t)(G_Time() - ent->phoenix_hatch_ms) >= 0) {
-        if (!phoenix_morph_types(ent, &bird_id, &egg_id) && ent->class_id == PHOENIX_EGG)
-            bird_id = PHOENIX_UNIT;
-        if (!bird_id || !G_TransformUnitType(ent, bird_id)) return false;
-        ent->phoenix_hatch_ms = 0;
-        memset(ent->phoenix_fire_next_ms, 0, sizeof(ent->phoenix_fire_next_ms));
-        G_SetHealth(ent, ent->health.max_value);
-        if (ent->stand) ent->stand(ent);
-        return true;
-    }
-    return CAbilityPassive(ent, msg, call);
 }
 
 /* The shared timed-status dispatcher and source-incarnation guard handle save/load and slot reuse. */

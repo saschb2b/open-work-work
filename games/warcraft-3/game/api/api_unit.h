@@ -1401,7 +1401,7 @@ uint32_t IsUnitType(jass_t *j) {
     if (!whichUnit || !whichUnitType) return jass_pushboolean(j, 0);
     switch (*whichUnitType) {
     case 0: return jass_pushboolean(j, G_UnitIsHero(whichUnit)); /* UNIT_TYPE_HERO */
-    case 1: return jass_pushboolean(j, M_IsDead(whichUnit)); /* UNIT_TYPE_DEAD */
+    case 1: return jass_pushboolean(j, G_UnitDied(whichUnit)); /* UNIT_TYPE_DEAD */
     case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsStructure(whichUnit));
     case 3: return jass_pushboolean(j, (whichUnit->aiflags & AI_FLYING) != 0); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, api_unit_is_ground(whichUnit));

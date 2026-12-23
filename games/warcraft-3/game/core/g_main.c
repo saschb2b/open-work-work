@@ -2698,8 +2698,7 @@ static wc3MinimapContact_t G_MinimapContact(edict_t const *ent, entityState_t co
     /* Locust (Aloc, EF_NOT_SELECTABLE on a unit, G_ApplyUnitAbilityTraits) takes a unit off the minimap altogether,
      * hero, neutral building or not: Pudge Wars' Locust "Lightpost image" fountains drew neutral-building icons
      * over never-explored ground here and none in 1.29.2. */
-    if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
-        (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
+    if (!ent || !state || !(ent->svflags & SVF_MONSTER) || G_UnitDied(ent) ||
         (state->renderfx & RF_HIDDEN) || (state->flags & EF_NOT_SELECTABLE)) {
         return WC3_MINIMAP_CONTACT_NONE;
     }

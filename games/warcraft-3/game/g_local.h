@@ -1866,7 +1866,8 @@ typedef struct shopStockItem_s {
     X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(44, PHOENIX, phoenix, Phoenix, phoenix_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1880,6 +1881,7 @@ typedef enum {
 #include "units/held_orders.h"
 #include "skills/s_work_cast.h"
 #include "skills/s_couple.h"
+#include "skills/s_phoenix_egg.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2676,7 +2678,6 @@ struct edict_s {
     uint32_t variation;
     uint32_t summon_ability; /* creating ability identity for summoned units and owned visual effects */
     uint32_t phoenix_fire_next_ms[MAX_ITEM_ABILITIES]; /* next shot of each Apxf of its own, by their place; ms */
-    uint32_t phoenix_hatch_ms; /* Aphx egg rebirth deadline; zero if not a rebirth egg */
     uint32_t phoenix_owner_spawn_time; /* AHpx caster incarnation for recast; survives egg rebirth */
     uint32_t status_effect_code; /* presentation-only ownership identity; saved so removal can find effects after load */
     auraEffectRole_t aura_effect_role; /* stable source/recipient identity; independent of alias and current art */

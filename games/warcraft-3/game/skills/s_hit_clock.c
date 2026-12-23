@@ -8,10 +8,11 @@
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
-    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN, HIT_BLIGHT } kind;
+    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN, HIT_BLIGHT, HIT_PHOENIX } kind;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES * 4]; /* A detector can also attack, pulse and spread Blight in one frame. */
+/* A detector can also attack, pulse, spread Blight and hatch from an egg in one frame. */
+static frameHit_t frame_hits[MAX_ENTITIES * 5];
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
@@ -64,6 +65,8 @@ void S_CollectFrameHits(void) {
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_SCAN);
         if (S_BlightFrameDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_BLIGHT);
+        if (S_PhoenixDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PHOENIX);
         S_CollectFrameRegen(ent);
         if (S_FireDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
@@ -132,6 +135,10 @@ void S_RunFrameHit(void) {
     }
     if (hit.kind == HIT_BLIGHT) {
         if (S_BlightFrameDeadline(ent, &left) && left == hit.remaining) S_BlightFrameStep(ent);
+        return;
+    }
+    if (hit.kind == HIT_PHOENIX) {
+        if (S_PhoenixDeadline(ent, &left) && left == hit.remaining) S_PhoenixStep(ent);
         return;
     }
     if (hit.kind == HIT_WARD) {

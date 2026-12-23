@@ -5,9 +5,9 @@
 Stock Warcraft III Phoenix: <https://classic.battle.net/war3/human/units/phoenix.shtml>.
 The Blood Mage's Phoenix spell is `AHpx`; stock Phoenix and Egg unit rawcodes
 are `hphx` and `hpxe`. A Phoenix loses 25 HP/sec, can be healed, and is **not**
-classified as a summoned unit. On death it produces a 200-HP, zero-armour egg.
-The egg hatches in ten seconds if alive; if killed, rebirth stops. The normal
-Phoenix/Egg stats, armour type, flight, passive skill lists, and spell immunity
+classified as a summoned unit. With no life left it
+[turns into a 200-HP, zero-armour egg](#a-phoenix-turns-into-its-egg), which hatches in ten seconds unless it is
+killed. The normal Phoenix/Egg stats, armour type, flight, passive skill lists, and spell immunity
 come from the map's unit tables and the shared simulation.
 
 Phoenix Fire `Apxf` automatically sends a projectile to a hostile unit in its
@@ -39,22 +39,39 @@ twice in `abilList` shoots twice here, which was not measured.
 
 The slot is found by its ability's class, `phoenix_fire_burning`. Tests: `games/warcraft-3/game/tests/t_phoenix_fire.c`.
 
-### A Phoenix does not die in 1.29.2
+### A Phoenix turns into its egg
 
-Measured with `tools/parity/probes/phoenix-egg.j` and not done here yet. Ours kills the Phoenix, with
-[a unit's death events](widget-death-events.md#a-units-death) and 25 experience for the killer, and makes the egg a
-second unit. In 1.29.2 one unit turns into its egg and back:
+A Phoenix does not die in 1.29.2 ([#3077](https://github.com/saschb2b/open-work-work/issues/3077)): one unit turns into
+its egg and back, by the ability `Aphx` (`skills/s_phoenix_egg.c`). Ours killed it, with
+[a unit's death events](widget-death-events.md#a-units-death) and experience for the killer, and made a second unit the
+egg, so a script lost its handle and a killer earned twice. Measured with `tools/parity/probes/phoenix-egg.j`,
+`phoenix-egg-times.j` and, for rows with other numbers, `phoenix-egg-data.j` (its `.py` makes the two imports):
 
-- A blow, `KillUnit`, the end of a timed life and `KillUnit` of an exploding one all turn it. A script hears its life
-  limit and an immediate order 852482, none of the death events, and nobody gets experience.
-- Handle, user data and groups stay. For 1 to 2 s it is still `hphx` with a life of 0, neither hidden nor dead, and
-  nothing hurts it. Then it is `hpxe` with 200 life.
-- 10 to 12 s later the order 852482 comes again, and it is `hphx` with all its life.
-- `RemoveUnit` ends the Phoenix and the egg like any other unit.
-- A Footman given `Aphx` does the same and becomes a Footman again. A Rifleman's order to attack it lasts through the
-  change.
+| Step | Begins | What a script reads |
+|---|---|---|
+| It burns up | with its last life: a blow, `KillUnit`, `SetWidgetLife`, its own fire, the end of a timed life, `KillUnit` of an exploding one | the order `phoenixmorph` (852482), `SPELL_CHANNEL`, `CAST` and `EFFECT` with the ability, all inside the call. Its own type, life 0, not dead, not hidden, a fly height of 0 |
+| It is the egg | a flyer `DataC` + `Dur` later (0.5 + 0.5 s), a type that walks `Dur` later | `SPELL_FINISH` and `ENDCAST`, from the egg. The ability's `UnitID` with all its life and no order. Food 0 |
+| It hatches | `HeroDur` after that (10 s) | the order, `CHANNEL`, `CAST` and `EFFECT` again, still from the egg. A flyer is its own type at once, with all its life and its full height, and keeps the order for `Dur` |
+| It is back | `Dur` after the hatching | `SPELL_FINISH` and `ENDCAST`, no order. A type that walks changes only now, with an `ENDCAST` alone |
 
-Not measured: the death of the egg.
+- It comes back as what it was, so a Footman given `Aphx` is a Footman again. An egg that a script made hatches
+  `HeroDur` after it came, into `DataA`.
+- Handle, user data and groups stay. There are no death events, no experience and no bounty, and whoever attacked it
+  loses the order.
+- The turn takes its buffs but the timed life, which goes on and kills the egg at its end.
+- Above closed ground it is on a free spot at once: the nearest one that would hold the egg, as `CreateUnit` looks for
+  one.
+- A paused Phoenix dies like any unit. A stunned one has no life left and turns when the stun is over. A paused egg's
+  clock stands still.
+- The egg dies for good, with its events, 150 experience for a level 6 unit and its bounty.
+- `DataD`, `Cast` and the row's flags changed nothing.
+
+Both types have the model `Phoenix.mdx`. The bird burns up in the air in its `Morph` (2.5 s) and the egg drops out of the
+fire, so the clip runs on over the change of type. The egg lies in `Stand Alternate` and breaks open in
+`Morph Alternate` (0.83 s), under which the bird rises. The data's `PhoenixEgg.mdx`, which the egg showed here, is not
+used. Film: `input-phoenix-egg.j`.
+
+Not measured: an illusion of a Phoenix, one inside a transport and one that a Kodo Beast has swallowed. They die here.
 
 ## Current ownership
 
@@ -70,13 +87,11 @@ Not measured: the death of the egg.
 - `g_phys.c`: negative `healthRegen` drains even a fully healthy unit and
   dispatches its death callback when the drain is lethal. This is a general
   correction for other negative-regeneration unit data, not a Phoenix tick.
-- `m_unit.c` + `skills/s_phoenix.c`: the real death event is published before
-  rebirth, a separate egg is spawned, and the old corpse is retired. Eggs use
-  a game-time ten-second deadline; `G_TransformUnitType` turns a surviving egg
-  back into a full-health Phoenix (same egg entity/handle).
-- `g_monster.c`: 1.29 `UnitUI.slk` assigns `Phoenix.mdx` to both `hphx` and
-  `hpxe`, despite the separate `PhoenixEgg.mdx` asset. Unit spawn corrects this
-  path only for stock `hpxe` rows; map/custom Egg model overrides are retained.
+- `skills/s_phoenix_egg.c`: the [turn into the egg](#a-phoenix-turns-into-its-egg) and back. `unit_die` asks
+  `S_PhoenixTurns` first, which keeps the unit alive and gives it a `phoenix_t` with the step it is in. The hit clock
+  (`skills/s_hit_clock.c`) runs each step at its moment inside a frame, and `G_TransformUnitType` changes the type.
+  While it burns up `M_IsDead` is true, as its life is 0, so nothing hits, heals or aims at it. What tells a player or a
+  script that a unit is dead asks `G_UnitDied` instead: the selection, the minimap, its sight and `IsUnitType`.
 - `skills/s_phoenix.c`: `Apxf` uses the common homing spell missile, owns its
   clock per instance, reads target flags and visibility policy, and applies
   the target's one timed burn via the shared status scheduler. Taking it over
@@ -89,9 +104,8 @@ Not measured: the death of the egg.
   `item_t.phoenix_fire_next_ms[i]` by the entry's place in the list (save
   version 165). The unit's own `Apxf` uses `edict_t.phoenix_fire_next_ms`; a
   second innate alias on the same unit shares it (TODO in `CAbilityPhoenixFire`).
-- `g_save.c`: saves fire cooldown, hatch deadline, and caster incarnation;
-  version 129 bumps the save format, following the no-migration policy. In-flight spell missiles use the
-  existing `F_MMOVE` offset contract.
+- `g_save.c`: saves the fire cooldown, the step of the turn (the pool of `phoenix_t`, save version 339) and the caster
+  incarnation. In-flight spell missiles use the existing `F_MMOVE` offset contract.
 
 In the stock `UnitAbilities.slk`, Phoenix Egg has `ACmi` and `ACrk`: the creep
 aliases for `Amim` spell immunity and `Arsk` Resistant Skin. `S_UnitSpellImmune`
@@ -101,16 +115,16 @@ recognizes `ACmi`, and `S_UnitIsResistant` recognizes `ACrk` through its
 
 ## Test coverage and remaining validation
 
-Source regression tests check handler registration, negative full-health regen
-with lethal transition, persistence of the new timer fields, and the production
-death-to-egg-to-Phoenix scheduler path. They also verify that killing an egg
-before its deadline prevents rebirth. Phoenix Fire tests drive target
+`games/warcraft-3/game/tests/t_phoenix_egg.c` drives the turn, the egg and the hatching with their events, moments,
+clips, pauses, stuns, closed ground and a save. `wc3_custom_unit_skills.custom_phoenix_morph_rebirth_and_recast` has a
+map's own pair of types, the caster's identity through both changes, and a recast on the bird, on its egg and on one on
+the way between them. Other tests check handler registration and negative full-health regen
+with lethal transition. Phoenix Fire tests drive target
 acquisition, missile impact, configured art, custom initial and periodic damage,
 and a non-stock cooldown through the ability and status schedulers. A direct
 production-summon regression with a non-stock `UnitID` covers two same-player
 casters, replacement of only the caster's previous unit, slot-incarnation
-mismatch and transferred ownership. The death-to-Egg-to-Phoenix regression
-also checks that caster identity survives both transitions. The following
+mismatch and transferred ownership. The following
 end-to-end behaviours still need coverage:
 
 1. Cast Phoenix from Blood Mage; verify authored UnitID, flying motion, HP
@@ -124,8 +138,8 @@ end-to-end behaviours still need coverage:
    Hero targets near the Phoenix. Check selection ordering and a destroyed
    source. Repeat using ROC-style
    Data11/Data12 columns.
-5. Save and load with an egg incubating and a Fire missile/burn active. Ensure
-   only one hatch happens, no repeated instant damage, and timers resume.
+5. Save and load with a Fire missile/burn active. Ensure no repeated instant
+   damage, and timers resume.
 
 **Data cross-check (1.29):** `AHpx` UnitID1 is `hphx`; `Aphx` UnitID1 is
 `hpxe`; Phoenix Balance has 1,250 HP and `regenHP=-25` with `regenType=always`;
@@ -137,15 +151,15 @@ War3.mpq and duplicated in the 1.29 War3x.mpq. The Phoenix unit's ability list
 contains `Aphx,ACmi,ACrk,Apxf`; the Egg contains `Aphx,ACrk,ACmi`. This
 feature is TFT-only: the inspected RoC 1.0 War3.mpq has no `AHpx`, `Aphx`, or
 `Apxf` rows. Retail 1.29.2 measurements (#2824) confirmed that custom `w3u`/`w3a`
-Phoenix/Egg pairs (`AHpx` `UnitID1` + `Aphx` `DataA1`/`UnitID1`) follow the exact
-same death-to-egg, ten-second hatch, and recast-replacement lifecycle, and that
-any non-egg unit carrying `Aphx` spawns `Aphx`'s `UnitID1` on death. The engine
+Phoenix/Egg pairs (`AHpx` `UnitID1` + `Aphx` `DataA1`/`UnitID1`) follow the same
+turn, ten-second hatch, and recast-replacement lifecycle, and that
+any non-egg unit carrying `Aphx` turns into its `UnitID1`. The engine
 resolves `Aphx` and custom `w3a` aliases from `AbilityData` `DataA1`/`UnitID1`
-instead of checking literal `hphx`/`hpxe` (`wc3_custom_unit_skills.custom_phoenix_morph_rebirth_and_recast`).
-The referenced models are present in War3x.mpq as `Phoenix_Missile_mini.mdx`,
-`BreathOfFireDamage.mdx`, and `PhoenixEgg.mdx` (the data's `.mdl` names resolve
+instead of checking literal `hphx`/`hpxe`.
+The referenced models are present in War3x.mpq as `Phoenix_Missile_mini.mdx` and
+`BreathOfFireDamage.mdx` (the data's `.mdl` names resolve
 through the MDX model path).
 
-Other potential retail parity work includes egg birth/hatch visual sequencing,
+Other potential retail parity work includes
 precise Fire missile re-targeting, stacked fire visuals, and the
 ownership/event semantics of Phoenix creation and recasting.

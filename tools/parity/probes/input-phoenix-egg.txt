@@ -1,0 +1,4 @@
+# The script of input-phoenix-egg.j at 1024x768: Phoenixes turning into their eggs and hatching.
+wait 2; move 1000 400; shot s00
+console s1; wait 1.1; shot s01; wait 0.4; shot s02; wait 0.4; shot s03; wait 0.4; shot s04; wait 0.6; shot s05; wait 2; shot s06
+wait 5.6; shot s07; wait 0.4; shot s08; wait 0.4; shot s09; wait 0.4; shot s10; wait 0.6; shot s11; wait 2; shot s12
