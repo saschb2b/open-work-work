@@ -202,6 +202,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
+- [Stock Items With A Spell Of Their Own](stock-item-spells.md): Wand of Mana Stealing, Amulet of Recall, Ancestral Staff and Wand of Neutralization, measured in 1.29.2, and uses it refuses.
 - [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [Orders Without A Target, And Orders Without A Name](bare-orders.md): who takes `move`, `attack`, `harvest` or `repair` without a target and stops, and the ids `OrderId2String` does not know.
 - [Orders To A Stunned Or Paused Unit](held-orders.md): a stunned unit's order waits for the stun's end, a paused unit refuses all but `stop`, and both read 851973.

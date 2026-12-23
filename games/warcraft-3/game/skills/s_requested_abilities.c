@@ -800,8 +800,9 @@ static edict_t *mass_teleport_resolve_destination(uint32_t code, edict_t *caster
     if (!caster || !st) return NULL;
     if (st->type == SPELL_TARGET_POINT) return mass_teleport_snap_point(code, caster, &st->point);
     if (st->type != SPELL_TARGET_UNIT || !st->entity) return NULL;
-    /* Retail 1.29.2: AHmt/AImt ordered onto the caster snaps to the nearest other valid unit within 1000. */
-    if (st->entity == caster && G_AbilityCode(code) != MAKEFOURCC('A','I','t','p'))
+    /* Retail 1.29.2: AHmt ordered onto the caster snaps to the nearest other valid unit within 1000. Fix (#3063): not an
+     * item's; the Staff of Teleportation on its user is refused (item-aims.j), ours sent the Hero to a unit nearby. */
+    if (st->entity == caster && !G_AbilityData(code)->item)
         return mass_teleport_snap_point(code, caster, &caster->s.origin2);
     return mass_teleport_destination_valid(code, caster, st->entity) ? st->entity : NULL;
 }

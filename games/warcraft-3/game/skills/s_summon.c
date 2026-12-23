@@ -251,6 +251,7 @@ static void summon_mark_life(edict_t *summon, uint32_t code) {
     case MAKEFOURCC('A','O','w','d'):
     case MAKEFOURCC('A','E','f','n'):
     case MAKEFOURCC('A','E','s','t'):
+    case MAKEFOURCC('A','I','s','h'):
     case MAKEFOURCC('A','N','e','f'): {
         uint32_t const rank = S_SpellLevel(summon->owner, code);
         cstring_t buff = S_SpellBuffToken(S_SpellBuffId(code, rank), 0);

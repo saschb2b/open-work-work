@@ -43,7 +43,7 @@ the hero's life and the target's visibility read 1.5 to 2 s later.
 | --- | --- | --- |
 | `UnitUseItem`, Potion of Healing on a hurt hero | yes | true |
 | `UnitUseItem`, Potion of Healing at full life | no | false |
-| `UnitUseItem`, Healing Salve, Wand of Lightning Shield, Flare Gun, Crystal Ball | no, and no order | **true** |
+| `UnitUseItem`, Healing Salve, Wand of Lightning Shield, Flare Gun, Crystal Ball | no, but the hero stops | **true** |
 | `UnitUseItemPoint`, Flare Gun (held, or added in the same call), Crystal Ball, Staff of Silence | yes | **false** |
 | `UnitUseItemPoint`, Flare Gun at a point off the map, Scroll of Town Portal with no town hall | no | false |
 | `UnitUseItemPoint`, Potion of Healing, Wand of Lightning Shield | no | false |
@@ -56,6 +56,11 @@ leaves it unused. `UnitUseItemPoint` answers false after `G_OrderUseItem`, and `
 `G_ScriptUseItem` (`g_item_order.c`), which answers true for a carried item whose ability takes a unit or a point
 before trying the use. The computer player's heroes keep `G_OrderUseItem`'s own answer. Not measured: an item the
 unit does not carry and one with nothing to use (false here).
+
+**`UnitUseItem` on an item that needs a target is an order that comes to nothing.** The slot's order raises its event
+without a target, and the hero ends what he did and stands with order 0. The item is unused, the answer true. While the
+item cools down, or when the hero cannot pay its mana, it answers false and he goes on (`stock-items-2.j`, `item_order_bare`).
+Ours answered true and did nothing, also then ([#3064](https://github.com/saschb2b/open-work-work/issues/3064)).
 
 ## The slot order
 
@@ -127,8 +132,26 @@ takes the charge before the use events and the item after them, so a trigger tha
 item (inferred, not measured). Ours applied the item first and raised the order and the use events afterwards, with no
 current order and the item gone from its slot, and no spell event. The hero walked on or went on channeling with order 0.
 
-Not measured: whether the use events of an item used at a point or a unit find it in its slot (`G_CompleteItemUse` takes
-it out first), and an item dropped rather than removed in the middle.
+Not measured: an item dropped rather than removed in the middle.
+
+## An item used on a unit or at a point
+
+**The whole cast runs under the slot's order, and the charge goes last.** `tools/parity/probes/stock-items-3.j`
+([#3064](https://github.com/saschb2b/open-work-work/issues/3064), a Healing Salve, a Flare Gun and three wands) in 1.29.2:
+
+| Step | `GetUnitCurrentOrder` | Charges |
+| --- | --- | --- |
+| issued order, `SPELL_CHANNEL`, `SPELL_CAST`, `SPELL_EFFECT`, `SPELL_FINISH`, `SPELL_ENDCAST` | the slot's, 852008 | 1 |
+| `EVENT_PLAYER_UNIT_USE_ITEM`, `EVENT_UNIT_USE_ITEM` | 852008 | 0, the item still in its slot |
+| afterwards | 0 | the item is gone |
+
+Without a turn or a walk ahead all of it happens inside the call. A trigger that orders `stop` or `move` at the
+EFFECT ends the use: ENDCAST, then the new order's event. The spell does nothing, no FINISH and no use event follow, and
+the charge is kept. So a `move` keeps the effect of a potion and takes that of a wand.
+
+A cast with an item never takes the short way of a unit's instant spell (`spell_cast_now`, `skills/s_spell.c`).
+`spell_cast_end` spends the charge with `G_SpendCastItem` (`units/g_item_order.c`) after its last event. Ours spent it
+ahead of the effect, ran the use event under order 0 with the item gone, and a `stop` at the effect did not keep it.
 
 ## Clarity inside issued-order callbacks
 

@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_pulse_marks.h"
+#include "core/map_control.h"
 #include "hud/command_card_refresh.h"
 
 /* Acpf and Aetf are reversible no-target unit morphs, not target Banish.
@@ -367,16 +368,22 @@ static cstring_t lightning_shield_buff(abilityitem_t const *spell, uint32_t leve
     return NULL;
 }
 
-/* Fix (#3065): `friend` in the list let the caster shield itself. 1.29.2 refuses that to a unit's own spell without a
- * `self` in the list, which the stock rows (ground,friend,enemy,neutral) lack (spell-order-targets.j). The Wand of
- * Lightning Shield's row is an item's and takes its Hero: a computer's did, 9 s into a fight (player-ai.md). */
+/* A computer's Hero put the Wand of Lightning Shield's on itself, 9 s into a fight (player-ai.md). */
+static bool lightning_shield_own_wand(edict_t const *caster, uint32_t code) {
+    gameClient_t const *owner = G_GetPlayerClientByNumber(caster->s.player);
+    return G_AbilityData(code)->item && owner && owner->jass.controller == MAP_CONTROL_COMPUTER;
+}
+
+/* Fix (#3065): `friend` in the list let the caster shield itself. 1.29.2 refuses that without a `self` in the list,
+ * which the stock rows (ground,friend,enemy,neutral) lack (spell-order-targets.j). Fix (#3063): it refuses the wand's
+ * user too, to a script and a click (item-aims.j); ours took it. */
 static bool lightning_shield_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level;
     cstring_t buff;
     wc3_status_apply_check_t check;
     if (!caster || !spell || !st.entity || !S_SpellIsAliveTarget(st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
-    if (st.entity == caster && !G_AbilityData(spell->code)->item &&
+    if (st.entity == caster && !lightning_shield_own_wand(caster, spell->code) &&
         !S_SpellTargetHasToken(G_AbilityLevel(spell->code, level)->targs, "self", NULL)) return false;
     buff = lightning_shield_buff(spell, level);
     if (!buff || strlen(buff) < 4) return false;
