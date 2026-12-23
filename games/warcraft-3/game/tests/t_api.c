@@ -6021,18 +6021,20 @@ TEST(wc3_api, customize_entity_preserves_named_attachment_payload) {
     T_EQ(state.hover_value, 12);
 }
 
-TEST(wc3_api, customize_entity_publishes_overlay_parent_gold) {
+/* A Haunted or Entangled Gold Mine tells its own gold, not that of the mine it hides (#3214). */
+TEST(wc3_api, customize_entity_publishes_overlay_gold) {
     entityState_t state = { .number = 7, .model = 11 };
     edict_t parent = {
         .inuse = true,
         .spawn_time = 91,
         .s = { .flags = EF_RESOURCE_SOURCE },
-        .resources = 4500,
+        .resources = 5000,
     };
     mineOverlay_t overlay_state = { .parent = &parent, .parent_spawn_time = 91 };
     edict_t overlay = {
         .svflags = SVF_MONSTER,
         .s = { .player = 3 },
+        .resources = 4500,
     };
     G_AttachComponent(&overlay, &overlay_state.component, COMPONENT_MINE_OVERLAY);
     parent.health.value = 100.0f;

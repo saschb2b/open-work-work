@@ -1306,6 +1306,7 @@ void G_SetDestructableScriptBinding(bool enabled) {
  * generated script variable's editor creation ID. */
 edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, float facing, float scale, uint32_t variation) {
     DestructableData_t const *row = G_DestructableData(class_id);
+    if (!row->id) return NULL; /* as 1.29.2, which has none of a type its tables do not list (#3054) */
     /* 1.29.2 turns a gate, tree, wall or bridge its own way whatever the script asks; the script's facing used to count,
      * so a gate stood across its pathing texture and its shadow. */
     if (row->id && row->fixedRot >= 0) facing = DEG2RAD(row->fixedRot);
@@ -1340,15 +1341,7 @@ edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, floa
 
         if (best) {
             G_GetDestructable(best)->script_bound = true;
-
-            G_ActivateScriptedDestructable(best,
-                                           x,
-                                           y,
-                                           z,
-                                           facing,
-                                           scale,
-                                           variation);
-
+            G_ActivateScriptedDestructable(best, x, y, z, facing, scale, variation);
             CM_BakeStaticObstacles();
             return best;
         }

@@ -104,7 +104,7 @@ TEST(wc3_bot_mine_owner, each_mine_is_judged_against_its_own_nearest_town) {
 
 /* S_GoldMinesFor lists the overlays once and must answer as S_GoldMineGoldFor does of each edict: a free mine, a mine
  * held by an overlay (not listed) and that overlay (listed for its owner only), an empty mine, and an overlay whose
- * mine was replaced (a stale parent, which S_GoldMineGoldFor clears and which holds the new mine no more). */
+ * mine was replaced: it has gold of its own and holds the new mine no more. */
 static void bmo_expect_mines_for(uint32_t player, edict_t *const *expect, uint32_t count) {
     static edict_t *mines[MAX_ENTITIES];
     uint32_t found = S_GoldMinesFor(player, mines), seen = 0;
@@ -123,9 +123,11 @@ TEST(wc3_bot_mine_owner, gold_mines_for_answers_as_gold_for_does_of_every_edict)
     mineOverlay_t *ovl = G_AddMineOverlay(overlay), *old_ovl = G_AddMineOverlay(stale);
     ovl->parent = held; ovl->parent_spawn_time = held->spawn_time;
     old_ovl->parent = stale_mine; old_ovl->parent_spawn_time = stale_mine->spawn_time + 1;
-    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay }, 3);
-    T_NULL(G_GetMineOverlay(stale)->parent); /* cleared, as S_GoldMineGoldFor did on its own */
+    overlay->resources = 1700, stale->resources = 600;
+    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay, stale }, 4);
     bmo_expect_mines_for(BMO_OTHER, (edict_t *[]){ open, stale_mine }, 2);
+    stale->resources = 0;
+    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay }, 3);
     bmo_restore(rows, old);
 }
 #endif

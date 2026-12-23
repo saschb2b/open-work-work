@@ -4,6 +4,7 @@
 #include "skills/s_immolation.h"
 #include "jass/jass.h"
 #include "units/inventory_size.h"
+#include "units/item_ground.h"
 #include "units/script_order.h"
 #include "units/stock.h"
 #include "common/w3_models.h"
@@ -859,7 +860,6 @@ bool G_OrderPickupItem(edict_t *unit, edict_t *item) {
 static bool G_DropItemAtInternal(edict_t *unit, uint32_t slot, vec2_t const *position, bool play_sound) {
     edict_t *item;
     item_t *rec;
-    vec2_t drop_position;
 
     if (!unit || !position || slot >= (uint32_t)G_InventoryCapacity(unit)) {
         return false;
@@ -870,26 +870,15 @@ static bool G_DropItemAtInternal(edict_t *unit, uint32_t slot, vec2_t const *pos
         rec->in_world) {
         return false;
     }
-
-    /* Warsmash finishes a point drop through setPointAndCheckUnstuck rather
-     * than assigning the requested coordinates blindly. Reuse Open Work Work's
-     * deterministic WC3 unstuck search so blocked terrain resolves to a legal
-     * nearby position while preserving the requested point as its fallback. */
-    drop_position = *position;
-    G_FindUnitUnstuckPosition(item, position, &drop_position);
-
     G_ApplyItemStats(unit, item, false);
     unit->inventory->slots[slot] = NULL;
     rec->carrier = NULL;
     rec->inventory_slot = -1;
     rec->in_world = true;
-    item->s.origin.x = drop_position.x;
-    item->s.origin.y = drop_position.y;
-    item->s.origin.z = CM_GetHeightAtPoint(drop_position.x, drop_position.y);
-    item->s.origin2 = drop_position;
     item->s.renderfx &= ~RF_HIDDEN;
     item->svflags &= ~SVF_NOCLIENT;
-    gi.LinkEntity(item);
+    /* Fix (#3251): the unit search ran for the item, which left closed ground as well; 1.29.2's drops stay there. */
+    G_LayItem(item, position);
     G_RefreshInventoryUI(unit);
     if (play_sound) G_QueueOwnerSoundAlias(unit, "ItemDrop");
     return true;
@@ -917,11 +906,15 @@ bool G_DropItem(edict_t *unit, uint32_t slot) {
     return G_DropItemAt(unit, slot, &unit->s.origin2);
 }
 
+/* What the dying drop lies where they themselves would find room: 1.29.2 put the item of a Paladin killed on closed
+ * ground or a tower at the first spot three cells wide, not at the first open cell as his drop (item-ground2.j). */
 void G_DropInventoryOnDeath(edict_t *unit) {
     uint32_t capacity;
     bool default_drop;
+    vec2_t at;
 
     if (!unit) return;
+    G_FindUnitUnstuckPosition(unit, &unit->s.origin2, &at);
     default_drop = G_InventoryDropsItemsOnDeath(unit);
     capacity = G_InventoryCapacity(unit);
     FOR_LOOP(slot, capacity) {
@@ -929,7 +922,7 @@ void G_DropInventoryOnDeath(edict_t *unit) {
         item_t *rec = G_ItemState(item);
         if (!rec || G_ItemAbilitiesPreventDrop(unit, item)) continue;
         if (rec->drop_on_death_set ? rec->drop_on_death : default_drop)
-            G_DropItemAtInternal(unit, slot, &unit->s.origin2, false);
+            G_DropItemAtInternal(unit, slot, &at, false);
     }
 }
 

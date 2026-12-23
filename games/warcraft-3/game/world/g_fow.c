@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "script/handle_ids.h"
 #include "skills/s_skills.h"
+#include "units/death_timing.h"
 #include "common/game_options.h"
 
 #define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
@@ -1016,16 +1017,8 @@ static bool G_FowEntityCanRevealToOwner(edict_t const *ent) {
 }
 
 static bool G_FowEntityIsBlocker(edict_t const *ent) {
-    if (!ent || !ent->inuse || !(ent->s.flags & EF_FOW_BLOCKER)) {
-        return false;
-    }
-    if (ent->s.renderfx & RF_HIDDEN) {
-        return false;
-    }
-    if (M_IsDead((edict_t *)ent)) {
-        return false;
-    }
-    return true;
+    return ent && ent->inuse && (ent->s.flags & EF_FOW_BLOCKER) && !(ent->s.renderfx & RF_HIDDEN) &&
+           !M_IsDead((edict_t *)ent);
 }
 
 static uint32_t G_FowHashMix(uint32_t hash, uint32_t value) {
@@ -1800,9 +1793,8 @@ static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_
             if (*num_far_sights < FOW_MAX_FAR_SIGHT_THINKERS) far_sights[(*num_far_sights)++] = ent;
             else overflow = true;
         }
-        bool const live_candidate = !(ent->svflags & SVF_NOCLIENT) &&
-                                    (ent->s.player < MAX_PLAYERS || ent->unit_state);
-        if (!live_candidate || M_IsDead((edict_t *)ent)) continue;
+        bool const candidate = !(ent->svflags & SVF_NOCLIENT) && (ent->s.player < MAX_PLAYERS || ent->unit_state);
+        if (!candidate || (M_IsDead((edict_t *)ent) && !G_DyingUnitSees(ent))) continue;
         bool const owner_revealer = G_FowEntityCanRevealToOwner(ent);
         bool const faerie_candidate = ent->unit_state != NULL;
         float const radius = owner_revealer || faerie_candidate ? G_FowEntitySightRadius(ent, is_night) : 0.0f;

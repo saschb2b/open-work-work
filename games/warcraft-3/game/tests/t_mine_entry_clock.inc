@@ -47,7 +47,7 @@ static void mec_run(bool first, bool pair) {
         mec_tick();
         uint32_t const paid = 10 * ((level.time - start) / period);
         T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], paid);
-        T_EQ(parent->resources, 12500 - paid);
+        T_EQ(mine->resources, 12500 - paid);
         T_FEQ(aco->s.origin2.x, slot.x, 0.001f);
         T_FEQ(aco->s.origin2.y, slot.y, 0.001f);
     }
@@ -73,9 +73,9 @@ TEST(wc3_mine_entry_clock, repeating_harvest_keeps_the_working_slot) {
     T_ASSERT(S_AcolyteHarvestIsActive(aco));
     T_ASSERT(!aco->currentmove->travel);
     while (level.time < 5000) mec_tick();
-    T_EQ(parent->resources, 12500u);
+    T_EQ(mine->resources, 12500u);
     mec_tick();
-    T_EQ(parent->resources, 12490u);
+    T_EQ(mine->resources, 12490u);
     reset_entities();
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);

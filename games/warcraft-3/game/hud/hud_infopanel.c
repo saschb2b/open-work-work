@@ -1304,11 +1304,9 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
-/* The gold of the unit's panel, 0 for none. Fix (#3306): it read the unit's own, which a Haunted or Entangled Gold Mine
- * has none of: the Gold Mine under it holds it. 1.29.2 shows it there too, to everyone (input-mine-gold.j). */
-static uint32_t panel_gold(edict_t *ent) {
-    return G_UnitIsHero(ent) ? 0 : S_GoldMineReservoir(ent)->resources;
-}
+/* The gold of the unit's panel, 0 for none. 1.29.2 shows a Haunted or Entangled Gold Mine's own there too, to everyone
+ * (input-mine-gold.j). */
+static uint32_t panel_gold(edict_t *ent) { return G_UnitIsHero(ent) ? 0 : ent->resources; }
 
 /* A resource holder's gold. 1.29.2 always draws it top left. It shows gold and damage over each other there when the
  * unit also attacks; here the gold then takes a free place on the right, so both can be read. */

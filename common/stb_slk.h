@@ -80,18 +80,20 @@ static inline uint32_t FS_SLKKey(cstring_t name) {
     return key;
 }
 
+/* Release every owned string of one typed row. */
+static inline void FS_SLKFreeRowText(slkField_t const *schema, void *row) {
+    for (slkField_t const *field = schema; field->column; field++) {
+        bool first = true;
+        for (slkField_t const *prev = schema; prev < field; prev++)
+            if (prev->type == BZ_FIELD_CSTR && prev->offset == field->offset) { first = false; break; }
+        if (first && field->type == BZ_FIELD_CSTR) free(*(void **)((uint8_t *)row + field->offset));
+    }
+}
+
 /* Release every owned string in a typed row array, then release the array. */
 static inline void FS_SLKFreeRows(slkField_t const *schema, void *rows, uint32_t count, size_t stride) {
     if (!schema || !rows) return;
-    FOR_LOOP(i, count) {
-        for (slkField_t const *field = schema; field->column; field++) {
-            bool first = true;
-            for (slkField_t const *prev = schema; prev < field; prev++)
-                if (prev->type == BZ_FIELD_CSTR && prev->offset == field->offset) { first = false; break; }
-            if (first && field->type == BZ_FIELD_CSTR)
-                free(*(void **)((uint8_t *)rows + i * stride + field->offset));
-        }
-    }
+    FOR_LOOP(i, count) FS_SLKFreeRowText(schema, (uint8_t *)rows + i * stride);
     free(rows);
 }
 

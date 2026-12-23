@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "common/stb_slk.h"
 #include "g_unitrow.h"
+#include "core/edition_rows.h"
 #include "units/g_buff_map.h"
 #include "world/g_doodad_map.h"
 
@@ -1027,14 +1028,15 @@ typedef struct {
     bool optional; /* legitimately absent in some data sets; zero rows stay silent, typed reads use the static zero */
 } slkStore_t;
 
+/* UnitData and AbilityData stand first: the other unit tables lose what those two lose (edition_rows.c). */
 static slkStore_t slk_stores[] = {
+    { "UnitData", "Units\\UnitData.slk", data_schema, sizeof(*g_UnitData), (void **)&g_UnitData, &g_UnitDataCount, &data_idx },
+    { "AbilityData", "Units\\AbilityData.slk", ability_schema, sizeof(*g_AbilityData), (void **)&g_AbilityData, &g_AbilityDataCount, &ability_idx },
     { "UnitBalance", "Units\\UnitBalance.slk", balance_schema, sizeof(*g_UnitBalance), (void **)&g_UnitBalance, &g_UnitBalanceCount, &balance_idx },
     { "UpgradeData", "Units\\UpgradeData.slk", upgrade_schema, sizeof(*g_UpgradeData), (void **)&g_UpgradeData, &g_UpgradeDataCount, &upgrade_idx },
-    { "UnitData", "Units\\UnitData.slk", data_schema, sizeof(*g_UnitData), (void **)&g_UnitData, &g_UnitDataCount, &data_idx },
     { "UnitUI", "Units\\UnitUI.slk", ui_schema, sizeof(*g_UnitUI), (void **)&g_UnitUI, &g_UnitUICount, &ui_idx },
     { "UnitWeapons", "Units\\UnitWeapons.slk", weapons_schema, sizeof(*g_UnitWeapons), (void **)&g_UnitWeapons, &g_UnitWeaponsCount, &weapons_idx },
     { "UnitAbilities", "Units\\UnitAbilities.slk", abil_schema, sizeof(*g_UnitAbilities), (void **)&g_UnitAbilities, &g_UnitAbilitiesCount, &abil_idx },
-    { "AbilityData", "Units\\AbilityData.slk", ability_schema, sizeof(*g_AbilityData), (void **)&g_AbilityData, &g_AbilityDataCount, &ability_idx },
     { "AbilityMetaData", "Units\\AbilityMetaData.slk", ability_meta_schema, sizeof(*ability_metadata), (void **)&ability_metadata, &ability_metadata_count, &ability_meta_idx, true },
     /* AbilityBuffData.slk ships only in War3x.mpq; RoC hides expansion archives, so zero rows are legitimate. */
     { "AbilityBuffData", "Units\\AbilityBuffData.slk", ability_buff_schema, sizeof(*g_AbilityBuffData), (void **)&g_AbilityBuffData, &g_AbilityBuffDataCount, &ability_buff_idx, true },
@@ -1060,6 +1062,7 @@ static slkStore_t slk_stores[] = {
 };
 
 static int32_t G_NormalizeArmorType(cstring_t value, int32_t fallback);
+static void NormalizeArmorTypes(void);
 
 /* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk); realHP, realM and realdef are World Editor's
  * previews of them, which a non-hero reads at spawn. They are equal on every stock non-hero, but a map optimized into
@@ -1097,20 +1100,13 @@ slkTestData_t *G_SetSLKRows(cstring_t slk, slkTestData_t *data) {
                 if (!data->count) { free(old); return NULL; }
             }
             FS_SLKFreeIndex(store->idx);
-            *store->rows = data->rows; *store->count = data->count;
+            *store->rows = data->rows;
+            *store->count = G_KeepEditionRows(&MAKE(editionTable_t, store->name, store->schema, data->rows, data->count, store->row_size));
             if (!strcmp(store->name, "UnitWeapons"))
                 NormalizeWeaponTargetMasks(g_UnitWeapons, g_UnitWeaponsCount);
             if (!strcmp(store->name, "UnitBalance"))
                 SyncBalancePreviews(g_UnitBalance, g_UnitBalanceCount);
-            if (!strcmp(store->name, "UnitUI"))
-                FOR_LOOP(i, g_UnitUICount)
-                    g_UnitUI[i].armorType = G_NormalizeArmorType(g_UnitUI[i].armorSoundType, g_UnitUI[i].armorType);
-            if (!strcmp(store->name, "DestructableData"))
-                FOR_LOOP(i, g_DestructableDataCount)
-                    g_DestructableData[i].armor = G_NormalizeArmorType(g_DestructableData[i].armorSoundType, g_DestructableData[i].armor);
-            if (!strcmp(store->name, "ItemData"))
-                FOR_LOOP(i, g_ItemDataCount)
-                    g_ItemData[i].armor = G_NormalizeArmorType(g_ItemData[i].armorSoundType, g_ItemData[i].armor);
+            NormalizeArmorTypes();
             if (store->idx) FS_SLKBuildIndex(store->idx, *store->rows, *store->count, store->row_size);
             if (!strcmp(store->name, "AbilityData")) ability_data_generation++;
             data->rows = NULL; data->count = 0;
@@ -2895,27 +2891,24 @@ void InitUnitData(void) {
     commandFuncConfig = NULL;
     commandStringsConfig = NULL;
     abilityConfigTableCount = 0;
-    
     for (cstring_t *config = config_files; *config; config++) {
         if (abilityConfigTableCount < sizeof(abilityConfigTables) / sizeof(*abilityConfigTables) &&
             Stb_IniCacheLoad(abilityConfigTables + abilityConfigTableCount, *config)) {
             stbIniCache_t *current = abilityConfigTables + abilityConfigTableCount++;
-            if (!strcmp(*config, "Units\\CommandFunc.txt")) {
+            if (!strcmp(*config, "Units\\CommandFunc.txt"))
                 commandFuncConfig = current;
-            } else if (!strcmp(*config, "Units\\CommandStrings.txt")) {
+            else if (!strcmp(*config, "Units\\CommandStrings.txt"))
                 commandStringsConfig = current;
-            }
         }
     }
     Stb_IniCacheLoadFiles(&profile_ini, profile_files);
     g_UnitProfileCount = Stb_IniDecode(&profile_ini, profile_schema, (void **)&g_UnitProfile, sizeof(*g_UnitProfile));
     Stb_IniCacheFree(&profile_ini);
     UnquoteProfileNames();
-    FS_SLKBuildIndex(&profile_idx, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
-
     FOR_LOOP(i, sizeof(slk_stores) / sizeof(*slk_stores)) {
         slkStore_t *store = slk_stores + i;
         *store->count = Stb_SlkLoad(store->path, store->schema, store->rows, store->row_size);
+        *store->count = G_KeepEditionRows(&MAKE(editionTable_t, store->name, store->schema, *store->rows, *store->count, store->row_size));
         if (!*store->count && !store->optional) fprintf(stderr, "SLK: failed to load '%s'\n", store->path);
         if (!strcmp(store->name, "UnitWeapons"))
             NormalizeWeaponTargetMasks(g_UnitWeapons, g_UnitWeaponsCount);
@@ -2923,6 +2916,8 @@ void InitUnitData(void) {
             SyncBalancePreviews(g_UnitBalance, g_UnitBalanceCount);
         if (store->idx) FS_SLKBuildIndex(store->idx, *store->rows, *store->count, store->row_size);
     }
+    g_UnitProfileCount = G_KeepEditionRows(&MAKE(editionTable_t, "UnitProfile", profile_schema, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile)));
+    FS_SLKBuildIndex(&profile_idx, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
     NormalizeArmorTypes();
     ability_data_generation++;
 }

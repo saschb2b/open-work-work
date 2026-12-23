@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 335 (browser 195) has the gold of a Haunted or Entangled Gold Mine in
+[its own](haunted-and-entangled-mine-income.md#its-own-gold) `edict_t.resources` (#3338). An older save has it in the
+covered mine's and 0 there. `mineOverlay_t.spent` marks a Haunted one that falls apart without gold (#3214). Regression:
+`wc3_mine_own_gold.a_save_keeps_a_mine_that_falls_apart`.
+
 Version 334 (browser 194) has `level.fires_out`, the players with a
 [fire that a script put out](ability-and-item-effects.md#the-fires-of-immolation), and counts a lit fire's steps from its
 lighting, eight a second (#3216). An area spell's mark names the wave that left it, and an Immolation's its kind and rank

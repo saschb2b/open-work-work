@@ -51,19 +51,13 @@ static cstring_t hover_owner_text(uint32_t player, selectionRelation_t relation,
 }
 
 /* Hover values are presentation for one recipient. Zero means absent on the wire, so present resource values are offset
- * by one. Ordinary Agld mines own the reservoir directly; racial mine overlays expose the live reservoir of their
- * still-bound hidden parent, and "Gold: 0" without one (a Haunted Gold Mine a script creates on open ground). */
+ * by one. A Gold Mine and a Haunted or Entangled one each show their own gold, "Gold: 0" when they have none. */
 static uint32_t hover_gold(edict_t const *ent) {
-    mineOverlay_t *ovl = G_GetMineOverlay(ent);
-    edict_t const *mine = ent;
-
-    /* A bound parent already proves this is an overlay. Unbound units use their own resources. */
-    if (ovl && ovl->parent) {
-        mine = ovl->parent;
-        if (!mine->inuse || mine->spawn_time != ovl->parent_spawn_time || M_IsDead(mine)) return 0;
-    }
-    if (!(mine->s.flags & EF_RESOURCE_SOURCE)) return mine == ent && G_UnitIsStructure(ent) && S_GoldMineIsOverlay(ent);
-    return mine->resources == UINT_MAX ? UINT_MAX : mine->resources + 1;
+    mineOverlay_t const *ovl = G_GetMineOverlay(ent);
+    /* The cheap tests first: a covered mine already proves an overlay. */
+    if (!(ent->s.flags & EF_RESOURCE_SOURCE) && !(ovl && ovl->parent) &&
+        !(G_UnitIsStructure(ent) && S_GoldMineIsOverlay(ent))) return 0;
+    return ent->resources == UINT_MAX ? UINT_MAX : ent->resources + 1;
 }
 
 /* Fills the snapshot's name slot and the number the client adds as a "Level" or "Gold:" line. */

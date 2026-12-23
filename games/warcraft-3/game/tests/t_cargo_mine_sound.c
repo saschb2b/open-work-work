@@ -150,7 +150,7 @@ TEST(wc3_cargo_mine_sound, a_mine_under_construction_keeps_its_construction_loop
     cms_done(&fix);
 }
 
-/* The mine that runs dry dies in the think that took its last gold: its dome loop ends with it. */
+/* The mine that runs dry sends its Acolytes away in the think that took its last gold: its dome loop ends with them. */
 TEST(wc3_cargo_mine_sound, a_depleted_mine_stops_its_dome) {
     static UnitAbilities_t const gld = { .abilList = "Agld" }, bgm = { .abilList = "Abgm" }, aha = { .abilList = "Aaha" };
     cmsFix_t fix;
@@ -168,7 +168,7 @@ TEST(wc3_cargo_mine_sound, a_depleted_mine_stops_its_dome) {
     T_EQ(mine->s.sound, CMS_DOME);
     level.time = 5000; /* one Acolyte of five: 10 gold every 5 s */
     blight_mine_think(mine);
-    T_ASSERT(M_IsDead(mine));
+    T_ASSERT(!M_IsDead(mine) && !S_AcolyteHarvestIsActive(acolyte));
     T_EQ(mine->s.sound, 0);
     cms_done(&fix);
 }

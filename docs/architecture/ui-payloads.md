@@ -234,8 +234,7 @@ truncate through the `NFT_BYTE` UI-frame codec.
 generic client resolves the pooled name from `entityState_t.name`/`CS_GENERAL`, reads compressed health and mana from
 `entityState_t.stats`, and may append the optional recipient-filtered `entityState_t.hover_value` using the label authored on
 the context-name frame. A zero `hover_value` means no secondary numeric line; nonzero values are decoded as `hover_value - 1`,
-so zero remains displayable. WC3 uses this generic slot for live Gold Mine reserves, including the hidden parent reservoir of a
-racial mine overlay. The client then projects
+so zero remains displayable. WC3 uses this generic slot for live Gold Mine reserves, a racial mine overlay's own included. The client then projects
 `re.GetEntityOverheadPosition` through the current view matrix; the layer is skipped when the point is behind the camera or
 outside the world scissor.
 

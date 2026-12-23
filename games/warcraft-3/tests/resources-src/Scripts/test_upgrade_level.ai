@@ -1,0 +1,16 @@
+// Answers a command, whose data is an upgrade, with its level and two prices in other players' gold and lumber
+// (t_ai_upgrade_level.c), as tools/parity/probes/upgrade-level.ai does in 1.29.2.
+function main takes nothing returns nothing
+    local integer id
+    loop
+        loop
+            exitwhen CommandsWaiting() == 0
+            set id = GetLastData()
+            call SetPlayerState(Player(3), PLAYER_STATE_RESOURCE_GOLD, GetUpgradeLevel(id))
+            call SetPlayerState(Player(3), PLAYER_STATE_RESOURCE_LUMBER, GetUpgradeGoldCost(id))
+            call SetPlayerState(Player(4), PLAYER_STATE_RESOURCE_LUMBER, GetUpgradeWoodCost(id))
+            call PopLastCommand()
+        endloop
+        call Sleep(0.1)
+    endloop
+endfunction

@@ -301,6 +301,17 @@ distinguishes ordinary sight from Far Sight's detection. Shared vision receives
 the patch. Neither the shooter nor the missile must remain alive. The timer uses
 the configured duration directly. Test with `wc3_shot_sight.*`.
 
+## Sight of the dying
+
+A killed unit's owner sees on, as far as before, for the type's `death` seconds in `UnitData.slk`, a Hero's and a
+building's too (`dead-sight.j`, `dead-sight-far.j`, #3185). 1.29.2 renews the sight every 0.4 s, so it ends at the next
+such moment: a Footman's (3.04) after 3.1, a Far Seer's (2.1) after 2.3, a Farm's (2.34) after 2.7, a Flying Machine's
+(2.67) after 2.7, a Peasant's by night (3.34) after 3.5. The sight of a unit removed, hidden or moved away ends within
+0.4 s. `DyingRevealRadius` (500) of `MiscData.txt` showed nowhere, not for the killer's side either.
+
+`G_StartAuthoredUnitDeath` sets `death_deadline` for every type, and `G_FowScanSources` counts a dead unit until then
+(`G_DyingUnitSees`). Ours went dark with the killing blow. Test: `wc3_shot_sight.the_dying_see_until_their_death_is_over`.
+
 ## Direct Trigger Reveals
 
 `SetFogStateRect`, `SetFogStateRadius`, and `SetFogStateRadiusLoc` write directly into the authoritative player fog grid through

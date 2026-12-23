@@ -3,9 +3,7 @@
 
 #define ID_MIND_ROT MAKEFOURCC('A','N','m','r')
 #define ID_LIQUID_FIRE MAKEFOURCC('A','l','i','q')
-#define ID_CORROSIVE_BREATH MAKEFOURCC('A','c','o','r')
 #define BUFF_LIQUID_FIRE MAKEFOURCC('B','l','i','q')
-#define BUFF_CORROSIVE_BREATH MAKEFOURCC('B','c','o','r')
 #define ID_DEATH_DAMAGE_AOE MAKEFOURCC('A','d','d','a')
 #define ID_FEEDBACK MAKEFOURCC('A','f','b','k')
 #define ID_FEEDBACK_TOWER MAKEFOURCC('A','f','b','t')
@@ -202,8 +200,7 @@ static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc, bool r
 }
 
 /* An attack passive the attacker has, at its level, once its research is done; 0 without either. Fix (#3186): Liquid
- * Fire (Requires=Rolf) and Corrosive Breath (Requires=Recb) worked from the start. 1.29.2's Chimaera put no Bcor on a
- * Knight before Corrosive Breath was researched (input-lightning-ground.j). */
+ * Fire (Requires=Rolf) worked from the start. */
 static uint32_t creep_on_hit_level(edict_t *attacker, uint32_t code) {
     uint32_t const level = G_UnitAbilityLevel(attacker, code);
     return level && G_UnitAbilityResearchAvailable(attacker, code) ? level : 0;
@@ -223,10 +220,9 @@ void S_CreepAttackOnHit(edict_t *attacker, edict_t *target) {
             status->next_tick = G_Time() + LIQUID_FIRE_TICK_MS;
         }
     }
-    /* Corrosive Breath takes what its targs1 names: structures in stock data. */
-    if ((level = creep_on_hit_level(attacker, ID_CORROSIVE_BREATH)) &&
-        S_SpellAllowsTarget(ID_CORROSIVE_BREATH, attacker, target))
-        S_SpellApplyTimedStatus(target, "Bcor", level, S_SpellHeroDuration(ID_CORROSIVE_BREATH, level, target));
+    /* Corrosive Breath does nothing at the hit: its research opens the Chimaera's siege attack (Recb, effect1=renw).
+     * Fix (#3186): ours put Bcor and its green cloud on what it hit. 1.29.2 never does, researched or not, and deals no
+     * damage over time (corrosive-done.j). */
 }
 
 static void liquid_fire_tick(edict_t *target, heroabilitystatus_t *slot) {

@@ -17,7 +17,7 @@ TEST(wc3_wisp_mining_order, walking_to_the_mine_does_not_earn_gold) {
         int32_t const gold = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
         if (!first && gold) first = level.time;
         T_EQ(gold, !first ? 0 : level.time < first + 5000 ? 10 : 20);
-        T_EQ(parent->resources, 12500 - gold);
+        T_EQ(mine->resources, 12500 - gold);
     }
     T_ASSERT(entry && first >= entry + 4000 && first <= entry + 5000);
     T_ASSERT(first && level.time >= first + 5000);

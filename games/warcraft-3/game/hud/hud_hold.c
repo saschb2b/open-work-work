@@ -28,7 +28,7 @@ bool HUD_HoldShown(edict_t *holder, gameClient_t *viewer) {
 
 /* The gold on the line under an Entangled Gold Mine's name, which stands there over a single row only. */
 static uint32_t hold_gold(edict_t *holder) {
-    return hold_rows(S_CargoCapacity(holder)) == 1 ? S_GoldMineReservoir(holder)->resources : 0;
+    return hold_rows(S_CargoCapacity(holder)) == 1 ? holder->resources : 0;
 }
 
 bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {

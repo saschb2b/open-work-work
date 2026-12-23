@@ -1,8 +1,8 @@
 #ifdef BZ_TESTS
-/* Corrosive Breath (Acor) and Liquid Fire (Aliq) work only once researched. Both profiles name their research
- * (Requires=Recb, Requires=Rolf), and 1.29.2's Chimaera put no Bcor and no green cloud on a Knight before Corrosive
- * Breath was researched (input-lightning-ground.j, stage 4). Ours put it on every unit a Chimaera hit, and Liquid Fire
- * on every building a Batrider hit, from the start (#3186). Corrosive Breath takes structures alone (targs1). */
+/* Liquid Fire (Aliq) works only once researched: its profile names its research (Requires=Rolf), and ours put it on every
+ * building a Batrider hit from the start. Corrosive Breath (Acor) puts nothing on what a Chimaera hits, researched or not:
+ * its research opens the siege attack, and 1.29.2 gave neither a Knight nor a building Bcor or damage over time (#3186,
+ * input-lightning-ground.j stage 4, corrosive-done.j). */
 #include "t_utils.h"
 
 static char const cbr_abilities[] =
@@ -69,14 +69,14 @@ TEST(wc3_corrosive_breath, nothing_before_the_research) {
     cbr_end(&fix);
 }
 
-TEST(wc3_corrosive_breath, a_researched_breath_burns_buildings_alone) {
+TEST(wc3_corrosive_breath, a_researched_breath_leaves_nothing_on_what_it_hits) {
     cbrFix_t fix;
     cbr_begin(&fix);
     G_SetPlayerTechResearched(fix.client, FS_SLKKey("Recb"), 1);
     G_SetPlayerTechResearched(fix.client, FS_SLKKey("Rolf"), 1);
     S_CreepAttackOnHit(fix.attacker, fix.building);
     S_CreepAttackOnHit(fix.attacker, fix.knight);
-    T_EQ(cbr_buff(fix.building, "Bcor"), 1);
+    T_EQ(cbr_buff(fix.building, "Bcor"), 0);
     T_EQ(cbr_buff(fix.building, "Bliq"), 1);
     T_EQ(cbr_buff(fix.knight, "Bcor"), 0);
     cbr_end(&fix);

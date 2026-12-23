@@ -1,0 +1,16 @@
+// Imported by upgrade-level.j. The three numbers go to the map script as the gold and lumber of two empty slots: a string
+// an AI script joins reads empty in the map script, and using one ended 1.29.2.
+function main takes nothing returns nothing
+    local integer id
+    call SetMeleeAI()
+    loop
+        if CommandsWaiting() > 0 then
+            set id = GetLastData()
+            call PopLastCommand()
+            call SetPlayerState(Player(11), PLAYER_STATE_RESOURCE_GOLD, GetUpgradeLevel(id))
+            call SetPlayerState(Player(11), PLAYER_STATE_RESOURCE_LUMBER, GetUpgradeGoldCost(id))
+            call SetPlayerState(Player(10), PLAYER_STATE_RESOURCE_LUMBER, GetUpgradeWoodCost(id))
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

@@ -99,6 +99,42 @@ TEST(wc3_bolt_landing, healing_wave_heals_each_unit_as_its_bolt_lands) {
     bland_end(&fix);
 }
 
+/* What becomes of a wave whose first target dies or is removed as its bolt flies, or whose caster is (bolt-cut.j): it
+ * goes on from a dead one, ends with a removed one, and heals that one alone when the caster is gone. */
+TEST(wc3_bolt_landing, a_wave_goes_on_from_the_dead_and_ends_with_the_removed) {
+    enum { DIES, TARGET_GOES, CASTER_GOES, WAYS };
+    static float const life[WAYS][3] = { { 0, 280, 264 }, { 200, 200, 200 }, { 300, 200, 200 } };
+    FOR_LOOP(way, WAYS) {
+        blandFix_t fix;
+        bland_begin(&fix, 0);
+        T_ASSERT(bland_cast(&fix, "AOhw"));
+        bland_at(1100);
+        if (way == DIES) fix.units[0]->health.value = 0, fix.units[0]->svflags |= SVF_DEADMONSTER;
+        if (way == TARGET_GOES) G_DeferFreeEdict(fix.units[0]);
+        if (way == CASTER_GOES) G_FreeEdict(fix.caster);
+        for (uint32_t time = 1250; time <= 2000; time += 250) bland_at(time);
+        FOR_LOOP(i, 3) T_FEQ(fix.units[i]->health.value, life[way][i], 0.01f);
+        T_EQ(bland_bolts(), way == DIES ? 3 : 1);
+        bland_end(&fix);
+    }
+}
+
+/* The wave goes to whom misses most life, not to the nearest or to the one with the least (chain-reach.j). */
+TEST(wc3_bolt_landing, healing_wave_goes_to_whom_misses_most) {
+    blandFix_t fix;
+    bland_begin(&fix, 0);
+    fix.units[1]->health.max_value = 250;                                            /* 200 of 250, 60 away */
+    fix.units[2]->health.max_value = 1000, fix.units[2]->health.value = 500;         /* 500 of 1000, 120 away */
+    T_ASSERT(bland_cast(&fix, "AOhw"));
+    bland_at(1250);
+    bland_at(1500);
+    T_FEQ(fix.units[1]->health.value, 200, 0.01f);
+    T_FEQ(fix.units[2]->health.value, 580, 0.01f);
+    bland_at(1750);
+    T_FEQ(fix.units[1]->health.value, 250, 0.01f);
+    bland_end(&fix);
+}
+
 TEST(wc3_bolt_landing, mana_burn_burns_after_its_bolt_delay) {
     blandFix_t fix;
     bland_begin(&fix, 1);

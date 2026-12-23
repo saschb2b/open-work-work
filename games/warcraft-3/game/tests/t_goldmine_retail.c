@@ -61,21 +61,36 @@ TEST(wc3_goldmine_retail, haunted_mine_scales_linearly_with_acolyte_count_and_co
     /* 3 Acolytes out of 5: retail interval = 1000ms * 5 / 3 = 1667ms (6 g/s), NOT 1000ms (10 g/s). */
     level.time = 1666;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 20);
+    T_EQ(haunted->resources, 20);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
 
     level.time = 1667;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 10);
+    T_EQ(haunted->resources, 10);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10);
 
-    /* Final 10 gold depletes the mine: both Haunted Gold Mine and parent Gold Mine must collapse. */
+    /* The last 10 gold: 1.29.2 sends the Acolytes away, takes 50 life at once and 50 more each second, and the mine
+     * and the one under it die with the last of it (mine-last-life.j, mine-last-gold.j). */
     level.time = 3334;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 0);
+    T_EQ(haunted->resources, 0);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 20);
-    T_ASSERT(M_IsDead(haunted));
-    T_ASSERT(M_IsDead(parent));
+    T_FEQ(haunted->health.value, 950, 0.01f);
+    FILTER_EDICTS(worker, worker->inuse && worker->class_id == MAKEFOURCC('u','a','c','o'))
+        T_ASSERT(!S_AcolyteHarvestIsActive(worker));
+    level.time += 999;
+    blight_mine_think(haunted);
+    T_FEQ(haunted->health.value, 950, 0.01f);
+    level.time++;
+    blight_mine_think(haunted);
+    T_FEQ(haunted->health.value, 900, 0.01f);
+    FOR_LOOP(i, 17) level.time += 1000, blight_mine_think(haunted);
+    T_ASSERT(!M_IsDead(haunted) && !M_IsDead(parent));
+    level.time += 1000;
+    blight_mine_think(haunted);
+    T_ASSERT(M_IsDead(haunted) && M_IsDead(parent));
+    T_ASSERT(parent->s.renderfx & RF_HIDDEN); /* never seen again, and it keeps its number */
+    T_EQ(parent->resources, 20);
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -85,42 +100,62 @@ TEST(wc3_goldmine_retail, an_insane_computers_mine_loses_the_ordinary_gold) {
     slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     gameClient_t *client = &game.clients[0];
-    edict_t *haunted = gmr_haunted(15, 5), *parent = G_GetMineOverlay(haunted)->parent;
+    edict_t *haunted = gmr_haunted(15, 5);
     client->jass.controller = MAP_CONTROL_COMPUTER;
     client->jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
 
     level.time = 1000;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 5);
+    T_EQ(haunted->resources, 5);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 20);
     level.time = 2000;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 0);
+    T_EQ(haunted->resources, 0);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 30);
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_goldmine_retail, entangled_mine_depletion_collapses_parent_gold_mine) {
+/* Gold that a script takes away while Acolytes work is missed only when their next load is due (mine-last-gold.j). */
+TEST(wc3_goldmine_retail, acolytes_stay_at_an_emptied_mine_until_their_next_load) {
     slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
-    static UnitAbilities_t const ab_gld = { .abilList = "Agld" };
+    edict_t *haunted = gmr_haunted(5000, 2), *worker = NULL;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('u','a','c','o')) worker = ent;
+
+    haunted->resources = 0;
+    level.time = 2499;
+    if (worker) worker->currentmove->think(worker);
+    blight_mine_think(haunted);
+    T_ASSERT(worker && S_AcolyteHarvestIsActive(worker));
+    T_FEQ(haunted->health.value, 1000, 0.01f);
+    level.time = 2500;
+    blight_mine_think(haunted);
+    T_ASSERT(worker && !S_AcolyteHarvestIsActive(worker));
+    T_FEQ(haunted->health.value, 950, 0.01f);
+    /* A mine that has gold again is worked again and stops falling apart. */
+    haunted->resources = 100;
+    level.time = 10000;
+    blight_mine_think(haunted);
+    T_FEQ(haunted->health.value, 950, 0.01f);
+    T_ASSERT(worker && S_AcolyteHarvestOrder(worker, haunted));
+
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
+/* 1.29.2 lets a Haunted and an Entangled Mine without gold stand as long as nobody works them (mine-runs-out.j). Both
+ * died in their next update here. */
+TEST(wc3_goldmine_retail, an_empty_mine_that_nobody_works_stands) {
+    slkTestData_t *rows = parse_slk_string(goldmine_retail_slk);
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     static UnitAbilities_t const ab_egm = { .abilList = "Aegm,Aenc" };
-    edict_t *parent, *mine;
-
-    reset_entities(); setup_test_world(); level.time = 0;
-    parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 0, 0);
-    mine = alloc_test_unit(MAKEFOURCC('e','g','o','l'), 0, 0);
-    parent->data.UnitAbilities = &ab_gld; parent->resources = 0; parent->health.value = parent->health.max_value = 9600.0f;
-    mine->data.UnitAbilities = &ab_egm; mine->think = monster_think;
-    mine->health.value = mine->health.max_value = 1000.0f;
-    T_ASSERT(S_MineOverlayBind(mine, parent));
-
-    level.time = 0;
-    G_RunEntity(mine);
-    T_ASSERT(M_IsDead(mine));
-    T_ASSERT(M_IsDead(parent));
-
+    FOR_LOOP(kind, 2) {
+        edict_t *mine = gmr_haunted(0, 0), *parent = G_GetMineOverlay(mine)->parent;
+        if (kind) mine->data.UnitAbilities = &ab_egm, mine->think = monster_think;
+        for (level.time = 0; level.time < 10000; level.time += FRAMETIME) kind ? G_RunEntity(mine) : blight_mine_think(mine);
+        T_ASSERT(!M_IsDead(mine) && !M_IsDead(parent));
+        T_FEQ(mine->health.value, 1000, 0.01f);
+    }
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 

@@ -1331,7 +1331,7 @@ TEST(wc3_spell, creep_attack_passives_and_death_aoe_use_authored_rows) {
     S_CreepAttackOnHit(attacker, target);
     T_FEQ(target->mana.value, 83, 0.001f);
     T_EQ(G_UnitStatusLevel(target, FS_SLKKey("Bliq")), 1);
-    T_EQ(G_UnitStatusLevel(target, FS_SLKKey("Bcor")), 1);
+    T_EQ(G_UnitStatusLevel(target, FS_SLKKey("Bcor")), 0); /* 1.29.2's Corrosive Breath leaves nothing (#3186) */
     T_FEQ(S_CreepAttackSpeedReduction(target), 0.25f, 0.001f);
     S_AbilityMessage(dead, A_DEATH, &call);
     T_FEQ(nearby->health.value, 90, 0.001f);

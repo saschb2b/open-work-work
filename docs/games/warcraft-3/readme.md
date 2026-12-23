@@ -116,6 +116,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
 - [Unit Model Versions](unit-model-versions.md): the `_V1` models of 19 unit types, `fileVerFlags` and `uver`.
+- [What Reign Of Chaos Does Without](edition-rows.md): the tables' rows with `version` 1 are not there in that edition.
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Ghost draw](ghost-draw.md): dissipating Heroes and ethereal units drawn as added light, as 1.29.2 does.
 - [Undead07 Shield Zones](undead07-shield-zones.md)
@@ -188,6 +189,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
 - [Item Life, Death And Attacks On Items](item-life.md)
+- [Where An Item Comes To Lie](item-ground.md): beside a building or tree, not under it.
 - [Death Events Of Units, Trees And Items](widget-death-events.md): `TriggerRegisterDeathEvent`, the order of a unit's death events, removed units and trees, and a tree's life from a script.
 - [Item keys](item-keys.md): the number pad uses the Hero's items, also while a spell waits for its target, and no key plays while the script holds control, measured in 1.29.2
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
