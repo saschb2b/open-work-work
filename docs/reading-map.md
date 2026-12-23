@@ -87,7 +87,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 attack damage math, runtime modifiers, armor/type multipliers, projectile impact timing | [docs/games/warcraft-3/attack-damage.md](games/warcraft-3/attack-damage.md) |
 | WC3 damage bonus of auras, Roar and curses: one whole number from the weapon's average, in every hit and in the info panel | [docs/games/warcraft-3/attack-damage-bonus.md](games/warcraft-3/attack-damage-bonus.md) |
 | WC3 attack reach: where a swing or shot starts on a unit and on a building (collision circle, footprint contact), measured in 1.29.2 | [docs/games/warcraft-3/attack-reach.md](games/warcraft-3/attack-reach.md) |
-| An Attack order whose target dies or is removed first: how far the attacker walks on, the orders a computer's unit gives itself afterwards | [docs/games/warcraft-3/attack-target-lost.md](games/warcraft-3/attack-target-lost.md) |
+| An Attack order whose target dies or is removed first, or that nobody can walk to: how far the attacker walks, when its order ends, the orders a computer's unit gives itself afterwards | [docs/games/warcraft-3/attack-target-lost.md](games/warcraft-3/attack-target-lost.md) |
 | WC3 Spirit Walker forms, Rowt training, revival and remaining parity | [docs/games/warcraft-3/spirit-walker.md](games/warcraft-3/spirit-walker.md) |
 | WC3 Beastmaster Stampede (`ANst`/`Arsp`), channelled lizard missiles, delayed blasts, save callbacks | [docs/games/warcraft-3/stampede.md](games/warcraft-3/stampede.md) |
 | WC3 Pandaren Brewmaster cone ignition, Haze miss/slow, and Storm/Earth/Fire hero split lifecycle | [docs/games/warcraft-3/pandaren-brewmaster.md](games/warcraft-3/pandaren-brewmaster.md) |

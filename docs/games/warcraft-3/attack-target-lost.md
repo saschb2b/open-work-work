@@ -48,3 +48,31 @@ unit whose guard position was removed, workers, buildings and players with a run
 A unit that attacked by itself [goes back to where it stood](guard-position.md) instead (#3013).
 
 Tests: `t_attack_target_lost.c`, `t_script_attack_loss.c`, `t_computer_attack_completion.c`.
+
+## A target nobody can walk to
+
+A target in a closed room or across water is lost as well: the attacker walks to the place nearest it that he can reach,
+and there his order is over ([#3160](https://github.com/saschb2b/open-work-work/issues/3160)). Ours kept the order and
+stood at the wall for good, some of a group where they had started.
+
+`tools/parity/probes/chase-ends.j` on (4)Lost Temple: a paused Footman in a closed room of 8x8 cells with walls two
+cells thick, so that no Footman reaches him from outside, the attacker at (560, 40) from him.
+
+| Scene | 1.29.2 | Ours |
+|---|---|---|
+| `attack`, `smart` | order 0 after 1.4 s at (254, 17), as he arrives | 1.5 to 1.6 s at (240, 16) |
+| He starts at the wall | order 0 after 0.6 s, no step | 0.7 s |
+| The room closes when he is half way | order 0 after 1.7 s at (242, 23) | 1.6 s at (240, 16) |
+| Three Footmen at once | three places on three sides, all with order 0 | the same |
+| The room has an open side | walks round and strikes | the same |
+| Idle, he sees the target himself | to the wall and back by up to 100, for good | the same |
+| Attack-move and patrol past the room | keep the order and wander along the wall | go on along their way after 1.2 s |
+
+`S_AttackEndPlace` (`skills/s_attack_lost.c`) looks through the cells round the target, ring by ring, for the free one
+nearest it on the chaser's own ground. `move_fallback_steer` walks there as a point Move
+[walks to its nearest point](move-unreachable-goal.md), and `S_AttackEndPlaceHolds` gives up a place that another unit
+took. `S_AttackChaseIsOver` ends the chase there. An idle unit starts [home](guard-position.md) and takes the target up
+again at its next look, hence the to and fro.
+
+Tests: `t_chase_ends.c`, and across water
+`wc3_movement.group_smart_attack_keeps_unreachable_member_on_its_side_of_water`.
