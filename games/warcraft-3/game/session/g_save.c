@@ -344,7 +344,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 200 has the step of a unit that turns into its egg and back (native 340). */
 /* Browser version 201 has what a sleeping script thread has open, down to the middle of an expression (native 341). */
 /* Browser version 202 has a mark before a clip's request that says how its variants are drawn (native 342). */
-static uint32_t const save_version = 202;
+/* Browser version 204 has where a computer's captain is called to and when a unit last called for help (native 344). */
+static uint32_t const save_version = 204;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -624,7 +625,8 @@ static uint32_t const save_version = 202;
 /* Version 340 has phoenix_t, the step of a unit that turns into its egg and back, for edict_t.phoenix_hatch_ms (#3077). */
 /* Version 341 has a sleeping script thread's open frames and values in the script machine's snapshot (jthread.inc, #3393). */
 /* Version 342 has a mark before edict_t.animation_request that says how a clip's variants are drawn (clipDraw_t, #3228). */
-static uint32_t const save_version = 342;
+/* Version 344 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, early and immune (#3391). */
+static uint32_t const save_version = 344;
 
 #endif
 

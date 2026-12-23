@@ -37,8 +37,9 @@ and 200 for the goal.
 `ai-captain-place.j`, `ai-captain-sent.j`:
 
 - It goes at the speed of its slowest member (270 for Footmen, 320 for Gryphon Riders, which it follows in a straight
-  line), keeps that when the last one is released or paused, and does 522 when it never had one. The last one's death
-  ends its walk, but for the first 700 from its home ([the rule](player-ai-captain-measured.md#group-retreat)).
+  line) and at 522 without one. When the last one is released or paused it keeps the pace it had until its next order
+  (0xad24b0). The last one's death ends its walk, but for the first 700 from its home
+  ([the rule](player-ai-captain-measured.md#group-retreat)).
 - It waits for a member that is [not near it](player-ai-captain-group.md): it goes slower then and in a melee script comes
   to its group. Units it has only just got are not near before its next look, so sent out in that moment it stands beside
   one of them at once, 304 or 654 away.
@@ -79,7 +80,7 @@ and 200 for the goal.
 | `CaptainGoHome` | turns it round without `CaptainRetreating`. Ignored while `CaptainIsHome` is true and in a retreat |
 | `SuicidePlayer` | one `AImove` for the whole group: to the point of `SetStagePoint` first, then to the target, and home once that is dead |
 | `SetCaptainHome` | the home. A group that rests, walks or fights 1400 from the new one goes on with that, and goes back to where it stood after a fight. At rest each of them gets the captain's last order on the captain once (`ai-captain-new-home.j`) |
-| | a captain without a group is there at once. After `SetGroupsFlee` one whose group is [too weak or too small](player-ai-captain-measured.md#group-retreat) runs there as from a lost fight |
+| | a captain without a group that stands over 710.6 from it is there at once, a nearer one stays (0xad1d00). After `SetGroupsFlee` one whose group is [too weak or too small](player-ai-captain-measured.md#group-retreat) runs there as from a lost fight |
 | `TeleportCaptain` | puts it on the free cell at the point. At rest it stays there, under way it walks on from there |
 | `ResetCaptainLocs` | the town's home again, and the captain at it |
 
@@ -112,6 +113,7 @@ The state is `botCaptain_t` in `ai/bot_state.h`, and `ai/bot_captain.h` declares
 - `ai/g_bot_captain_home.c`: the homes, a lost hall (`G_BotHallLost`), `TeleportCaptain` and `ResetCaptainLocs`.
 - `ai/g_bot_assault.c`: who is in the group.
 - `ai/g_bot_captain.c`: [its fight](player-ai-captain-fight.md#in-the-engine).
+- `ai/g_bot_home_army.c`: what differs for [the defence captain](player-ai-home-army.md), which walks in the same way.
 
 A running AI's captain is [saved](save-load.md) with its place, pace and target.
 

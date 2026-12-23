@@ -17,7 +17,14 @@
                                        // away was not
 #define BOT_HOME_HALL 707.1f // world units, the root of 500000 (0xac19e3); a computer moves when it loses a hall so near its home
 
-/* `which` is a script constant of common.ai: ATTACK_CAPTAIN 1, DEFENSE_CAPTAIN 2, BOTH_CAPTAINS 3. */
+/* The captain stands at its home. A group it leads goes on to the goal it has. */
+static void captain_put_home(botCaptain_t *captain) {
+    captain->at = captain->home_widget;
+    if (!G_BotCaptainLead(captain)) captain->goal = captain->home;
+}
+
+/* `which` is a script constant of common.ai: ATTACK_CAPTAIN 1, DEFENSE_CAPTAIN 2, BOTH_CAPTAINS 3. With its first home the
+ * defence captain stands there, and whoever came into play before that is its from then on. */
 static void captain_set_home(bot_t *bot, int32_t which, vec2_t const *home) {
     /* A captain takes one ground cell. Keep the requested point for AImove (#1165). */
     edict_t marker = MAKE(edict_t, .svflags = SVF_MONSTER);
@@ -25,22 +32,27 @@ static void captain_set_home(bot_t *bot, int32_t which, vec2_t const *home) {
     G_FindUnitUnstuckPosition(&marker, home, &widget);
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
         botCaptain_t *captain = &bot->captains[i];
+        bool const first = !captain->home_valid;
         if (which != 3 && which != (int32_t)i + 1) continue;
         captain->home = *home;
         captain->home_widget = widget;
         captain->home_valid = true;
+        if (!first || i != BOT_CAPTAIN_DEFENSE) continue;
+        captain->goal = *home;
+        captain_put_home(captain);
+        G_BotEnlistAll(bot);
     }
 }
 
-/* The attack captain stays at what it does with its group, at rest too, and comes to a new home with its next way there.
- * Only one without a group is there at once, and one whose group gives up runs there as from a lost fight (1.29.2,
- * 0xad1d00, ai-captain-new-home.j). Ours left those two where they were as well: a captain without a group never was at
- * home again. */
+/* The captain stays at what it does with its group, at rest too, and comes to a new home with its next way there. Only one
+ * without a group is there at once, if it is not near it already, and one whose group gives up runs there as from a lost
+ * fight (1.29.2, 0xad1d00, ai-captain-new-home.j). Ours left those two where they were as well: a captain without a group
+ * never was at home again. */
 void G_BotSetCaptainHome(player_t *player, int32_t which, float x, float y) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
     captain_set_home(bot, which, &MAKE(vec2_t, x, y));
-    if (which != 2) G_BotCaptainReconsider(bot);
+    FOR_LOOP(i, BOT_CAPTAIN_COUNT) if (which == 3 || which == (int32_t)i + 1) G_BotCaptainReconsider(bot->captains + i);
 }
 
 /* Without a hall that has a mine the attack captain is at the Gold Mine nearest its player's start (1.29.2).
@@ -58,24 +70,25 @@ static bool captain_start(bot_t const *bot, vec2_t *home) {
 }
 
 /* The homes the captains have until a script sets others, as its AI starts and again with CreateCaptains and
- * ResetCaptainLocs. The attack captain stands at its own from then on. The computer's own home is the defence captain's
- * when CreateCaptains runs, and ResetCaptainLocs leaves it alone (0xabd160, 0xac15d0). */
+ * ResetCaptainLocs. Each captain stands at its own from then on (0xad1880). The computer's own home is the defence
+ * captain's when CreateCaptains runs, and ResetCaptainLocs leaves it alone (0xabd160, 0xac15d0). */
 void G_BotTownHome(bot_t *bot) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
     edict_t const *hall = G_BotMainHall(bot->player), *mine = NULL;
     vec2_t home = { 0 };
     bool const start = captain_start(bot, &home);
     FOR_LOOP(i, ARRAY_COUNT(bot->towns)) if (hall && bot->towns[i].hall == hall) mine = G_BotTownMine(bot->player, i);
     float const far = mine ? Vector2_distance(&hall->s.origin2, &mine->s.origin2) : 0.0f;
     vec2_t const town = mine ? Vector2_lerp(&hall->s.origin2, &mine->s.origin2, 0.5f) : hall ? hall->s.origin2 : home;
-    if (mine) captain_set_home(bot, 2, &town);
+    if (mine) {
+        captain_set_home(bot, 2, &town);
+        captain_put_home(bot->captains + BOT_CAPTAIN_DEFENSE);
+    }
     if (!bot->home.valid) bot->home = MAKE(botHome_t, .at = town, .valid = hall || start);
     if (far > 0.0f && far < BOT_CAPTAIN_MINE_REACH)
         home = Vector2_lerp(&hall->s.origin2, &mine->s.origin2, -BOT_CAPTAIN_BEHIND / far);
     else if (!start) return;
     captain_set_home(bot, 1, &home);
-    captain->at = captain->home_widget;
-    if (!G_BotCaptainLead(captain)) captain->goal = captain->home;
+    captain_put_home(bot->captains + BOT_CAPTAIN_ATTACK);
 }
 
 /* A hall is lost. If its computer is at home there, the newest of its other halls is its home and both captains' from now

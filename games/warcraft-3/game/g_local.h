@@ -2736,6 +2736,7 @@ struct edict_s {
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
     uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
+    uint32_t call_time; /* level.time of its last call for help (G_UnitCallsForHelp), 0 never */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;
@@ -3099,8 +3100,6 @@ typedef struct {
     uint32_t item_policy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero item policy */
     uint32_t hero_buy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero shop purchases */
     uint32_t flee_policy_last_scan; /* BZ_COMPAT_GUESS cadence for individual flee evaluation */
-    uint32_t defend_policy_last_scan; /* BZ_COMPAT_GUESS cadence for allied-defense response */
-    bool defend_player_active; /* engine-owned defense-captain diversion created by SetDefendPlayer */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
@@ -3517,7 +3516,6 @@ void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healin
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
-void G_BotUpdateDefendPlayer(player_t *);
 void G_BotRemoveInjuries(player_t *);
 void G_BotRemoveSiege(player_t *);
 int32_t G_BotCaptainReadiness(player_t *, bool);

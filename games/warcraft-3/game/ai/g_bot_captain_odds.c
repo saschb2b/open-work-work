@@ -25,12 +25,12 @@ static float odds_weight(edict_t const *unit) {
 }
 
 /* Units and Heroes are summed apart. The captain's side is all the computer is at peace with, not its group alone. */
-static bool odds_weak(bot_t const *bot) {
-    botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+static bool odds_weak(botCaptain_t const *captain) {
+    player_t *player = G_BotCaptainBot(captain)->player;
     float own = 0.0f, against = 0.0f, heroes = 0.0f;
     FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && !(unit->aiflags & AI_ILLUSION) &&
         Vector2_distance(&unit->s.origin2, &captain->at) <= BOT_ODDS_RANGE) {
-        bool const hostile = G_BotIsHostile(bot->player, unit);
+        bool const hostile = G_BotIsHostile(player, unit);
         float const weight = odds_weight(unit);
         if (G_UnitIsHero(unit)) heroes += hostile ? -weight : weight;
         else if (!hostile) own += weight;
@@ -46,19 +46,19 @@ static bool odds_weak(bot_t const *bot) {
 
 /* Every half second, in a fight for the first time BOT_CAPTAIN_TURN after the captain took its enemy: until then the group
  * counts as strong, and a hit turns nobody. Once the fight is over it counts as strong again. */
-void G_BotCaptainWeigh(bot_t *bot) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+void G_BotCaptainWeigh(botCaptain_t *captain) {
     uint32_t const since = level.time - captain->turned;
-    if ((bot->flags & BOT_GROUPS_FLEE) && since >= BOT_CAPTAIN_TURN &&
-        (since - BOT_CAPTAIN_TURN) % BOT_CAPTAIN_LOOK < FRAMETIME) captain->weak = captain->foe && odds_weak(bot);
+    if ((G_BotCaptainBot(captain)->flags & BOT_GROUPS_FLEE) && since >= BOT_CAPTAIN_TURN &&
+        (since - BOT_CAPTAIN_TURN) % BOT_CAPTAIN_LOOK < FRAMETIME) captain->weak = captain->foe && odds_weak(captain);
 }
 
 /* How many of its group carry a fight (0xac9b28): for a melee script the Heroes and whoever has no mana, a summoned unit
  * too, for a campaign's script everybody. */
-uint32_t G_BotCaptainFighters(bot_t const *bot) {
+uint32_t G_BotCaptainFighters(botCaptain_t const *captain) {
+    bool const melee = G_BotCaptainBot(captain)->threat.melee;
     uint32_t count = 0;
-    FOR_EACH_ARRAY(edict_t *const, member, bot->captains[BOT_CAPTAIN_ATTACK].units)
-        count += G_BotUnitAlive(*member) && (!bot->threat.melee || (*member)->mana.max_value <= 0.0f ||
+    FOR_EACH_ARRAY(edict_t *const, member, captain->units)
+        count += G_BotUnitAlive(*member) && (!melee || (*member)->mana.max_value <= 0.0f ||
             (G_UnitIsHero(*member) && !((*member)->aiflags & AI_ILLUSION)));
     return count;
 }
@@ -75,18 +75,18 @@ static bool odds_helpless(botCaptain_t const *captain) {
 
 /* Whether the group goes home whatever it is at, asked whenever the captain has lost an enemy or one of his own and when he
  * gets another home (0xad1d00). It does only away from home: with nobody left or nobody of use, and with SetGroupsFlee
- * when it is weak or has fewer than three fighters. Two Footmen and two Shamans went home, two and five Shamans stayed. */
-bool G_BotCaptainGivesUp(bot_t const *bot) {
-    botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+ * when it is weak or has fewer than three fighters. Two Footmen and two Shamans went home, two and five Shamans stayed.
+ * The defence captain's never leaves because it is weak: it has nowhere else to go. */
+bool G_BotCaptainGivesUp(botCaptain_t const *captain) {
     if (!G_BotCaptainAway(captain)) return false;
     if (!G_BotCaptainLead(captain) || odds_helpless(captain)) return true;
-    return (bot->flags & BOT_GROUPS_FLEE) && (captain->weak ||
-        (G_BotCaptainFighters(bot) < BOT_ODDS_GROUP && G_BotCaptainGroupSize(bot->player) < BOT_ODDS_CROWD));
+    return (G_BotCaptainBot(captain)->flags & BOT_GROUPS_FLEE) && !G_BotCaptainDefends(captain) && (captain->weak ||
+        (G_BotCaptainFighters(captain) < BOT_ODDS_GROUP && G_BotCaptainSize(captain) < BOT_ODDS_CROWD));
 }
 
 /* The group goes on with what it is at, or runs home as from a lost fight if it gives up. */
-void G_BotCaptainReconsider(bot_t *bot) {
-    if (!G_BotCaptainGivesUp(bot)) return;
-    G_BotCaptainReturn(bot, BOT_CAPTAIN_RETREATING);
+void G_BotCaptainReconsider(botCaptain_t *captain) {
+    if (!G_BotCaptainGivesUp(captain)) return;
+    G_BotCaptainReturn(captain, BOT_CAPTAIN_RETREATING);
     G_RunEventsNow();
 }

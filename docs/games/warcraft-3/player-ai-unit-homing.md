@@ -4,6 +4,9 @@ What 1.29.2 does with a computer player's new unit, measured for #1006 and #1008
 does. The engine issues the guard orders, sends the unit walking home, gathers it there with `AImove` and sends it
 home again after certain orders ([In the engine](#in-the-engine)).
 
+Most of these units are led by the computer's defence captain, as a wave is by its other one:
+[the units a computer keeps at home](player-ai-home-army.md) has its rules. The widget they walk to is that captain itself.
+
 ## Measured in 1.29.2
 
 Plunder Isle with Player 2 a Human computer running the melee AI unless said otherwise. Points are relative to its
@@ -66,12 +69,12 @@ The `widgetlog*` probes hold the widget handle from the first walk and log its p
 per case. With no building on the widget it never moved. Retail's Farm, asked for (-320,-224), stood at (-320,-192)
 or at (-320,-128), wherever the Peasants on their gold route left room, so the widget does not keep buildings off.
 
-Native: `G_BotMoveWidgets` runs after a `G_BotGatherHome` pass that gave AImove. Where a live structure's collision
-circle covers a captain's `home_widget`, it searches again from the home with the zero-collision marker of
-`G_BotSetCaptainHome`. Structures block that search by their circles; with a Farm's 72 the native search gives
-retail's cells for both moved cases above. `t_ai_home_widget_shift.c` covers the move, the stay after removal, and
-units without a building. Native's `CreateUnit` puts that Farm at (-384,-128), off the widget, so on the real map the
-target still stays at the home (#1310).
+Native: `G_BotMoveWidgets` runs after a pass that gathered the units at home (`G_BotArmyGoOn`, and `G_BotGatherHome` for a
+script without a home army). Where a live structure's collision circle covers a captain's `home_widget`, it searches again
+from the home with the zero-collision marker of `G_BotSetCaptainHome`. Structures block that search by their circles; with
+a Farm's 72 the native search gives retail's cells for both moved cases above. `t_ai_home_widget_shift.c` covers the move,
+the stay after removal, and units without a building. Native's `CreateUnit` puts that Farm at (-384,-128), off the widget,
+so on the real map the target still stays at the home (#1310).
 
 ### Units and their orders on the walk
 
@@ -117,10 +120,14 @@ loading can restore the same edict address and spawn time. `t_ai_worker_recycle.
 
 ### Gathering at the home
 
+This is the defence captain's order to its group once everybody is near it
+([gathering](player-ai-home-army.md#gathering)). What the probes with one or two units showed of it:
+
 - **The AI gathers its units near the home with `AImove` (851988)**, a point order to the home, on its tick at whole
   game seconds + 0.008 s: a unit made at 0.5 s got it at 1.008 s. It takes a unit once it is within one distance of
   the home: a Footman stopped 852 or 855 away got it, one 858, 861 or more away did not (`range`); a trained Footman
-  walking in got it at 25.008 s, 731 away. Each unit gets it once. On arrival the unit issues 851974 twice.
+  walking in got it at 25.008 s, 731 away. That is a group of one's 825 and the Footman's collision, 31. On arrival a unit
+  that was sent alone issues 851974 twice. Whoever comes later has everybody gathered again (`ai-home-late.j`).
 - **It takes** Sorceress, Rifleman, Knight, Gryphon Rider, Mortar Team, Water Elemental, Militia, Grunt, Paladin,
   Priest, even a Sheep; never a Peasant. A script's `stop` or `move` at creation does not keep a unit out: `AImove`
   at 0.008 s overrides the script's move.
@@ -129,8 +136,9 @@ loading can restore the same edict address and spawn time. `t_ai_worker_recycle.
   [units a script takes](player-ai-released-units.md#gathering-at-the-home)). The paused units of `take` s22, `back`
   s14 and `guard` s9 did so because they stood out of range. One paused near the home does not, nor does one whose
   guard position was removed (s10).
-- **An arrived Footman stays gathered.** Moving it 400 or 900 away at 4 s gave no further `AImove` for
-  11 s. Recycling it at 4 s instead gave a new `AImove` at 4.008 s and two more 851974 at 4.359 s.
+- **An arrived Footman that is moved 400 or 900 away** at 4 s got no further `AImove` for 11 s: the captain calls nobody
+  before he is lost, for a group of one 1056 off. Recycling it at 4 s instead gave a new `AImove` at 4.008 s and two more
+  851974 at 4.359 s.
 
 ### When an order ends
 
@@ -188,9 +196,10 @@ of it.
 | `fight` s3, guard position removed at 0.5 s | no order: it fought back as an idle unit | | |
 | `fight2` s1 to s4 (Grunt, Rifleman, attacker paused after its hit, two attackers) | the same answer at the first hit | a step away in s1 and s4 | 851974, `attack`, `AImove` |
 
-The answer comes in the instant of the hit, at 97% life, so it is no flee (#868). The step away and the re-attack are
-[#1372](https://github.com/saschb2b/open-work-work/issues/1372). A unit already home answered an enemy near the town
-with `AImove` to it (`fight` s6, 8.070 s), a defence of its own.
+The answer comes in the instant of the hit, at 97% life, so it is no flee (#868). It is the defence captain's, which takes
+whoever hits one of its units and goes for him with all of them. So is the `AImove` with which a unit already home answered
+an enemy near the town (`fight` s6, 8.070 s). The step away at 409 life and the attack after it are explained under
+[what follows a step](ai-unit-flee.md#what-follows-a-step).
 
 ### An ally's building is hit
 
@@ -209,15 +218,20 @@ three Neutral Hostile Footmen beyond it attack the Farm, 1 s into a walk scene a
 | home, D 1500 to 3000 | 11.0, 17.2, 17.3 and 3.0 s | `AImove` to the attacker on the hit's frame |
 | home, D 1500 | | `attack` where the attacker stands as they arrive, 18.5 s |
 
-- **A hit on a building is what counts.** The paused Footman was hit 2.2 s and 5.6 s into the home scenes at 1500 and
-  3000, and nobody moved.
-- **Gathered and idle units answer at any distance**, on the frame of the hit. A unit that is still walking home answers
-  on its next gathering tick instead. With the attacker about 2040 from the home it gets `attack` there. In the earlier
-  runs of #1627, with leftovers between scenes, it got `attack` at about 2360 and `AImove` home at about 2550 and 2715.
-- **The later orders on whole seconds** (`move` home, `attack` at the attacker, `move` home again) are the AI script's
-  captains, not this answer.
-- **Not explained yet:** the `AImove` toward the attacker about 2 s after a far gathering (walk 3000, and 1.74 to 2.2 s
-  in the earlier runs), [#1783](https://github.com/saschb2b/open-work-work/issues/1783).
+All of it is the [defence captain](player-ai-home-army.md)'s answer to a hit on the computer's own town, which an ally's
+building is a part of with `SetDefendPlayer`:
+
+- **A hit on a building is what counts**, or one beside something of the computer's own. The paused Footman was hit 2.2 s
+  and 5.6 s into the home scenes at 1500 and 3000, with nothing of the computer's near, and nobody moved. A creep that hit
+  him beside a Farm of the computer's drew all of them in that instant (scene 4 of `ally-defend-p4.j`, #2954).
+- **They answer at any distance**, on the frame of the hit. With the captain already in a fight with somebody who hit one
+  of them, or with the enemy in its sight, they get `attack` instead.
+- **The late answers** (walk 3000, and 1.74 to 2.2 s after a far gathering in the earlier runs of #1627) have two reasons.
+  A unit calls for help at most every 3 s, whoever hits it, and a Farm hit first by nobody the computer minds is silent for
+  so long. The captains hear only the first call between two even seconds of game time
+  ([#1783](https://github.com/saschb2b/open-work-work/issues/1783)).
+- **The orders on whole seconds** (`move` home, `attack` at the attacker, `move` home again) are the captain letting him go
+  after three looks without a hit, and taking him again at the next one.
 
 ## In the engine
 
@@ -226,11 +240,16 @@ three Neutral Hostile Footmen beyond it attack the Farm, 1 s into a walk scene a
 
 - a unit or building of a player whose `jass.controller` is `MAP_CONTROL_COMPUTER` issues `stop` and 851974 through
   `G_PublishGuardOrders` (`g_monster.c`), the creeps' call;
-- while the player's AI script runs and its defence captain has a home, a unit that is no structure and no worker
-  (`G_UnitIsWorker`, the Peon classification) joins `bot_t.homing`;
+- while the player's AI script runs, a unit that is no structure and no worker (`G_UnitIsWorker`, the Peon
+  classification) joins `bot_t.homing` and the defence captain's group (`G_BotEnlist`), unless an open guard post of its
+  type takes it (`G_BotTakePost`);
 - of those, one that does not harvest gold (`S_HarvestGathers`) and has no `artillery` or `aline` first weapon
-  publishes a target order `move` on a shared waypoint at the home widget and walks there (`order_move`, as the captains'
+  publishes a target order `move` on a shared waypoint at the captain and walks there (`order_move`, as the captains'
   other moves do: the script path refuses a `move` on a widget that is no unit).
+
+What the captain's units do from then on is in [the home army](player-ai-home-army.md#in-the-engine). The rest of this
+section is for a script that has not called both `StopGathering` and `CreateCaptains`, which every stock one does: nobody
+leads its units, and `ai/g_bot_home.c` looks after each by itself.
 
 `G_BotGatherHome`, from `G_BotRunFrame`, drops dead units from `homing`, publishes 851974 twice for a gathered unit
 whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts each game second (`level.time % 1000
@@ -246,27 +265,16 @@ the unit publishes 851974, a point `attack` at that last place and is gathered w
 after the death, as the AI's pass runs before the units' thinkers. A script's order of another kind ends the answer
 and leaves the unit out. `t_computer_unit_walk_hit.c`.
 
-A hit on a building (`G_BotAllyHit` in `ai/g_bot_defend.c`) is answered by
-every bot that defends its owner: SetDefendPlayer on, the owner allied with it both ways, and the attacker its enemy.
-Each gathered unit, and each home unit with no order, publishes `AImove` to the attacker, moves there and enters
-`BOT_HOMING_DEFEND`. On the gathering tick, `G_BotDefendGather` gives a unit that would be gathered a point `attack`
-instead. Starting a chase sets the attacker's combat partner immediately. A Farm records the attacker only when
-hit, so the gathering checks the Farm's combat partner too. This excludes a chaser that appeared earlier in the
-unit list (`t_ally_defend_chase.c`). The attacker must still be targeting the building and stand within
-`BOT_DEFEND_GATHER_REACH` (2450) of the home. When the order ends, `G_BotDefendArrive` attacks where the attacker
-stands, once, and the unit is home again. The defence captain's own diversion (`G_BotUpdateDefendPlayer`) is
-unmeasured and still answers any attacked unit. `t_bot_ally_defend.c`.
+A hit on an ally's building reaches the captain through `G_BotTownHit` (`ai/g_bot_threat.c`), as one on the computer's own
+does: `SetDefendPlayer` on, the owner without a script and allied with the computer both ways, and the attacker its enemy.
+On a nonlethal primary hit `T_DamageInternal` dispatches the orders of all of them together before the building's own
+damage callback, as 1.29.2 did in every recording, and rechecks the participants in case a listener removed one.
+`t_bot_ally_defend.c`, `t_ally_defend_callbacks.c`.
 
-All three seated redirects in [#1783](https://github.com/saschb2b/open-work-work/issues/1783) preceded the
-Farm's damage callback. On a nonlethal primary hit, `T_DamageInternal` now dispatches the gathered defenders'
-orders together before that callback and rechecks the participants in case a listener removed one.
-`t_ally_defend_callbacks.c` checks both listener scopes and removal. This ordering does not decide which
-early hits qualify. The late attack redirected on hit one, the early attacks on hit nine.
-
-The stock Plunder Isle repeat with the near Farm reproduced the later reissue. N2 landed the first hit at
-2.820 s. At 3.008 the first defender attacked N2's (−1714,624), before N0 and N1 hit at 3.094 and 3.516.
-At 6.000 it issued 851974, `attack` and `AImove` to that same point, then `move` home. The adjacent Farm
-hits were at 5.789 and 6.211. The reissue therefore needs a separate explanation from the damage callback.
+Until [#3391](https://github.com/saschb2b/open-work-work/issues/3391) a part of its own answered for allies alone, fitted
+to these recordings: a reach of 2450 round the home, `attack` on the gathering tick and one attack on arrival. The
+captain's rules give all of that without it. The second round of orders at 6.0 s near the Farm, 851974, `attack`,
+`AImove` and `move` home, is its patience running out between two hits on the Farm, at 5.789 and 6.211 s.
 
 `G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
 homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard

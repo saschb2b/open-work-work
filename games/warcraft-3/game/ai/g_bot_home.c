@@ -5,7 +5,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "ai/bot_captain.h"
-#include "ai/bot_defend.h"
 #include "ai/bot_release.h"
 #include "ai/bot_spawn_guard.h"
 #include "core/g_event_order.h"
@@ -20,9 +19,11 @@ static botCaptain_t const *G_BotHomeCaptain(edict_t const *unit) {
 }
 
 /* The walk: a script's "move" on a widget that is no unit is refused (unit_issuetargetorder_now), so the AI's own order
- * publishes its event and walks as the captains' other moves do. */
-static void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain) {
-    edict_t *home = Waypoint_addShared(&captain->home_widget);
+ * publishes its event and walks as the captains' other moves do. The widget is the defence captain itself, and one that it
+ * leads walks to where it is, out in the field too (ai-home-army.j, scene 12). */
+void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain) {
+    bool const led = G_BotCaptainLeads(G_BotCaptainBot(captain), BOT_CAPTAIN_DEFENSE, unit);
+    edict_t *home = Waypoint_addShared(led ? &captain->at : &captain->home_widget);
     G_PublishIssuedTargetOrder(unit, G_OrderId("move"), home, unit->s.player, "move");
     order_move(unit, home);
 }
@@ -44,21 +45,30 @@ static botHoming_t *G_BotHoming(edict_t const *unit, botHomingState_t state) {
     return NULL;
 }
 
-/* The attack captain has the unit now: nothing walks it back or gathers it at the defence captain's home any more, which
- * would pull it out of the wave. It stays the army's (G_BotArmyUnit). BZ_COMPAT_GUESS: 1.29.2 was not asked about a unit
- * that AddAssault takes on its walk home. */
-void G_BotHomeTaken(edict_t const *unit) {
+/* The same in any state. */
+botHoming_t *G_BotHomingOf(edict_t const *unit) {
     FOR_EACH_ARRAY(botHoming_t, it, level.bots[unit->s.player].homing)
-        if (it->unit == unit && it->spawn_time == unit->spawn_time) it->state = BOT_HOMING_HOME, it->foe = NULL;
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) return it;
+    return NULL;
+}
+
+/* The attack captain has the unit now: nothing walks it back or gathers it at the defence captain's home any more, which
+ * would pull it out of the wave. BZ_COMPAT_GUESS: 1.29.2 was not asked about a unit that AddAssault takes on its walk
+ * home. */
+void G_BotHomeTaken(edict_t const *unit) {
+    botHoming_t *it = G_BotHomingOf(unit);
+    if (it) it->state = BOT_HOMING_HOME, it->foe = NULL;
 }
 
 /* A hit on the walk home (#1006). 1.29.2's Footman answered its first hit at once with a point attack where its
  * attacker stood (probe `fight` s1 and s2, 2.172 s and 2.125 s); one whose guard position was removed answered as any
- * idle unit does, with no order (s3). The engine's walking unit took the hit and walked on. */
+ * idle unit does, with no order (s3). The engine's walking unit took the hit and walked on. The defence captain answers for
+ * those it leads, with all of them (G_BotCaptainHit). */
 void G_BotHomeHit(edict_t *unit, edict_t *attacker) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
     botHoming_t *it;
     if (!captain || !attacker || !(attacker->svflags & SVF_MONSTER) || !S_SpellIsEnemy(unit, attacker) ||
+        G_BotCaptainLeads(&level.bots[unit->s.player], BOT_CAPTAIN_DEFENSE, unit) ||
         !unit->currentmove || unit->currentmove->proc != CAbilityMove || !unit->goalentity ||
         Vector2_distance(&unit->goalentity->s.origin2, &captain->home_widget) > 1.0f ||
         !G_BotHoming(unit, BOT_HOMING_OUT) || !unit_issueorder(unit, "attack", &attacker->s.origin2) ||
@@ -67,7 +77,7 @@ void G_BotHomeHit(edict_t *unit, edict_t *attacker) {
     it->foe_at = attacker->s.origin2;
 }
 
-static botHoming_t *G_BotTrackHome(edict_t *unit) {
+botHoming_t *G_BotTrackHome(edict_t *unit) {
     bot_t *bot = &level.bots[unit->s.player];
     botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
     if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
@@ -105,10 +115,11 @@ void G_BotWakeGuard(edict_t *unit) {
         G_BotTrackHome(unit)->state = BOT_HOMING_GATHERED;
 }
 
-static bool G_BotOwnStep(botHoming_t const *it) {
+/* Whether the unit steps back from a blow: its last order is still that step's. */
+bool G_BotOwnStep(botHoming_t const *it) {
     vec2_t point;
     return it && it->state == BOT_HOMING_STEP && G_GetIssuedOrderId(it->unit) == G_OrderId("move") &&
-        G_GetIssuedOrderPoint(it->unit, &point) && point.x == it->flee_point.x && point.y == it->flee_point.y;
+        G_GetIssuedOrderPoint(it->unit, &point) && point.x == it->own_point.x && point.y == it->own_point.y;
 }
 
 static void G_BotArrived(edict_t *unit) {
@@ -162,11 +173,9 @@ static void G_BotMoveEnded(edict_t *unit) {
     botHoming_t *flight = client ? G_BotHoming(unit, BOT_HOMING_STEP) : NULL;
     bool const step = G_BotOwnStep(flight);
     if (!step && !G_BotBlockedPoint(unit)) return;
-    if (G_BotHomeCaptain(unit)) {
-        bot_t const *bot = &level.bots[unit->s.player];
-        FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
-            if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT) return;
-    }
+    /* The end of a captain's order to one at home is G_BotArmyArrive's to tell. */
+    if (G_BotHomeCaptain(unit) && (G_BotHoming(unit, BOT_HOMING_OUT) || G_BotHoming(unit, BOT_HOMING_LED) ||
+        (G_BotHoming(unit, BOT_HOMING_GATHERED) && G_BotCaptainLeads(&level.bots[unit->s.player], BOT_CAPTAIN_DEFENSE, unit)))) return;
     /* #2188. A disarmed Hero takes the step but never attacks back to spawn. Keep the step
      * identifiable until here so even a blocked destination cannot start the generic return. */
     if (step && G_BotSpawnGuard(unit) && !G_UnitIsHero(unit)) flight->state = BOT_HOMING_OUT;
@@ -227,8 +236,8 @@ static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
  * a target that is no unit, except a building, a unit that harvests (1.29.2 sent its Peasant and Militia harvesting
  * instead) and artillery (its Mortar Team, Catapult, Meat Wagon and Glaive Thrower went nowhere; its Siege Engine and
  * Flying Machine walked, so the weapon type decides, not the siege attack). Every unit but a worker joins the AI's
- * gathering, the Militia and the Mortar Team that did not walk too. A new worker takes its job around those orders
- * instead (G_BotNewWorkerJob, #1191). */
+ * gathering, the Militia and the Mortar Team that did not walk too, and the defence captain's group (#3391), unless an
+ * empty guard post takes it. A new worker takes its job around those orders instead (G_BotNewWorkerJob, #1191). */
 static bool G_BotNewWorkerJob(edict_t *unit, edict_t **job);
 static void G_BotWorkerOrders(edict_t *unit, edict_t *job);
 void G_BotSendHome(edict_t *unit) {
@@ -240,9 +249,12 @@ void G_BotSendHome(edict_t *unit) {
     if (G_UnitIsStructure(unit) || !G_BotNewWorkerJob(unit, &job)) G_PublishGuardOrders(unit);
     else G_BotWorkerOrders(unit, job);
     if (G_BotSpawnGuard(unit)) unit->orders->creep_guard_origin = unit->s.origin2;
-    if (!level.bots[unit->s.player].vm || G_UnitIsStructure(unit)) return;
+    if (!level.bots[unit->s.player].vm || G_UnitIsStructure(unit) || G_BotTakePost(unit)) return;
     /* A computer without a home leads its new units too: TownThreatened tells them from the town (#2908). */
-    if (!G_UnitIsWorker(unit)) G_BotTrackHome(unit);
+    if (!G_UnitIsWorker(unit)) {
+        G_BotTrackHome(unit);
+        G_BotEnlist(unit);
+    }
     if (!(captain = G_BotHomeCaptain(unit))) return;
     weapon = unit->unit_state->attack1.weapon;
     if (S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) || weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
@@ -270,7 +282,7 @@ bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
     G_BotDropHome(unit);
     botHoming_t *it = G_BotTrackHome(unit);
     it->state = BOT_HOMING_STEP;
-    it->flee_point = point;
+    it->own_point = point;
     return true;
 }
 
@@ -406,7 +418,8 @@ void G_BotRemoveHome(edict_t *unit) {
 
 /* RecycleGuardPosition starts a fresh walk even after arrival. A removed guard skips the first stop.
  * The Footman lowers Defend before taking the new guard position, even when it was already down: then the order's
- * event comes alone, since a script's "undefend" on it is refused (#3199). */
+ * event comes alone, since a script's "undefend" on it is refused (#3199). The unit is a new one to its computer: 1.29.2
+ * releases it first, so no captain has it, and the one at home takes it anew (0xab5f80). */
 void G_BotRecycleHome(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || G_UnitIsStructure(unit)) return;
     if (G_UnitIsWorker(unit)) {
@@ -414,6 +427,7 @@ void G_BotRecycleHome(edict_t *unit) {
         return;
     }
     G_BotSetGuardRemoved(unit, false);
+    G_BotLeaveCaptains(unit);
     if (!G_BotHomeCaptain(unit)) return;
     if (G_BotDropHome(unit)) unit_issueimmediateorder(unit, "stop");
     if (S_UnitAbilityForOrder(unit, "undefend", true) && !unit_issueimmediateorder(unit, "undefend"))
@@ -426,8 +440,8 @@ void G_BotRecycleHome(edict_t *unit) {
  * the free cell the placement search finds from the home once units were gathered beside the Farm: (-336,-272) for a
  * Farm at (-320,-192) on the home (-320,-224), (-272,-176) for one at (-320,-256) with a Footman stopped at
  * (-302,-135). The widget stays there when the Farm goes. A building covers the widget by its collision circle,
- * as it blocks the search. */
-static void G_BotMoveWidgets(bot_t *bot) {
+ * as it blocks the search. A defence captain that rests there goes along. */
+void G_BotMoveWidgets(bot_t *bot) {
     edict_t marker = MAKE(edict_t, .svflags = SVF_MONSTER);
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
         botCaptain_t *captain = &bot->captains[i];
@@ -435,7 +449,10 @@ static void G_BotMoveWidgets(bot_t *bot) {
         if (!captain->home_valid) continue;
         FILTER_EDICTS(ent, ent->inuse && G_UnitIsStructure(ent) && !M_IsDead(ent) &&
             Vector2_distance(&ent->s.origin2, &captain->home_widget) < ent->collision) covered = true;
-        if (covered) G_FindUnitUnstuckPosition(&marker, &captain->home, &captain->home_widget);
+        if (!covered) continue;
+        bool const rests = i == BOT_CAPTAIN_DEFENSE && Vector2_distance(&captain->at, &captain->home_widget) < 1.0f;
+        G_FindUnitUnstuckPosition(&marker, &captain->home, &captain->home_widget);
+        if (rests) captain->at = captain->home_widget;
     }
 }
 
@@ -495,34 +512,38 @@ static bool G_BotInGatherRange(edict_t const *unit, botCaptain_t const *captain)
  * home, whatever their orders: it overrode a script's move. Nobody does while one of them is hidden or out of
  * BOT_GATHER_RANGE. Fix (#2139): the others were gathered around a unit that a script had hidden or sent away, and a
  * paused unit held them back at the home too: in the scenes that rule came from it stood far away (take s22, back s14,
- * guard s9). A paused unit in range gets the order once it is free. */
+ * guard s9). A paused unit in range gets the order once it is free.
+ * Those the defence captain leads take all their orders from it (#3391, g_bot_captain_stray.c, g_bot_home_army.c). The
+ * gathering here is for a script that has not called both StopGathering and CreateCaptains, as every stock one does. */
 void G_BotGatherHome(bot_t *bot) {
-    botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_DEFENSE];
+    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_DEFENSE];
     uint32_t const aimove = G_OrderId("AImove");
     uint32_t kept = 0;
     bool held = false, gathered = false;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
-        if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
-        if (it->state == BOT_HOMING_FIGHT || it->state == BOT_HOMING_STEP) G_BotHomeFight(it, captain);
-        if (it->state == BOT_HOMING_DEFEND) G_BotDefendArrive(it);
+        if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit) || unit->s.player != bot - level.bots) continue;
+        botCaptain_t *leader = G_BotCaptainOf(unit);
+        bool const led = leader == captain;
+        if (leader && it->state == BOT_HOMING_STEP) G_BotStepEnded(leader, it);
+        else if (led) G_BotArmyArrive(captain, it);
+        else if (it->state == BOT_HOMING_FIGHT || it->state == BOT_HOMING_STEP) G_BotHomeFight(it, captain);
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
-        if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
-        if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
+        if (!led && it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
+        if (!led && it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
             G_BotArrived(unit);
             it->state = BOT_HOMING_HOME;
         }
-        held |= it->state == BOT_HOMING_OUT &&
+        held |= !led && it->state == BOT_HOMING_OUT &&
             (G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN) || !G_BotInGatherRange(unit, captain));
         bot->homing[kept++] = *it;
     }
     ARRAY_COUNT(bot->homing) = kept;
-    if (level.time % 1000 >= FRAMETIME || !captain->home_valid) return;
+    if (held || level.time % 1000 >= FRAMETIME || !captain->home_valid) return;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         if (it->state != BOT_HOMING_OUT || !G_BotInGatherRange(it->unit, captain) ||
+            G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, it->unit) ||
             G_UnitHasFlag(it->unit, UNIT_FLAG_PAUSED) || G_UnitHasFlag(it->unit, UNIT_FLAG_SCRIPT_HIDDEN)) continue;
-        /* An ally's building is under attack nearby (#1627): its Footmen went one by one, at 3.007 and 4.007 s. */
-        if (G_BotDefendGather(bot, it, captain) || held) continue;
         G_BotGather(it, captain);
         gathered = true;
     }
