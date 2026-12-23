@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include <stddef.h>
 #include "t_utils.h"
+#include "t_aura_clock.h"
 /* Forward declarations — defined in t_slk.c, compiled together in unity build. */
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
@@ -3738,11 +3739,15 @@ TEST(wc3_combat, endurance_aura_ignores_hidden_sources_and_recipients) {
     T_FEQ(target->wait, 0.8f / 1.2f, 0.001f);
 
     source->s.renderfx |= RF_HIDDEN;
+    auras_end();
     S_UpdateHeroAuraEffects(target);
     T_EQ(S_EnduranceAuraBuff(target), 0);
     attack_melee_cooldown(target);
     T_FEQ(target->wait, 0.8f, 0.001f);
     source->s.renderfx &= ~RF_HIDDEN;
+    auras_end();
+    attack_melee_cooldown(target);
+    T_FEQ(target->wait, 0.8f / 1.2f, 0.001f);
 
     target->s.renderfx |= RF_HIDDEN;
     S_UpdateHeroAuraEffects(target);
@@ -3754,6 +3759,7 @@ TEST(wc3_combat, endurance_aura_ignores_hidden_sources_and_recipients) {
     source->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
     G_InitVisibility(source);
     source->vision->reveal_until = 0;
+    auras_end();
     attack_melee_cooldown(target);
     T_FEQ(target->wait, 0.8f, 0.001f);
 

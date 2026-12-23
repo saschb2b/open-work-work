@@ -79,7 +79,8 @@ Synthetic production-path coverage is in `games/warcraft-3/game/tests/t_spell.c`
 
 - `wc3_spell.hero_passives_use_authored_data_and_runtime_consumers` verifies authored Devotion Area/DataA affects armor and expires
   from the shared aura cache when the target leaves range.
-- `wc3_spell.auras_ignore_hidden_and_invisible_sources_and_recipients` verifies hidden, Permanent Invisible, and Shadowmelded sources/recipients are excluded from the shared Hero-aura cache.
+- `wc3_spell.auras_ignore_hidden_and_invisible_sources_and_help_invisible_recipients` verifies hidden, Permanent Invisible
+  and Shadowmelded sources give no aura and [invisible recipients get every one](aura-targets-and-overlays.md#who-gives-and-who-gets).
 - `wc3_spell.hero_aura_aliases_honor_authored_target_masks` verifies a custom Devotion alias uses its own authored Area/DataA/Targets
   Allowed instead of silently falling back to the base `AHad` row.
 - `wc3_spell.devotion_aura_percent_bonus_uses_authored_base_defense` verifies authored `Had2` percentage mode uses the recipient's raw

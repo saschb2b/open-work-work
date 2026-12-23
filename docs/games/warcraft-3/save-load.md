@@ -198,7 +198,7 @@ Version 271 (browser 131) stores whether a pending item pickup came from JASS in
 `wc3_script_order_feedback.*` walks and reloads both variants, then replaces a scripted pickup with a player order.
 
 Version 272 (browser 132) adds the two typed aura records for measured Devotion and Ancient Janggo timing
-([aura timing](aura-targets-and-overlays.md#provider-checks-for-devotion-and-the-ancient-janggo)).
+([aura timing](aura-targets-and-overlays.md#when-an-aura-helps)).
 The provider record retains its first check and contacts. The recipient record retains the active bonus,
 ability rank, source identity and expiry even after a source disappears. `edict_t.unit_flags` records which
 units `ShowUnit(false)` hid. `wc3_combat_aura_timing.*` reloads before first application and during lingering,
@@ -253,6 +253,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 (#1652). The order stores slot indices alongside the existing slots. Dropping and reacquiring an item or receiving
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
+
+Version 337 (browser 197) has [the clocks and the running help](aura-targets-and-overlays.md#when-an-aura-helps) of ten aura
+families in the pools of `timedAuraProvider_t` and `timedAuraRecipient_t`, not of two (#3123). A carrier's record keeps
+three clocks per family; a unit's keeps what each family gives it until when, and the last sixteen sources that found it
+in reach. Regressions: `wc3_combat_aura_timing.save_preserves_first_application_and_recipient_expiry`,
+`wc3_aura_families.a_save_keeps_every_clock_and_every_help`.
 
 Version 336 (browser 196) has, after the lifecycle pools, the model and the
 [attachment point](effect-attachment-points.md) of every special effect as texts, in the order of the edicts

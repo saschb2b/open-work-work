@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "t_aura_clock.h"
 
 edict_t *alloc_test_unit(uint32_t, float, float);
 void reset_entities(void);
