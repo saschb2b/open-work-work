@@ -33,19 +33,25 @@ static int hbr_image(cstring_t name) { return name && *name; }
 static int hbr_font(cstring_t name, uint32_t size) { return (void)size, name && *name; }
 static void hbr_unicast(edict_t *ent) { (void)ent; }
 
+/* The number belongs to its button, which is written before it. */
 static void hbr_write(pfWriteType_t type, void const *value) {
     uiFrame_t const *frame = value;
+    static uint32_t button, button_row;
     if (type != PF_UIFRAME || !frame) return;
+    if (frame->flags.type == FT_TEXT && frame->parent == button) {
+        hbr_places[button_row].number = true;
+        return;
+    }
     float const y = -(float)frame->points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE;
-    int32_t const row = (int32_t)((y - 0.0265f + 0.0001f) / HBR_STRIDE);
+    int32_t const row = (int32_t)((y - 0.02625f + 0.0001f) / HBR_STRIDE);
     if (row < 0 || row >= HBR_HEROES) return;
     hbrPlace_t *place = &hbr_places[row];
     if (frame->flags.type == FT_COMMANDBUTTON && frame->flagsvalue & UIFLAG_GAMEPAD_STATUS_ICON) {
+        button = frame->number, button_row = row;
         place->button = true;
         if (frame->onclick) sscanf(frame->onclick, "herobutton %u", &place->hero);
     }
     if (frame->flags.type == FT_SIMPLESTATUSBAR) place->bars = true;
-    if (frame->flags.type == FT_TEXT) place->number = true;
 }
 
 static void hbr_draw(void) {

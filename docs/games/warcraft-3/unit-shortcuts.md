@@ -190,18 +190,17 @@ No `entityState_t` or `playerState_t` network fields are added.
 `games/warcraft-3/game/hud/hud_shortcuts.c` owns the shortcut frame geometry.
 
 - Hero buttons start at the top-left edge of the rendered world immediately below the upper menu and stack vertically.
-- The idle-worker button sits at `WC3_HUD_IDLE_WORKER_X/Y`, `0.0375` square, wholly above the console's top edge: retail 1.29.2 at 2560x1440 draws its outer edge at x 12..102 px and y 942..1031 px (2400 px per UI unit). It used to be `0.04` square at y `0.4165` and overlapped the console art. On widescreen its horizontal offset is measured from the physical left edge rather than from the centered 4:3 HUD safe area.
+- The idle-worker button and the Hero buttons are as large as a command button and start `WC3_HUD_SHORTCUT_X` from the left edge ([measured](command-card-layout.md#size-and-place-of-the-buttons)). The idle worker's stands wholly above the console's top edge. It used to be `0.04` square at y `0.4165` and overlapped the console art. On widescreen the horizontal offset is measured from the physical left edge rather than from the centered 4:3 HUD safe area.
 - The idle-worker tooltip is `GlobalStrings.fdf`'s `IDLE_PEON` over `IDLE_PEON_DESC` ("Idle Workers (F8)" / "One or
   more workers aren't earning their keep."), which a map's `war3mapSkin.txt` `[FrameDef]` may rename (Castle Fight:
   "Your Builder (F8)" / "Jump to your Builder"). It was a fixed "Select Idle Worker"
   (`wc3_idle_worker_tooltip.idle_worker_button_reads_idle_peon_strings`).
-- The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count; [Count Box](#count-box)).
-- A Hero with unspent skill points uses the same number box with a smaller digit. At zero points the box is hidden.
-- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a dark blue mana bar when the Hero has a mana pool. A dead Hero has neither.
+- The idle-worker count and a Hero's unspent skill points stand in the [count box](#count-box) of the command card's buttons. At zero points the box is hidden.
+- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a dark blue mana bar when the Hero has a mana pool. A dead Hero has neither. In 1.29.2 both are `0.038` wide and `0.003` high, at `0.0655` and `0.070` for the first Hero, with `0.001` of black on every side.
 - During an active unit-target command, a Hero icon can be clicked as a target even when that Hero is not in the current selection. The server validates it through the active game target callback; rejected targets leave targeting active. A target click does not count toward Hero select/double-click camera activation.
 - Real damage to an owned Hero refreshes a transient red pulse on that Hero shortcut. The server rebuilds the shortcut once with an absolute expiry timestamp; the client animates the tint locally until expiry, so there is no per-frame shortcut serialization.
 
-The shortcut layer emits an invisible `FT_SIMPLEFRAME` root with `UIFLAG_EXTEND_WIDESCREEN_X`. Hero buttons and their passive bars, the idle-worker button, and its count are parented to that root. The first Hero portrait starts at about (5, 34) and measures 48 px square at 1024×768. The bar backings span 51 px. The slot stride of `0.050` leaves room for both bars. On a wider display the root expands to the full UI canvas, putting the shortcuts against the physical left edge while ConsoleUI remains centered in its 4:3 safe area.
+The shortcut layer emits an invisible `FT_SIMPLEFRAME` root with `UIFLAG_EXTEND_WIDESCREEN_X`. Hero buttons and their passive bars, the idle-worker button, and its count are parented to that root. The slot stride of `0.050` leaves room for both bars. On a wider display the root expands to the full UI canvas, putting the shortcuts against the physical left edge while ConsoleUI remains centered in its 4:3 safe area.
 
 Both buttons use `FT_COMMANDBUTTON`, so they share the existing server-authored click/tooltip path rather than adding client-specific gameplay widgets.
 
@@ -209,17 +208,17 @@ Both buttons use `FT_COMMANDBUTTON`, so they share the existing server-authored 
 
 The count box is the skin's `CommandButtonNumberOverlay` (`human-button-lvls-overlay.blp`, a 32-texel gold frame with
 a dark inside) as an `FT_TEXTURE` with `UIFLAG_TEXTURE_OVERLAY`, and its digit an `FT_TEXT` with
-`UIFLAG_TEXT_OVERLAY` (`UI_WriteShortcutNumber`), so the client paints icon, box, digit in that order
+`UIFLAG_TEXT_OVERLAY` (`UI_WriteCountBox`, `hud_commands.c`), so the client paints icon, box, digit in that order
 (`SCR_LayoutDrawOverlay` paints plain textures first, then buttons and strings, then overlay textures, then overlay
 captions). Until #652 the box was a plain texture, painted under the icon, and only the bare digit showed. Set those
 flags with `|=` after the initializer: `flagsvalue` shares its low bits with `flags.type`, so `.flagsvalue = ...` in a
 designated initializer clears the frame type and the frame draws nothing.
 
-Command buttons and inventory items use the same box through `UI_WriteCountBox` (`hud_commands.c`): a shop's stock, an
-item's charges, Hero Skills' unspent points and a learn button's level. 1.29.2 draws it there with gold lines 14 x 13
+Every button has the same box: a Hero's unspent points, the idle workers, a shop's stock, an item's charges, Hero
+Skills' points and a learn button's level. 1.29.2 draws it with gold lines 14 x 13
 pixels apart at 1024x768, which makes the 32-texel art `0.016` square, flush with the icon's bottom-right corner, its
-digit centred and grey at 0 (#2941, [how a ware looks](shop-looks.md#how-a-ware-looks)). Charges and levels used to
-be bare digits and the stock box was `0.0135`.
+digit of size 9 centred and grey at 0 (#2941, [how a ware looks](shop-looks.md#how-a-ware-looks)). Charges and levels used
+to be bare digits, and the boxes of the stock and of the idle workers were `0.0135`.
 
 Measured in 1.29.2: a probe map gave player 1 a level 3 Paladin that had learned three skills (0 points) and a level
 4 Archmage that had learned one (3 points), read with `GetHeroLevel` and `GetHeroSkillPoints`. The Archmage's button

@@ -155,7 +155,7 @@ static void tv_hero(edict_t *unit, float y) {
     cstring_t const art = G_UnitArtPath(unit, unit->class_id);
     if (art && *art) {
         portrait.tex.index = GI_ImageIndex(&gi, art);
-        UI_SetFrameRect(&portrait, 0.13f, y, 0.03f, 0.03f);
+        UI_SetFrameRect(&portrait, 0.131f, y + 0.001f, 0.028f, 0.028f);
         UI_WriteProxyFrame(&portrait, NULL, 0);
     }
     snprintf(text, sizeof(text), "Lv %u   %d HP   %d MP", MAX(1u, unit->unit_state->hero.level),

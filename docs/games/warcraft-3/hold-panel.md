@@ -38,7 +38,8 @@ Engines and two Footmen.
 | 10, 11 | two rows of 5 | 398, 650 |
 
 - A socket (`CargoBackdrop`) shows 42×52 pixels. They lie 49 apart across and 58 down, round (516.5,704). The texture has
-  a clear rim, so its frame is larger. The icon shows 36×36 pixels, which is 0.925 of its button's frame.
+  a clear rim, so its frame is larger. The icon fills its button, 0.02875 of the canvas and 37 pixels here
+  ([the other buttons](command-card-layout.md#size-and-place-of-the-buttons)).
 - An odd seventh, ninth or eleventh seat has no socket. A Zeppelin of seven with seven Footmen aboard shows six. Ours does
   the same, so in such a map the last passenger cannot be let out by a click.
 - The unit's icon stands in the first of its seats with its life under it. The other seats show its dark icon

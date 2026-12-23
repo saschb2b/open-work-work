@@ -26,6 +26,32 @@ applies it to every card: the unit card (`G_BuildCard`, `hud/card_order.c`), the
 [hero abilities](hero-abilities.md#skill-menu)), where Cancel's cell counts as taken first. It returns the count of
 buttons left, packed at the front in card order.
 
+## Size and place of the buttons
+
+Measured in 1.29.2 at 1600x1200, where a pixel is 0.0005 of the canvas, by fitting each icon's texture to the picture;
+the error is under a tenth of a pixel ([#2948](https://github.com/saschb2b/open-work-work/issues/2948),
+[#3353](https://github.com/saschb2b/open-work-work/issues/3353)). At 1024x768 a unit of the canvas is 1280 pixels.
+
+| | Size | First one, top left | To the next |
+|---|---|---|---|
+| Command button | 0.038 | 0.618125, 0.469 | 0.043625 across, 0.043 down |
+| Item, and the filler of a slot the unit does not have | 0.03125 | 0.51625, 0.488125 | 0.04 across, 0.038125 down |
+| Hero button | 0.038 | 0.00375, 0.02625 | |
+| Idle worker button | 0.038 | 0.00375, 0.392 | |
+
+- The picture fills its button. Under the held mouse button it shrinks to 0.96, round the same middle, on the card and in
+  the slots alike.
+- The number box is 0.016 on all four, with digits of size 9.
+
+Ours drew a picture of 0.0361 in a button of 0.039, 2 to 3 pixels too high at 1024x768, and shrank it to 0.875.
+`games/warcraft-3/common/ui_command_grid.h` has the card's numbers, `hud/hud_inventory_grid.c` the slots' and
+`hud/hud_shortcuts.c` the two at the left edge. The scene:
+
+```bash
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-card-grid.j \
+  tools/parity/probes/input-card-grid-1600.txt --size 1600x1200 --timeout 240
+```
+
 ## Card order
 
 Which button goes first decides what a full card drops (#3239). In 1.29.2 one order holds for every card of a game:
@@ -228,6 +254,18 @@ order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 
 Not measured: two abilities of one unit that share an order, and an item that is walked to its target. Ours frames the
 ability asked first, and Move.
+
+### Several units
+
+With several units selected the card belongs to
+[the active one](selection-and-control.md#which-unit-is-active-as-the-selection-changes) and frames what any unit of its
+type does. Two Footmen of which one holds have Stop and Hold Position framed (`tools/parity/probes/input-ally-panel.j`,
+stage 25). Two Peasants of which one is inside a mine have Gather and Stop (`input-mine-select.j`, stage 2).
+
+Ours asked the active unit alone ([#3330](https://github.com/saschb2b/open-work-work/issues/3330)), and the client framed
+Move or Attack by the first selected unit it knows, whatever its type. `G_LightGroupButtons` now says it all for more than
+one selected unit, and a unit's change from one ability's move to another's redraws the card (`unit_setmove`). Tests:
+`wc3_active_group.*`.
 
 ### The look of the frame
 

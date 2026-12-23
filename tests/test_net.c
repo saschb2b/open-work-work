@@ -87,7 +87,6 @@ void test_client_stubs_clear_cvars(void);
 extern uint32_t test_fow_upload_calls;
 extern uint32_t test_cursor_draw_calls;
 extern uint32_t test_client_realtime, test_cursor_time;
-extern color32_t test_cursor_tint;
 extern drawCursor_t test_cursor_presented;
 extern char test_forwarded_command[128];
 extern uint32_t test_menu_return_requests;
@@ -742,10 +741,9 @@ TEST(client_screen, cursor_uses_presentation_clock) {
     scr_initialized = false;
 }
 
-/* Authored cursors use the same recipient-relative hover relationship as the
- * retail relationship palette: enemies red, neutral/passive yellow, friendly
- * targets green; no hover restores the original artwork. */
-TEST(client_screen, cursor_tint_follows_wc3_hover_relationship) {
+/* The game's renderer is told the recipient-relative relation of what lies under the pointer (it draws enemies red,
+ * neutral and passive units yellow, friendly ones green), and nothing without a hover. */
+TEST(client_screen, cursor_says_the_relation_of_what_it_hovers) {
     test_client_stubs_init(); test_client_stubs_clear_cvars();
     cls.state = ca_active; cls.key_dest = key_game; scr_initialized = true;
     test_client_stubs_set_cvar("r_hud", "0");
@@ -760,34 +758,33 @@ TEST(client_screen, cursor_tint_follows_wc3_hover_relationship) {
     };
     SCR_UpdateScreen(16);
     T_EQ(test_cursor_draw_calls, 1);
-    T_EQ(test_cursor_tint.r, 255);
-    T_EQ(test_cursor_tint.g, 0);
-    T_EQ(test_cursor_tint.b, 0);
-    T_EQ(test_cursor_tint.a, 255);
+    T_ASSERT(test_cursor_presented.hover && test_cursor_presented.hostile && !test_cursor_presented.friendly);
 
     cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_NEUTRAL;
     SCR_UpdateScreen(16);
     T_EQ(test_cursor_draw_calls, 2);
-    T_EQ(test_cursor_tint.r, 255);
-    T_EQ(test_cursor_tint.g, 255);
-    T_EQ(test_cursor_tint.b, 0);
-    T_EQ(test_cursor_tint.a, 255);
+    T_ASSERT(test_cursor_presented.hover && !test_cursor_presented.hostile && !test_cursor_presented.friendly);
 
     /* Invulnerable units keep a name with neither bar flag. */
     cl.ents[7].current.flags = EF_HOSTILE;
     SCR_UpdateScreen(16);
     T_EQ(test_cursor_draw_calls, 3);
-    T_EQ(test_cursor_tint.r, 255);
-    T_EQ(test_cursor_tint.g, 0);
-    T_EQ(test_cursor_tint.b, 0);
+    T_ASSERT(test_cursor_presented.hover && test_cursor_presented.hostile && !test_cursor_presented.friendly);
+
+    /* A mine and an item look different to an aimed order, and Gather is told apart (#3091). */
+    cl.ents[7].current.flags = EF_UNIT | EF_RESOURCE_SOURCE;
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_SCENERY;
+    SCR_UpdateScreen(16);
+    T_ASSERT(test_cursor_presented.source && !test_cursor_presented.loose && test_cursor_presented.scenery);
+    cl.ents[7].current.flags = EF_NEUTRAL;
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = 0;
+    SCR_UpdateScreen(16);
+    T_ASSERT(test_cursor_presented.loose && !test_cursor_presented.source && !test_cursor_presented.scenery);
 
     cl.hover_entity = 0;
     SCR_UpdateScreen(16);
-    T_EQ(test_cursor_draw_calls, 4);
-    T_EQ(test_cursor_tint.r, 255);
-    T_EQ(test_cursor_tint.g, 255);
-    T_EQ(test_cursor_tint.b, 255);
-    T_EQ(test_cursor_tint.a, 255);
+    T_EQ(test_cursor_draw_calls, 6);
+    T_ASSERT(!test_cursor_presented.hover && !test_cursor_presented.hostile && !test_cursor_presented.friendly);
     scr_initialized = false;
 }
 
@@ -808,13 +805,11 @@ TEST(client_screen, cursor_is_green_over_a_shared_control_ally) {
         .model = 1, .name = 1, .player = 3, .flags = EF_HOVER_HEALTH, .stats = { [ENT_HEALTH] = 255 },
     };
     SCR_UpdateScreen(16);
-    T_EQ(test_cursor_tint.r, 0); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
     T_ASSERT(test_cursor_presented.friendly && !test_cursor_presented.hostile);
 
     /* A passive ally without shared control carries EF_NEUTRAL: yellow, not friendly. */
     cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_NEUTRAL;
     SCR_UpdateScreen(16);
-    T_EQ(test_cursor_tint.r, 255); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
     T_ASSERT(!test_cursor_presented.friendly && !test_cursor_presented.hostile);
 
     cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_HOSTILE;

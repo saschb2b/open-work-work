@@ -503,8 +503,7 @@ drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect) {
                 .valign = frame->Font.Justification.Vertical);
 }
 
-/* `halign` is the frame's own justification except where a control owns the text's alignment (edit boxes). */
-static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFontJustificationH_t halign) {
+static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
     drawText_t dt;
 
@@ -518,12 +517,7 @@ static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFo
     if (!dt.font) {
         return;
     }
-    dt.halign = halign;
     renderer->DrawText(&dt);
-}
-
-static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
-    UI_DrawTextAligned(frame, rect, frame->Font.Justification.Horizontal);
 }
 
 static void UI_DrawHighlightFrame(frameDef_t const *frame, rect_t const *rect);
@@ -726,9 +720,8 @@ BZ_HOST_HIDDEN void UI_WireFrameTypeFunctions(frameDef_t *frame) {
     }
 }
 
-bool UI_EditHasFocus(frameDef_t const *frame) {
-    return active_edit && active_edit == frame;
-}
+/* NULL asks whether any edit box has it. */
+bool UI_EditHasFocus(frameDef_t const *frame) { return active_edit && (!frame || active_edit == frame); }
 
 cstring_t UI_EditValue(frameDef_t const *frame) {
     return UI_EditText(frame);
@@ -892,9 +885,8 @@ static void UI_DrawButtonHighlight(frameDef_t const *frame) {
         return;
     }
     rect = UI_LayoutRect(frame);
-    if (!rect || !(frame->ui_flags & UIFLAG_HOVERED)) {
-        return;
-    }
+    /* An icon has no words to turn white where Tab stops, so 1.29.2 lights it as under the mouse. */
+    if (!rect || !(frame->ui_flags & UIFLAG_HOVERED || (frame->Type == FT_GLUEBUTTON && UI_HasTabFocus(frame)))) return;
 
     highlight = UI_ButtonMouseOverHighlight(frame);
     UI_DrawHighlightFrame(highlight, rect);

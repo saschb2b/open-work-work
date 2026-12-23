@@ -12,6 +12,7 @@
 #include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_hold.h"
+#include "hud_ally_panel.h"
 #include "hud_widget.h"
 #include "player/widget_selection.h"
 #include "upkeep_notice.h"
@@ -1287,10 +1288,12 @@ static void WriteFoodStatusFrame(edict_t const *ent, uint32_t row, uint32_t *use
  * info-panel-gold.j): one damage block per attack InfoPanelAttacks lists (slots), in its order, so a unit whose only
  * attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block; gold top left; armor
  * below them, or top left without either; a building's food and a caster's rank beside a single attack, else beside
- * the armor. A Hero's attributes fill the right column, so a Hero shows one attack and no food or gold. */
-static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *weapons,
+ * the armor. A Hero's attributes fill the right column, so a Hero shows one attack and no food or gold; an ally's
+ * resources fill it over the ally's building (hud_ally_panel.c). */
+static void WriteSelectedUnitStatusFrames(edict_t *ent, gameClient_t const *viewer,
                                           uint32_t const slots[2], uint32_t count, bool is_hero) {
     char value[64];
+    UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
     uint32_t const gold = panel_gold(ent);
@@ -1340,6 +1343,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     UI_WriteFrame(&hud.armor);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconArmor, &hud.armor);
     WriteCasterRankStatusFrame(ent, beside_row, &used);
+    if (!used && HUD_WriteAllyResources(ent, viewer)) used = 3u;
     if (ent->data.UnitBalance->foodMade > 0 && G_UnitIsStructure(ent)) WriteFoodStatusFrame(ent, beside_row, &used);
     if (gold) WriteGoldStatusFrame(gold, shown > 0, &used);
 
@@ -1382,10 +1386,14 @@ static void WriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
     bar->Ubertip = old_ubertip;
 }
 
-#ifdef BZ_TESTS
-void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
-    WriteHeroLevelBar(bar, ent);
+/* 1.29.2 shows the experience of a Hero the player may command; over another's stands "Level 3 Paladin" alone (#2947,
+ * input-ally-panel.j). Ours filled the bar for everyone. What an observer sees is not measured: it keeps the bar. */
+static bool HeroLevelBarShown(edict_t const *ent, gameClient_t *viewer) {
+    return viewer && G_UnitIsHero(ent) && ent->unit_state && (viewer->ps.stats[PLAYERSTATE_OBSERVER] || G_UnitCanControl(viewer, ent));
 }
+
+#ifdef BZ_TESTS
+void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent) { WriteHeroLevelBar(bar, ent); }
 #endif
 
 static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_hero, gameClient_t *viewer) {
@@ -1393,9 +1401,6 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
     frameDef_t *unit_action_label;
     heroabilitystatus_t const *timed_status = NULL;
     cstring_t timed_label = NULL;
-    cstring_t unit_name;
-    cstring_t class_format;
-    bool old_hero_hidden;
 
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     /* SimpleInfoPanel.fdf supplies a building-action placeholder on this
@@ -1408,7 +1413,6 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         UI_SetHidden(unit_action_label, true);
     }
     UI_SetText(hud.simple.SimpleNameValue, "%s", display_name ? display_name : "");
-    unit_name = G_UnitDisplayName(ent);
 
     /* UI_SendInfoPanel guarantees single-selection. Most timed statuses remain
      * owner-only; Hex is visible on the affected unit's selected panel too. */
@@ -1443,17 +1447,12 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         hud.simple.SimpleProgressIndicator->Stat = UI_STAT_SELECTION_TIMED_STATUS;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, false);
     } else {
-        if (is_hero) {
-            class_format = UI_GetString("INFOPANEL_LEVEL_CLASS");
-            snprintf(class_text, sizeof(class_text), class_format,
-                     (unsigned)MAX(1u, ent->unit_state->hero.level), unit_name);
-            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
-            UI_SetHidden(hud.simple.SimpleClassValue, false);
-        } else {
-            HUD_UnitClassLine(ent, class_text, sizeof(class_text));
-            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
-            UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
-        }
+        if (is_hero)
+            snprintf(class_text, sizeof(class_text), UI_GetString("INFOPANEL_LEVEL_CLASS"),
+                     (unsigned)MAX(1u, ent->unit_state->hero.level), G_UnitDisplayName(ent));
+        else HUD_UnitClassLine(ent, class_text, sizeof(class_text));
+        UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
+        UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
         hud.simple.SimpleProgressIndicator->Stat = 0;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, true);
     }
@@ -1467,17 +1466,12 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
                 (unsigned)hud.simple.SimpleClassValue->hidden);
     }
 
-    old_hero_hidden = hud.simple.SimpleHeroLevelBar->hidden;
     UI_SetHidden(hud.simple.SimpleHeroLevelBar, true);
     UI_WriteFrame(&hud.bottom);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelUnitDetail, &hud.bottom);
-    UI_SetHidden(hud.simple.SimpleHeroLevelBar, old_hero_hidden);
-
-    if (is_hero) {
+    if (HeroLevelBarShown(ent, viewer)) {
         UI_SetHidden(hud.simple.SimpleHeroLevelBar, false);
         WriteHeroLevelBar(hud.simple.SimpleHeroLevelBar, ent);
-    } else {
-        UI_SetHidden(hud.simple.SimpleHeroLevelBar, true);
     }
 }
 
@@ -1502,7 +1496,6 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
 
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     UnitBalance_t const *balance = ent->data.UnitBalance;
-    UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
     bool const is_hero = G_UnitIsHero(ent); // a custom Hero may have no attribute points at all (#2870)
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
@@ -1528,7 +1521,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
         UI_WriteFrameWithChildren(hud.unit.InfoPanelUnitDetail, &hud.bottom);
     }
 
-    WriteSelectedUnitStatusFrames(ent, weapons, slots, count, is_hero);
+    WriteSelectedUnitStatusFrames(ent, viewer, slots, count, is_hero);
 }
 
 #define WC3_MULTISELECT_CLASSIC_CAPACITY 12 // units; the original 6x2 icon grid, larger selections need the 8x3 compact grid
@@ -1606,10 +1599,12 @@ static int32_t group_types_key(edict_t * *selected, uint32_t count) {
     return (int32_t)key;
 }
 
-/* The same of a single unit: a Hero's experience, else the gold its panel shows. Fix (#3306): the gold was written once,
- * when the unit was selected; in 1.29.2 it counts down with the mine. */
-static int32_t single_panel_key(edict_t *unit) {
-    return (int32_t)(G_UnitIsHero(unit) && unit->unit_state ? unit->unit_state->hero.xp : panel_gold(unit));
+/* The same of a single unit: a Hero's experience, or its level (below 0) without the bar, else the gold and the ally's
+ * resources its panel shows. Fix (#3306): the gold was written once; in 1.29.2 it counts down with the mine. */
+static int32_t single_panel_key(edict_t *unit, gameClient_t *viewer) {
+    unitState_t const *state = unit->unit_state;
+    if (G_UnitIsHero(unit) && state) return HeroLevelBarShown(unit, viewer) ? (int32_t)state->hero.xp : -1 - (int32_t)state->hero.level;
+    return (int32_t)(panel_gold(unit) + HUD_AllyResourcesKey(unit, viewer));
 }
 
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
@@ -1618,7 +1613,7 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
         ent->client->infopanel.entity = selected[0]->s.number;
         HUD_HoldChanged(ent->client, selected[0]);
         ent->client->infopanel.count = 0;
-        ent->client->infopanel.xp = single_panel_key(selected[0]);
+        ent->client->infopanel.xp = single_panel_key(selected[0], ent->client);
     } else {
         ent->client->infopanel.entity = 0;
         /* HP/mana no longer drive the live portrait bars. Reuse hp as the
@@ -2205,7 +2200,7 @@ void G_RefreshInfoPanel(edict_t *ent) {
     /* HP/mana/timed-status progress are live player-state bindings, so changing
      * their values must not force LAYER_INFOPANEL/FDF reserialization every frame. */
     if (selected[0]->s.number == ent->client->infopanel.entity &&
-        single_panel_key(selected[0]) == ent->client->infopanel.xp &&
+        single_panel_key(selected[0], ent->client) == ent->client->infopanel.xp &&
         !HUD_HoldChanged(ent->client, selected[0])) {
         return;
     }

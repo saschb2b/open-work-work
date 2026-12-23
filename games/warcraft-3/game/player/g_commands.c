@@ -15,6 +15,7 @@
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
 #include "player/selectable.h"
+#include "player/selection_focus.h"
 #include "skills/rally_click.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
@@ -373,7 +374,6 @@ edict_t *G_GetMainControllableUnit(gameClient_t *client) {
 
 void G_SelectEntity(gameClient_t *client, edict_t *ent) {
     bool had_selection = false;
-    uint32_t const *focus;
 
     /* Corpses remain networked while their death/decay presentation runs, but
      * they are no longer valid gameplay selection targets. */
@@ -388,15 +388,8 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
         if (++count >= limit) return;
     }
     ent->selected |= G_ClientViewBit(client); /* the selection of the machine acting (g_views.c) */
-    /* The subgroup's lowest handle acts for it (casts a Unique Cast spell, shows its card), as in 1.29.2 whatever the
-     * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
-     * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
-     * exact unit (G_FocusSelectedUnit) until the selection grows. */
     if (!had_selection) G_DropSelectedWidget(client);
-    focus = G_SelectionFocusSlot(client);
-    if (!had_selection || (focus && *focus > ent->s.number && *focus < globals.num_edicts &&
-                           globals.edicts[*focus].class_id == ent->class_id))
-        G_FocusSelectedUnit(client, ent);
+    G_FocusAddedUnit(client, ent);
 }
 
 void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
@@ -1003,20 +996,13 @@ CLIENTCOMMAND(Select) {
             uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) |
                                    (box ? SELECT_BOX : 0) | (same_type ? SELECT_SAME_TYPE : 0);
             bool const repeat_group = same_type && (flags & SELECT_ADD);
+            edict_t *const kept = (flags & SELECT_ADD) && ncand == 1 ? G_GetMainSelectedUnit(client) : NULL;
             nnext = G_SelectRules(client, cand, ncand, flags, next);
             FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
             FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
-            edict_t *ordered[1];
-
-            /* Warsmash chooses the first unit after its priority/level/rawcode
-             * sort as the primary selection.  Use the same unit for default
-             * focus and the initial selection acknowledgement. */
-            if (G_GetOrderedSelectedUnits(client, ordered, sizeof(ordered) / sizeof(ordered[0]))) {
-                G_FocusSelectedUnit(client, ordered[0]);
-                voice = ordered[0];
-            } else {
-                voice = NULL;
-            }
+            /* The panel's first unit answers, also when a Shift-click leaves another one active; which one does in
+             * 1.29.2 then is not measured. */
+            voice = G_FocusNewSelection(client, kept, cand[0]);
             if (G_UnitCanControl(client, voice))
                 G_QueueSelectionSound(voice, G_SelectionMembershipUnchanged(client, old_selection, old_count) ? false : true);
             else if (voice && voice->s.player == PLAYER_NEUTRAL_PASSIVE)

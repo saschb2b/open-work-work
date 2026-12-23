@@ -5,6 +5,7 @@
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "../skills/s_skills.h"
+#include "common/ui_command_grid.h"
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -4462,14 +4463,12 @@ static void shared_capture_write(pfWriteType_t type, void const *value) {
 }
 
 /* Captured button authored at command-card cell (x, y); the fixture gives
- * every command the same art, so the cell is the identity.  Mirrors the
- * UI_WriteCommandButtonFrame grid origin and pitch. */
+ * every command the same art, so the cell is the identity. */
 static int shared_button_for_cell(uint8_t x, uint8_t y) {
-    float const fx = 0.6175f + (float)x * 0.0434f;
-    float const fy = 0.4660f + (float)y * 0.0440f;
+    vec2_t const pos = UI_CommandPosition(x, y);
     float const eps = 1.5f / UI_FRAMEPOINT_SCALE; /* int16 quantization */
     FOR_LOOP(i, shared_button_count)
-        if (fabsf(shared_button_x[i] - fx) < eps && fabsf(shared_button_y[i] - fy) < eps) return (int)i;
+        if (fabsf(shared_button_x[i] - pos.x) < eps && fabsf(shared_button_y[i] - pos.y) < eps) return (int)i;
     return -1;
 }
 
@@ -4799,13 +4798,12 @@ TEST(wc3_building, command_button_geometry_matches_warcraft_grid) {
 
     UI_WriteCommandButtonFrame(&button);
 
+    /* 1.29.2 at 1600x1200 has this picture 76 pixels square at 1498, 1110 (tools/parity/probes/input-card-grid.j). */
     T_ASSERT(building_command_frame_seen);
-    T_FEQ((float)building_command_frame.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE,
-          0.7477f, 0.0001f);
-    T_FEQ(-(float)building_command_frame.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE,
-          0.5540f, 0.0001f);
-    T_FEQ(building_command_frame.size.width, 0.039f, 0.0001f);
-    T_FEQ(building_command_frame.size.height, 0.039f, 0.0001f);
+    T_FEQ((float)building_command_frame.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.7490f, 0.0001f);
+    T_FEQ(-(float)building_command_frame.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.5550f, 0.0001f);
+    T_FEQ(building_command_frame.size.width, 0.038f, 0.0001f);
+    T_FEQ(building_command_frame.size.height, 0.038f, 0.0001f);
 
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;

@@ -9,6 +9,7 @@
 #include "g_local.h"
 #include "g_tournament.h"
 #include "player/player_state.h"
+#include "player/selection_focus.h"
 #include "player/shortcuts.h"
 #include "skills/s_skills.h"
 #include "units/corpse_decay.h"
@@ -200,16 +201,14 @@ static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_
                            G_UnitCanBeSelected(client, units[i])) able[nable++] = units[i];
     if (!nable) return false;
 
+    edict_t *const kept = additive && nable == 1 ? G_GetMainSelectedUnit(client) : NULL;
     bit = G_ClientViewBit(client); /* the selection of the machine that pressed it (g_views.c) */
     if (additive) nnext = G_SelectRules(client, able, nable, SELECT_ADD, next);
     else FOR_LOOP(i, nable) next[nnext++] = able[i];
     FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) G_DeselectEntity(client, ent);
     FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
-    if (nnext) {
-        edict_t *ordered[1];
-        if (G_GetOrderedSelectedUnits(client, ordered, 1)) G_FocusSelectedUnit(client, ordered[0]);
-        if (G_IsEntitySelected(client, able[0])) G_QueueSelectionSound(able[0], true);
-    }
+    G_FocusNewSelection(client, kept, able[0]);
+    if (G_IsEntitySelected(client, able[0])) G_QueueSelectionSound(able[0], true);
     G_SyncClientSelection(client);
     return true;
 }
