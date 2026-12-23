@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
 #include "../skills/s_hit_clock.h"
+#include "../skills/s_immolation.h"
 
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);

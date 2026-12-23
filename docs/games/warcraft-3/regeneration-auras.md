@@ -73,6 +73,9 @@ a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579)
   a unit created, moved in, or in reach at the first check. A unit already in reach at full
   life and hurt later waits for the next fourth point (foh1: up to 2 s).
 - An instance runs out its 4 s at full life and out of reach.
+- `PauseUnit` stops the time of the instances a unit holds, and the sources go on giving new ones. They pile up: a unit
+  paused from 3 s to 7 s at a Fountain read 313, 330, 347, 368, 393, 423, 456, 490, 524, 557, 574 each second
+  (`held-ticks.j`, #3236). Ours let them run out.
 - A row without a `BuffID` (`ACnr`, `ANre`) stacks: a resting hurt unit holds two instances, so a
   Fountain of Health restores 2% of maximum life per second after its first 2 s, 3% while a
   contact instance overlaps. Two fountains' instances add (foh7: 4 at once).

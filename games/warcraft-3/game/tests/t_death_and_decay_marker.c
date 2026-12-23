@@ -128,14 +128,17 @@ TEST(wc3_death_and_decay_marker, reload_keeps_overlapping_casts_independent_unti
         T_NOT_NULL(unit_findstatussource(foot, DECAY_BUFF, first_thinker));
         T_NOT_NULL(unit_findstatussource(foot, DECAY_BUFF, second_thinker));
         T_FEQ(foot->health.value, 2000.0f, .01f);
+        /* Of two casts 1.29.2 lets the first one alone hurt a unit until it ends (pulse-stack.j, #3202). */
         channel_test_ticks(10);
-        T_FEQ(foot->health.value, 1840.0f, .01f);
+        T_FEQ(foot->health.value, 1920.0f, .01f);
 
         unit_die(first, foot);
         T_EQ(G_UnitStatusLevel(first, DECAY_BUFF), 0);
         death_and_decay_think(first_thinker);
         T_NULL(unit_findstatussource(foot, DECAY_BUFF, first_thinker));
         T_NOT_NULL(unit_findstatussource(foot, DECAY_BUFF, second_thinker));
+        channel_test_ticks(10);
+        T_FEQ(foot->health.value, 1840.0f, .01f);
 
         level.time = second_thinker->spawn_time;
         death_and_decay_think(second_thinker);

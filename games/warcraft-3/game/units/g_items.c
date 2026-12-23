@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "script/handle_ids.h"
 #include "skills/s_skills.h"
+#include "skills/s_immolation.h"
 #include "jass/jass.h"
 #include "units/inventory_size.h"
 #include "units/script_order.h"
@@ -263,6 +264,7 @@ static uint32_t G_InventoryRequiredUpgrade(uint32_t ability_id) {
  * player-tech table chooses whether that ability is unlocked. */
 void G_RefreshInventoryAfterTechChange(gameClient_t const *owner, uint32_t techid) {
     if (!owner || !techid || !globals.edicts) return;
+    S_RelightFires(owner->ps.number); /* any research does (#3216, fire-return.j) */
     if (techid != MAKEFOURCC('R','h','p','m') &&
         techid != MAKEFOURCC('R','o','p','m') &&
         techid != MAKEFOURCC('R','e','p','m') &&

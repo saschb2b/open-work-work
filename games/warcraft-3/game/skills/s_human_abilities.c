@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_heal_buff.h"
 #include "units/unit_model.h"
 
 #define HUMAN_AUTOCAST_RADIUS 900.0f // world units; fallback acquisition radius when the spell range is zero
@@ -365,7 +366,10 @@ static bool heal_validate(edict_t *caster, spellTarget_t st, abilityitem_t const
 }
 
 static void heal_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    S_SpellHeal(st.entity, S_SpellData(spell->code, S_SpellLevel(caster, spell->code), 1));
+    uint32_t const rank = S_SpellLevel(caster, spell->code);
+    S_SpellHeal(st.entity, S_SpellData(spell->code, rank, 1));
+    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','h','e','a')) /* the creeps' Heal (Anhe) leaves none */
+        S_LeaveHealBuff(st.entity, &MAKE(healBuff_t, .caster = caster, .code = spell->code, .rank = rank, .secs = HEAL_BUFF_SECS));
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, st.entity, NULL, true);
 }
 

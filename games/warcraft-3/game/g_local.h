@@ -2570,6 +2570,7 @@ typedef struct {
     uint32_t arrow_cast; /* the arrow ability a target order's swing casts (s_arrow_cast.c), 0 when none is begun */
     uint32_t arrow_launched; /* nonzero once that swing reached its damage point and fired SPELL_EFFECT */
     uint32_t arrow_order; /* the order the hero held at that swing; ended at FINISH while it still holds (#1457) */
+    uint32_t stance_until; /* ms; the end of the Defend or Magic Defense a hit put up (s_ai_stance.c), 0 for none */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
@@ -2652,6 +2653,8 @@ typedef enum {
     UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
     UNIT_FLAG_SCRIPT_HIDDEN = 1u << 17, /* ShowUnit(false), separate from other uses of RF_HIDDEN */
     UNIT_FLAG_SCRIPT_CLIP = 1u << 18, /* a standing unit shows a script's clip (units/script_clip.c) */
+    UNIT_FLAG_FIRE_OUT = 1u << 19, /* a script put its permanent Immolation out (skills/s_immolation.c) */
+    UNIT_FLAG_CLOAK_OUT = 1u << 20, /* the same for its Cloak of Flames */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -2672,7 +2675,7 @@ struct edict_s {
     uint32_t class_id;
     uint32_t variation;
     uint32_t summon_ability; /* creating ability identity for summoned units and owned visual effects */
-    uint32_t phoenix_fire_next_ms; /* Apxf next automatic attack; save-safe game clock */
+    uint32_t phoenix_fire_next_ms[MAX_ITEM_ABILITIES]; /* next shot of each Apxf of its own, by their place; ms */
     uint32_t phoenix_hatch_ms; /* Aphx egg rebirth deadline; zero if not a rebirth egg */
     uint32_t phoenix_owner_spawn_time; /* AHpx caster incarnation for recast; survives egg rebirth */
     uint32_t status_effect_code; /* presentation-only ownership identity; saved so removal can find effects after load */
@@ -3290,6 +3293,7 @@ struct level_locals {
     bool started;
     bool scriptsConfigured;
     bool scriptsStarted;
+    bool fires_out; /* some unit may have UNIT_FLAG_FIRE_OUT or UNIT_FLAG_CLOAK_OUT (S_RelightFires) */
     bool cinematic_debug_result_window; /* per-map debug latch for result-window tracing */
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
@@ -3939,12 +3943,9 @@ void unit_removestatus(edict_t *, heroabilitystatus_t *, status_remove_reason_t)
 void unit_removestatus_deferred(edict_t *, heroabilitystatus_t *, status_remove_reason_t);
 void unit_status_enabletargetart(edict_t *, heroabilitystatus_t *, cstring_t attach_point);
 bool unit_status_can_dispel(heroabilitystatus_t const *);
-void unit_removebuffs(edict_t *, bool remove_positive, bool remove_negative,
-                      bool magic, bool physical, bool timed_life, bool aura, bool auto_dispel);
 /* Magical dispels reject explicitly physical-only statuses; legacy unclassified buffs retain compatibility. */
 bool unit_status_can_magic_dispel(heroabilitystatus_t const *);
-/* g_buff_side.c: the side (WC3_STATUS_BUFF_POSITIVE/_NEGATIVE, or 0) its producer set, else the buff's. */
-uint32_t unit_status_side(heroabilitystatus_t const *);
+uint32_t unit_status_side(heroabilitystatus_t const *); /* the side its producer set, else its buff's, or 0 */
 bool unit_status_can_steal(heroabilitystatus_t const *);
 heroabilitystatus_t *unit_findstatus(edict_t *, uint32_t);
 heroabilitystatus_t *unit_findstatussource(edict_t *, uint32_t, edict_t const *);

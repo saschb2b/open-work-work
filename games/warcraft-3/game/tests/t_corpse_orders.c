@@ -249,6 +249,32 @@ TEST(wc3_corpse_orders, loadcorpse_walks_into_range_under_its_order) {
     mwc_end(&fix);
 }
 
+static gameCommandButton_t mwc_card_button(mwcFix_t *fix, cstring_t code) {
+    gameCommandButton_t button = { 0 };
+    T_ASSERT(G_BuildCommandButton(fix->wagon, code, false, 0, &button));
+    return button;
+}
+
+/* #3277: 1.29.2 frames Get Corpse, not Move, on the walk its button starts and during the cast (input-corpse-buttons.j,
+ * shots s5 and s1c). */
+TEST(wc3_corpse_orders, the_button_is_lit_on_the_walk_and_in_the_cast) {
+    mwcFix_t fix;
+    mwc_begin_at(&fix, 700.0f, 0.0f);
+    T_ASSERT(!mwc_card_button(&fix, "Amel").engaged);
+    T_ASSERT(mwc_button(&fix, MWC_AMEL));
+    bool cast = false;
+    for (int i = 0; i < 80 && MWC_NOW(&fix); i++) {
+        T_ASSERT(mwc_card_button(&fix, "Amel").engaged);
+        T_ASSERT(!mwc_card_button(&fix, STR_CmdStop).engaged);
+        T_EQ(mwc_card_button(&fix, STR_CmdMove).active, UINT8_MAX); /* the client would light a walk's Move by it */
+        mwc_run(&fix, 1);
+        cast |= strstr(fix.log, "c0") != NULL;
+    }
+    T_ASSERT(cast && S_CorpseCargoIsStored(fix.corpse[0]));
+    T_ASSERT(!mwc_card_button(&fix, "Amel").engaged);
+    mwc_end(&fix);
+}
+
 TEST(wc3_corpse_orders, the_wagon_turns_to_the_corpse_before_it_begins) {
     mwcFix_t fix;
     mwc_begin_at(&fix, -100.0f, 0.0f);

@@ -9,6 +9,8 @@
 #include "t_utils.h"
 #include "../units/script_order.h"
 
+void CM_ProcessPathJobs(uint32_t work_budget);
+
 #define SSA(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define SSA_GAP 300.0f    // world units; the widget from the caster, inside every Rng1 below
 #define SSA_FAR 900.0f    // world units; a widget the caster has to walk to
@@ -16,9 +18,9 @@
 
 /* Stock-shaped rows: the targs, range and data 1.29.2's AbilityData has for them, without cost or cooldown. */
 static char const ssa_abilities[] =
-    "ID;PWXL;N;E\nB;X10;Y20;D0\n"
+    "ID;PWXL;N;E\nB;X11;Y25;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
-    "C;X7;K\"DataA1\"\nC;X8;K\"BuffID1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataD1\"\n"
+    "C;X7;K\"DataA1\"\nC;X8;K\"BuffID1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataD1\"\nC;X11;K\"UnitID1\"\n"
     "C;X1;Y2;K\"AHfs\"\nC;X2;K\"AHfs\"\nC;X3;K1\nC;X4;K\"ground,enemy,neutral,friend,structure,self,tree,debris\"\n"
     "C;X5;K500\nC;X6;K200\nC;X7;K15\nC;X9;K0.33\nC;X10;K1\n"
     "C;X1;Y3;K\"AOsh\"\nC;X2;K\"AOsh\"\nC;X3;K1\nC;X4;K\"ground,structure,enemy,neutral\"\nC;X5;K500\nC;X6;K125\n"
@@ -46,6 +48,13 @@ static char const ssa_abilities[] =
     "C;X1;Y19;K\"AUcs\"\nC;X2;K\"AUcs\"\nC;X3;K1\nC;X4;K\"ground,air\"\nC;X5;K500\nC;X6;K100\nC;X7;K75\n"
     "C;X1;Y20;K\"ACfd\"\nC;X2;K\"ANfd\"\nC;X3;K1\nC;X4;K\"air,ground,nonhero,structure,ancient,nonancient\"\nC;X5;K500\n"
     "C;X7;K0.25\nC;X9;K1\n"
+    "C;X1;Y21;K\"ANrc\"\nC;X2;K\"ANrc\"\nC;X3;K1\nC;X4;K\"_\"\nC;X5;K1000\nC;X6;K900\nC;X7;K\"ANin\"\nC;X9;K2\n"
+    "C;X1;Y22;K\"Ashs\"\nC;X2;K\"Ashs\"\nC;X3;K1\nC;X4;K\"air,ground,enemy,neutral\"\nC;X5;K800\nC;X8;K\"Bshs\"\n"
+    "C;X1;Y23;K\"Arpl\"\nC;X2;K\"Arpl\"\nC;X3;K1\nC;X4;K\"ground,air,friend,self,organic,vuln,invu\"\nC;X5;K250\n"
+    "C;X6;K700\nC;X7;K10\nC;X8;K\"Brpl\"\n"
+    "C;X1;Y24;K\"Arpm\"\nC;X2;K\"Arpm\"\nC;X3;K1\nC;X4;K\"ground,air,friend,self,organic,vuln,invu\"\nC;X5;K250\n"
+    "C;X6;K700\nC;X8;K\"Brpm\"\nC;X9;K3\n"
+    "C;X1;Y25;K\"ACfr\"\nC;X2;K\"AEfn\"\nC;X3;K1\nC;X4;K\"tree\"\nC;X5;K800\nC;X6;K200\nC;X7;K3\nC;X11;K\"efon\"\n"
     "E\n";
 static char const ssa_profile[] =
     "[AHfs]\nOrder=flamestrike\n[AOsh]\nOrder=shockwave\n[AHhb]\nOrder=holybolt\n[ANdc]\nOrder=darkconversion\n"
@@ -53,7 +62,7 @@ static char const ssa_profile[] =
     "[Arpb]\nOrder=replenish\nOrderon=replenishon\n[Alam]\nOrder=sacrifice\n"
     "[Avng]\nOrder=Vengeance\nOrderon=Vengeanceon\n[ACbf]\nOrder=breathoffire\n[ANdo]\nOrder=doom\n"
     "[ACls]\nOrder=lightningshield\n[AEbl]\nOrder=blink\n[Asdg]\nOrder=selfdestruct\n"
-    "[AUcs]\nOrder=carrionswarm\n";
+    "[AUcs]\nOrder=carrionswarm\n[Arpl]\nOrder=replenishlife\n[Arpm]\nOrder=replenishmana\n[ACfr]\nOrder=forceofnature\n";
 
 static UnitData_t const ssa_human = { .race = "human", .castPoint = 0.4f, .castBackSwing = 0.5f };
 static UnitData_t const ssa_quick = { .race = "human" }, ssa_commoner = { .race = "commoner" };
@@ -298,12 +307,17 @@ TEST(wc3_script_spell_aims, the_side_is_the_lists) {
 
 /* Breath of Frost answers "breathoffrost", not the "breathoffire" its profile names; at a unit it breathes at the unit's
  * place, a point order, as its cone does (#3095). Finger of Death, whose profiles name no order, answers "fingerofdeath"
- * (finger-of-death.j, #3177). The Acolyte refuses the "sacrifice" its profile names (its own is "requestsacrifice",
- * #3075), and the Avatar's Vengeance takes no script order in any form. */
+ * (finger-of-death.j, #3177), at a unit of its own side and at itself too. The Acolyte refuses the "sacrifice" its profile
+ * names (its own is "requestsacrifice", #3075), and the Avatar's Vengeance takes no script order in any form. Rain of
+ * Chaos and the Wand of Shadowsight, whose profiles name none either, answer their own name (order-names.j, #3261). */
 TEST(wc3_script_spell_aims, orders_1_29_2_binds_otherwise) {
     UnitAbilities_t const lists[] = { { .abilList = "Alam" }, { .abilList = "Avng" } };
     cstring_t const orders[] = { "sacrifice", "Vengeance" };
     T_EQ(ssa_case("ACfd", "fingerofdeath", SSA_FOE, NULL), 't');
+    T_EQ(ssa_case("ACfd", "fingerofdeath", 0, NULL), 't');
+    T_EQ(ssa_self_case("ACfd", "fingerofdeath"), 't');
+    T_EQ(ssa_case("ANrc", "rainofchaos", SSA_FOE, NULL), 'p');
+    T_EQ(ssa_case("Ashs", "shadowsight", SSA_FOE, NULL), 't');
     T_EQ(ssa_case("ACbf", "breathoffrost", SSA_FOE, NULL), 'p');
     T_EQ(ssa_case("ACbf", "breathoffire", SSA_FOE, NULL), '-');
     FOR_LOOP(i, 2) {
@@ -329,6 +343,72 @@ TEST(wc3_script_spell_aims, frenzy_and_replenish_take_no_target) {
         else T_ASSERT(unit_findstatus(w.caster, SSA('B', 'f', 'z', 'y')) != NULL);
         ssa_end(&w);
     }
+}
+
+/* The three Replenish spells take effect inside their order, whatever the caster's cast point, and hold its backswing
+ * (spell-order-targets.j row 32, heal-steps.j). They waited out the cast point. */
+TEST(wc3_script_spell_aims, replenish_takes_effect_inside_its_order) {
+    UnitAbilities_t const lists[] = { { .abilList = "Arpb" }, { .abilList = "Arpl" }, { .abilList = "Arpm" } };
+    cstring_t const orders[] = { "replenish", "replenishlife", "replenishmana" };
+    FOR_LOOP(i, 3) {
+        ssaWorld_t w = ssa_begin(&lists[i], 0, SSA_GAP);
+        uint32_t const from = level.events.write;
+        T_ASSERT(G_ScriptImmediateOrder(w.caster, G_OrderId(orders[i])));
+        T_ASSERT(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_EFFECT, from) != UINT32_MAX);
+        T_EQ(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_FINISH, from), UINT32_MAX);
+        T_EQ(G_GetCurrentOrderId(w.caster), G_OrderId(orders[i]));
+        FOR_LOOP(f, 6) level.time += FRAMETIME, level.framenum++, G_RunEntities();
+        T_ASSERT(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_FINISH, from) != UINT32_MAX);
+        ssa_end(&w);
+    }
+}
+
+/* Force of Nature at a place without a tree: 1.29.2 answers true and raises the point order, CHANNEL, FINISH and ENDCAST
+ * inside the call, no CAST and no EFFECT, and no order is left (point-order-unit.j round 22). It was refused. */
+TEST(wc3_script_spell_aims, force_of_nature_without_a_tree_casts_nothing) {
+    UnitAbilities_t const list = { .abilList = "ACfr" };
+    vec2_t const point = { SSA_GAP, 0.0f };
+    FOR_LOOP(i, 2) {
+        ssaWorld_t w = ssa_begin(&list, SSA_FOE, SSA_GAP);
+        uint32_t const from = level.events.write, force = G_OrderId("forceofnature");
+        float const mana = w.caster->mana.value;
+        bool held = false;
+        T_ASSERT(i ? G_ScriptPointOrder(w.caster, force, &point, &held) : G_ScriptTargetOrder(w.caster, force, w.target));
+        uint32_t const order = ssa_event(w.caster, EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, from);
+        uint32_t const chan = ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_CHANNEL, from);
+        uint32_t const done = ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_FINISH, from);
+        T_ASSERT(order < chan && chan < done && done < ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_ENDCAST, from));
+        T_ASSERT(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_ENDCAST, from) != UINT32_MAX);
+        T_EQ(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_CAST, from), UINT32_MAX);
+        T_EQ(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_EFFECT, from), UINT32_MAX);
+        T_EQ(G_GetCurrentOrderId(w.caster), 0);
+        T_FEQ(w.caster->mana.value, mana, 0.01f);
+        ssa_end(&w);
+    }
+}
+
+/* Kaboom! at a place a unit stands on: 1.29.2's Goblin gives up beside it, alive, its order over within 2.2 s of a walk
+ * of 300 (spell-order-rest.j rows 0, 1 and 8). It kept the order and stood there for good. */
+TEST(wc3_script_spell_aims, kaboom_gives_up_at_an_occupied_place) {
+    UnitAbilities_t const list = { .abilList = "Asdg" };
+    ssaWorld_t w = ssa_begin(&list, 0, SSA_GAP);
+    uint32_t const from = level.events.write, blast = G_OrderId("selfdestruct");
+    uint32_t frames = 0;
+    w.caster->collision = 32.0f, w.target->collision = 31.0f;
+    w.caster->s.model = w.target->s.model = 1; /* a unit without a model blocks nobody (IS_HOLLOW) */
+    gi.LinkEntity(w.caster), gi.LinkEntity(w.target);
+    T_EQ(ssa_order(w.caster, "selfdestruct", w.target), 'p');
+    for (; frames < 40 && G_GetCurrentOrderId(w.caster) == blast; frames++) {
+        level.time += FRAMETIME, level.framenum++;
+        G_RunEntities();
+        CM_ProcessPathJobs(65536); /* the walk round the unit needs its path */
+    }
+    T_ASSERT(frames < 30);
+    T_ASSERT(!M_IsDead(w.caster));
+    T_EQ(G_GetCurrentOrderId(w.caster), 0);
+    T_EQ(ssa_event(w.caster, EVENT_PLAYER_UNIT_SPELL_CHANNEL, from), UINT32_MAX);
+    T_ASSERT(Vector2_distance(&w.caster->s.origin2, &w.target->s.origin2) < 100.0f);
+    ssa_end(&w);
 }
 
 #endif

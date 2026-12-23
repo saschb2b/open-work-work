@@ -26,6 +26,21 @@ searched rings sized by the unit's selection circle. Trees near the unit pushed 
 - **The caster's surroundings do not matter**, only those of the point. A hero between two Farms or inside a wood
   still gets its wolves ahead.
 
+## Units a death leaves
+
+`Assp`, `Aspd`, `Aspy`, `Aspt` and `Asod` (Spawn Spiderling, Spider, Hydra, Hydra Hatchling, Skeleton) make DataA units of
+the type DataB when their carrier dies ([#3155](https://github.com/saschb2b/open-work-work/issues/3155),
+`tools/parity/probes/death-spawns.j`). Ours took them for spells that read `UnitID`, which these rows leave out, so a
+Nerubian or Hydra died and left nothing.
+
+- They come inside the kill, on the carrier's side and turned as it was. Each has its summon event at once.
+- They stand beside the body, by the free-spot search round its place with the body still in the way.
+- They are ordinary units: not summoned, without a timed life, with full life and no order.
+- `KillUnit` and any damage do it, `RemoveUnit` does not.
+
+`spawn_at_death` (`skills/s_summon.c`) answers `A_DEATH`. Still different: a carrier that was given a second such ability
+gets the added one's units first in 1.29.2, last here. Tests: `wc3_death_spawns.*`.
+
 ## Pitfalls
 
 - 1.29.2 reports 199.8 where 200 is meant: positions are cut to a quarter of a unit. Open Work Work keeps 200.

@@ -10,9 +10,9 @@
 #define LIT_CHANNEL 30u // frames; 3 s, inside Blizzard's six waves 1 s apart
 #define LIT_AFTER 50u // frames; 5 s more, past the sixth wave
 
-/* Blizzard, Mana Flare and Spell Immunity as 1.29.2's rows have them, as far as their buttons need it. */
+/* Blizzard, Mana Flare, Spell Immunity and Bladestorm as 1.29.2's rows have them, as far as their buttons need it. */
 static char const lit_rows[] =
-    "ID;PWXL;N;E\nB;X16;Y4;D0\n"
+    "ID;PWXL;N;E\nB;X16;Y5;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cast1\"\nC;X5;K\"Dur1\"\nC;X6;K\"HeroDur1\"\n"
     "C;X7;K\"Area1\"\nC;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataC1\"\nC;X11;K\"DataD1\"\nC;X12;K\"DataE1\"\n"
     "C;X13;K\"DataF1\"\nC;X14;K\"EfctID1\"\nC;X15;K\"BuffID1\"\nC;X16;K\"Rng1\"\n"
@@ -21,9 +21,11 @@ static char const lit_rows[] =
     "C;X14;K\"XHbz\"\nC;X15;K\"BHbd,BHbz\"\nC;X16;K800\n"
     "C;X1;Y3;K\"Amfl\"\nC;X2;K\"Amfl\"\nC;X3;K\"air,ground,enemy\"\nC;X4;K0\nC;X5;K30\nC;X6;K30\n"
     "C;X7;K750\nC;X15;K\"Bmfl,Bmfa\"\n"
-    "C;X1;Y4;K\"Amim\"\nC;X2;K\"Amim\"\nE\n";
+    "C;X1;Y4;K\"Amim\"\nC;X2;K\"Amim\"\n"
+    "C;X1;Y5;K\"AOww\"\nC;X2;K\"AOww\"\nC;X3;K\"ground,structure,debris,enemy,neutral\"\nC;X4;K0\nC;X5;K7\nC;X6;K7\n"
+    "C;X7;K200\nC;X8;K110\nC;X15;K\"BOww\"\nE\n";
 static char const lit_profile[] =
-    "[AHbz]\nArt=BTNBlizzard.blp\nOrder=blizzard\n"
+    "[AHbz]\nArt=BTNBlizzard.blp\nOrder=blizzard\n[AOww]\nArt=BTNWhirlwind.blp\nOrder=whirlwind\n"
     "[Amfl]\nArt=BTNManaFlare.blp\nOrder=manaflareon\nUnorder=manaflareoff\n[Amim]\nArt=PASBTNMagicImmunity.blp\n";
 
 typedef struct {
@@ -118,6 +120,37 @@ TEST(wc3_lit_action, a_channelled_spell_is_lit_to_its_end) {
     lit_run(LIT_AFTER);
     T_ASSERT(!S_SpellIsChanneling(fix.unit));
     T_ASSERT(!lit_button(fix.unit, "AHbz").engaged);
+    T_ASSERT(lit_button(fix.unit, STR_CmdStop).engaged);
+    lit_end(&fix);
+}
+
+/* Whether the unit's card has a button for `code`. */
+static bool lit_on_card(edict_t *unit, cstring_t code) {
+    gameCommandButton_t buttons[12];
+    FOR_LOOP(i, G_GetCommandButtons(unit, buttons, 12)) if (!strcmp(buttons[i].command, code)) return true;
+    return false;
+}
+
+/* #3343, tools/parity/probes/input-own-buff.j, stage 11. Ours kept the button and left Stop plain. */
+TEST(wc3_lit_action, a_bladestorm_takes_its_button_away_and_lights_stop) {
+    static UnitAbilities_t const spells = { .abilList = "" };
+    litFix_t fix;
+    lit_begin(&fix, &spells);
+    fix.unit->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','O','w','w'), .level = 1);
+    fix.unit->think = monster_think;
+    T_ASSERT(lit_on_card(fix.unit, "AOww"));
+    fix.client->commands_dirty = false;
+    T_ASSERT(unit_issueimmediateorder(fix.unit, "whirlwind"));
+    lit_run(LIT_CHANNEL);
+    T_ASSERT(S_UnitWhirls(fix.unit));
+    T_ASSERT(fix.client->commands_dirty);
+    T_ASSERT(!lit_on_card(fix.unit, "AOww"));
+    T_ASSERT(lit_on_card(fix.unit, STR_CmdStop) && lit_button(fix.unit, STR_CmdStop).engaged);
+    fix.client->commands_dirty = false;
+    lit_run(LIT_AFTER);
+    T_ASSERT(!S_UnitWhirls(fix.unit));
+    T_ASSERT(fix.client->commands_dirty);
+    T_ASSERT(lit_on_card(fix.unit, "AOww"));
     T_ASSERT(lit_button(fix.unit, STR_CmdStop).engaged);
     lit_end(&fix);
 }

@@ -24,6 +24,9 @@ static heroabilitystatus_t const *arrow_cast_status(edict_t const *self) {
     return NULL;
 }
 
+/* Whether an arrow's one shot (S_AttackArmOneShot) waits for `self`'s Attack order. */
+bool S_ArrowArmed(edict_t const *self) { return self->unit_state && arrow_cast_status(self); }
+
 /* The ability of the one shot `self` has armed, 0 when none is. */
 static uint32_t arrow_cast_armed(edict_t const *self) {
     heroabilitystatus_t const *status = arrow_cast_status(self);

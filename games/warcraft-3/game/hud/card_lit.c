@@ -29,16 +29,32 @@ void G_LightCommandButton(edict_t *ent, uint32_t code, ability_t const *ability,
         button->engaged = holds;
     else if (ability->proc == CAbilityShadowMeld || ability->proc == CAbilityShadowMeldAkama)
         button->engaged = hides;
-    /* Stop stands for the idle unit, which a channel's caster is not, though it stands. */
+    /* Stop stands for the idle unit, which a channel's caster is not, though it stands. A Blademaster in his
+     * Bladestorm is one (#3343). */
     else if (ability->proc == CAbilityStop)
         button->engaged = G_CardUnitMoves(ent) && !holds && !hides && !spell && ent->currentmove &&
-                          ent->currentmove->think == ai_stand;
+                          (ent->currentmove->think == ai_stand || S_UnitWhirlsIdly(ent));
     /* Fix (#3314): a gold trip runs by the moves of the mine's ability, which no button names, so Gather stayed plain. */
     else if (ability->proc == CAbilityHarvest)
         button->engaged = G_GetCurrentOrderId(ent) == G_OrderId("harvest");
     else button->engaged = spell && spell == code;
     /* The way to a spell's target is the spell's, though it runs by the move of Move. */
     if (spell && ability->proc == CAbilityMove) button->active = UINT8_MAX;
+}
+
+/* Fix (#3343): Bladestorm's button is off the card while the Blademaster whirls (input-own-buff.j, stage 11: 5 s into
+ * it, the cooldown reset at 2 s). Ours kept it, bright. Returns how many buttons are left. */
+uint8_t G_HideRunningSpells(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
+    uint8_t left = 0;
+    if (!S_UnitWhirls(ent)) return count;
+    FOR_LOOP(i, count) {
+        cstring_t const command = buttons[i].command;
+        abilityitem_t const item = strlen(command) == 4 ? S_AbilityItem(FS_SLKKey(command)) : MAKE(abilityitem_t, 0);
+        if (!buttons[i].research && item.ability && item.ability->proc == CAbilityWhirlwind) continue;
+        buttons[left++] = buttons[i];
+    }
+    memset(buttons + left, 0, sizeof(*buttons) * (count - left));
+    return left;
 }
 
 /* Fix (#3315): 1.29.2 darkens Wind Walk, Divine Shield, Avatar and Chemical Rage while they are on, when it takes no

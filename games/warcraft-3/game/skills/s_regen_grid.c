@@ -165,6 +165,12 @@ void S_UpdateRegenGrid(edict_t *unit) {
         }
     }
     if (!(grid = G_GetRegenGrid(unit))) return;
+    /* Fix (#3236): PauseUnit stops an instance's time as it stops every buff's, while the sources go on giving new ones.
+     * They pile up, so 1.29.2 heals a unit at a Fountain twice as fast within 2 s of its pause (held-ticks.j). */
+    FOR_LOOP(i, S_BuffTimeStands(unit) ? 2 * REGEN_GRID_STACK : 0) {
+        uint32_t *const end = &grid->inst[i / REGEN_GRID_STACK][i % REGEN_GRID_STACK].end_ms;
+        if (*end > level.time) *end += FRAMETIME;
+    }
     FOR_LOOP(i, REGEN_GRID_SEEN) {
         edict_t const *seen = grid->seen[i].number ? g_edicts + grid->seen[i].number : NULL;
         /* A freed or reused source slot never checks again under this identity. */

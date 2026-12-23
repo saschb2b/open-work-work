@@ -2282,41 +2282,6 @@ bool unit_status_can_steal(heroabilitystatus_t const *status) {
         (status->buff_flags & WC3_STATUS_BUFF_TRANSFERABLE);
 }
 
-/* JASS UnitRemoveBuffs[Ex]: operate only on explicitly classified status
- * records.  The special categories (timed life, aura ownership and automatic
- * dispel) do not yet have independent metadata: they must not be inferred from
- * an ordinary timed status or a TargetArt attachment.  Likewise, an unknown
- * polarity or resistance cannot safely satisfy a requested filter. */
-void unit_removebuffs(edict_t *ent, bool remove_positive, bool remove_negative,
-                      bool magic, bool physical, bool timed_life, bool aura, bool auto_dispel) {
-    bool changed = false;
-    uint32_t polarities = (remove_positive ? WC3_STATUS_BUFF_POSITIVE : 0) |
-                          (remove_negative ? WC3_STATUS_BUFF_NEGATIVE : 0);
-    uint32_t kinds = (magic ? WC3_STATUS_BUFF_MAGICAL : 0) |
-                     (physical ? WC3_STATUS_BUFF_PHYSICAL : 0);
-    /* The extra categories are not represented as independent status metadata.
-     * Leave them untouched rather than classifying lifetime by a generic timer
-     * or aura ownership by a target visual. TODO: category-aware metadata. */
-    (void)timed_life; (void)aura; (void)auto_dispel;
-    if (!ent || !polarities || !kinds) return;
-    FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t *status = ent->unit_state->statuses + i;
-        uint32_t polarity, kind;
-        if (!unit_status_can_dispel(status)) continue;
-        polarity = status->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE);
-        kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
-        /* Ambiguous mixed classifications are not a safe removal target. */
-        if (!polarity || !kind || (polarity & (polarity - 1)) || (kind & (kind - 1))) continue;
-        if (!(polarity & polarities) || !(kind & kinds)) continue;
-        unit_removestatus_deferred(ent, status, STATUS_REMOVE_SCRIPT);
-        changed = true;
-    }
-    if (changed) {
-        unit_refreshstatusflags(ent);
-        G_InvalidateUnitInfoPanel(ent);
-    }
-}
-
 /* A_STATUS_REMOVE owners can perform nested cleanup. Keep the original slot
  * readable for callbacks, but never enter removal for the same slot twice. */
 typedef struct status_removal_guard_s {

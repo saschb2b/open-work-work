@@ -254,6 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 334 (browser 194) has `level.fires_out`, the players with a
+[fire that a script put out](ability-and-item-effects.md#the-fires-of-immolation), and counts a lit fire's steps from its
+lighting, eight a second (#3216). An area spell's mark names the wave that left it, and an Immolation's its kind and rank
+(#3202). `phoenix_fire_next_ms` is one clock for each Phoenix Fire of a unit (#3191). `unitState_t.stance_until` is the
+end of a [stance that a hit put up](ai-spell-casting.md#stances) (#3234).
+
 Version 333 (browser 193) adds `edict_t.camp_slot`, a creep's place [in its
 camp](neutral-creep-guard.md#which-creeps-make-a-camp), whose first living creep leads it (#2139). The byte lies in what
 was padding of the raw record. An older save has 0 there for everybody. Regression:

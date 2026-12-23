@@ -10,6 +10,7 @@
  */
 #include "t_utils.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_pulse_marks.h"
 bool check_jass(cstring_t func);
 
 #define PBF_START 1000u // milliseconds; level.time at the cast

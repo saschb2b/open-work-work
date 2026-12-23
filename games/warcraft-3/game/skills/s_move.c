@@ -4235,8 +4235,15 @@ static void ai_move_walk(edict_t *ent) {
             unit_commit_step(ent, &ent->goalentity->s.origin2);
         move_finish_arrival(ent);
     } else {
+        /* Fix (#3099): Kaboom!'s walk to a place a unit stands on ends as it touches that unit. 1.29.2's Goblin gave up
+         * beside it, alive (spell-order-rest.j); ours kept its order there for good. */
+        bool const onto = S_SpellWalksOntoPoint(ent->goalentity);
+        if (onto && S_MoveTouchedOccupant(ent)) {
+            move_finish_arrival(ent);
+            return;
+        }
         /* Only a point order ends at the goal's crowd, and only a unit that gained no ground this frame asks. */
-        bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && move_goal_is_waypoint(ent->goalentity) &&
+        bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && (move_goal_is_waypoint(ent->goalentity) || onto) &&
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
             move_at_goal_crowd(ent, distance, move_distance);
         blocked = move_count_blocked(ent, distance, move_distance, crowd);

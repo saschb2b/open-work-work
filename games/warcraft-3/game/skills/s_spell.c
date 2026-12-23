@@ -1721,9 +1721,12 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
     /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
      * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited.
-     * Fix (#3079): so does Decouple. A Rider parted inside the order (couple-orders.j), ours its castpt 0.3 s later. */
-    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph || spell->proc == CAbilityDecouple) &&
-        !backswing) return 0;
+     * Fix (#3079): so does Decouple. A Rider parted inside the order (couple-orders.j), ours its castpt 0.3 s later.
+     * Fix (#3099): so do the Replenish spells (spell-order-targets.j, heal-steps.j). */
+    static abilityProc_t const at_once[] = { CAbilityHex, CAbilityPolymorph, CAbilityDecouple, CAbilityReplenish,
+                                             CAbilityReplenishLife, CAbilityReplenishMana };
+    FOR_LOOP(i, sizeof(at_once) / sizeof(at_once[0]))
+        if (spell && spell->proc == at_once[i] && !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
@@ -2492,6 +2495,14 @@ bool S_SpellIsItemApproach(edict_t *goal) {
     return cast && cast->phase == CAST_APPROACH && cast->source_item;
 }
 
+/* Does the walk to `goal` go right up to the point of its cast, as Kaboom!'s does at the ground? Others cast from their
+ * range. */
+bool S_SpellWalksOntoPoint(edict_t *goal) {
+    channel_t const *cast = goal->think == S_SpellTargetApproachThink ? G_GetChannel(goal) : NULL;
+    ability_t const *spell = cast && cast->phase == CAST_APPROACH ? S_SpellAbilityForCode(goal->class_id) : NULL;
+    return spell && spell->proc == CAbilitySelfDestruct;
+}
+
 /* Use the pending cast's rawcode so a custom Ancestral Spirit keeps its own range. */
 float S_SpellCorpseReach(edict_t *caster) {
     if (!(caster->goalentity->svflags & SVF_DEADMONSTER)) return 0;
@@ -3224,8 +3235,9 @@ bool S_AutocastAcquire(autocastPick_t const *pick) {
         /* The ability's validation accepts a unit whose buff would only be refreshed, which a player's cast may
          * do, so the nearest such unit used to be cast on again after every cooldown (a Sorceress slowing one
          * enemy ten times). BZ_COMPAT_GUESS: retail may refresh a buff about to expire; when is not known, so
-         * autocast never refreshes. */
-        if (S_SpellTargetHasOwnBuff(target, code)) continue;
+         * autocast never refreshes. Heal is no such spell: its buff outlasts its cooldown, and 1.29.2's Priest healed
+         * one Footman every 1.53 s (ac1.j, heal-buffs.j). */
+        if (item.ability->proc != CAbilityHeal && S_SpellTargetHasOwnBuff(target, code)) continue;
         if (!S_SpellAllowsTarget(code, caster, target)) continue;
         /* Filter through the ability's ordinary validation before choosing
          * the nearest candidate. A nearer unit may already carry this buff or
@@ -3262,9 +3274,11 @@ edict_t *S_UnitAttackTarget(edict_t const *unit) {
  * Peasant, her farm or an ally's Peasant, also while it walked there under an Attack order, and never one that walked
  * by, stood, held or attacked another player's or a neutral unit. Any enemy in range was slowed (issue #622). The 3 s
  * a caster made before its foes waits is its autocast scan (G_TryUnitIdleAutocast, #1247); one made beside a foe
- * already attacking slows it at once (autocast-birth-foe.j), which the 3 s wait of issue #737 refused. */
+ * already attacking slows it at once (autocast-birth-foe.j), which the 3 s wait of issue #737 refused.
+ * Fix (#3358): a paused unit attacks nobody, whatever its order says. A Druid of the Talon left a paused Footman with
+ * its attack order alone (crow-landing-autocast.j, foe-druid); ours put Faerie Fire on it. */
 bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
-    edict_t *victim = S_UnitAttackTarget(target);
+    edict_t *victim = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? NULL : S_UnitAttackTarget(target);
     (void)code;
     return victim && S_SpellIsEnemy(caster, target) && S_SharesSpells(caster, victim);
 }
@@ -3787,6 +3801,25 @@ bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     return spell_issue_unit_target(&MAKE(spellOrder_t, .caster = caster, .code = code, .unit = unit, .aimed = true));
 }
 
+/* Fix (#3099): a script's Force of Nature at a place without a tree was refused. 1.29.2 takes the order and raises
+ * CHANNEL, FINISH and ENDCAST under it, no CAST and no EFFECT, inside the call (point-order-unit.j round 22). It pays
+ * nothing here, which was not logged there. TODO: out of range it still answers false; not measured. */
+static bool spell_issue_empty(spellCast_t const *c, float range) {
+    edict_t *const caster = c->caster;
+    spellTarget_t const aim = spell_cast_aim(c);
+    if (S_SpellAbilityForCode(c->code)->proc != CAbilityForceOfNature || (!c->order && !c->order_id) ||
+        (range > 0.0f && Vector2_distance(&caster->s.origin2, c->point) > range) || !G_CutChannelForOrder(caster))
+        return false;
+    spell_publish_issued(c);
+    uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
+    S_SpellPublish(spell_event(caster, c->code, &aim), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    spell_publish_end(caster, c->code, NULL);
+    G_RunEventsNow(); /* a trigger that gave the caster another order, killed or removed it, owns it from there */
+    if (caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
+        G_GetCurrentOrderId(caster) == order) unit_stand(caster);
+    return true;
+}
+
 /* A point-target order: validate, walk into range or cast. */
 static bool spell_issue_point_target(spellOrder_t const *o) {
     edict_t *const caster = o->caster;
@@ -3813,7 +3846,7 @@ static bool spell_issue_point_target(spellOrder_t const *o) {
                .level = level, .point = point, .range = 0.0f);
     if (!spell_validate_point(&val)) return false;
     target = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
-    if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
+    if (!spell_message(caster, A_VALIDATE, &item, &target)) return spell_issue_empty(&cast, range);
 
     if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range) return spell_issue_approach(&cast);
     return spell_cast_begin(&cast);

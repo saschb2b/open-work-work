@@ -539,6 +539,7 @@ no attack of her own beside Footmen with acquisition range 0:
 | standing, holding position, or attacked by her and not hitting back | no |
 | walking past under a Move order | no |
 | attacking another player's Peasant, a hostile or a passive neutral's | no |
+| paused in its attack (`crow-landing-autocast.j`, `foe-druid`, #3358) | no; ours was, for its order went on |
 
 A Banshee's Curse and a Druid of the Talon's Faerie Fire went to the Footman attacking her Peasant and not to an
 enemy Footman holding position nearer. A Priest with Inner Fire put it on a Footman of hers fighting, and not on

@@ -7,16 +7,13 @@
  * autocast on and issued nothing. */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
 #define AB(a, b, c, d) MAKEFOURCC(a, b, c, d)
 
-edict_t *alloc_test_unit(uint32_t code, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
+extern player_t *currentplayer;
 
 /* The creeps' Heal and the Priest's as 1.29.2's AbilityData.slk has them at rank 1. */
 static char const ab_abilities[] =
@@ -89,6 +86,30 @@ TEST(wc3_autocast_birth_order, a_players_priest_issues_healon) {
     T_EQ(ab_orders(priest, from), 1u);
     T_EQ(G_GetIssuedOrderId(priest), G_OrderId("healon"));
     T_EQ(G_GetCurrentOrderId(priest), 0u);
+    ab_end(&w);
+}
+
+/* A trigger that hears it reads no current order (crow-landing-autocast.j), other than at a guard's "stop" (#3334). */
+TEST(wc3_autocast_birth_order, its_event_reads_no_current_order) {
+    abWorld_t w = ab_begin();
+    currentplayer = NULL;
+    T_ASSERT(run_test_jass(
+        "globals\n  string seen = \"\"\nendglobals\n"
+        "function ordered takes nothing returns nothing\n"
+        "  set seen = seen + OrderId2String(GetIssuedOrderId()) + I2S(GetUnitCurrentOrder(GetTriggerUnit()))\n"
+        "endfunction\n"
+        "function check takes nothing returns nothing\n"
+        "  call BJassAssert(seen == \"healon0\", seen)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger t = CreateTrigger()\n"
+        "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)\n"
+        "  call TriggerAddAction(t, function ordered)\n"
+        "endfunction\n"));
+    ab_make(AB('h', 'm', 'p', 'r'), 0, &ab_priest);
+    G_RunEventsNow();
+    jass_callbyname(level.vm, "check", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
     ab_end(&w);
 }
 

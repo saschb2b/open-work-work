@@ -205,6 +205,24 @@ TEST(wc3_regen_grid, the_mana_aura_stacks_on_the_same_grid) {
     rgd_done();
 }
 
+/* #3236, held-ticks.j: a pause stops the time of the instances but not the checks that give new ones, so they pile up. After
+ * the pause each runs out its rest. Here a paused unit at a Fountain healed as slowly as any other. */
+TEST(wc3_regen_grid, a_paused_unit_keeps_every_instance) {
+    rgd_setup();
+    rgd_source(MAKEFOURCC('h','f','o','o'), RGD_FOUNTAIN);
+    edict_t *u = rgd_unit(MAKEFOURCC('h','f','o','o'), RGD_IN);
+    u->health.value = 100.0f, u->health.max_value = 1000.0f;
+    rgd_run(3000);
+    float const free = S_RegenerationHealthAura(u);
+    G_SetUnitFlag(u, UNIT_FLAG_SCRIPT_PAUSED, true);
+    rgd_run(6500);
+    T_FEQ(S_RegenerationHealthAura(u), free + 20.0f, 0.001f); /* the checks at 4 and 6 s, and none of the old ones ended */
+    G_SetUnitFlag(u, UNIT_FLAG_SCRIPT_PAUSED, false);
+    rgd_run(11500);
+    T_FEQ(S_RegenerationHealthAura(u), 20.0f, 0.001f); /* the last two checks' again */
+    rgd_done();
+}
+
 /* Instances and who was in reach at the last check come back from a save: no contact instance after loading. */
 TEST(wc3_save, regen_grid_instances_round_trip) {
     cstring_t path = Test_TempPath("regen-grid.bin");

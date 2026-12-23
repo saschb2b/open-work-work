@@ -18,6 +18,7 @@
 #include "s_disease_cloud.h"
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
+#include "s_ai_stance.h"
 #include "attack_lost.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
@@ -876,15 +877,14 @@ static float attack_ethereal_bonus(uint32_t atk) {
     return game.constants.combatConstantsLoaded ? game.constants.etherealDamageBonus[atk] : g_stock_ethereal_bonus[atk];
 }
 
-static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
+/* attack_damage_type without its question for spell immunity. */
+static float attack_damage_open(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
     if (!attacker || !target || base <= 0.0f) return base;
     /* The receiver's shares (Elune's Grace, Defend, the shields), also when Defend returns its own Piercing arrow
      * (#1939). Fix (#3084): only Elune's Grace was here, so splash and bounces passed Defend by. */
     base = S_DamageTaken(target, atk, base);
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
     float dmg = base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
-    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
-    if (attack_type_immune(atk, target)) return 0;
     /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
@@ -893,6 +893,12 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
     /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
      * whole number. */
     return MAX(MIN(base, 1.0f), dmg * attack_armor_factor(target));
+}
+
+static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
+    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
+    bool const immune = attacker && target && base > 0.0f && attack_type_immune(atk, target);
+    return immune ? 0.0f : attack_damage_open(attacker, target, base, atk);
 }
 
 /* The class G_ScriptDamageAmount picks by a script's attack and damage type. */
@@ -1340,6 +1346,9 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
     edict_t *source = dmg->source;
     uint32_t const victim = target->serial, from = source ? source->serial : 0;
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || script_hit_immune(target, script_hit_class(dmg))) return;
+    S_AIStanceHit(target, script_attack_types[dmg->atk % SCRIPT_ATTACK_TYPES]); /* its order's triggers run */
+    if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return;
+    if (source && !attack_hit_same_unit(source, from)) source = NULL;
     float const amount = damage_target_closed(target) ? 0.0f : G_ScriptDamageAmount(target, dmg);
     if (amount > 0.0f) {
         T_DamageInternal(target, source, amount, hit, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
@@ -1549,6 +1558,20 @@ static bool attack_before_damage(edict_t *attacker, edict_t *target, abilityAlia
     return S_SlowPoisonOnHit(attacker, target) && S_OrbOnHit(attacker, target) && S_PoisonOnHit(attacker, target);
 }
 
+/* A Frost Wyrm's Freezing Breath on an enemy building that its hit took life from. */
+static void attack_freeze_building(edict_t *attacker, edict_t *target) {
+    static uint32_t const ability = MAKEFOURCC('A','f','r','z'), research = MAKEFOURCC('R','u','f','b');
+    uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    gameClient_t *owner = G_GetPlayerClientByNumber(attacker->s.player);
+    /* Afrz exists before TFT research; only researched Rufb grants its building-hit effect. */
+    if (!level || !G_UnitIsStructure(target) || !S_SpellIsEnemy(attacker, target) || !owner ||
+        G_GetPlayerTechResearchedLevel(owner, research) <= 0) return;
+    cstring_t buff = S_SpellBuffId(ability, level);
+    float const duration = S_SpellDuration(ability, level, false);
+    if (!buff || strlen(buff) < 4) buff = "Bfrz";
+    if (duration > 0.0f) S_SpellApplyTimedTargetStatus(target, ability, level, buff, duration);
+}
+
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
  * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
  * critical strike, Hardened Skin, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
@@ -1559,7 +1582,13 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
     uint32_t const attacker_serial = attacker->serial, target_serial = target->serial;
+    /* Asked before the stance: Magic Defense makes a unit immune to the blow after the one that puts it up. A Sorceress
+     * still took 5.58 from a creep's Knight in 1.29.2 (stance-on-hit.j, #3234). */
+    bool const immune = target->unit_state && attack_type_immune(hit->atk, target);
     float damage = hit->raw;
+    if (target->unit_state) S_AIStanceHit(target, hit->atk); /* its order's triggers run */
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial) ||
+        (target->unit_state && M_IsDead(target))) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     /* Swarm missiles and melee bites both keep the combined fractional impact multiplier. */
@@ -1581,10 +1610,11 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     abilityAliasRef_t breath = { 0 };
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
-     * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
+     * snapshot must not pick up a new Searing/Frost autocast mid-flight. An arrow ordered at a unit of one's own
+     * carries its bonus too (#3098, order-names.j: 15 for a Footman's 5); ours kept it off. */
     if (!hit->arrow_code) {
-        float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
-            ? S_SearingArrowDamage(attacker, damage) : damage;
+        bool const takes = !S_SpellIsFriend(attacker, target) || S_ArrowArmed(attacker);
+        float const after_searing = !S_UnitIsSilenced(attacker) && takes ? S_SearingArrowDamage(attacker, damage) : damage;
         damage = after_searing + S_ColdArrowsBonus(attacker, target, &breath);
     }
     if (!S_UnitInvulnerable(target) && !attack_before_damage(attacker, target, breath)) return;
@@ -1598,7 +1628,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     damage = S_HardenedSkinHit(target, attacker, damage * critical);
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
-    damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
+    damage = immune ? 0.0f : attack_damage_open(attacker, target, damage, hit->atk) * hit->share;
     float const mana = target->mana.value;
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
@@ -1640,21 +1670,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* A swarm member has already flown on by impact. Credit only life lost to this hit, capped at lethal. */
     locustMember_t *member = G_GetLocustMember(attacker);
     if (member) member->damage_credit += MAX(0.0f, initial_health - MAX(0.0f, target->health.value));
-    if (target->inuse && G_UnitIsStructure(target) && S_SpellIsEnemy(attacker, target) &&
-        target->health.value < initial_health) {
-        static uint32_t const ability = MAKEFOURCC('A','f','r','z');
-        static uint32_t const research = MAKEFOURCC('R','u','f','b');
-        uint32_t const level = G_UnitAbilityLevel(attacker, ability);
-        gameClient_t *owner = G_GetPlayerClientByNumber(attacker->s.player);
-        /* Afrz exists before TFT research; only researched Rufb grants its building-hit effect. */
-        if (level && owner && G_GetPlayerTechResearchedLevel(owner, research) > 0) {
-            cstring_t buff = S_SpellBuffId(ability, level);
-            float const duration = S_SpellDuration(ability, level, false);
-            if (!buff || strlen(buff) < 4) buff = "Bfrz";
-            if (duration > 0.0f)
-                S_SpellApplyTimedTargetStatus(target, ability, level, buff, duration);
-        }
-    }
+    if (target->inuse && target->health.value < initial_health) attack_freeze_building(attacker, target);
     S_CreepAttackOnHit(attacker, target);
     S_PulverizeAttack(attacker, target);
     S_HumanAttackSplash(attacker, target, damage);
@@ -2717,15 +2733,6 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
 
 void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
 
-/* Whether an arrow's one-shot (WC3_STATUS_BUFF_ONE_SHOT_ATTACK, S_AttackArmOneShot) waits for this Attack order. */
-static bool attack_one_shot_armed(edict_t const *self) {
-    FOR_LOOP(i, MAX_UNIT_STATUSES) {
-        heroabilitystatus_t const *status = self->unit_state->statuses + i;
-        if (status->level && (status->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK)) return true;
-    }
-    return false;
-}
-
 /* Fix (#1511): an Attack order on a unit, a player's or a script's, "attack" or "smart", waits a random part of
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
  * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
@@ -2809,7 +2816,7 @@ void S_AttackInterrupt(edict_t *attacker) {
 
 static void attack_react(edict_t *self, uint32_t from) {
     self->orders->react_end = from;
-    if (game.constants.reactionDelay > 0.0f && !attack_one_shot_armed(self)) {
+    if (game.constants.reactionDelay > 0.0f && !S_ArrowArmed(self)) {
         uint32_t const span = (uint32_t)(game.constants.reactionDelay * 1000.0f);
         self->orders->react_end += (uint32_t)G_Rand() % (span + 1);
     }
@@ -2883,16 +2890,17 @@ bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
 
 /* A manually targeted attack modifier arms exactly one normal Attack order;
  * mana is charged later when its ranged weapon reaches the damage point.
- * Poison Arrows (AEpa) is the same arrow in 1.29.2's data (issue #494). */
+ * Poison Arrows (AEpa) is the same arrow in 1.29.2's data (issue #494). Fix (#3098): a unit that strikes in melee takes
+ * the order too (order-names.j: a Footman's blow with the arrow's damage on it); ours refused it. The Destroyer's orb
+ * (Afak) is spent by a missile's launch and was not measured in melee, so it still asks for one. */
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
     uint32_t const base = G_AbilityCode(ability);
-    if (!attacker || !target ||
+    if (!attacker || !target || !attacker->unit_state ||
         (base != MAKEFOURCC('A','H','f','a') && base != MAKEFOURCC('A','f','a','k') &&
          base != MAKEFOURCC('A','E','p','a')) ||
-        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
-        !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return false;
+        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target)) return false;
+    weaponType_t const weapon = attacker->unit_state->attack1.weapon;
+    if (base == MAKEFOURCC('A','f','a','k') && weapon != WPN_MISSILE && weapon != WPN_MSPLASH) return false;
     return S_AttackArmOneShot(attacker, target, ability);
 }
 

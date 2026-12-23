@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_pulse_marks.h"
 #include "hud/command_card_refresh.h"
 
 /* Acpf and Aetf are reversible no-target unit morphs, not target Banish.
@@ -345,10 +346,11 @@ void lsh_think(edict_t *thinker) {
      * collision: Footmen 190 away were hit by Area 160, 204 away not), a sleeping creep is left alone and the damage
      * comes in halves every 0.5 s. The engine took centres within Area only, DataA1 once a second, and hit sleepers,
      * which woke a whole creep camp onto the caster. */
+    pulseHit_t const hit = { .source = carrier, .buff = ID_LIGHTNING_SHIELD, .rank = level, .ms = LSH_TICK_MS,
+                             .kind = PULSE_LIGHTNING_SHIELD, .damage = (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f) };
     FILTER_EDICTS(target, target != carrier && S_SpellAreaReaches(target) && !G_UnitIsSleeping(target) &&
                   Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + MAX(0.0f, target->collision))
-        S_PulseDamage(target, carrier, ID_LIGHTNING_SHIELD, PULSE_LIGHTNING_SHIELD,
-                      (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f), LSH_TICK_MS);
+        S_PulseDamage(target, &hit);
     thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 

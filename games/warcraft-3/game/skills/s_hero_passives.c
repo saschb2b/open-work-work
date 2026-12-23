@@ -1330,13 +1330,19 @@ static uint32_t attack_modifier_code(edict_t *attacker, uint32_t *rank,
     return 0;
 }
 
+/* Whether a blow with `weapon` carries an arrow. Fix (#3098): a melee blow does when an order armed it (order-names.j: a
+ * Footman's Poison Arrow dealt 15 for his 5); ours gave the bonus to missiles alone. What an autocast arrow does in
+ * melee was not measured and stays without one. */
+static bool weapon_carries_arrow(weaponType_t weapon, heroabilitystatus_t const *armed) {
+    return armed || weapon == WPN_MISSILE || weapon == WPN_MSPLASH;
+}
+
 float S_SearingArrowDamage(edict_t *attacker, float damage) {
     uint32_t code, level = 0;
     heroabilitystatus_t *manual = NULL;
-    if (!attacker || !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return damage;
+    if (!attacker || !attacker->unit_state) return damage;
     code = attack_modifier_code(attacker, &level, &manual);
+    if (!weapon_carries_arrow(attacker->unit_state->attack1.weapon, manual)) return damage;
     /* Afak is committed at projectile launch, not again when a missile hits.
      * Launch snapshots its bonus and splash profile for every victim. */
     if (level && G_AbilityCode(code) == ID_DESTROYER_ORB) return damage;
@@ -1380,8 +1386,7 @@ bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,
 
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
     return attacker && target && cold_attack_ability(ability) && G_UnitAbilityLevel(attacker, ability) &&
-        S_AttackCanTarget(attacker, target) && attacker->unit_state &&
-        attacker->unit_state->attack1.weapon == WPN_MISSILE && S_AttackArmOneShot(attacker, target, ability);
+        S_AttackCanTarget(attacker, target) && attacker->unit_state && S_AttackArmOneShot(attacker, target, ability);
 }
 
 float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *breath) {
@@ -1391,7 +1396,6 @@ float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *b
 
     if (!attacker || !target || !attacker->unit_state) return 0;
     weaponType_t const weapon = S_AttackWeapon(attacker, target)->weapon;
-    if (weapon != WPN_MISSILE && weapon != WPN_MSPLASH && weapon != WPN_ARTILLERY) return 0;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = attacker->unit_state->statuses + i;
         uint32_t const source = status->source_ability ? status->source_ability : status->code;
@@ -1403,6 +1407,7 @@ float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *b
         level = status->rank ? status->rank : status->level;
         break;
     }
+    if (!weapon_carries_arrow(weapon, manual) && weapon != WPN_ARTILLERY) return 0;
     /* TFT Frost Tower (Afra) and Frost Wyrm / Blue Dragon (Afrb) own passive
      * on-hit cold attacks with no selected autocast state. */
     if (!level) {
