@@ -567,28 +567,8 @@ nothing.
 
 ### Creep Camp Query
 
-`GetCreepCamp(min, max, flyers_ok)` searches live `PLAYER_NEUTRAL_AGGRESSIVE` creeps and returns a representative unit
-from the nearest qualifying camp. Retail-facing `common.ai` documentation defines camp power as the sum of the
-`UnitBalance.level` values of all creeps in that camp; the inclusive `min`/`max` bounds filter that total. When
-`flyers_ok` is false, a camp containing a unit whose authored movement type is `fly` is excluded. Stock helpers use
-`GetCreepCamp(0, 9, false)` for minor camps and `GetCreepCamp(10, 100, allow_air_creeps)` for major camps.
-
-`BZ_COMPAT_GUESS`: Blizzard does not expose the internal camp-membership structure or grouping radius. Open Work Work groups
-Neutral Hostile units into connected components where neighboring creeps are at most 600 world units apart, then chooses
-the qualifying component nearest the invoking AI's primary town. If no town exists, the first live owned unit supplies
-the search origin. The returned representative is the camp member nearest that origin. Keep this geometry confined to
-`G_BotGetCreepCamp` so direct retail/native capture can replace it without changing creep ownership, unit level data, or
-assault behavior.
-
-For performance, each query first collects currently live, non-building Neutral Hostile creeps in
-ascending edict-number order. Its connected-component search then visits only that compact
-candidate set rather than rescanning all unrelated entities after each discovered creep.
-An axis-aligned precheck skips exact radial distances for clearly separate creeps.
-The list is local to each query: deaths, removals, flight type and unit positions are
-observed afresh without a persistent AI cache. Membership radius, transitive grouping,
-representative choice, power, flyer filtering and tie/order behavior remain unchanged.
-The `wc3_bot.creep_camp_compaction_preserves_transitive_groups_and_live_eligibility`
-regression covers live filtering, transitive membership and changing camp state.
+`GetCreepCamp(min, max, flyers_ok)` gives the camp nearest to the attack captain on foot whose creeps' levels add up to
+`min` to `max`: [Which Creep Camp A Computer Goes For](player-ai-creep-camps.md).
 
 ### Towns Are Town Halls
 

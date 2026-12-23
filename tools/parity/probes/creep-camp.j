@@ -3,10 +3,12 @@
 // 1400 east of the middle: run it on an empty map with --stock. Scenes one after another, 2.1 s each: up to five Gnolls in a
 // row, made in the order given, all but the one at 0 with an acquisition of 100. 0.7 s later a Footman on Hold Position comes
 // up in front of the one at 0, or stands anywhere and hits it. Whatever is left of a scene is removed 0.7 s before the next
-// one, because a creep removed at the same instant still gathers the new ones.
+// one, because a creep removed at the same instant still gathers the new ones. In the last scenes a Gnoll Hut of the creeps
+// stands in for one of them (#2139).
 // Rows: how it began (seen or hit, the Footman's place) and the Gnolls' places | x for each that went for the Footman.
 // globals
 //     unit array cc_gnoll
+//     boolean array cc_hut
 //     unit cc_foe = null
 //     boolean array cc_came
 //     real array cc_x
@@ -25,13 +27,14 @@ function CC_Acquired takes nothing returns nothing
     endif
 endfunction
 
-// `x` holds places of four characters each, "+000-831".
+// `x` holds places of five characters each, "+0000-0831", with "h0831" for a hut at -831.
 function CC_Add takes boolean hit, real at, string x returns nothing
     local integer i = 0
     loop
         exitwhen i * 5 >= StringLength(x)
         set cc_x[cc_scenes * 5 + i] = S2R(SubString(x, i * 5 + 1, i * 5 + 5))
-        if SubString(x, i * 5, i * 5 + 1) == "-" then
+        set cc_hut[cc_scenes * 5 + i] = SubString(x, i * 5, i * 5 + 1) == "h"
+        if SubString(x, i * 5, i * 5 + 1) == "-" or cc_hut[cc_scenes * 5 + i] then
             set cc_x[cc_scenes * 5 + i] = -cc_x[cc_scenes * 5 + i]
         endif
         set i = i + 1
@@ -44,9 +47,14 @@ endfunction
 
 function CC_Creeps takes nothing returns nothing
     local integer i = 0
+    local integer id
     loop
         exitwhen i >= cc_count[cc_now]
-        set cc_gnoll[i] = CreateUnit(Player(PLAYER_NEUTRAL_AGGRESSIVE), 'ngno', cc_x[cc_now * 5 + i], 0.0, 0.0)
+        set id = 'ngno'
+        if cc_hut[cc_now * 5 + i] then
+            set id = 'ngnh'
+        endif
+        set cc_gnoll[i] = CreateUnit(Player(PLAYER_NEUTRAL_AGGRESSIVE), id, cc_x[cc_now * 5 + i], 0.0, 0.0)
         set cc_came[i] = false
         call SetUnitUserData(cc_gnoll[i], i)
         call TriggerRegisterUnitEvent(cc_acquire, cc_gnoll[i], EVENT_UNIT_ACQUIRED_TARGET)
@@ -81,6 +89,9 @@ function CC_Report takes nothing returns nothing
     loop
         exitwhen i >= cc_count[cc_now]
         set row = row + " " + I2S(R2I(cc_x[cc_now * 5 + i]))
+        if cc_hut[cc_now * 5 + i] then
+            set row = row + " hut"
+        endif
         if cc_came[i] then
             set came = came + "x"
         else
@@ -135,6 +146,11 @@ function CC_Scenes takes nothing returns nothing
     // 2060 and 2070 from the enemy.
     call CC_Add(true, 1260.0, "+0000-0800")
     call CC_Add(true, 1270.0, "+0000-0800")
+    // Two Gnolls 1600 apart with a hut between them, made first or last, and a hut that is hit.
+    call CC_Add(true, 450.0, "h0800+0000-1600")
+    call CC_Add(false, 450.0, "h0800+0000-1600")
+    call CC_Add(true, 450.0, "+0000-1600h0800")
+    call CC_Add(true, 450.0, "h0000-0800")
 endfunction
 
 function Probe_Start takes nothing returns nothing

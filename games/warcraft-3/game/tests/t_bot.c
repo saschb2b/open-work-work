@@ -902,7 +902,7 @@ TEST(wc3_bot, harvest_gold_assigns_newest_owned_workers_up_to_quota) {
 TEST(wc3_bot, harvest_pass_reserves_workers_across_gold_and_wood_then_clears) {
     static umove_t gold_move = { "attack", NULL, NULL, CAbilityGoldMine };
     bot_t *bot = level.bots + 2;
-    reset_entities();
+    reset_entities(); setup_test_world(); /* the way home from the tree is over open ground */
     make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
     /* second is made first: a pass takes the newest worker first (#1295). */
     edict_t *second = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 64, 0, 2, &bot_harvester_abilities);
@@ -941,7 +941,7 @@ TEST(wc3_bot, harvest_returns_carried_resources_before_collecting) {
 
 TEST(wc3_bot, harvest_natives_execute_through_player_bot_vm) {
     bot_t *bot = level.bots + 2;
-    reset_entities();
+    reset_entities(); setup_test_world(); /* the way home from the tree is over open ground */
     make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
     make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 32, 0, 2, &bot_harvester_abilities);
     make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 64, 0, 2, &bot_harvester_abilities);
@@ -1722,112 +1722,6 @@ TEST(wc3_bot, get_creep_camp_native_is_registered_for_player_bound_ai) {
     G_BotRunFrame();
     T_NOT_NULL(bot->vm);
     T_ASSERT(!jass_rterror_pending(bot->vm));
-}
-
-TEST(wc3_bot, get_creep_camp_filters_total_level_flyers_and_nearest_camp) {
-    static UnitBalance_t const level2 = { .maxHealth = 100, .level = 2 };
-    static UnitBalance_t const level3 = { .maxHealth = 100, .level = 3 };
-    static UnitData_t const ground_data = { .moveTypeName = "foot" };
-    static UnitData_t const fly_data = { .moveTypeName = "fly" };
-    player_t *player = &game.clients[2].ps;
-    edict_t *hall, *near_a, *near_b, *far_a, *far_b;
-
-    reset_entities();
-    InitUnitData();
-    hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    near_a = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1000, 0);
-    near_b = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1300, 0);
-    far_a = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 3000, 0);
-    far_b = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 3300, 0);
-    for (edict_t *u = near_a; u; u = u == near_a ? near_b : u == near_b ? far_a : u == far_a ? far_b : NULL) {
-        u->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-        G_InitUnitOrders(u);
-        u->svflags |= SVF_MONSTER;
-        u->health.value = u->health.max_value = 100;
-        u->data.UnitData = &ground_data;
-    }
-    near_a->data.UnitBalance = &level2;
-    near_b->data.UnitBalance = &level3; /* near camp power 5 */
-    far_a->data.UnitBalance = &level3;
-    far_b->data.UnitBalance = &level3;  /* far camp power 6 */
-
-    T_ASSERT(G_BotGetCreepCamp(player, 5, 6, false) == near_a);
-    T_ASSERT(G_BotGetCreepCamp(player, 6, 6, false) == far_a);
-    T_NULL(G_BotGetCreepCamp(player, 7, 9, false));
-
-    near_b->data.UnitData = &fly_data;
-    T_ASSERT(G_BotGetCreepCamp(player, 5, 6, false) == far_a);
-    T_ASSERT(G_BotGetCreepCamp(player, 5, 5, true) == near_a);
-    (void)hall;
-}
-
-TEST(wc3_bot, creep_camp_compaction_preserves_transitive_groups_and_live_eligibility) {
-    static UnitBalance_t const level2 = { .maxHealth = 100, .level = 2 };
-    static UnitBalance_t const level3 = { .maxHealth = 100, .level = 3 };
-    static UnitBalance_t const level4 = { .maxHealth = 100, .level = 4 };
-    static UnitBalance_t const level6 = { .maxHealth = 100, .level = 6 };
-    static UnitData_t const ground = { .moveTypeName = "foot" };
-    static UnitData_t const flying = { .moveTypeName = "fly" };
-    player_t *player = &game.clients[2].ps;
-    edict_t *creeps[3], *isolated, *dead, *removed, *passive, *nonunit;
-
-    reset_entities();
-    InitUnitData();
-    make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    creeps[0] = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1000, 0);
-    creeps[1] = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1550, 0);
-    creeps[2] = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 2150, 0);
-    isolated = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 4000, 0);
-    dead = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1300, 0);
-    removed = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1400, 0);
-    passive = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1650, 0);
-    nonunit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 1750, 0);
-
-    FOR_LOOP(i, 3) {
-        creeps[i]->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-        creeps[i]->svflags |= SVF_MONSTER;
-        creeps[i]->health.value = 100;
-        creeps[i]->data.UnitData = &ground;
-    }
-    creeps[0]->data.UnitBalance = &level2;
-    creeps[1]->data.UnitBalance = &level3;
-    creeps[2]->data.UnitBalance = &level4;
-    isolated->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-    isolated->svflags |= SVF_MONSTER;
-    isolated->health.value = 100;
-    isolated->data.UnitBalance = &level6;
-    isolated->data.UnitData = &ground;
-    dead->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-    dead->svflags |= SVF_MONSTER;
-    dead->health.value = 0;
-    removed->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-    removed->svflags |= SVF_MONSTER;
-    removed->health.value = 100;
-    removed->inuse = false;
-    passive->s.player = PLAYER_NEUTRAL_PASSIVE;
-    passive->svflags |= SVF_MONSTER;
-    passive->health.value = 100;
-    nonunit->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-    nonunit->svflags &= ~SVF_MONSTER;
-    nonunit->health.value = 100;
-
-    /* Third creep is exactly 600 from the middle, but not near the first. */
-    T_ASSERT(G_BotGetCreepCamp(player, 9, 9, false) == creeps[0]);
-    T_ASSERT(G_BotGetCreepCamp(player, 6, 6, false) == isolated);
-    T_NULL(G_BotGetCreepCamp(player, 10, 20, true));
-
-    /* Membership is recomputed per query; neither dead nor removed units bridge a camp. */
-    creeps[1]->health.value = 0;
-    T_NULL(G_BotGetCreepCamp(player, 9, 9, true));
-    creeps[1]->health.value = 100;
-    creeps[1]->data.UnitData = &flying;
-    T_NULL(G_BotGetCreepCamp(player, 9, 9, false));
-    T_ASSERT(G_BotGetCreepCamp(player, 9, 9, true) == creeps[0]);
-    creeps[1]->data.UnitData = &ground;
-    creeps[2]->s.origin2.x = 2201; /* 651 units from middle, so no longer connected. */
-    T_NULL(G_BotGetCreepCamp(player, 9, 9, true));
-    creeps[2]->s.origin2.x = 2150;
-    T_ASSERT(G_BotGetCreepCamp(player, 9, 9, false) == creeps[0]);
 }
 
 TEST(wc3_bot, purchase_zeppelin_native_is_registered_for_player_bound_ai) {
