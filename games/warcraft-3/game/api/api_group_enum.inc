@@ -1,7 +1,7 @@
 /* The GroupEnumUnits* natives: which units a query takes and in which order it meets them
  * (docs/games/warcraft-3/group-member-order.md). Part of api_group.h, which adds the units. */
+#include "units/area_order.h"
 
-#define GROUP_AREA_CELL 256.0f // world units; the side of the cells 1.29.2 keeps units in, measured with group-cells.j
 #define GROUP_ENUM_FEW 64 // units; a query with more allocates its list
 
 /* The query of one GroupEnumUnits* native (owner: this file; consumers: group_enum and group_enum_matches). Retail
@@ -50,45 +50,24 @@ static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     return false;
 }
 
-typedef struct {
-    edict_t *unit;
-    uint32_t serial;
-    int32_t row, column; /* the area cell the query meets the unit in; 0 for the other kinds */
-} groupEnumCandidate_t;
-
-static int group_enum_visit_order(void const *a, void const *b) {
-    groupEnumCandidate_t const *left = a, *right = b;
-    if (left->row != right->row) return left->row < right->row ? -1 : 1;
-    if (left->column != right->column) return left->column < right->column ? -1 : 1;
-    return (left->serial < right->serial) - (left->serial > right->serial);
-}
-
 /* The order 1.29.2 meets units in, and calls the filter for them (#2035). Owner and type queries go from the newest
- * unit to the oldest. Area queries go through the map's 256-unit cells, the bottom row first and each row from the
- * left (0x8092A0); a unit counts in the first one its collision box touches. Within a cell 1.29.2 starts with the last
- * unit to come in, which is the newest here: a unit that walked in from another cell keeps its age. */
-static groupEnumCandidate_t group_enum_candidate(groupEnum_t const *q, edict_t *ent) {
-    groupEnumCandidate_t candidate = { .unit = ent, .serial = ent->serial };
-    vec2_t min;
-    if (q->kind == GROUPENUM_RANGE) min = (vec2_t){ q->center.x - q->radius, q->center.y - q->radius };
-    else if (q->kind == GROUPENUM_RECT) min = q->rect->min;
-    else return candidate;
-    min.x = MAX(min.x, ent->s.origin2.x - ent->collision);
-    min.y = MAX(min.y, ent->s.origin2.y - ent->collision);
-    candidate.column = (int32_t)floorf(min.x / GROUP_AREA_CELL);
-    candidate.row = (int32_t)floorf(min.y / GROUP_AREA_CELL);
-    return candidate;
+ * unit to the oldest, area queries through the map's cells (units/area_order.h). */
+static areaVisit_t group_enum_candidate(groupEnum_t const *q, edict_t *ent) {
+    if (q->kind == GROUPENUM_RANGE)
+        return G_AreaVisit(ent, (vec2_t){ q->center.x - q->radius, q->center.y - q->radius });
+    if (q->kind == GROUPENUM_RECT) return G_AreaVisit(ent, q->rect->min);
+    return (areaVisit_t){ .unit = ent, .serial = ent->serial };
 }
 
 /* Edict indexes can be reused, so a visit checks the lifetime serial. A filter may read or edit the group before the
  * next visit, and a unit it makes waits for the next query. */
 static void group_enum_visit(jass_t *j, ggroup_t *group, jassFunc_t const *filter, groupEnum_t const *q) {
     uint32_t const group_serial = group->serial;
-    groupEnumCandidate_t few[GROUP_ENUM_FEW], *candidates = few;
+    areaVisit_t few[GROUP_ENUM_FEW], *candidates = few;
     uint32_t count = 0, capacity = GROUP_ENUM_FEW, failed = 0;
     FILTER_EDICTS(ent, group_enum_matches(q, ent)) {
         if (count == capacity) {
-            groupEnumCandidate_t *more = gi.MemAlloc((size_t)capacity * 2 * sizeof(*more));
+            areaVisit_t *more = gi.MemAlloc((size_t)capacity * 2 * sizeof(*more));
             if (!more) {
                 jass_rterror(j, "GroupEnumUnits: candidate allocation failed");
                 break;
@@ -100,7 +79,7 @@ static void group_enum_visit(jass_t *j, ggroup_t *group, jassFunc_t const *filte
         }
         candidates[count++] = group_enum_candidate(q, ent);
     }
-    if (q->kind != GROUPENUM_SELECTED) qsort(candidates, count, sizeof(*candidates), group_enum_visit_order);
+    if (q->kind != GROUPENUM_SELECTED) qsort(candidates, count, sizeof(*candidates), G_AreaVisitOrder);
     FOR_LOOP(i, count) {
         edict_t *ent = candidates[i].unit;
         if (ent->serial != candidates[i].serial || !group_enum_matches(q, ent))

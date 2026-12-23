@@ -323,7 +323,10 @@ BZ_ABILITY_PROC(CAbilityItemInvul);
 BZ_ABILITY_PROC(CAbilityItemVampirism);
 BZ_ABILITY_PROC(CAbilityInvulnerable);
 BZ_ABILITY_PROC(CAbilityItemImmolation);
-BZ_ABILITY_PROC(CAbilityItemChainDispel);
+BZ_ABILITY_PROC(CAbilityItemChainDispel); /* s_stock_items.c, as the next three */
+BZ_ABILITY_PROC(CAbilityItemManaSteal);
+BZ_ABILITY_PROC(CAbilityItemRecall);
+BZ_ABILITY_PROC(CAbilityItemHeadhunters);
 BZ_ABILITY_PROC(CAbilityMechanicalCritter);
 BZ_ABILITY_PROC(CAbilityItemSanctuary);
 BZ_ABILITY_PROC(CAbilityItemPreservation);
@@ -989,7 +992,6 @@ edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
 bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *from, edict_t *target, float radius, bool friendly);
-bool S_SpellTargetVisited(edict_t *const *visited, uint32_t count, edict_t const *target);
 void S_SpellCommitRelocation(edict_t *unit, vec2_t const *position);
 void S_SpellRelocateUnit(edict_t *unit, uint32_t code, vec2_t const *position);
 /* Cancels an active Locust Swarm on explicit spell relocation or caster death. */
@@ -1094,6 +1096,8 @@ bool S_SharesSpells(edict_t const *caster, edict_t const *target);
 bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
+uint32_t S_DispelUnitSide(edict_t *target, uint32_t side); /* one side's spells only, WC3_STATUS_BUFF_POSITIVE or _NEGATIVE; 0 for both */
+bool S_DispelFinds(edict_t const *target, uint32_t side); /* would that take anything? */
 bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);

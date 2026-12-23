@@ -1116,8 +1116,8 @@ uint32_t UnitItemInSlot(jass_t *j) {
     return jass_pushlighthandle(j, item, "item");
 }
 /* The three use natives order the unit to use an item it carries as a click on that item's slot does
- * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
- * stubs that returned false, so Monolith's computer ally never used its shard. */
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken. Fix (#3064):
+ * its event ran after the call when the Hero had to turn or walk first; 1.29.2 runs it inside (item-aims.j). */
 uint32_t UnitUseItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     return api_item_done(j, G_ScriptUseItem(whichUnit, whichItem));
@@ -1129,12 +1129,12 @@ uint32_t UnitUseItemPoint(jass_t *j) {
      * a Flare Gun at a point off the map and a potion did not (#1525, tools/parity/probes/unit-use-item-more.j). This
      * answered whether the use was taken. */
     G_OrderUseItem(whichUnit, whichItem, &aim);
-    return jass_pushboolean(j, false);
+    return api_item_done(j, false);
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     edict_t *target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
+    return api_item_done(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

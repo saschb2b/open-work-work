@@ -1170,14 +1170,17 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, uint32_t level, boo
  * recipients do not prevent a rune from being consumed.
  *
  * Fix (#3069): the effect plays on every unit the item takes, at full life too, as in 1.29.2 (input-rune-full.j); ours
- * played it only on units it healed. */
+ * played it only on units it healed.
+ *
+ * Fix (#3063): the Stuffed Penguin is such an item with 0 life in it. Its use counts in 1.29.2, which plays the squeak
+ * and fires the spell's and the item's events; ours ended the cast without a sound, SPELL_FINISH or the use event. */
 static bool item_heal_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     float amount, area;
     if (!caster || !row) return false;
     amount = S_SpellData(code, level, 1); /* DataA / Hit Points Gained */
     area = row->area;
-    if (!(amount > 0.0f) || !(area >= 0.0f)) return false;
+    if (!(amount > 0.0f) || !(area >= 0.0f)) return true;
 
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&

@@ -1694,6 +1694,10 @@ TEST(retail_item_effect, wneu_chain_dispel_is_bounded_by_authored_target_count) 
     T_ASSERT(unit_addtimedstatus(f.enemy, "B000", 1, 30));
     T_ASSERT(unit_addtimedstatus(second, "B001", 1, 30));
     T_ASSERT(unit_addtimedstatus(third, "B002", 1, 30));
+    /* An enemy loses what does it good. No row tells these buffs' side, so their producer does. */
+    unit_findstatus(f.enemy, FS_SLKKey("B000"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
+    unit_findstatus(second, FS_SLKKey("B001"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
+    unit_findstatus(third, FS_SLKKey("B002"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
     item = re_equip(&f, "wneu", 0);
     G_GetItem(item)->droppable_set = true; G_GetItem(item)->droppable = true;
     spell = S_AbilityItem(FS_SLKKey("AIdc"));
