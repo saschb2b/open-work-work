@@ -190,7 +190,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 info panel's line under a unit's name: a creep's level, the class (Mechanical, Undead, Tauren, Giant), measured 1.29.2 | [docs/games/warcraft-3/unit-class-line.md](games/warcraft-3/unit-class-line.md) |
 | WC3 info panel of an ally's building (the ally's gold, lumber and food) and of another player's Hero (no experience bar), measured 1.29.2 | [docs/games/warcraft-3/ally-panel.md](games/warcraft-3/ally-panel.md) |
 | WC3 info panel of a holder with units aboard (Burrow, Zeppelin, ship, Meat Wagon, Entangled Gold Mine), seats per unit (`cargoSize`), who sees the passengers, measured 1.29.2 | [docs/games/warcraft-3/hold-panel.md](games/warcraft-3/hold-panel.md) |
-| WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
+| WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin, Transport Ship), a unit's own `smart` or `board` at one that then comes for it, `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
 | WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |
 | WC3 gold/lumber gain transactions and world-space `+N` presentation | [docs/games/warcraft-3/resource-gain-text.md](games/warcraft-3/resource-gain-text.md) |
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
@@ -267,6 +267,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
+| A unit `SetUnitX/Y` put on closed ground, or whose ground a script closed: when and where it leaves (1.29.2 measured) | [docs/games/warcraft-3/blocked-ground.md](games/warcraft-3/blocked-ground.md) |
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
 | How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |

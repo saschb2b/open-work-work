@@ -38,6 +38,24 @@ uint32_t S_CargoActorAbilityAlias(edict_t *ent, uint32_t base_code) {
     return cargo_match_ability(ent, &base_code, 1);
 }
 
+/* The last ability of that code the unit has: its own list's, then those a script added. */
+uint32_t S_CargoLastAbilityAlias(edict_t *ent, uint32_t base_code) {
+    uint32_t last = 0;
+    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
+        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t code = 0;
+            if (strlen(token) != 4) continue;
+            memcpy(&code, token, 4);
+            if (G_AbilityCode(code) == base_code && G_ActorHasSkill(ent, token)) last = code;
+        }
+    }
+    FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
+        uint32_t const code = ent->unit_state->overrides.added[i];
+        if (code && G_AbilityCode(code) == base_code) last = code;
+    }
+    return last;
+}
+
 uint32_t S_CargoLivingHoldAlias(edict_t *transport) {
     static uint32_t const bases[] = {
         MAKEFOURCC('A','b','u','n'), MAKEFOURCC('A','c','a','r'), MAKEFOURCC('A','e','n','c'),

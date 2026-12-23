@@ -1185,16 +1185,16 @@ void S_FinishPointTurn(edict_t *self) {
 static bool move_steer_egress(edict_t *self) {
     vec2_t dir;
 
-    /* A building its own footprint holds turns to the order's point and stays in 1.29.2 (moving-building.j, #3245). No
-     * route means no step. */
-    if (G_FootprintHolds(self)) {
+    /* A building its own footprint holds turns to the order's point and stays in 1.29.2 (moving-building.j, #3245), as
+     * does a unit deep in closed ground (#3126). No route means no step. */
+    if (G_FootprintHolds(self) || (move_egress_begin(self) && G_BlockedGroundHolds(self))) {
         move_local_route_clear(self);
         self->movement->flow_direct = self->movement->route_resume_active = false;
         self->movement->flow_generation = 0;
         unit_facegoal(self);
         return true;
     }
-    if (!move_egress_begin(self)) return false;
+    if (!self->movement->egress_valid) return false;
     dir = Vector2_sub(&self->movement->egress_target, &self->s.origin2);
     if (Vector2_len(&dir) <= 0.001f) {
         self->movement->egress_valid = false;

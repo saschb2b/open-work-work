@@ -112,6 +112,19 @@ transport movement. Smart right-click on a compatible Burrow uses the same
 boarding movement. Actual loading happens only after the Peon reaches cargo
 range; it is then hidden and paused.
 
+**Who may enter** ([#3340](https://github.com/saschb2b/open-work-work/issues/3340)). In 1.29.2 a script's `board` at a
+Burrow is always taken, and a unit that may not go in walks up to it. Both orders ask Battle Stations:
+
+| Burrow | `board` | `smart` |
+|---|---|---|
+| stock | lets a Peon in, not a Peasant | the same |
+| without `Abtl` | lets anyone in | lets nobody in |
+| two copies of `Abtl` with other types | the last one's type | the same |
+| `Abtl` with an empty Allowed Unit Type | | nobody |
+
+Ours refused `board`, went by the first `Abtl` and took an empty type for everyone's (`cargo_load_type_allowed`,
+`S_CargoOrderSmart`, `S_CargoOrderBoardByName`). Tests: `wc3_burrow_entry.*`.
+
 **Boarding reach** ([#2158](https://github.com/saschb2b/open-work-work/issues/2158),
 `tools/parity/probes/wisp-board-range.j`). In 1.29.2 a Peon boards a Burrow from a circle: about 203 from the centre on
 the axes and (151, 151) or (-143, -143) on the diagonals, the hold's range 120 plus the Burrow's authored collision 72

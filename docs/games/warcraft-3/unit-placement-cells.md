@@ -514,9 +514,9 @@ The probe run natively (from `Maps/` of a private home, as in [Running it](#runn
 | 0 | 2.8 s, west | 3.1 s, east |
 
 Those runs did not measure the probe's U. The step after the script settled every unit `SetUnitX/Y` had moved
-(`G_SettleRepositionedUnit` in `g_events.c`) with `CreateUnit`'s free-spot search, which counts other units, so the
+(`G_SettleRepositionedUnit`) with `CreateUnit`'s free-spot search, which counts other units, so the
 wall's Footmen, of collision 31 and 32 apart, were spread onto a 64-unit grid with some outside it. That settle now
-moves only a unit left on statically blocked ground ([raw X/Y](pathfinding.md#jass-repositioning-setunitposition-vs-raw-xy)).
+moves only a walking unit left on [closed ground](blocked-ground.md).
 
 [#1773](crowd-melee.md#the-clash) then slowed the escape to 6.9, 6.2 and 3.1 s
 ([#1828](https://github.com/saschb2b/open-work-work/issues/1828)): a walker stopped by a standing unit stands and

@@ -13,21 +13,6 @@
 
 #include "t_zeppelin_fixture.h"
 
-/* The order events of `unit` queued since the last call, as "name name ..." in out; empties the queue. */
-static void zlo_events(edict_t *unit, char *out, size_t size) {
-    out[0] = 0;
-    for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = G_QueuedEvent(i);
-        if (evt->edict != unit || (evt->type != EVENT_PLAYER_UNIT_ISSUED_ORDER &&
-            evt->type != EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER && evt->type != EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER))
-            continue;
-        strlcat(out, G_OrderId2String((uint32_t)evt->value), size);
-        strlcat(out, " ", size);
-    }
-}
-
-static void zlo_flush(void) { level.events.read = level.events.write; }
-
 TEST(wc3_zeppelin_load_order, a_load_order_flies_to_the_unit_and_takes_it) {
     static UnitAbilities_t const defend = { .abilList = "Adef" };
     char seen[128];
