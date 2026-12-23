@@ -13,22 +13,37 @@
 
 #define BOT_INJURED_HEALTH_FRACTION 0.5f // retail AI Editor: units below 50% life are treated as injured
 
-/* Let one member go. The first `claimed` stay those AddAssault counted. */
+/* CreateCaptains and the end of the script: both captains lead nobody and go nowhere. */
+void G_BotClearCaptains(bot_t *bot) {
+    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
+        botCaptain_t *captain = &bot->captains[i];
+        if (captain->units) gi.MemFree(captain->units);
+        if (captain->strays) gi.MemFree(captain->strays);
+        memset(captain, 0, sizeof(*captain));
+    }
+}
+
+/* Let one member go. The first `claimed` stay those AddAssault counted. The captain waits for it no longer, and 1.29.2
+ * tells nobody of its group about it. */
 void G_BotCaptainDrop(botCaptain_t *captain, uint32_t index) {
+    G_BotCaptainForget(captain, captain->units[index]);
     uint32_t const left = --ARRAY_COUNT(captain->units);
     if (index < captain->claimed) captain->claimed--;
     memmove(captain->units + index, captain->units + index + 1, (left - index) * sizeof(*captain->units));
 }
 
 /* Every frame, before anybody asks: the removed and the ones another player has now. The group outlives InitAssault,
- * and a freed edict comes back as somebody else's unit. The dead stay until then, as a Hero can rise in its place. */
+ * and a freed edict comes back as somebody else's unit. The dead left it when they died (G_BotCaptainLost). One that has
+ * gone over to another player is as much of a loss as they are (ai-captain-losses.j, scene 9). */
 void G_BotCaptainPrune(bot_t *bot) {
+    uint32_t const led = ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units);
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
         botCaptain_t *captain = &bot->captains[i];
         for (uint32_t n = ARRAY_COUNT(captain->units); n-- > 0;)
             if (!captain->units[n]->inuse || captain->units[n]->s.player != PLAYER_NUM(bot->player))
                 G_BotCaptainDrop(captain, n);
     }
+    if (ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) < led) G_BotCaptainReconsider(bot);
 }
 
 static void captain_add(botCaptain_t *captain, edict_t *unit) {

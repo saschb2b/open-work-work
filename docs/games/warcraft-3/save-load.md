@@ -254,9 +254,18 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 339 (browser 199) adds the pool of `phoenix_t`, the step of a unit that
+Version 340 (browser 200) adds the pool of `phoenix_t`, the step of a unit that
 [turns into its egg and back](phoenix.md#a-phoenix-turns-into-its-egg), and drops `edict_t.phoenix_hatch_ms`, the
 deadline of the second unit that was the egg (#3077). Regression: `wc3_phoenix_egg.a_save_keeps_the_step`.
+
+Version 339 (browser 199) has whom a computer's attack captain [waits for](player-ai-captain-group.md) and whether it has
+turned home since its last enemy (`botCaptain_t.strays` and `homeward`, #3389), and whether its side is the
+[weaker one](player-ai-captain-measured.md#group-retreat) (`weak`, #3390). `called`, which said that new units had joined
+it, is gone. It also has where the computer itself [is at home](player-ai-captain-walk.md#its-home-without-setcaptainhome)
+(`bot_t.home`), and `bot_t.expansion` holds the [mine it goes for next](player-ai-expansion.md#which-mine-it-takes), that
+mine's number and until when the choice stands (#3392). Regressions:
+`wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`, `wc3_bot_save.a_captain_fights_on_after_a_load` and
+`wc3_bot_save.a_computers_next_mine_and_home_stand_after_a_load`.
 
 Version 338 (browser 198) adds `cargo_fetch_think` to the callbacks, one for each transport that
 [units wait for](transport-script-orders.md#a-unit-that-sends-itself-aboard) (#3002), and a unit that a script left on

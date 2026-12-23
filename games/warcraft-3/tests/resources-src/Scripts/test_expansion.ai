@@ -2,10 +2,11 @@ function main takes nothing returns nothing
     local integer town = GetNextExpansion()
     local unit foe = GetExpansionFoe()
     local unit peon = GetExpansionPeon()
-    local real x = GetExpansionX()
-    local real y = GetExpansionY()
+    local integer x = GetExpansionX()
+    local integer y = GetExpansionY()
 
-    if town == 0 and foe == null and peon != null and x == 700.0 and y == 0.0 then
+    // Both are integers in 1.29.2's common.ai, and a real in their place counts as 0 in a sum.
+    if town == 1 and foe == null and peon != null and x + 1 == 2561 and y + 1 == 1 then
         call SetExpansion(peon, 'hhou')
     endif
 endfunction

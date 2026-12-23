@@ -79,8 +79,35 @@ TEST(wc3_bot_save, a_towns_wood_list_keeps_its_trips) {
     G_BotShutdown();
 }
 
-/* An attack captain is no unit: only its own record says where it is, how fast it goes, what for, and that a member who
- * joined it a moment ago still waits for the order (#2139). */
+/* Where a computer is at home and which mine it goes for next. Chosen anew after a load, the mine could be another one while
+ * its script still counts on the first (#3392). */
+TEST(wc3_bot_save, a_computers_next_mine_and_home_stand_after_a_load) {
+    cstring_t file = Test_TempPath("bot-expansion.bin");
+    bot_t *bot = &level.bots[1];
+    reset_entities();
+    setup_test_world();
+    edict_t *mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 256, 0);
+    uint32_t const index = (uint32_t)(mine - g_edicts), serial = mine->serial;
+    T_ASSERT(G_BotStart(&game.clients[1].ps, "test_idle.ai", BOT_MELEE));
+    bot->home = MAKE(botHome_t, .at = { -384, 640 }, .valid = true);
+    bot->expansion = MAKE(botExpansion_t, .mine = { mine, serial }, .site = 4, .until = 9000);
+    T_ASSERT(WriteGame(file));
+    G_BotShutdown();
+    T_ASSERT(!bot->home.valid && !bot->expansion.until);
+    T_ASSERT(ReadGame(file));
+    remove(file);
+    T_ASSERT(bot->home.valid);
+    T_FEQ(bot->home.at.x, -384, 0.001f);
+    T_FEQ(bot->home.at.y, 640, 0.001f);
+    T_EQ(bot->expansion.mine.unit, g_edicts + index);
+    T_EQ(bot->expansion.mine.serial, serial);
+    T_EQ(bot->expansion.site, 4);
+    T_EQ(bot->expansion.until, 9000u);
+    G_BotShutdown();
+}
+
+/* An attack captain is no unit: only its own record says where it is, how fast it goes, what for, and that it waits for a
+ * member who joined it a moment ago (#2139, #3389). */
 TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
     cstring_t file = Test_TempPath("bot-captain.bin");
     player_t *player = capt_camp(2);
@@ -105,19 +132,23 @@ TEST(wc3_bot_save, a_captain_on_its_way_goes_on_after_a_load) {
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
     T_EQ(captain->target, foe);
     T_EQ(captain->born, foe->spawn_time);
-    T_ASSERT(captain->called && !captain->full);
-    T_ASSERT(captain->fresh && !captain->foe);
+    T_EQ(ARRAY_COUNT(captain->strays), 1u);
+    T_ASSERT(captain->strays[0].unit == late && captain->strays[0].lost);
+    T_ASSERT(captain->fresh && !captain->full && !captain->foe);
     T_FEQ(captain->at.x, saved.at.x, 0.001f);
     T_FEQ(captain->pace, saved.pace, 0.001f);
     T_FEQ(captain->home_widget.x, saved.home_widget.x, 0.001f);
     T_NE(G_GetCurrentOrderId(late), G_OrderId("AImove"));
     capt_run(1000);
     T_EQ(G_GetCurrentOrderId(late), G_OrderId("AImove"));
-    T_FEQ(captain->at.x, saved.at.x + late->unitinfo.MoveSpeed, 30.0f); /* a frame's step more or less */
+    T_ASSERT(IS_ARRAY_EMPTY(captain->strays));
+    /* a group of three at 71/92 of its slowest member's speed until this second's end, and a frame's step more or less */
+    T_FEQ(captain->at.x, saved.at.x + late->unitinfo.MoveSpeed * 71 / 92, 20.0f);
     G_BotShutdown();
 }
 
-/* A fight is the captain's own as well: whom it took, since when nobody struck, and where its script sent it meanwhile. */
+/* A fight is the captain's own as well: whom it took, since when nobody struck, whether its side is the weaker one, where
+ * its script sent it meanwhile and with which order its group goes on afterwards. */
 TEST(wc3_bot_save, a_captain_fights_on_after_a_load) {
     cstring_t file = Test_TempPath("bot-captain-fight.bin");
     player_t *player = capt_camp(2);
@@ -126,6 +157,7 @@ TEST(wc3_bot_save, a_captain_fights_on_after_a_load) {
     capt_run(2000);
     T_EQ(captain->foe, foe);
     G_BotCaptainAttack(player, 0, 0);
+    captain->weak = captain->homeward = true; /* by hand: one Footman is no match for two, and nobody called them home */
     botCaptain_t const saved = *captain;
     T_ASSERT(saved.apart && saved.blow > saved.turned && saved.turned);
     T_ASSERT(WriteGame(file));
@@ -138,7 +170,7 @@ TEST(wc3_bot_save, a_captain_fights_on_after_a_load) {
     T_FEQ(captain->foe_at.x, saved.foe_at.x, 0.001f);
     T_EQ(captain->blow, saved.blow);
     T_EQ(captain->turned, saved.turned);
-    T_ASSERT(captain->apart && G_BotCaptainInCombat(player, true));
+    T_ASSERT(captain->apart && captain->weak && captain->homeward && G_BotCaptainInCombat(player, true));
     G_SetHealth(foe, 0);
     unit_die(foe, NULL);
     T_ASSERT(!G_BotCaptainInCombat(player, true));

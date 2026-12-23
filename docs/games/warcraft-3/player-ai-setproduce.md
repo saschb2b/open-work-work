@@ -258,7 +258,7 @@ and one worker still holds a `build_project` it never carries out.
   `build_project` stayed set for the rest of the game. On Lost Temple (east start, 1.29.2 data) the Night Elf's
   Ancient of War went to a Wisp in the mine 49 s in; from then on every Moon Well, Ancient and Tree of Life failed and
   the computer sat at 20 food of 20 with 10930 gold at minute 20. With a Moon Well built before that, it stalled at 30.
-- **Fix.** `G_BotBuilder` skips a worker inside a mine or hidden, as `G_BotExpansionWorker` already did. With every
+- **Fix.** `G_BotBuilder` skips a worker inside a mine or hidden, as `G_BotExpansionPeon` already did. With every
   worker in the mine the request waits a pass instead of leaving an order nobody carries out.
 - **The second cause: a Wisp at its tree.** With that fixed the same Night Elf built until minute 3, then stopped
   again with nothing pending and ten Wisps free to build: every one was gathering lumber. A Wisp at work stands at

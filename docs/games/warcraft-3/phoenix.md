@@ -104,7 +104,7 @@ Not measured: an illusion of a Phoenix, one inside a transport and one that a Ko
   `item_t.phoenix_fire_next_ms[i]` by the entry's place in the list (save
   version 165). The unit's own `Apxf` uses `edict_t.phoenix_fire_next_ms`; a
   second innate alias on the same unit shares it (TODO in `CAbilityPhoenixFire`).
-- `g_save.c`: saves the fire cooldown, the step of the turn (the pool of `phoenix_t`, save version 339) and the caster
+- `g_save.c`: saves the fire cooldown, the step of the turn (the pool of `phoenix_t`, save version 340) and the caster
   incarnation. In-flight spell missiles use the existing `F_MMOVE` offset contract.
 
 In the stock `UnitAbilities.slk`, Phoenix Egg has `ACmi` and `ACrk`: the creep

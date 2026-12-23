@@ -254,8 +254,9 @@ TEST(wc3_bot, mines_belong_to_the_nearest_owned_town) {
     T_EQ(G_BotGoldOwned(player), 2000);
 }
 
+/* The expansion's mine lies 2560 from the hall: two mines less than 2240 apart on foot are one place for a hall (#3392). */
 TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
-	enum { CELLS = 64 };
+	enum { CELLS = 128 };
 	static uint8_t pathmap[CELLS * CELLS];
     player_t *player = &game.clients[2].ps;
     uint32_t const hall_id = MAKEFOURCC('h','h','o','u');
@@ -266,19 +267,19 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     vec2_t position;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {3584.0f, 3584.0f}));
     main_hall = make_bot_harvest_unit(hall_id, 0, 0, 2, &bot_hall_abilities);
     /* The main hall's own mine is nearer to it than the expansion and is no expansion; it used to be the only mine.
      * Neutral Passive, as a map's mines are, so it is no foe of the expansion. */
     home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
     home->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
-    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
+    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 2560, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
     worker = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 128, 0, 2, &bot_harvester_abilities);
     worker->data.UnitProfile = &worker_profile;
-    foe = make_bot_harvest_unit(MAKEFOURCC('o','f','o','o'), 700, 256, 3, NULL);
+    foe = make_bot_harvest_unit(MAKEFOURCC('o','f','o','o'), 2560, 256, 3, NULL);
     G_InitUnitOrders(foe);
     foe->svflags |= SVF_MONSTER;
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = 10000;
@@ -287,13 +288,13 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     G_SetPlayerAlliance(player, &game.clients[3].ps, ALLIANCE_PASSIVE, false);
     T_ASSERT(!G_GetPlayerAlliance(player, &game.clients[3].ps, ALLIANCE_PASSIVE));
 
-    T_EQ(G_BotNextExpansion(player), 0);
+    T_EQ(G_BotNextExpansion(player), 1); /* the main hall's mine is site 0 */
     position = G_BotExpansionPosition(player);
     T_FEQ(position.x, mine->s.origin2.x, 0.001f); T_FEQ(position.y, mine->s.origin2.y, 0.001f);
     T_EQ(G_BotExpansionMine(player), mine);
     T_EQ(G_BotExpansionFoe(player), foe);
     T_EQ(G_BotExpansionPeon(player), worker);
-    requested = MAKE(vec2_t, 700.0f - WC3_GOLD_MINE_MIN_DISTANCE - 32.0f, 0.0f);
+    requested = MAKE(vec2_t, 2560.0f - WC3_GOLD_MINE_MIN_DISTANCE - 32.0f, 0.0f);
     T_EQ(G_GetBuildCommandState(PLAYER_CLIENT(player), worker, hall_id, NULL, 0), BUILD_COMMAND_AVAILABLE);
     T_EQ(G_EvaluateBuildPlacement(worker, hall_id, &requested, NULL), PLACE_OK);
     T_ASSERT(!G_BotSetExpansion(player, worker, MAKEFOURCC('x','x','x','x')));
@@ -307,7 +308,7 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
 }
 
 TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
-	enum { CELLS = 64 };
+	enum { CELLS = 128 };
 	static uint8_t pathmap[CELLS * CELLS];
     player_t *player = &game.clients[2].ps;
     UnitProfile_t worker_profile = { .builds = "hhou" };
@@ -315,12 +316,12 @@ TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
     edict_t *hall, *home, *mine, *worker;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {3584.0f, 3584.0f}));
     hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
     home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
     home->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
-    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
+    mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 2560, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
     worker = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 128, 0, 2, &bot_harvester_abilities);
@@ -1057,9 +1058,9 @@ static bool bot_unit_sent(edict_t const *unit, cstring_t order, float x, float y
         Vector2_distance(&at, &MAKE(vec2_t, x, y)) < 0.01f;
 }
 
-/* 1.29.2 turned the group home in the tick a member took a hit while the enemy outweighed it (player-ai-captain-measured.md,
+/* 1.29.2 turned the group home in the tick a member took a hit while it was too weak for its enemy (player-ai-captain-measured.md,
  * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls), but for the
- * first 0.3 s after the captain took that enemy. The retreat is over once the captain itself is home
+ * first 0.3 s after the captain took that enemy, when nobody has weighed the two. The retreat is over once the captain itself is home
  * (player-ai-captain-walk.md), wherever its Footmen are by then. */
 TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) {
     static UnitBalance_t const friendly_balance = { .maxHealth = 100, .level = 1 };
@@ -1097,10 +1098,10 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     level.time = 1000;
     G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* in combat but not hit yet: no turn */
-    level.time += 200;
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_BotCaptainWalk(bot);
     G_BotFleeHit(first, enemy, first->health.value);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    level.time += 200;
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_BotCaptainWalk(bot);
     G_BotFleeHit(first, enemy, first->health.value);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
     T_ASSERT(G_BotCaptainRetreating(player));
@@ -1171,6 +1172,7 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     edict_t *second = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 32, 0, 2, NULL);
     edict_t *dead = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 64, 0, 2, NULL);
     edict_t *target = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 512, 256, 1, NULL);
+    edict_t *other = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 768, -64, 1, NULL);
 
     dead->health.value = 0;
     bot->player = &game.clients[2].ps;
@@ -1188,12 +1190,16 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     T_ASSERT(bot_unit_sent(first, "AImove", 512, 256) && bot_unit_sent(second, "AImove", 512, 256));
     T_NULL(dead->goalentity);
 
-    target->s.origin2 = MAKE(vec2_t, 768, -64);
+    /* 1.29.2 does nothing for the unit its captain goes for already, one that has walked off either (0xac9640). common.ai
+     * repeats the call every three seconds, and each sent the whole group on here. */
+    target->s.origin2 = MAKE(vec2_t, 1024, 512);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
+    T_ASSERT(bot_unit_sent(first, "AImove", 512, 256) && bot_unit_sent(second, "AImove", 512, 256));
+
+    G_BotAttackMoveKill(&game.clients[2].ps, other);
     T_ASSERT(bot_unit_sent(first, "AImove", 768, -64) && bot_unit_sent(second, "AImove", 768, -64));
 
     target->health.value = 0;
-    target->s.origin2 = MAKE(vec2_t, 0, 512);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
     T_ASSERT(bot_unit_sent(first, "AImove", 768, -64));
 }
@@ -1336,6 +1342,7 @@ TEST(wc3_bot, suicide_player_launches_full_and_timeout_partial_assaults_at_targe
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 3, type));
     T_ASSERT(!G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), true));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_IDLE);
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].strays) = 0; /* the captain has found the two near by now */
 
     T_ASSERT(G_BotSuicidePlayer(&game.clients[2].ps, PLAYER_NUM(target), false));
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
@@ -1398,6 +1405,7 @@ TEST(wc3_bot, suicide_player_native_runs_in_player_bound_ai_vm) {
     G_BotCreateCaptains(&game.clients[2].ps);
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 1, MAKEFOURCC('h','f','o','o')));
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].strays) = 0; /* the captain has found it near by now */
     level.time = FRAMETIME; /* between two looks of the captain, which would take an enemy this near before the script runs */
     G_BotRunFrame();
     T_NOT_NULL(bot->vm);

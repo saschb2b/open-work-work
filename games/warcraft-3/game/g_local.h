@@ -3044,16 +3044,6 @@ typedef struct {
     bool replacement_pending;
 } botGuardPost_t;
 
-/* AI expansion/town location and construction ownership metadata. */
-typedef struct {
-    uint32_t entity_number;
-    uint32_t spawn_time;
-    uint32_t hall_id;
-    vec2_t position;
-    bool valid;
-    bool build_accepted;
-} botExpansion_t;
-
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -3084,6 +3074,7 @@ typedef struct {
     player_t *player;
     struct jass_function const *hero_levels;
     botCaptain_t captains[BOT_CAPTAIN_COUNT];
+    botHome_t home;
     vec2_t stage; /* SetStagePoint staging area; assault fallback when no enemy target is visible */
     bool stage_valid;
     vec2_t town_spot; /* ShiftTownSpot override for AI construction search; no world entity is moved */
