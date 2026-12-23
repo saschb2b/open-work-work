@@ -60,8 +60,9 @@ None of them points to a fault by itself. A fault shows in what stays away for m
 Echo Isles, both sides with Insane's double income, 40 minutes, 2026-12-23. Echo Isles has four gold mines besides the
 two at the start.
 
-**AMAI against AMAI**, Undead against Night Elf. Before #3393 its army stood at 40 to 58 food from minute 10 on and
-fell from there, and none of six games had a winner. After it, seeds 1 to 6, one was won (the Undead's, 30:37):
+**AMAI against AMAI**, Undead against Night Elf. Before #3393, with seed 2, the Undead had 58 food in minute 13 and 39 in
+minute 25, with 17887 gold they never spent, and none of six earlier games had a winner. After it, seeds 1 to 6, one was
+won (seed 2 by the Undead, 30:37):
 
 | Minute | Food, Undead and Night Elf | Gold mined | Buildings |
 |---|---|---|---|
