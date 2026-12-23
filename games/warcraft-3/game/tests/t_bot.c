@@ -48,6 +48,7 @@ static edict_t *make_bot_harvest_unit(uint32_t class_id, float x, float y, uint3
     unit->unit_state->attack1.type = ATK_NORMAL;
     unit->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
     unit->targtype = TARG_GROUND;
+    unit->svflags |= SVF_MONSTER;
     return unit;
 }
 
@@ -191,6 +192,7 @@ static void query_natives_read_authoritative_player_state(cstring_t script) {
     G_AddConstruction(building);
     G_SetUnitFlag(training, UNIT_FLAG_TRAINING, true);
     builder->s.player = 2; builder->health.value = 100; builder->orders->build_project = MAKEFOURCC('h','b','a','r');
+    builder->svflags |= SVF_MONSTER;
     mine->resources = 1000;
     G_SetPlayerTechResearched(&game.clients[2], MAKEFOURCC('R','h','m','e'), 2);
 
@@ -225,6 +227,7 @@ TEST(wc3_bot, town_unit_count_scopes_owned_units_and_completion_to_nearest_town)
     G_SetUnitFlag(training, UNIT_FLAG_TRAINING, true);
     pending_builder = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 128, 0);
     pending_builder->s.player = 2; pending_builder->health.value = 100; pending_builder->orders->build_project = footman;
+    pending_builder->svflags |= SVF_MONSTER;
 
     T_EQ(G_BotTown(player, 0), hall0); T_EQ(G_BotTown(player, 1), hall1);
     T_EQ(G_BotTownUnitCount(player, footman, 0, false), 3);

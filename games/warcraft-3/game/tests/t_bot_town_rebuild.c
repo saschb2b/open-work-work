@@ -97,14 +97,11 @@ static edict_t *trb_unit(uint32_t class_id, float x, float y, uint32_t player, U
     edict_t *unit = alloc_test_unit(class_id, x, y);
     unit->s.player = player; unit->data.UnitAbilities = abilities;
     unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand; unit->targtype = TARG_GROUND;
+    unit->svflags |= SVF_MONSTER;
     return unit;
 }
 
-static edict_t *trb_hall(float x, float y) {
-    edict_t *hall = trb_unit(TRB_HALL, x, y, TRB_PLAYER, &trb_hall_abilities);
-    hall->svflags |= SVF_MONSTER;
-    return hall;
-}
+static edict_t *trb_hall(float x, float y) { return trb_unit(TRB_HALL, x, y, TRB_PLAYER, &trb_hall_abilities); }
 
 static edict_t *trb_mine(float x, float y, int32_t gold) {
     edict_t *mine = trb_unit(TRB_MINE, x, y, PLAYER_NEUTRAL_PASSIVE, &trb_mine_abilities);
@@ -112,11 +109,7 @@ static edict_t *trb_mine(float x, float y, int32_t gold) {
     return mine;
 }
 
-static edict_t *trb_peasant(float x, float y) {
-    edict_t *peasant = trb_unit(TRB_PEASANT, x, y, TRB_PLAYER, &trb_peasant_abilities);
-    peasant->svflags |= SVF_MONSTER;
-    return peasant;
-}
+static edict_t *trb_peasant(float x, float y) { return trb_unit(TRB_PEASANT, x, y, TRB_PLAYER, &trb_peasant_abilities); }
 
 /* How far from a point the worker was sent to build. */
 static float trb_site_dist(edict_t const *worker, float x, float y) {

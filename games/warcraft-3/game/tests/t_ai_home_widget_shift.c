@@ -31,6 +31,7 @@ static void hws_begin(void) {
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     edict_t *mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
     mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+    mine->svflags |= SVF_MONSTER;
     mine->data.UnitAbilities = &gold;
     mine->resources = 10000;
     T_ASSERT(G_BotStart(&game.clients[HWS_PLAYER].ps, "test_idle.ai", BOT_MELEE));

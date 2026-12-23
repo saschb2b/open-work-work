@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "../core/g_footprint.h"
+#include "ai/bot_units.h"
 #include "audio/race_warning.h"
 #include "script/handle_ids.h"
 #include "games/warcraft-3/common/w3_pathing.h"
@@ -1042,8 +1043,8 @@ uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) { return goldmine_gol
  * overlay holding it (#1267); the overlays are listed once here. */
 uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines) {
     uint32_t count = 0, overlays = 0;
-    FILTER_EDICTS(ent, ent->inuse && G_GetMineOverlay(ent)) goldmine_overlays[overlays++] = ent;
-    FILTER_EDICTS(ent, goldmine_gold_for(player, ent, (int32_t)overlays) > 0) mines[count++] = ent;
+    FILTER_BOT_UNITS(ent, ent->inuse && G_GetMineOverlay(ent)) goldmine_overlays[overlays++] = ent;
+    FILTER_BOT_UNITS(ent, goldmine_gold_for(player, ent, (int32_t)overlays) > 0) mines[count++] = ent;
     return count;
 }
 

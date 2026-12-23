@@ -40,7 +40,8 @@ static void aru_begin(void) {
     hall->s.player = ARU_BOT; hall->svflags |= SVF_MONSTER; hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     aru_mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
-    aru_mine->s.player = PLAYER_NEUTRAL_PASSIVE; aru_mine->data.UnitAbilities = &aru_deposit; aru_mine->resources = 10000;
+    aru_mine->s.player = PLAYER_NEUTRAL_PASSIVE; aru_mine->svflags |= SVF_MONSTER;
+    aru_mine->data.UnitAbilities = &aru_deposit; aru_mine->resources = 10000;
     aru_tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), -704, 448);
     SP_monster_tree(aru_tree);
     G_AddDestructable(aru_tree);
@@ -59,6 +60,7 @@ static void aru_end(void) {
 /* An idle worker, taken off the job it gets as it comes into play. */
 static edict_t *aru_worker(uint32_t class_id, UnitAbilities_t const *abilities, float y) {
     edict_t *worker = unit_create(ARU_BOT, class_id, &MAKE(vec2_t, -768, y), 270);
+    worker->svflags |= SVF_MONSTER; /* the fixture's data has no Wisp and no Ghoul */
     worker->data.UnitAbilities = abilities;
     worker->health.value = worker->health.max_value = 100;
     worker->stand = unit_stand;

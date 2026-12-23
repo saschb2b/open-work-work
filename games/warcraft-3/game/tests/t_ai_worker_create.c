@@ -34,6 +34,7 @@ static void wc_begin(bool ai, bool mine) {
     wc_mine = mine ? alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576) : NULL;
     if (mine) {
         wc_mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+        wc_mine->svflags |= SVF_MONSTER;
         wc_mine->data.UnitAbilities = &deposit;
         wc_mine->resources = 10000;
     }

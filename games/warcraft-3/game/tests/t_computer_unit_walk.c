@@ -49,7 +49,8 @@ static void cuw_begin(bool ai) {
     hall->s.player = CW_BOT; hall->svflags |= SVF_MONSTER; hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
-    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->data.UnitAbilities = &cuw_mine_abilities; mine->resources = 10000;
+    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->svflags |= SVF_MONSTER;
+    mine->data.UnitAbilities = &cuw_mine_abilities; mine->resources = 10000;
     T_ASSERT(run_test_jass(
         "globals\n"
         "  string log = \"\"\n"
@@ -83,7 +84,7 @@ static void cuw_begin(bool ai) {
         "  call Expect(\"851972 851974 \")\n"
         "endfunction\n"
         "function Harvesting takes nothing returns nothing\n"
-        "  call Expect(\"851974 852018:512,576 851972 851974 852018:512,576 \")\n"
+        "  call Expect(\"851974 852018:512,576:unit 851972 851974 852018:512,576:unit \")\n"
         "endfunction\n"
         "function Walking takes nothing returns nothing\n"
         "  call Expect(\"851972 851974 851986:256,288 \")\n"

@@ -39,6 +39,7 @@ static void hw_run(bool before) {
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     edict_t *mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
     mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+    mine->svflags |= SVF_MONSTER;
     mine->data.UnitAbilities = &gold;
     mine->resources = 10000;
     if (before) hw_workers();

@@ -37,6 +37,7 @@ TEST(wc3_ai_start_slots, only_the_playing_computer_enters_melee_ai_in_the_measur
     FOR_LOOP(i, MELEE_START_SLOT_COUNT) {
         barracks[i] = alloc_test_unit(MAKEFOURCC('h','b','a','r'), i * 256.0f, 0.0f);
         barracks[i]->s.player = i;
+        barracks[i]->svflags |= SVF_MONSTER;
         barracks[i]->data.UnitProfile = &profile;
         barracks[i]->health.value = barracks[i]->health.max_value = 1000;
     }

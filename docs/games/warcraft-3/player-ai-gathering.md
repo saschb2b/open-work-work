@@ -56,6 +56,12 @@ The units, from `Units\UnitAbilities.slk`:
   ([server tick](server-tick.md)). Keep each scan of every edict outside the per-mine loop, and put the owner or
   player test first in a predicate that runs over every edict: an ability-list read (`G_ActorHasSkill`,
   `S_GoldMineIsOverlay`) per edict is what made the scans slow.
+- **These scans walk the units alone.** Most edicts of a map are its trees. `ai/g_bot_units.c` keeps a list of
+  the units in edict order and makes it again once an edict has been given out since
+  ([#3394](https://github.com/saschb2b/open-work-work/issues/3394)). `FILTER_BOT_UNITS` (`ai/bot_units.h`) walks it
+  as `FILTER_EDICTS` walks the edicts, with the same answers. A unit freed since then is still in the list, so the
+  condition has to ask `inuse` here too. The towns, `GetUnitCount` and its like, `GetTownUnitCount` and the harvest
+  passes read it. Trees are no units: the woodcutters' search for one still walks every edict.
 
 ## Workers
 

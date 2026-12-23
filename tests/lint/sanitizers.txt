@@ -1,6 +1,5 @@
 # sanitizers: known findings of `SANITIZE=1 make test` (docs/sanitizers.md); this list only shrinks.
 odr-violation w3_misc_kinds games/warcraft-3/common/w3_misc.c
-stack-use-after-return Test_StringsEqual shared/test.h
 stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c
 ubsan left shift of N by N places cannot be represented in type 'int' in renderer/r_dds.c
 ubsan load of address with insufficient space for an object of type 'const char *' in games/warcraft-3/game/session/g_save.c

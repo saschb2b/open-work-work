@@ -296,4 +296,33 @@ TEST(wc3_captain_walk, it_goes_on_past_a_clearing_before_its_goal) {
         T_EQ(cwk_captain()->state, BOT_CAPTAIN_IDLE);
     }
 }
+
+/* #3394: on every frame of its way the captain asked where that ends in a new copy of the path map with all units in it,
+ * a fifth of the computer players' time with twelve of them. */
+TEST(wc3_captain_walk, its_way_round_a_wall_takes_no_copy_of_the_path_map) {
+    static uint8_t cells[CAPT_CELLS * CAPT_CELLS];
+    memset(cells, 0, sizeof(cells));
+    capt_wall(cells, MAKE(box2_t, .min = { 0, -2048 }, .max = { 32, 1000 }));
+    player_t *player = capt_camp(0);
+    capt_world(cells);
+    G_BotCaptainAttack(player, CWK_FAR, 0);
+    CM_ResetTestPathPerfStats();
+    T_ASSERT(capt_tells("H-- ---", 4000));
+    T_EQ(CM_GetTestPathPerfStats().unit_stamps, 0u);
+}
+
+/* That copy also moved the end of the way off its goal when units stood there, its own at home too: beside such a crowd
+ * the captain left the flow field and went straight on, here through the wall. */
+TEST(wc3_captain_walk, a_crowd_on_its_goal_sends_it_through_no_wall) {
+    static uint8_t cells[CAPT_CELLS * CAPT_CELLS];
+    memset(cells, 0, sizeof(cells));
+    capt_wall(cells, MAKE(box2_t, .min = { 0, -2048 }, .max = { 32, 1000 }));
+    player_t *player = capt_camp(0);
+    capt_world(cells);
+    FOR_LOOP(i, 169) capt_unit(-40 + 40.0f * (i % 13), -240 + 40.0f * (i / 13), PLAYER_NEUTRAL_PASSIVE)->think = NULL;
+    cwk_captain()->at = MAKE(vec2_t, -60, 0);
+    G_BotCaptainAttack(player, 200, 0);
+    capt_run(1500);
+    T_ASSERT(cwk_captain()->at.y > 500);
+}
 #endif

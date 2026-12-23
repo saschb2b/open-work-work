@@ -2427,6 +2427,18 @@ uint32_t CM_RequestHeatmapForPointFlags(edict_t *requester, vec2_t const *point,
     return request_heatmap(requester, NULL, point, radius, blocked_flags);
 }
 
+/* Where that field ends: at the point itself, or in the middle of the cell nearest to it that terrain and buildings leave
+ * free for this mover. CM_ClosestPathablePointForRadiusFlags keeps clear of the units there too, for which it copies the
+ * whole path map, and a field doesn't. */
+bool CM_FlowEndForRadiusFlags(vec2_t const *point, float radius, uint8_t blocked_flags, vec2_t *out) {
+    point2_t cell;
+    int radius_cells;
+    if (!resolve_heatmap_request(point, radius, normalize_blocked_flags(blocked_flags), &cell, &radius_cells)) return false;
+    point2_t const own = LocationToPathMap(point);
+    *out = cell.x == own.x && cell.y == own.y ? *point : path_cell_centre_xy(cell.x, cell.y);
+    return true;
+}
+
 uint32_t CM_RequestHeatmapForRadiusFlags(edict_t *goalentity, float radius, uint8_t blocked_flags) {
     return CM_RequestHeatmapForMoverFlags(NULL, goalentity, radius, blocked_flags);
 }
