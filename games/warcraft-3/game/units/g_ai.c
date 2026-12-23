@@ -32,6 +32,7 @@ void unit_setmove(edict_t *self, umove_t *move) {
     G_InitUnitState(self);
     bool was_idle = G_UnitIsIdleWorker(self);
     bool const was_standing = self->currentmove && self->currentmove->think == ai_stand;
+    abilityProc_t const was_run = self->currentmove ? self->currentmove->proc : NULL;
     bool const keeps_clip = G_KeepsScriptClip(self, move);
 
     if (self->currentmove != move) move_cancel_displacement(self);
@@ -100,9 +101,10 @@ void unit_setmove(edict_t *self, umove_t *move) {
     if (was_idle != G_UnitIsIdleWorker(self)) {
         G_InvalidateUnitShortcutsForUnit(self);
     }
-    /* Stop's engaged glow is derived from the idle stand move; moves and
-     * auto-acquired combat change it without any command-card click. */
-    if (was_standing != (move->think == ai_stand)) G_InvalidateUnitCommands(self);
+    /* Stop's engaged glow is derived from the idle stand move, and that of Move, Attack, Patrol and Repair on the card of
+     * several units from each one's move (G_LightGroupButtons); moves and auto-acquired combat change them without any
+     * command-card click. */
+    if (was_standing != (move->think == ai_stand) || was_run != move->proc) G_InvalidateUnitCommands(self);
 }
 
 /* A wait in seconds one tick on: 0 once it runs out within the tick. Fix (#923): compared in whole milliseconds. The

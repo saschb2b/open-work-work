@@ -65,7 +65,7 @@ TEST(wc3_captain_group, add_assault_fills_the_place_of_a_dead_member) {
     T_ASSERT(led);
 }
 
-/* A new member walks to the captain at once, and at its next look the whole group gets the order home. Without a new
+/* A new member walks to the captain at once, and once it is near him the whole group gets the order home. Without a new
  * one nobody gets an order. */
 TEST(wc3_captain_group, add_assault_calls_the_new_ones_to_the_captain) {
     player_t *player = capt_camp(1);
@@ -109,7 +109,8 @@ TEST(wc3_captain_group, it_goes_up_to_its_home_with_a_new_member) {
     T_STREQ(capt_answers(), "HG-");
 }
 
-/* One that joins a captain on its way gets the goal, and the others keep their order. */
+/* One that joins a captain on its way gets the goal, and the others keep their order: 1.29.2 gives nobody again what it
+ * has already (0xacc4a0). */
 TEST(wc3_captain_group, a_new_member_follows_a_captain_that_is_out) {
     player_t *player = capt_camp(2);
     G_BotCaptainAttack(player, 1200, 0);
@@ -130,7 +131,7 @@ TEST(wc3_captain_group, a_hidden_member_stays_where_it_is) {
     player_t *player = capt_camp(1);
     edict_t *hidden = capt_unit(0, 0, CAPT_BOT);
     T_ASSERT(unit_issueorder(hidden, "move", &MAKE(vec2_t, 600, 0)));
-    G_SetUnitFlag(hidden, UNIT_FLAG_SCRIPT_HIDDEN, true);
+    capt_show(hidden, false);
     capt_run(500);
     uint32_t const from = level.events.write;
     G_BotInitAssault(player);

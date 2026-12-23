@@ -1,0 +1,29 @@
+# The script of input-ally-panel.j at 1024x768: the panel of another player's unit, then the active group of a selection.
+wait 2
+move 500 150
+console s1; wait 1.5; shot 01-footman
+console s2; wait 1.5; shot 02-paladin
+console s3; wait 1.5; shot 03-hall
+console s4; wait 1.5; shot 04-farm
+console s5; wait 1.5; shot 05-tower
+console s6; wait 1.5; shot 06-trains
+console s7; wait 1.5; shot 07-no-vision
+console s8; wait 1.5; shot 08-control
+console s9; wait 1.5; shot 09-neutral
+console s10; wait 1.5; shot 10-enemy
+console s11; wait 1.5; shot 11-control-hero
+console s12; wait 1.5; shot 12-enemy-hero
+console s13; wait 1.5; shot 13-own
+console s14; wait 1.5; shot 14-ogre
+console s15; wait 1.5; shot 15-peasant
+console s20; wait 1.5; click 500 322; wait 0.7; shot 20-foot; hold shift; click 350 312; release shift; wait 0.7; shot 20-hero-added
+hold shift; click 692 312; release shift; wait 0.7; shot 20-peasant-added
+console s21; wait 1.5; click 692 312; wait 0.7; hold shift; click 500 322; release shift; wait 0.7; shot 21-foot-added
+hold shift; click 578 322; release shift; wait 0.7; shot 21-two-added
+hold shift; click 692 312; release shift; wait 0.7; shot 21-peasant-left
+console s21; wait 1.5; click 692 312; wait 0.7; hold shift; drag 330 200 620 400; release shift; wait 0.7; shot 21-box-added
+console s22; wait 1.5; drag 330 200 720 400; wait 0.7; shot 22-box
+move 500 150
+console s23; wait 1.5; shot 23-script
+console s24; wait 1.5; shot 24-group
+console s25; wait 1.5; shot 25-holds

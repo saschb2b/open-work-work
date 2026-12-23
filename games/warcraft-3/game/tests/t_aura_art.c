@@ -9,7 +9,9 @@
  * The fixture profile gives XHfx the ground pattern and BHad the glow, so one alias stands in for every family.
  */
 #include "t_utils.h"
+#include "t_aura_clock.h"
 
+#define AART_FIRST (AURA_CHECK_MS + FRAMETIME) // milliseconds from the ability to its first check
 #define AART_GLOW MAKEFOURCC('B','H','a','d') // a buff whose fixture Targetart is the recipient glow
 #define AART_RUNE MAKEFOURCC('X','H','f','x') // an alias whose fixture Targetart is the ground pattern
 #define AART_AREA 900.0f // world units; Area1 of the rows below
@@ -87,7 +89,7 @@ TEST(wc3_aura_art, every_aura_marks_its_carrier_and_glows_on_the_others) {
                   "air,ground,friend,self,vuln,invu", 1, 1);
         edict_t *carrier = aart_carrier(), *mate = aart_unit(0, 300, WPN_NORMAL), *foe = aart_unit(1, 400, WPN_NORMAL);
         edict_t *hit = families[i].enemy ? foe : mate, *spared = families[i].enemy ? mate : foe;
-        aart_pass(0);
+        aart_pass(AART_FIRST);
         if (aart_art(carrier, AART_RUNE) != 1 || aart_art(hit, AART_GLOW) != 1)
             printf("  %s: carrier %u, recipient %u\n", families[i].code, (unsigned)aart_art(carrier, AART_RUNE),
                    (unsigned)aart_art(hit, AART_GLOW));
@@ -145,7 +147,7 @@ TEST(wc3_aura_art, a_held_item_aura_marks_the_holder) {
     G_GetItem(item)->in_world = true;
     G_GetItem(item)->inventory_slot = -1;
     T_ASSERT(G_AddItemToSlot(holder, item, 0));
-    aart_pass(0);
+    aart_pass(AART_FIRST);
     T_EQ(aart_art(holder, AART_RUNE), 1u);
     T_EQ(aart_art(holder, AART_GLOW), 0u);
     T_EQ(aart_art(mate, AART_GLOW), 1u);
@@ -177,7 +179,7 @@ TEST(wc3_aura_art, attack_auras_help_the_weapons_their_row_names) {
         /* The Paladin's second, ranged weapon is switched off in its row: no Trueshot in 1.29.2. */
         off->unit_state->attack2 = gun->unit_state->attack1;
         off->data.UnitWeapons = &second_off;
-        aart_pass(0);
+        aart_pass(AART_FIRST);
         FOR_LOOP(u, sizeof(all) / sizeof(*all)) {
             T_EQ(S_UnitHasAuraBuff(all[u], AART_GLOW), want[u]);
             T_EQ(aart_art(all[u], AART_GLOW), want[u] ? 1u : 0u);
@@ -237,7 +239,7 @@ TEST(wc3_aura_art, an_aura_reaches_the_units_edge) {
         edict_t *carrier = aart_carrier();
         edict_t *in = aart_unit(enemy, AART_AREA + 29, WPN_NORMAL), *out = aart_unit(enemy, AART_AREA + 33, WPN_NORMAL);
         in->collision = out->collision = 31.0f;
-        aart_pass(0);
+        aart_pass(AART_FIRST);
         if (i == 3) {
             T_EQ(S_RegenAuraReaches(carrier, in, G_AbilityLevel(AART_RUNE, 1)), true);
             T_EQ(S_RegenAuraReaches(carrier, out, G_AbilityLevel(AART_RUNE, 1)), false);
@@ -257,7 +259,7 @@ TEST(wc3_aura_art, slow_auras_buff_counts_and_leaves_as_a_negative_one) {
     aart_aura("Aasl", "ground,enemy", 0, 0);
     aart_carrier();
     edict_t *foe = aart_unit(1, 300, WPN_NORMAL);
-    aart_pass(0);
+    aart_pass(AART_FIRST);
     T_EQ(S_CountAuraBuffs(foe, true), 0);
     T_EQ(S_CountAuraBuffs(foe, false), 1);
     S_RemoveAuraBuffs(foe, true);
@@ -266,31 +268,34 @@ TEST(wc3_aura_art, slow_auras_buff_counts_and_leaves_as_a_negative_one) {
     T_EQ(S_CountAuraBuffs(foe, false), 0);
     T_FEQ(S_SlowAuraMoveReduction(foe), 0.0f, 0.001f);
     T_EQ(aart_art(foe, AART_GLOW), 0u);
-    /* The next regular check gives it back. */
+    /* The source's next renewal gives it back. */
     aart_pass(AURA_UPDATE_MS);
     T_EQ(S_CountAuraBuffs(foe, false), 1);
     T_FEQ(S_SlowAuraMoveReduction(foe), 0.25f, 0.001f);
     aart_done();
 }
 
-TEST(wc3_aura_art, removing_command_aura_takes_its_bonus_until_the_next_check) {
+TEST(wc3_aura_art, removing_command_aura_takes_its_bonus_until_the_next_renewal) {
     aart_aura("AOac", "ground,friend,self", 1, 1);
     aart_carrier();
     edict_t *mate = aart_unit(0, 300, WPN_NORMAL);
-    aart_pass(0);
+    aart_pass(AART_FIRST);
     T_EQ(S_CountAuraBuffs(mate, true), 1);
     T_FEQ(S_CommandAuraAttackBonus(mate), 0.25f, 0.001f);
     S_RemoveAuraBuffs(mate, true);
     T_EQ(S_CountAuraBuffs(mate, true), 0);
     T_EQ(aart_art(mate, AART_GLOW), 0u);
     T_FEQ(S_CommandAuraAttackBonus(mate), 0.0f, 0.001f);
-    /* The art's own deadline falls just before the check that gives the buff back: it runs again at once. */
-    level.time += AURA_UPDATE_MS;
+    /* The art waits for its own 2 s, but not once a renewal gave the buff back: it is due until it has been drawn. */
     T_ASSERT(S_RegenerationAuraUpdateDue(mate));
     T_ASSERT(!S_RegenerationAuraUpdateDue(mate));
+    level.time += 3 * AURA_CHECK_MS;
     T_FEQ(S_CommandAuraAttackBonus(mate), 0.25f, 0.001f);
     T_ASSERT(S_RegenerationAuraUpdateDue(mate));
+    T_ASSERT(S_RegenerationAuraUpdateDue(mate));
     aart_pass(0);
+    T_ASSERT(!S_RegenerationAuraUpdateDue(mate));
+    T_EQ(aart_art(mate, AART_GLOW), 1u);
     T_EQ(S_CountAuraBuffs(mate, true), 1);
     T_FEQ(S_CommandAuraAttackBonus(mate), 0.25f, 0.001f);
     aart_done();

@@ -6,6 +6,7 @@
 #include "../hud/command_card_refresh.h"
 #include "common/ui_command_grid.h"
 #include "t_utils.h"
+#include "t_aura_clock.h"
 
 /* Issue #2823: Spell Book (Aspb) command-card submenu, sequential cell layout,
  * casting/target-mode navigation, shared cooldowns (DataB/spb2), Base Order ID
@@ -505,6 +506,7 @@ TEST(wc3_spellbook, disabled_book_passives_levels_and_removal) {
     T_EQ(G_UnitAbilityLevel(hero, SB_T_AFBK), 1u);
 
     /* Run aura update so A00C Devotion Aura applies to hero and ally. */
+    auras_begin();
     S_UpdateUnitPassiveEffects(hero);
     S_UpdateUnitPassiveEffects(ally);
 

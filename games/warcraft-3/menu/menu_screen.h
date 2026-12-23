@@ -21,6 +21,8 @@ typedef struct uiScreen_s {
     void (*refresh)(int msec);
     void (*draw)(void);
     void (*key_event)(int key, bool down);
+    /* A key press the screen waits for, before a button's white letter answers to it; return true when it was. */
+    bool (*take_key)(int key);
     /* Mouse wheel over screen-owned content; return true when consumed so it does not reach the hit frame. */
     bool (*scroll)(float fdf_x, float fdf_y, int delta);
 } uiScreen_t;

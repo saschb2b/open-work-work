@@ -190,6 +190,25 @@ static inline int M_TextInput_Key(menuTextInput_t *ti, int key) {
     return M_TextInput_KeyModified(ti, key, false, false);
 }
 
+/* ---- Text wider than its box ---- */
+
+/* How far the text stands left of its box so that the caret shows, as measured in 1.29.2's save dialog. While the caret
+ * is inside, the text stays where it is. When typing, a key or a deletion takes the caret out at either side, the text
+ * moves so that the caret stands in the middle of the box, but never right of its own start. */
+static inline float M_TextInput_Scroll(float scroll, float caret, float width) {
+    return caret >= scroll && caret <= scroll + width ? scroll : MAX(0.0f, caret - width * 0.5f);
+}
+
+/* The width of the text's first `letters` letters as `style` draws them. */
+static inline float M_TextInput_Width(refExport_t *renderer, drawText_t const *style, cstring_t text, uint32_t letters) {
+    char prefix[1024];
+    drawText_t measure = *style;
+    snprintf(prefix, sizeof(prefix), "%.*s", (int)letters, text ? text : "");
+    measure.text = prefix;
+    measure.flags &= ~DRAW_WORD_WRAP;
+    return renderer->GetTextSize(&measure).x;
+}
+
 /* ---- Cursor rendering ---- */
 
 static inline void M_DrawTextInputCursor(refExport_t *renderer,
@@ -197,26 +216,16 @@ static inline void M_DrawTextInputCursor(refExport_t *renderer,
                                    cstring_t text,
                                    uint32_t cursor,
                                    color32_t color) {
-    char prefix[1024];
-    drawText_t measure, draw;
-    vec2_t prefix_size;
+    drawText_t draw;
     rect_t cursor_rect;
-    uint32_t len;
+    float before;
 
     if (!renderer || !renderer->DrawText || !renderer->GetTextSize || !style || !style->font)
         return;
-    text = text ? text : "";
-    len = (uint32_t)strlen(text);
-    cursor = MIN(cursor, len);
-    if (cursor >= sizeof(prefix)) cursor = sizeof(prefix) - 1;
-    snprintf(prefix, sizeof(prefix), "%.*s", (int)cursor, text);
-    measure = *style;
-    measure.text = prefix;
-    measure.flags &= ~DRAW_WORD_WRAP;
-    prefix_size = renderer->GetTextSize(&measure);
+    before = M_TextInput_Width(renderer, style, text, cursor);
     cursor_rect = style->rect;
-    cursor_rect.x += prefix_size.x;
-    cursor_rect.w = MAX(0.0f, cursor_rect.w - prefix_size.x);
+    cursor_rect.x += before;
+    cursor_rect.w = MAX(0.0f, cursor_rect.w - before);
     draw = *style;
     draw.text = "|";
     draw.rect = cursor_rect;

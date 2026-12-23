@@ -211,11 +211,12 @@ TEST(wc3_inventory_size, panel_writes_buttons_for_every_slot) {
 TEST(wc3_inventory_size, grid_fits_the_classic_block) {
     invSlotRect_t const first = HUD_InventorySlotRect(0, 6), last = HUD_InventorySlotRect(5, 6);
 
-    T_FEQ(first.x, UI_BASE_WIDTH * 0.5f + 0.1315f - 0.0165f, 0.0001f);
-    T_FEQ(first.y, UI_BASE_HEIGHT - 0.0971f - 0.0165f, 0.0001f);
-    T_FEQ(first.size, 0.033f, 0.0001f);
-    T_FEQ(last.x, first.x + 0.0394f, 0.0001f);
-    T_FEQ(last.y, first.y + 2 * 0.0384f, 0.0001f);
+    /* 1.29.2 at 1600x1200: 62.5 pixels square, the first at 1032.5, 976.2 (tools/parity/probes/input-card-grid.j). */
+    T_FEQ(first.x, 0.51625f, 0.0001f);
+    T_FEQ(first.y, 0.488125f, 0.0001f);
+    T_FEQ(first.size, 0.03125f, 0.0001f);
+    T_FEQ(last.x, first.x + 0.04f, 0.0001f);
+    T_FEQ(last.y, first.y + 2 * 0.038125f, 0.0001f);
     for (uint32_t cap = 7; cap <= MAX_INVENTORY; cap++) {
         FOR_LOOP(slot, cap) {
             invSlotRect_t const r = HUD_InventorySlotRect(slot, cap);

@@ -64,6 +64,7 @@ static bool mn_run(cstring_t script, vec2_t const *stage) {
     G_BotCreateCaptains(player);
     G_BotInitAssault(player);
     G_BotAddAssault(player, 2, MN_FOOT);
+    ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].strays) = 0; /* the captain has found them near by now */
     if (stage) G_BotSetStagePoint(player, stage->x, stage->y);
     G_BotRunFrame();
     return bot->vm && !jass_rterror_pending(bot->vm);

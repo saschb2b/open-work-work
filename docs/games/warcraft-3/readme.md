@@ -135,9 +135,11 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
 - [Order of region events](region-event-order.md): which enter and leave filters and actions come first where regions overlap and when several units cross
+- [Keys of the main menu](menu-keys.md): letters, Tab, Enter and Escape on each page, and long texts in edit boxes
+- [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar
 - [The panel of a hold](hold-panel.md): passengers' seats, icons and life bars, measured in 1.29.2
 - [The level and class under a unit's name](unit-class-line.md): who shows `Level 3` or `Mechanical` in the info panel
-- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, and how one comes for a unit that is sent aboard, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
@@ -154,6 +156,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   selections, and hide your own from them
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
+- [A unit on ground it cannot stand on](blocked-ground.md): what `SetUnitX/Y` leaves there, and the order that moves it out
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
@@ -236,6 +239,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Creep Combat Effects](creep-combat-effects.md): Disease Cloud, Pulverize, Web, Monsoon and Incinerate data contracts, lifecycle and save/load tests.
 <- [Item Orbs](item-orbs.md): `AIDB` orb DataA damage via `CAbilityAttackBonus`, `S_OrbOnHit` BuffID state.
 - [Unit Stat Modifiers](unit-stat-modifiers.md): modifier ledgers, physical/spell/direct damage paths, and implementation checklist.
+- [Attack Damage](attack-damage.md) and [the damage bonus of auras and statuses](attack-damage-bonus.md), the green or red number in the panel.
 - [Poison Attacks](poison-attacks.md): `Aven`/`Apoi`/`Apo2` on-hit buff state and data-driven periodic DPS.
 - [Implemented Ability Verification Review](ability-verification-review.md): reproduced failures, lifecycle fixes, and permanent regression coverage.
 - [Wave Spell Timing](wave-spell-timing.md): Blizzard and Rain of Fire waves one `Cast` apart, channel length, the other wave spells' intervals.
@@ -304,13 +308,14 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
-- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [Footman Frenzy's research order](footman-frenzy-ai-research.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [the units a script takes from it](player-ai-released-units.md), [where a computer builds](ai-build-site.md), [where its expansion hall goes](ai-expansion-site.md), [when its units step back from a fight](ai-unit-flee.md), [when its town is threatened](ai-town-threatened.md), [when its Hero drinks a healing potion](ai-hero-potion-hit.md), [whom it is told to attack](player-ai-enemy-targets.md), [which creep camp it goes for](player-ai-creep-camps.md), [the walk of its attack captain](player-ai-captain-walk.md), [that captain's fight](player-ai-captain-fight.md) and [its retreat and allied defence, measured](player-ai-captain-measured.md).
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [Footman Frenzy's research order](footman-frenzy-ai-research.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [the units a script takes from it](player-ai-released-units.md), [where a computer builds](ai-build-site.md), [where its expansion hall goes](ai-expansion-site.md), [when its units step back from a fight](ai-unit-flee.md), [when its town is threatened](ai-town-threatened.md), [when its Hero drinks a healing potion](ai-hero-potion-hit.md), [whom it is told to attack](player-ai-enemy-targets.md), [which creep camp it goes for](player-ai-creep-camps.md), [the walk of its attack captain](player-ai-captain-walk.md), [how that keeps its group together](player-ai-captain-group.md), [its fight](player-ai-captain-fight.md) and [its retreat and allied defence, measured](player-ai-captain-measured.md).
 - [Computer against computer](match-runner.md): `tools/oww.py match`, series of games between two computers without a window, and who wins how often.
 - [Spell Events Of Repairing, Loading And Unloading](work-spell-events.md): when Repair, Load, Drop and a Burrow's Battle Stations and Stand Down raise the spell events, what they name, and which work raises none.
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [The hold after an instant cast](instant-cast-acquire-hold.md): an instant cast or a toggle stops the unit acquiring until its next ordinary order.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [The autocast of a form and of a late research](form-autocast.md): each form of a unit keeps its own switch, and a research switches the default it unlocks on, measured in 1.29.2.
+- [The abilities a unit keeps as its type changes](form-abilities.md): what a script gave goes with a morph or an upgrade unless it was made permanent, and what it took comes back, measured in 1.29.2.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
 - [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.

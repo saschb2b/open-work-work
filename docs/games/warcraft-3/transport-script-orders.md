@@ -1,9 +1,10 @@
 # Transport script orders
 
 What a script's `load` and `unload` orders do on a transport such as the Goblin Zeppelin (`nzep`: `Sch3`, `Achd`,
-`Aloa`, `Adro`), measured in 1.29.2 with `tools/parity/probes/zeppelin-load.j`
-(`python3 tools/oww.py parity tools/parity/probes/zeppelin-load.j --record`). Code: `games/warcraft-3/game/skills/s_cargo.c`
-and, for the load order, `s_cargo_load.c`. Test: `games/warcraft-3/game/tests/t_zeppelin_load_order.c`. The spell events of
+`Aloa`, `Adro`), and a passenger's own `smart` and `board`, measured in 1.29.2 with `tools/parity/probes/zeppelin-load.j`
+(`python3 tools/oww.py parity tools/parity/probes/zeppelin-load.j --record`) and the probes named below. Code:
+`games/warcraft-3/game/skills/s_cargo.c`, for the load order `s_cargo_load.c`, for a unit that waits `s_cargo_fetch.c`.
+Tests: `t_zeppelin_load_order.c` and `t_transport_fetch.c` in `games/warcraft-3/game/tests/`. The spell events of
 Load and Drop are in [work spell events](work-spell-events.md#loading-and-unloading).
 
 ## Load
@@ -36,6 +37,35 @@ does; a Burrow's script load is not measured.
 the order event and the current order read `smart` (851971) until the unit is in, the unit gets its `stop` and
 `undefend`, then the Zeppelin has no order (`group-target-order.j`, row 48). Ours flew there and hovered. 1.29.2 flew up
 to 100 between centres and took the Footman 1.3 s after it got there; ours takes it at Load's reach at once.
+
+## A unit that sends itself aboard
+
+A unit's `smart` and `board` (852043) at a Zeppelin do the same. Measured with `tools/parity/probes/zeppelin-fetch.j`
+([#3002](https://github.com/saschb2b/open-work-work/issues/3002),
+[#3327](https://github.com/saschb2b/open-work-work/issues/3327)):
+
+- the unit keeps its order and walks up as [a follower does](order-queue.md#where-a-follow-stops). It stops FollowRange,
+  300, and both collisions away. One that is nearer stands;
+- 0.01 s later the Zeppelin raises a `load` of its own at the nearest unit that waits, whichever was sent first. It takes
+  the unit as above, the unit has no order inside, and its next `load` follows 0.01 s later;
+- a Zeppelin that was moving raises its `move` again after the last unit, one that patrolled patrols on, one that held its
+  position has no order then. A `load` a player gave it is finished first;
+- when the unit it is after is sent elsewhere or paused, the Zeppelin raises a `stop` and stands. When that unit dies, its
+  order just ends. `SetUnitX` on the unit changes nothing;
+- an order for the Zeppelin, or a pause, ends the order of every unit that waits at once, without an event;
+- a full Zeppelin and an ally's raise nothing, and the unit follows them.
+
+A Burrow and an Entangled Gold Mine cannot come. The unit walks in without a further event.
+
+**A ship cannot come ashore** (`tools/parity/probes/ship-fetch.j`). A Transport Ship raises `load` and gives the unit a
+`board` target order with its event, after a script's `load` too. The unit stands until the ship lies as near as the
+water lets it, walks the rest and is aboard within the hold's range, 200 and both collisions. It gets an `undefend` and no
+`stop`. While the ship lies there the next unit walks in without an event.
+
+`S_CargoAwait` makes the unit a follower and gives the transport one saved thinker, `cargo_fetch_think`. Whoever follows
+it under `smart` or `board` waits, so there is no list to keep. The Load button gives the same `load` order as a script.
+Before, the unit walked under the Zeppelin, went in with no `stop` and kept its order inside, `board` was refused, and a
+ship crossed the shore.
 
 ## Unload
 
@@ -101,3 +131,6 @@ now stops at 320 and unloads at 400. The corresponding 1.29.2 offsets were 323 a
   2.70 for z0 and 5.00 versus 4.92 for z3. An in-range `unloadall` still skips the turn.
 - `zeppelin-load.j`'s `unloadall` 600 north of where its Zeppelin started answered false in retail, where a point 1500
   away answered true (`unloadall-point.j`); the ground at the first point is the likely reason, not measured.
+- In `zeppelin-fetch.j` the Zeppelin's own `stop` comes after the event of the unit that leaves it, not before, and a
+  patrol it takes up again raises its order event. In `ship-fetch.j` a ship 1000 away lies farther along the shore and
+  has its unit 0.5 s later.

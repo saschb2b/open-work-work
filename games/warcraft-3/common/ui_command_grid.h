@@ -5,8 +5,11 @@
 #include "ui_constants.h"
 
 /* The native command grid's top-left corner and pitch, in canvas units. The HUD writes the anchors and the
- * controller reads them back before the widescreen layout stretches the root. */
-static vec2_t const ui_grid_origin = { 0.6175f, 0.4660f }, ui_grid_pitch = { 0.0434f, 0.0440f };
+ * controller reads them back before the widescreen layout stretches the root. 1.29.2's own numbers, to a tenth of a
+ * pixel at 1600x1200 (#2948, #3353, tools/parity/probes/input-card-grid.j). The buttons were 0.039 with a picture 0.925 of
+ * that, 0.0434 and 0.044 apart, so the picture was three pixels small at 1024x768 and stood up to three too high. */
+#define UI_COMMAND_SIZE 0.038f // canvas units, a button's side, which its picture fills; HUD writer and tests
+static vec2_t const ui_grid_origin = { 0.618125f, 0.4690f }, ui_grid_pitch = { 0.043625f, 0.0430f };
 
 static inline vec2_t UI_CommandPosition(int col, int row) {
     return (vec2_t){ ui_grid_origin.x + col * ui_grid_pitch.x, ui_grid_origin.y + row * ui_grid_pitch.y };

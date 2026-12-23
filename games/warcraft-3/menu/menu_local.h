@@ -226,6 +226,11 @@ bool UI_FrameCanReceiveClick(frameDef_t const *frame);
 void UI_RegisterMenuCommands(void);
 void UI_MenuIndex(void (*func)(uint32_t)); /* a command's one unsigned argument to func, or logged */
 
+/* menu_shortcut.c — the keys that press the screen's buttons */
+bool UI_ButtonKey(int key, uint32_t mods);
+bool UI_HasTabFocus(frameDef_t const *frame);
+void UI_ClearTabFocus(void);
+
 /* menu_uidump.c — console diagnostics: uidump always, click only when OWW_UI_TEST=1 at startup. */
 void UI_RegisterDiagnosticCommands(void);
 uint32_t UI_DumpFrames(cstring_t filter, void (*emit)(cstring_t line, void *user), void *user);

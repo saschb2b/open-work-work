@@ -116,11 +116,11 @@ researches completed and changed nothing.
 `Aakb` has one level, `DataA1=0.1` (the damage bonus), `Area1=900`; the Kodo Beast `okod` lists `Rwdm`. The
 research's number is **added to the aura's DataA** for auras whose source's owner researched it, so War Drums gives
 0.1 + 0.1 = 0.2: the tooltip says the bonus goes up, the ability has no second level to raise, and the row's 0.1
-is the same unit as DataA. `aura_upgrade_bonus` (`skills/s_hero_passives.c`) adds `G_UnitUpgradeAbilityBonus(source,
-raud, alias)` to DataA in both of `hero_aura_bonus`'s paths (friendly auras and Slow Aura), so the bonus belongs to
+is the same unit as DataA. `aura_values` (`skills/s_timed_aura.c`) adds `G_UnitUpgradeAbilityBonus(source,
+raud, alias)` to DataA for every family, so the bonus belongs to
 the Kodo, not to the unit standing in its aura. The upgrade's `code` must be the aura's own rawcode (an alias of
-`Aakb` with another id needs its own upgrade). Recipients see the change at the aura's next 2 s refresh
-(`AURA_UPDATE_MS`), as with any aura change. DataB and later fields are not raised; no stock row says what `raud`
+`Aakb` with another id needs its own upgrade). Recipients see the change at the aura's next
+[2 s renewal](aura-targets-and-overlays.md#when-an-aura-helps), as with any aura change. DataB and later fields are not raised; no stock row says what `raud`
 does to them. The aura's buff art is unchanged.
 
 ### `rauv` Ultravision

@@ -100,8 +100,13 @@ removes that one first, so a melee start's Haunted Mine has its exact place, and
 block the next. Here the native covered the standing mine at the asked point and answered with the player's earlier
 Haunted Mine there.
 
+The Gold Mine that is back closes its ground. In 1.29.2 a Footman made on the middle of an Entangled Mine 0.1 s after a
+script removed that mine stands at the edge of the Gold Mine (`hold-over-building.j`, #3299). Here the ground stayed
+open until the next building was placed or went, because the bake leaves out a hidden mine and none followed its return
+(`S_MineOverlayRelease`).
+
 The numbers are in `tools/parity/probes/covered-mine-gold.j`, `mine-own-gold.j`, `mine-hand-back.j`, `mine-in-place.j`,
-`mine-runs-out.j`, `mine-wisp-empty.j`, `mine-last-gold.j` and `mine-last-life.j`. The tests are
+`mine-runs-out.j`, `mine-wisp-empty.j`, `mine-last-gold.j`, `mine-last-life.j` and `hold-over-building.j`. The tests are
 `games/warcraft-3/game/tests/t_mine_own_gold.c`, `t_overlay_resource_amount.c` and `wc3_goldmine_retail.*`. Left as it is:
 a dead mine lies some seconds longer here, and `IssueBuildOrderById(acolyte, 'ugol', x, y)` answers false in 1.29.2.
 

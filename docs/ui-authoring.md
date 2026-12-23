@@ -89,9 +89,9 @@ On the Y axis WC3 preserves the bottom anchor and lets an authored-height frame 
 its opposing anchors. This is required by `SimpleInfoPanel.fdf`, whose `0.03125` damage/armor frames are deliberately taller than the
 `0.030125` runtime wrappers they are attached to.
 
-Runtime WC3 command-card geometry follows the 4x3 retail/Warsmash grid: x starts at `0.6175` with a `0.0434` column stride, y starts
-at `0.4660` with a `0.0440` row stride, and buttons are `0.039 x 0.039`. These are runtime control coordinates rather than FDF-owned
-layout.
+The command card's 4x3 grid, the item slots and the two kinds of buttons at the left edge are runtime control coordinates
+rather than FDF-owned layout. Their numbers are measured
+([size and place of the buttons](games/warcraft-3/command-card-layout.md#size-and-place-of-the-buttons)).
 
 ## Screen Controller Conventions
 

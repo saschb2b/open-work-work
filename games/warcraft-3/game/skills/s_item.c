@@ -165,6 +165,7 @@ static bool soul_trap_capture(edict_t *carrier, edict_t *target) {
             return false;
         }
         carried->possession_added = true;
+        G_ActorSetSkillPermanent(carrier, code, true); /* no script's: the carrier's morph keeps it (units/unit_form.c) */
     }
     if (target != carrier && !G_ActorHasSkill(target, "Asou")) {
         if (!G_ActorAddSkill(target, code)) {
@@ -176,6 +177,7 @@ static bool soul_trap_capture(edict_t *carrier, edict_t *target) {
             return false;
         }
         souls->trapped_ability_added = true;
+        G_ActorSetSkillPermanent(target, code, true);
     }
     souls->carrier = carrier;
     souls->carrier_spawn_time = carrier->spawn_time;

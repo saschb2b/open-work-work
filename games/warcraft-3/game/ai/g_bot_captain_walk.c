@@ -8,16 +8,16 @@
  * once its captain is, stayed in its first one for the rest of the game.
  */
 #include "ai/bot_captain.h"
+#include "ai/bot_enemy.h"
 #include "skills/s_skills.h"
 
-#define BOT_CAPTAIN_GOAL_RANGE 300.0f // world units; CaptainAtGoal: yes 239 to 286 from the goal, no at 297 and beyond
 #define BOT_CAPTAIN_ARRIVE 200.0f // world units; how near its goal or its group's enemy it stops: 193 to 198
-#define BOT_CAPTAIN_JOIN_RANGE 600.0f // world units; sent out, it comes to a group standing 625 away and not to one 575
 #define BOT_CAPTAIN_PACE 522.0f // world units a second; without a group, and running home from a fight
+#define BOT_CAPTAIN_SLOW 68.0f // units; while somebody is missing it goes at (this + the group's size) /
+#define BOT_CAPTAIN_SLOW_OF 92.0f // this of its pace, 208 of 270 for three and 235 for twelve (0xad2757)
 #define BOT_CAPTAIN_SIZE 16.0f // world units; its collision without a unit to take it from, one path cell
 #define BOT_CAPTAIN_STEP 16.0f // world units; half a path cell, so that it turns a corner where the flow field does
 #define BOT_CAPTAIN_END 128.0f // world units; four path cells before the flow field's end it goes straight on
-#define BOT_CAPTAIN_LOOK 500 // ms of game time between two decisions for its group
 
 static botCaptain_t *captain_of(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -88,39 +88,33 @@ static void captain_follow(botCaptain_t *captain) {
     captain_step(captain, &to, stop);
 }
 
-/* 1.29.2's captain goes at its slowest member's speed and keeps that pace when the last one leaves it on the way. */
+/* 1.29.2's captain goes at its slowest member's speed and keeps that pace when the last one leaves it on the way. While it
+ * waits for somebody on its way out it goes slower than that, a small group the most: 208 for three with a speed of 270. */
 static void captain_set_pace(botCaptain_t *captain) {
     float slowest = 0.0f;
+    uint32_t count = 0;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) {
         float const speed = G_BotUnitAlive(*member) ? S_UnitMoveSpeed(*member) : 0.0f;
+        count += G_BotUnitAlive(*member);
         if (speed > 0.0f && (slowest == 0.0f || speed < slowest)) slowest = speed;
     }
+    if (captain->state == BOT_CAPTAIN_ACTIVE && !captain->foe && G_BotCaptainMissing(captain))
+        slowest *= (BOT_CAPTAIN_SLOW + count) / BOT_CAPTAIN_SLOW_OF;
     if (captain->state == BOT_CAPTAIN_RETREATING) captain->pace = BOT_CAPTAIN_PACE;
     else if (slowest > 0.0f) captain->pace = slowest;
 }
 
-/* The captain itself is on its way to `goal`, for `target` if it goes for a unit. Sent out from its home or its way back,
- * 1.29.2's comes to a group that stands far off. One that is out already keeps its place: common.ai repeats
- * AttackMoveKill every three seconds, and a member left at home would pull it back to the middle each time. In a fight
- * it goes to the goal alone and comes back, but AttackMoveKill leaves it there. */
+/* The captain itself is on its way to `goal`, for `target` if it goes for a unit. In a fight it goes to the goal alone and
+ * comes back, but AttackMoveKill leaves it there. */
 void G_BotCaptainSetOut(botCaptain_t *captain, vec2_t const *goal, edict_t *target) {
-    bool const out = captain->state == BOT_CAPTAIN_ACTIVE;
-    vec2_t middle = { 0, 0 };
-    uint32_t count = 0;
     captain->goal = *goal;
     captain->target = target;
     captain->born = target ? target->spawn_time : 0;
     captain->state = BOT_CAPTAIN_ACTIVE;
-    captain->fresh = false;
-    captain->called &= captain->foe != NULL;
+    captain->fresh = captain->homeward = false;
     captain->apart = captain->foe && !target;
     captain->pace = BOT_CAPTAIN_PACE;
     captain_set_pace(captain);
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member)) middle = Vector2_add(&middle, &(*member)->s.origin2), count++;
-    if (out || captain->foe || !count) return;
-    middle = Vector2_scale(&middle, 1.0f / (float)count);
-    if (Vector2_distance(&captain->at, &middle) > BOT_CAPTAIN_JOIN_RANGE) captain->at = middle;
 }
 
 /* Send the captain out with its group, which goes on fighting if it does. A retreat ends with it: AttackMoveKill,
@@ -130,7 +124,7 @@ void G_BotCaptainSend(bot_t *bot, vec2_t const *goal, edict_t *target) {
     botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
     G_BotCaptainSetOut(captain, goal, target);
     if (captain->foe) return;
-    G_BotCaptainOrder(bot, &MAKE(botCaptainOrder_t, .id = G_OrderId("AImove"), .to = *goal, .who = BOT_CAPTAIN_ALL));
+    G_BotCaptainMarch(bot, BOT_CAPTAIN_ALL);
     G_RunEventsNow();
 }
 
@@ -143,12 +137,13 @@ void G_BotCaptainReturn(bot_t *bot, botCaptainState_t state) {
     captain->goal = captain->home;
     captain->target = NULL;
     captain->fresh = false;
+    captain->homeward = true;
     captain->state = alone ? BOT_CAPTAIN_IDLE : state;
     if (alone) captain->at = captain->home_widget;
-    if (alone || state == BOT_CAPTAIN_RETREATING) captain->foe = NULL, captain->turned = level.time;
+    else if (state == BOT_CAPTAIN_RETREATING) captain->turned = level.time;
+    if (alone || state == BOT_CAPTAIN_RETREATING) captain->foe = NULL;
     captain->apart = captain->foe != NULL;
-    if (captain->home_valid)
-        G_BotCaptainOrder(bot, &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
+    if (captain->home_valid) G_BotCaptainMarch(bot, BOT_CAPTAIN_ALL);
 }
 
 /* 1.29.2 ignores CaptainGoHome while the captain is near its home, on its way out too, and while it retreats. */
@@ -163,11 +158,15 @@ void G_BotCaptainAttack(player_t *player, float x, float y) {
     if (bot && isfinite(x) && isfinite(y)) G_BotCaptainSend(bot, &MAKE(vec2_t, x, y), NULL);
 }
 
-/* AttackMoveKill, which common.ai repeats every three seconds while its target lives: the whole group goes where the
- * target stands now. The captain waits there until the target is dead. */
+/* AttackMoveKill: the whole group goes where the target stands now, and the captain waits there until it is dead.
+ * common.ai repeats the call every three seconds, which changes nothing for a captain that goes for this unit already
+ * (0xac9640). Ours sent everybody on each time, also those who were waiting for a straggler. */
 void G_BotAttackMoveKill(player_t *player, edict_t *target) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (bot && G_BotUnitAlive(target)) G_BotCaptainSend(bot, &target->s.origin2, target);
+    botCaptain_t const *captain = captain_of(player);
+    if (!bot || !G_BotUnitAlive(target) ||
+        (captain->state == BOT_CAPTAIN_ACTIVE && G_BotCaptainTarget(captain) == target)) return;
+    G_BotCaptainSend(bot, &target->s.origin2, target);
 }
 
 /* BZ_COMPAT_GUESS: the captain lets go of AttackMoveKill's unit and walks on to where that stood. 1.29.2's changed
@@ -194,45 +193,40 @@ bool G_BotCaptainInCombat(player_t *player, bool attack) {
     return false;
 }
 
+bool G_BotCaptainAway(botCaptain_t const *captain) {
+    return Vector2_distance(&captain->at, &captain->home) > BOT_CAPTAIN_HOME_RANGE;
+}
+
 bool G_BotCaptainIsHome(player_t *player) {
     botCaptain_t const *captain = captain_of(player);
-    return captain && Vector2_distance(&captain->at, &captain->home) < BOT_CAPTAIN_HOME_RANGE;
+    return captain && !G_BotCaptainAway(captain);
 }
 
-/* Only a captain that was sent out has a goal, and a new one: the home CreateCaptains gave it. After its first trip
- * 1.29.2's answers as CaptainIsHome does at home and on its way there. */
+/* Whether the captain is where its last order sent it. For a new one that is the home CreateCaptains gave it, and once it
+ * has turned home the one it had then, from as far off as CaptainIsHome says yes. A later SetCaptainHome changes neither
+ * (ai-captain-new-home.j). */
 bool G_BotCaptainAtGoal(player_t *player) {
     botCaptain_t const *captain = captain_of(player);
-    if (!captain || (captain->state != BOT_CAPTAIN_ACTIVE && !captain->fresh)) return G_BotCaptainIsHome(player);
-    return Vector2_distance(&captain->at, &captain->goal) < BOT_CAPTAIN_GOAL_RANGE;
-}
-
-/* The captain's look at its group each half second. A fight comes first. After an AddAssault the new members of one that
- * is out get its goal. One at rest goes up to its home with the whole group: on AImove for a new captain, which 1.29.2
- * sent to its first home, and on "move" after a trip. */
-static void captain_look(bot_t *bot) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    bool const called = captain->called;
-    captain->called = false;
-    if (G_BotCaptainLook(bot, called) || !called) return;
-    if (captain->state == BOT_CAPTAIN_IDLE) captain->state = BOT_CAPTAIN_GATHERING;
-    if (captain->state == BOT_CAPTAIN_ACTIVE || captain->fresh) {
-        G_BotCaptainOrder(bot, &MAKE(botCaptainOrder_t, .id = G_OrderId("AImove"), .to = captain->goal, .who = BOT_CAPTAIN_NEW));
-        return;
-    }
-    captain->goal = captain->home;
-    if (captain->home_valid)
-        G_BotCaptainOrder(bot, &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_FREE));
+    bool const out = captain && (captain->state == BOT_CAPTAIN_ACTIVE || captain->fresh);
+    return captain && Vector2_distance(&captain->at, &captain->goal) <= (out ? BOT_CAPTAIN_GOAL_RANGE : BOT_CAPTAIN_HOME_RANGE);
 }
 
 /* The captain reached its goal and has found nobody to fight there: on to a target that has walked off or that a suicide
- * wave's stage lay on the way to, or home by itself with CaptainRetreating false (1.29.2). */
+ * wave's stage lay on the way to, or home by itself with CaptainRetreating false. One that is at home there already stays,
+ * and its group gets no order (1.29.2, ai-captain-new-home.j, scene 3). */
 static void captain_arrive(bot_t *bot) {
     botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
     edict_t *target = G_BotCaptainTarget(captain);
-    if (!target) G_BotCaptainReturn(bot, BOT_CAPTAIN_RETURNING);
-    else if (Vector2_distance(&target->s.origin2, &captain->at) > BOT_CAPTAIN_ARRIVE)
+    if (target && Vector2_distance(&target->s.origin2, &captain->at) > BOT_CAPTAIN_ARRIVE)
         G_BotCaptainSend(bot, &target->s.origin2, target);
+    else if (!target && G_BotCaptainAway(captain)) G_BotCaptainReturn(bot, BOT_CAPTAIN_RETURNING);
+}
+
+/* A run home lasts until half of the group is near the captain, of three one (0xace1a0). It is home long before them, and
+ * ours stopped retreating there with everybody still on the way. */
+static bool captain_half_back(bot_t const *bot) {
+    uint32_t const size = G_BotCaptainGroupSize(bot->player);
+    return size - G_BotCaptainMissing(&bot->captains[BOT_CAPTAIN_ATTACK]) >= size / 2;
 }
 
 /* One frame of the attack captain, before its script asks (G_BotRunFrame). */
@@ -241,10 +235,17 @@ void G_BotCaptainWalk(bot_t *bot) {
     bool const look = level.time % BOT_CAPTAIN_LOOK < FRAMETIME;
     uint32_t const from = level.events.write;
     edict_t *foe = G_BotCaptainFoe(captain);
-    if (foe && S_UnitInvulnerable(foe)) G_BotCaptainLost(foe, true); /* before its members let him go by themselves */
-    if (look) captain_look(bot);
+    bool const safe = foe && S_UnitInvulnerable(foe);
+    /* Before its members let him go by themselves. One that has gone over to a friend it loses as well. */
+    if (foe && (safe || !G_BotIsHostile(bot->player, foe))) G_BotCaptainLost(foe, safe);
+    G_BotCaptainWeigh(bot);
+    G_BotCaptainKeep(bot);
+    if (look) G_BotCaptainLook(bot);
     if (level.events.write != from) G_RunEventsNow(); /* a listener may change the group before it is walked here */
-    if (captain->state == BOT_CAPTAIN_IDLE && !captain->foe) return;
+    if (captain->state == BOT_CAPTAIN_IDLE && !captain->foe) {
+        if (look && G_BotCaptainAway(captain)) G_BotCaptainGather(captain);
+        return;
+    }
     captain_set_pace(captain);
     if (captain->foe && !captain->apart) {
         captain_follow(captain);
@@ -255,7 +256,7 @@ void G_BotCaptainWalk(bot_t *bot) {
     if (captain->apart) {
         if (there) G_BotCaptainRejoin(bot);
     } else if (captain->state != BOT_CAPTAIN_ACTIVE) {
-        if (there) captain->state = BOT_CAPTAIN_IDLE;
+        if (there && (captain->state != BOT_CAPTAIN_RETREATING || captain_half_back(bot))) captain->state = BOT_CAPTAIN_IDLE;
     } else {
         /* Alone, it is home in the instant its target is gone (1.29.2). */
         bool const alone = !G_BotCaptainLead(captain), lost = alone && captain->target && !G_BotCaptainTarget(captain);

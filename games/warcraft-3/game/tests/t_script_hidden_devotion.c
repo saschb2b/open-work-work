@@ -109,24 +109,26 @@ TEST(wc3_script_hidden_devotion, hidden_recipients_and_out_of_world_sources_are_
     if (fix.source && fix.recipient) {
         shd_call("SHD_HideSource");
         shd_tick(fix.recipient, 700, true);
+        /* Its last help runs for 4 s; no check of a source outside the world renews it. */
         G_SetUnitFlag(fix.source, UNIT_FLAG_TRAINING, true);
-        shd_tick(fix.recipient, 2200, false);
+        shd_tick(fix.recipient, 2200, true);
+        shd_tick(fix.recipient, 4700, false);
         G_SetUnitFlag(fix.source, UNIT_FLAG_TRAINING, false);
         edict_t *transport = alloc_test_unit(MAKEFOURCC('n', 'z', 'e', 'p'), 0, 0);
         cargo_t *hold = G_AddCargo(transport);
         hold->units[0] = fix.source;
         hold->count = 1;
-        shd_tick(fix.recipient, 4200, false);
+        shd_tick(fix.recipient, 6200, false);
         hold->count = 0;
         T_ASSERT(unit_addstatus(fix.source, "Binv", 1));
-        shd_tick(fix.recipient, 6200, false);
+        shd_tick(fix.recipient, 8200, false);
         heroabilitystatus_t *invis = unit_findstatus(fix.source, MAKEFOURCC('B', 'i', 'n', 'v'));
         T_NOT_NULL(invis);
         if (invis) unit_removestatus(fix.source, invis, STATUS_REMOVE_SCRIPT);
         shd_call("SHD_HideSource");
-        shd_tick(fix.recipient, 6700, true);
+        shd_tick(fix.recipient, 8700, true);
         shd_call("SHD_HideRecipient");
-        shd_tick(fix.recipient, 7200, false);
+        shd_tick(fix.recipient, 9200, false);
     }
     shd_clear(&fix);
 }

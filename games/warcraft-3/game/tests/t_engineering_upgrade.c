@@ -6,6 +6,7 @@
 #include "../hud/hud_local.h"
 #include "common/ui_command_grid.h"
 #include "t_utils.h"
+#include "t_aura_clock.h"
 
 void ui_selectskill(gameClient_t *client);
 
@@ -258,6 +259,7 @@ TEST(wc3_engineering, custom_aneg_datac_f_swaps_learn_card_aura_stats_and_revert
     /* Swapped passive aura (AHad -> AHab) grants BHab rather than BHad. */
     T_ASSERT(!G_HeroLearnSkill(hero, ENG_T_AHAD));
     T_ASSERT(G_HeroLearnSkill(hero, ENG_T_AHAB));
+    auras_begin();
     S_UpdateHeroAuraEffects(hero);
     T_ASSERT(S_UnitHasAuraBuff(hero, MAKEFOURCC('B','H','a','b')));
     T_ASSERT(!S_UnitHasAuraBuff(hero, MAKEFOURCC('B','H','a','d')));

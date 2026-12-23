@@ -38,8 +38,8 @@ static void contract_extended_slk(char *out, size_t len, cstring_t alias,
     float a = 37.0f, b = 2.0f, c = 1.0f, d = 1.0f, e = 0.25f;
     char data_a[24], data_b[24], data_c[24];
     switch (kind) {
-    case CE_AURA_TRUESHOT: case CE_AURA_COMMAND: case CE_AURA_VAMPIRIC:
-    case CE_AURA_THORNS: a = 0.20f; break;
+    case CE_AURA_TRUESHOT: case CE_AURA_COMMAND: a = 0.20f; d = 0.0f; break; /* DataD makes DataA flat damage */
+    case CE_AURA_VAMPIRIC: case CE_AURA_THORNS: a = 0.20f; break;
     case CE_AURA_UNHOLY: case CE_AURA_ENDURANCE: a = 0.10f; b = 0.5f; break;
     case CE_AURA_DEVOTION: a = 3.0f; b = 0.0f; break; /* DataB is percentage mode, not bonus */
     case CE_AURA_BRILLIANCE: a = 1.0f; break;
@@ -257,11 +257,12 @@ static void contract_extended(creepExtendedCase_t const *c) {
     case CE_AURA_TRUESHOT: case CE_AURA_COMMAND: case CE_AURA_UNHOLY:
     case CE_AURA_ENDURANCE: case CE_AURA_THORNS: case CE_AURA_DEVOTION:
     case CE_AURA_BRILLIANCE: case CE_AURA_VAMPIRIC:
+        auras_begin();
         S_UpdateHeroAuraEffects(f.ally);
         T_ASSERT(contract_ext_aura(k, f.ally) > 0.0f);
         before = contract_ext_aura(k, f.ally);
         f.ally->s.origin2.x = 900;
-        contract_ext_tick(AURA_UPDATE_MS, f.ally);
+        contract_ext_tick(AURA_HELP_MS, f.ally);
         T_ASSERT(contract_ext_aura(k, f.ally) < before);
         break;
 

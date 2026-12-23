@@ -20,6 +20,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "../skills/s_skills.h"
 
 edict_t *alloc_test_unit(uint32_t code, float x, float y);
 void reset_entities(void);
@@ -152,9 +153,11 @@ static void to_refused(edict_t *unit, toggleCase_t const *c, cstring_t order, bo
 /* Off while off first, then on, on while on, off, off while off: by string and by id, for every toggle. */
 static void to_cycle(bool by_id) {
     toWorld_t w = to_begin();
+    char list[8]; /* the unit keeps it; GetClassName's own buffer changes with the next rawcode anyone names */
     FOR_LOOP(i, sizeof(to_cases) / sizeof(*to_cases)) {
         toggleCase_t const *c = to_cases + i;
-        edict_t *unit = to_caster(GetClassName(c->code));
+        S_SpellCodeString(c->code, list);
+        edict_t *unit = to_caster(list);
         T_ASSERT(!c->is_on(unit, c->code));
         to_refused(unit, c, c->off, by_id, false);
         to_expect(unit, c, c->on, by_id, true);

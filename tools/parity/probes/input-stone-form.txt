@@ -1,0 +1,5 @@
+# The script of input-stone-form.j at 1024x768: Gargoyles landing in Stone Form and leaving it.
+wait 2; move 1000 400; shot s00
+console s1; wait 1.5; shot s01; wait 0.5; shot s02; wait 0.3; shot s03; wait 3; shot s04
+console s2; wait 0.5; shot s05; wait 0.1; shot s06; wait 0.3; shot s07; wait 2; shot s08
+console s3; wait 0.3; shot s09; wait 0.5; shot s10; wait 0.8; shot s11; wait 0.6; shot s12; wait 4; shot s13

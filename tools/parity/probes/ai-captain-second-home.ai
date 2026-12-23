@@ -1,0 +1,42 @@
+// Imported by ai-captain-second-home.j. The answers go out as lumber: 1 for CaptainIsHome and 2 for CaptainRetreating.
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 0
+        if CaptainIsHome() then
+            set n = 1
+        endif
+        if CaptainRetreating() then
+            set n = n + 2
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(3, 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(1476.0, 5378.0)
+            elseif c == 3 then
+                call CaptainGoHome()
+            elseif c == 4 then
+                call CreateCaptains()
+            elseif c == 5 then
+                call StopGathering()
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

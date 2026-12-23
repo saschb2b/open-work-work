@@ -10,9 +10,7 @@
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
 void setup_test_world(void);
-void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type, int32_t min_damage,
-                             int32_t max_damage, float range, float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base);
+void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade);
 void UI_TestSetArmorTooltip(frameDef_t *icon, edict_t *ent, uint32_t type, float armor, float move_speed,
                             uint32_t upgrade);
 
@@ -60,7 +58,7 @@ TEST(wc3_upgrade_tooltip_name, damage_upgrade_line_names_the_upgrade_once) {
     foot = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     foot->s.player = game.clients[0].ps.number;
     G_SetPlayerTechResearched(&game.clients[0], ID_SWORD, 1);
-    UI_TestSetDamageTooltip(&icon, foot, ATK_NORMAL, 12, 13, 90.0f, 1.35f, ID_SWORD, 0.0f, 0.0f);
+    UI_TestSetDamageTooltip(&icon, foot, &foot->unit_state->attack1, ID_SWORD);
     T_ASSERT(tip_says(&icon, "Upgrade: Forged, Iron - Level 1"));
     T_ASSERT(!tip_says(&icon, "Steel Forged Swords"));
     memset(game.clients[0].tech, 0, sizeof(game.clients[0].tech));

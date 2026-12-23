@@ -38,8 +38,8 @@ scenery too.
 `regen_aura_cache_update` builds one shared provider snapshot per simulation
 frame (and again if the ability-data generation changes). For each in-use edict,
 `aura_resolve_owned_abilities` walks the native `abilList` once, then the
-runtime-added list, then ranked hero slots; it fills the 14 distinct aura-family
-slots as it goes. This is equivalent to calling `S_ResolveAbilityAlias` once
+runtime-added list, then ranked hero slots; it fills the 13 distinct aura-family
+slots (`auraOwnedSlot_t`) as it goes. This is equivalent to calling `S_ResolveAbilityAlias` once
 per family but avoids parsing the same list for every family. The first matching
 alias within each source category wins, and native abilities outrank added and
 hero entries. Removed native/added skills are ignored; hero slots retain their
@@ -58,8 +58,8 @@ Every unit spawned reports an ownership change (`G_BindEntityData`), and a DotA
 creep wave spawns tens of creeps in one tick, each queried at once, so a full
 walk per creep was about a quarter of a wave tick (#2166). A scan therefore
 visits only the edicts that matter (`skills/s_aura_scan.c`). It keeps two lists
-from the last scan in edict order: *hot* edicts (providers, whose `active` flag
-can change any frame, and aura effects) and *cold* ones (units with
+from the last scan in edict order: *hot* edicts (providers and aura effects) and
+*cold* ones (units with
 `data.UnitAbilities` or `unit_state` that own no aura). It merges them with the
 edicts touched since (`S_AuraScanTouch` from `G_InitEdict`, `G_BindEntityData`,
 `G_InitUnitState` and `S_AuraProviderOwnershipChanged`, the only places an edict
@@ -68,9 +68,8 @@ cold one is carried over unvisited, because what it owns only changes through a
 touch while the owned-ability cache is on (always in production; in the tests
 only after `S_TestUseAuraOwnershipCache(true)`). A DotA wave tick thus visits
 the providers, the effects and the new creeps, not every unit and tree of the
-map's 5,000 edicts. The result is the same list a full walk builds: every
-provider's `active` flag is taken afresh, freed edicts drop out, and the effect
-bindings come out first in edict order. Every edict is still walked after a
+map's 5,000 edicts. The result is the same list a full walk builds: freed edicts
+drop out, and the effect bindings come out first in edict order. Every edict is still walked after a
 reset (a new map, `G_PoolsReset` on a load, a test's `reset_entities`), on new
 ability data, after a global ownership change or a per-unit generation wrap,
 when more than 1,024 edicts were touched between two scans, and when
@@ -91,13 +90,6 @@ miss, not a false match. Ability-data replacement changes
 `G_AbilityDataGeneration()`, invalidating both positive and negative entries.
 No unit, save, network or effect-lifecycle state is added.
 
-`aura_combat_owned_slots` maps the 14 authored combat cache keys directly to
-the resolved family slots (including duplicate DataA/DataB uses). Keep it in
-sync with `aura_cache_keys`; the discovery regression oracle verifies that
-mapping before comparing every family's alias and rank with the standalone
-resolver. Tests also cover filtered ownership checks, metadata replacement,
-rawcode collisions and cross-family alias matches.
-
 `wc3_spell.aura_provider_discovery_preserves_alias_precedence_and_ranks`
 compares the bulk discovery results against the standalone resolver across
 native aliases, added abilities, hero ranks, removed aliases and direct
@@ -105,8 +97,8 @@ fixture edits. `combat_aura_alias_resolution_scales_with_edicts` also checks
 that discovery visits each live edict at most once per cache rebuild.
 
 `skills/s_aura_art.c` draws every aura from one table, `aura_art`: for each family
-`S_UpdateHeroAuraEffects` selects the strongest eligible aura for each recipient
-and keeps that buff's `TargetArt` on the recipient. The ability's own `TargetArt`
+`S_UpdateHeroAuraEffects` shows the [help that runs](#when-an-aura-helps) on a unit
+and keeps that buff's `TargetArt` on it. The ability's own `TargetArt`
 is a second effect, spawned only on the unit that owns the aura. See
 [What each aura shows](#what-each-aura-shows) for the measured rules.
 
@@ -169,16 +161,15 @@ Pipe gained about 16 mana over ten seconds in 1.29.2 and both reported `BHab`. O
 Invisibility. The visible and invisible pairs at 1,400 units and beside a Paladin without a Pipe all gained
 about 8.5 mana and reported no buff. The Pipe's `AIba` row supplies 0.75 mana per second within 900.
 
-Brilliance's recipient check permits the active item invisibility status. It uses the same range and target
-mask for mana regeneration and the virtual buff. The recipient cache refreshes when it switches between
-ordinary eligibility and the Brilliance-only state. The source check still reads ordinary aura eligibility.
-The attached recipient effect follows the unit's normal snapshot visibility.
+[Every family helps invisible units](#who-gives-and-who-gets). The attached recipient effect follows the unit's
+normal snapshot visibility.
 
 Scripts see the same virtual buffs. `GetUnitAbilityLevel(u, buff)` (and so `UnitHasBuffBJ`) answers 1 for a
 recipient's aura buff through `S_UnitHasAuraBuff` (`skills/s_aura_buffs.c`), as 1.29.2 does for every unit inside
 Devotion, Unholy, Endurance, Brilliance, Trueshot, Vampiric and Thorns Aura, the Hero included, and for the Crypt
-Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). The recipient buffs carry the edict lifetime they were written for
-(`aura_buffs_serial`): a unit in a recycled slot read the freed unit's aura buff until its own first update.
+Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). Aura of Blight's buff carries the edict lifetime it was
+written for (`blight_buffs`): a unit in a recycled slot read the freed unit's buff until its own first update. The
+other buffs come from the unit's own record, which goes with its edict.
 
 Retail 1.29.2 counts Devotion once on a recipient with `aura=true` and no magic, physical, or automatic-dispel
 filter (#2044). The positive filter includes it and the negative filter excludes it. `UnitHasBuffsEx` tests the
@@ -199,10 +190,9 @@ Janggo separately. In 1.29.2 each recipient had one positive aura buff, zero wit
 immediately after filtered removal at 1 s and one again at 2.5 s. The three speed grants dropped from 297 to
 270 and returned to 297 (rounded). Use daylight so Shadowmeld does not hide the Trueshot provider.
 
-`S_CountAuraBuffs` reads the same family getters as the buff-level native. `S_RemoveAuraBuffs` releases the
-timed grants while preserving provider contacts. For cached grants it clears each affected data column and
-holds the icon and values off until the regular cache refresh. That temporary mask follows the cache lifetime
-and is rebuilt on load. Spiked Carapace is a personal passive outside the aura families.
+`S_CountAuraBuffs` reads the same family getters as the buff-level native. `S_RemoveAuraBuffs` ends the help of each
+visible family of that side and keeps its sources' contacts, so it comes back at the next renewal
+([when an aura helps](#when-an-aura-helps)). Spiked Carapace is a personal passive outside the aura families.
 
 ## What each aura shows
 
@@ -219,7 +209,7 @@ Measured in 1.29.2 for [#3108](https://github.com/saschb2b/open-work-work/issues
   ability of the family (`AHad` beside `ACav`). It still has the buff: `GetUnitAbilityLevel` reads 1. It wears the
   glow of the other families.
 - `BOac`, `Bakb` and `Babr` count as positive auras, `Basl` as a negative one (`UnitCountBuffsEx`).
-  `UnitRemoveBuffsEx` with the aura filter takes them off until the next check. The info panel draws `Basl`,
+  `UnitRemoveBuffsEx` with the aura filter takes them off until the next renewal. The info panel draws `Basl`,
   `Bakb`, `BOac` in this order, and no icon for `Babr`.
 
 Who gets one:
@@ -236,38 +226,54 @@ Who gets one:
 `S_AuraReaches` and `S_AuraAttackAllows` (`skills/s_hero_passives.c`) hold the rules for the value and the art
 alike. `t_aura_art.c` covers them.
 
-Still different: every aura starts at its carrier's next 0.5 s check and ends 4 s after the last renewal, the schedule
-`s_timed_aura.c` gives `AHad` and `AIae` alone; the others start and lose their buff at once. `DataD` (Flat Bonus)
-of the three attack auras adds `DataA` as damage, not as a share: 20 gave 20 more, ours gives 20 times. The info panel
-shows their bonus in green beside the damage (12 - 13 +2 under Command Aura and War Drums); ours does not.
+`DataD` (Flat Bonus) of the three attack auras adds `DataA` as damage, not as a share: 20 gives 20 more (#3124). What
+they add stands beside the damage in the panel and in every hit ([the damage bonus](attack-damage-bonus.md)).
 
 The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,
 then checks the buff state and attached effect edicts.
 
-## How long a removed aura stays
+## When an aura helps
 
-A recipient's friendly aura values (`hero_aura_bonus` in `skills/s_hero_passives.c`) are recomputed at its 2 s
-checks (`AURA_UPDATE_MS`) for families without a measured provider schedule. An ownership change
-(`S_AuraProviderOwnershipChanged`: an item or ability added or removed) recomputes these values at once.
-A source that **lost** the aura keeps the recipient's value until the second 2 s check that finds it gone
-(`aura_cache_linger`; [#1695](https://github.com/saschb2b/open-work-work/issues/1695)).
+One schedule serves ten families: Devotion, Unholy, Brilliance, Endurance, Vampiric, Trueshot, Thorns and Command
+Aura, War Drums and Slow Aura (`skills/s_timed_aura.c`, #3123). The three that regenerate have
+[clocks of their own](regeneration-auras.md).
 
-1.29.2, `tools/parity/probes/item-aura-linger.j` on (4)LostTemple.w3m:
+- **First check:** 0.55 s after the carrier got the ability, by birth, learning, item or script.
+- **Every 0.5 s** it looks again and helps each unit that its last look did not find in reach.
+- **Every fourth look**, 2 s apart, it helps all of them again.
+- **One application lasts 4 s, whatever happens.** It ends no earlier when the ability is taken, when the carrier dies,
+  is removed or turns invisible, or when the unit walks off, and no later either.
+- **Buffs a script takes off** come back at the next 2 s renewal, not at the next look.
 
-| Footman beside a Paladin whose | removed at | bonus ends, 1.29.2 | ours before | ours |
-| --- | ---: | ---: | ---: | ---: |
-| Ancient Janggo of Endurance (`RemoveItem`) | 1.0 s | 4.6 s | 1.0 s | 4.0 s |
-| Ancient Janggo | 1.3 s | 4.6 s | 1.3 s | 4.0 s |
-| Ancient Janggo | 1.6 s | 4.6 s | 1.6 s | 4.0 s |
-| Devotion Aura (`UnitRemoveAbility`) | 1.0 s | 4.6 s | 1.0 s | 4.0 s |
+Ours gave this to `AHad` and `AIae` alone. The other families started at once, and ended at once or up to 4 s later by
+family and by what became of the source. `tools/parity/probes/aura-ends.j` and `aura-ends-dead.j` measure all ten side
+by side: given at 1.0 s, each began at 1.55 s and ended at 5.55 s after every one of the changes above, and buffs
+removed at 1.8 s were back at 3.05 s.
 
-The **Ancient Janggo's Endurance Aura** persists outside its range. **Devotion Aura** persists after its source unit
-is removed or killed. In both cases the first regular check without the source keeps the bonus and recipient buff.
-The second drops both. Returning into range at a check resets the missed-check count. The transient snapshot remembers
-the sending edict's serial and the authored ability, so slot reuse preserves the old Devotion buff for its remaining time.
+Of two carriers the higher `DataA` counts while its help runs; that a weaker second one leaves no gap when the stronger
+one's ends is not measured.
 
-On (4)LostTemple, `tools/parity/probes/aura-source-expiry.j` found these timings in 1.29.2:
+`S_TimedAuraOwnershipChanged` starts a family's clock (`timedAuraProvider_t`). The frame's first question about an
+aura makes the checks that are due (`auras_update`), and one application is a `timedAuraEffect_t` on the unit with its
+end, source, ability, rank and values. Numbers, buffs and art all read it, and [a save keeps both](save-load.md).
+
+### Who gives and who gets
+
+| | 1.29.2 (`aura-ends.j`) |
+| --- | --- |
+| A carrier paused, or hidden by `ShowUnit` | Goes on giving |
+| A carrier that turns invisible | Gives no more; what it gave runs out |
+| An invisible unit in reach | Gets every family, not only Brilliance (#1771) |
+| A unit hidden by `ShowUnit` | Gets nothing here; not measured |
+
+`S_AuraSourceActive` and `S_AuraRecipientActive` (`skills/s_hero_passives.c`) hold these rules.
+
+### Earlier measurements
+
+`item-aura-linger.j` on (4)LostTemple.w3m took the Ancient Janggo of Endurance (`RemoveItem`) from a Paladin at 1.0, 1.3
+and 1.6 s and Devotion Aura (`UnitRemoveAbility`) at 1.0 s: the bonus ended at 4.6 s each time (#1695). There
+`aura-source-expiry.j` found:
 
 | Change during the probe | First observed | Buff and bonus ended |
 | --- | ---: | ---: |
@@ -278,13 +284,8 @@ On (4)LostTemple, `tools/parity/probes/aura-source-expiry.j` found these timings
 | Devotion source removed before or after 4.1 s | 4.0 or 4.2 s | 6.1 or 8.1 s |
 | Devotion source killed or loses the learned ability | 3.1 s | 6.1 s |
 
-### Provider checks for Devotion and the Ancient Janggo
-
-`tools/parity/probes/aura-provider-timing.j` reads each numeric bonus and BuffID in the same 0.05 s callback.
-The stock `AHad` and `AIae` providers check for new recipients every 0.5 s after acquiring the ability.
-At 2, 4 and 6 s after acquisition the check also renews established contacts. Each application lasts 4 s.
-Leaving and re-entering between contact checks leaves the established contact in place. A check must see the
-recipient outside the aura before the next entry counts as a new contact.
+`tools/parity/probes/aura-provider-timing.j` reads the numeric bonus and the buff of `AHad` and `AIae` in the same 0.05 s
+callback. A unit that leaves and comes back between two looks counts as one that stayed.
 
 | 1.29.2 control | First app or rank change | Expiry after last app |
 | --- | ---: | ---: |
@@ -296,11 +297,8 @@ recipient outside the aura before the next entry counts as a new contact.
 | Recipient enters at 0.70 s and leaves at 0.80 s | None | None |
 | Devotion increases to rank 2 at 1.30 s | Rank 2 at 2.05 s | Same schedule |
 
-The engine uses the ownership hook to start each measured provider and saves its first check and contact set.
-Its numeric and buff queries read the same recipient effect and expiry. The other aura aliases use the existing
-live refresh. Devotion continues supplying allies through `ShowUnit(false)`. Its caster art and the eligibility
-of invisible, transported, training and hidden recipient units follow their ordinary rules. After the hidden
-Paladin was removed at 7.5 s in the earlier probe, both the buff and armor expired at 10.1 s as usual.
+After a Paladin hidden by `ShowUnit` was removed at 7.5 s, buff and armor ended at 10.1 s as usual. Tests:
+`t_aura_families.c`, `t_combat_aura_timing.c`, `t_aura_source_expiry.c`, `t_aura_rescan.c` and `t_aura_linger.c`.
 
 ## Known Pitfalls
 

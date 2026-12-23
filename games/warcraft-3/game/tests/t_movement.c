@@ -522,11 +522,13 @@ static const char slk_racial_goldmine_test_data[] =
     "C;Y9;X2;K\"Aro1\"\n"
     "C;Y9;X16;K1\n"
     "C;Y9;X17;K1\n"
+    "C;Y10;X1;K\"Slo2\"\n"
+    "C;Y10;X2;K\"Aloa\"\n"
     "E\n";
 
 static UnitAbilities_t const test_haunted_mine = { .abilList = "Abgm" };
 static UnitAbilities_t const test_acolyte_harvest = { .abilList = "Aaha" };
-static UnitAbilities_t const test_entangled_mine = { .abilList = "Aegm,Aenc" };
+static UnitAbilities_t const test_entangled_mine = { .abilList = "Aenc,Slo2,Aegm" }; /* a Load too, as 1.29.2's */
 static UnitAbilities_t const test_entangle_caster = { .abilList = "Aent,Aro1" };
 
 static slkTestData_t *install_racial_goldmine_test_data(slkTestData_t **rows_out) {

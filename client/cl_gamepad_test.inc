@@ -1,5 +1,7 @@
 /* A mapped virtual pad supplies a real instance id even on a headless build machine. */
 #if !defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2, 0, 14)
+#include "common/ui_command_grid.h"
+
 static void pad_test_event(SDL_Event event) { T_EQ(SDL_PushEvent(&event), 1); }
 
 static void pad_test_button(int button, bool down) {
@@ -175,17 +177,18 @@ static void pad_test_layer(void) {
 
 TEST(client_input, gamepad_cursor_second_layer) { pad_test_run(pad_test_layer); }
 
-/* A command supplied by the game can change independently of the physical pad or the last draw. */
+/* A command supplied by the game can change independently of the physical pad or the last draw. The button lies where the
+ * HUD writes the second one of the last row, slot 10. */
 static void pad_test_card(bool wide, bool disabled) {
     uint8_t bytes[256];
     sizeBuf_t msg;
-    uiFrame_t empty = {0}, f = { .number = 1, .flags.type = FT_COMMANDBUTTON, .size = {0.039f, 0.039f},
+    uiFrame_t empty = {0}, f = { .number = 1, .flags.type = FT_COMMANDBUTTON, .size = {UI_COMMAND_SIZE, UI_COMMAND_SIZE},
         .onclick = wide ? "button second" : "button first", .tex.index = 1, .color = COLOR32_WHITE };
     int const edge = wide ? FPP_MAX : FPP_MIN;
-    float const left = 0.6175f + 0.0434f;
+    vec2_t const at = UI_CommandPosition(1, 2);
     f.points.x[edge] = (uiFramePoint_t){ .used = 1, .targetPos = edge,
-        .offset = (int16_t)((wide ? left + f.size.width - UI_BASE_WIDTH : left) * UI_FRAMEPOINT_SCALE) };
-    f.points.y[FPP_MIN] = (uiFramePoint_t){ .used = 1, .offset = (int16_t)(-0.554f * UI_FRAMEPOINT_SCALE) };
+        .offset = (int16_t)((wide ? at.x + f.size.width - UI_BASE_WIDTH : at.x) * UI_FRAMEPOINT_SCALE) };
+    f.points.y[FPP_MIN] = (uiFramePoint_t){ .used = 1, .offset = (int16_t)(-at.y * UI_FRAMEPOINT_SCALE) };
     if (disabled) f.flagsvalue |= UIFRAME_DISABLED;
     SZ_Init(&msg, bytes, sizeof(bytes));
     MSG_WriteByte(&msg, LAYER_COMMANDBAR);

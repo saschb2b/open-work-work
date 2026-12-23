@@ -19,6 +19,7 @@
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
 #include "s_ai_stance.h"
+#include "s_attack_bonus.h"
 #include "attack_lost.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
@@ -506,19 +507,10 @@ static float attack_roll_dice(unitAttack_t const *atk) {
     return damageBase;
 }
 
-/* #2265: each provider rounds against the same white roll. Soul Burn removes 21 from 41 at 50%. */
-static float attack_adjust_roll(edict_t *unit, float roll) {
-    return roll + roundf(roll * S_TrueshotAttackBonus(unit))
-                + roundf(roll * S_CommandAuraAttackBonus(unit))
-                + roundf(roll * S_WarDrumsAttackBonus(unit))
-                + roundf(roll * S_RoarDamageBonus(unit))
-                - roundf(roll * S_SoulBurnDamageReduction(unit));
-}
-
 static float attack_launch_damage(edict_t *unit) {
     unitAttack_t const *atk = ACTIVE_ATTACK(unit);
-    float const damage = attack_adjust_roll(unit, attack_roll_dice(atk)) + atk->temporaryDamageBonus;
-    return MAX(0.0f, damage);
+    float const bonus = S_AttackBonus(unit, S_AttackAverage(atk)) + atk->temporaryDamageBonus;
+    return MAX(0.0f, attack_roll_dice(atk) + bonus);
 }
 
 /* Launch-origin transform: translates to entity->origin and rotates by entity->angle (the shooter's facing;
@@ -1573,7 +1565,7 @@ static void attack_freeze_building(edict_t *attacker, edict_t *target) {
 }
 
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
- * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
+ * Fix (#2217): 1.29.2 builds the hit from the raw roll: S_AttackBonus and the flat bonuses added, then
  * critical strike, Hardened Skin, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
  * Arrows 3 dealt 0.625 x (roll + 30), Trueshot 2 with it 0.625 x (1.2 roll + 30) as near as its share of the roll
  * reads, a Wind Walk backstab 0.625 x (roll + 100), Black Arrow 3 and Cold Arrows 3 0.625 x (roll + 20 / 15)).
@@ -1591,14 +1583,12 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
         (target->unit_state && M_IsDead(target))) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    /* Swarm missiles and melee bites both keep the combined fractional impact multiplier. */
-    float const status = unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
+    /* Swarm missiles and melee bites keep a combined fractional multiplier; every other hit got its bonus at launch. */
     if (G_GetLocustMember(attacker))
         damage *= 1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker)
-                + S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker) + status
+                + S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
+                + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
                 - S_SoulBurnDamageReduction(attacker);
-    else
-        damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
     /* An item takes the roll whole and answers no on-hit effect (1.29.2, item-attack.j, #3025). */
     if (G_IsItem(target)) {
@@ -1702,11 +1692,12 @@ void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit
     if (hit.share > 0.0f) attack_hit_lands(attacker, target, &hit);
 }
 
+/* A hit of a weapon that always rolls `damage`. */
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     if (!attacker || !attacker->unit_state || !target) return;
     uint32_t const atk = attack_profile(attacker, target)->type;
-    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = attack_adjust_roll(attacker, damage),
+    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = damage + S_AttackBonus(attacker, damage),
         .atk = atk, .arrow_code = arrow_code, .arrow_level = arrow_level));
 }
 

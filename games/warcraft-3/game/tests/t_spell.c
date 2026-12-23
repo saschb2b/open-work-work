@@ -2,6 +2,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "t_channel_clock.h"
+#include "t_aura_clock.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 
@@ -32,7 +33,7 @@ uint32_t S_TestDiseaseCloudTargetValidations(void);
 void S_TestResetMoonWellClassResolves(void);
 uint32_t S_TestMoonWellClassResolves(void);
 
-void UI_TestFormatAttackDamageWithStatus(char *, size_t, edict_t const *, int32_t, int32_t, float, float);
+void UI_TestFormatAttackDamage(char *, size_t, edict_t *, unitAttack_t const *);
 
 static bool spell_cursor_clear_seen;
 static bool spell_cursor_splat_seen;
@@ -1115,10 +1116,10 @@ TEST(wc3_spell, hero_passives_use_authored_data_and_runtime_consumers) {
 	T_FEQ(S_UnholyMoveBonus(target), 0.1f, 0.001f);
 	T_FEQ(S_UnholyHealthRegen(target), 0.5f, 0.001f);
 	T_FEQ(S_VampiricLifeSteal(target), 0.2f, 0.001f);
-	level.time = AURA_UPDATE_MS / 2;
+	level.time = AURA_HELP_MS / 2;
 	target->s.origin2.x = 901.0f;
 	T_FEQ(S_BrillianceManaRegen(target), 0.75f, 0.001f);
-	level.time = AURA_UPDATE_MS;
+	level.time = AURA_HELP_MS;
 	T_FEQ(S_BrillianceManaRegen(target), 0.0f, 0.001f);
 	T_FEQ(S_UnholyMoveBonus(target), 0.0f, 0.001f);
 	T_FEQ(G_UnitArmorValue(target), 2.0f, 0.001f);
@@ -1472,6 +1473,7 @@ TEST(wc3_spell, creep_slow_aura_reads_authored_move_and_attack_factors) {
     T_FEQ(S_SlowAuraAttackReduction(enemy), 0.25f, 0.001f);
     T_FEQ(S_HumanMoveFactor(enemy), 0.6f, 0.001f);
     enemy->s.origin2.x = 400;
+    auras_end();
     T_FEQ(S_SlowAuraMoveReduction(enemy), 0.0f, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -1499,7 +1501,7 @@ TEST(wc3_spell, creep_command_and_war_drums_auras_share_damage_consumer) {
     T_FEQ(S_CommandAuraAttackBonus(ally), 0.2f, 0.001f);
     T_FEQ(S_WarDrumsAttackBonus(ally), 0.15f, 0.001f);
     ally->s.origin2.x = 400;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_CommandAuraAttackBonus(ally), 0.0f, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -1565,7 +1567,7 @@ TEST(wc3_spell, hero_aura_aliases_honor_authored_target_masks) {
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
     T_FEQ(G_UnitArmorValue(target), 6.0f, 0.001f);
     target->targtype = TARG_MECHANICAL;
-    level.time = AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     T_FEQ(G_UnitArmorValue(target), 2.0f, 0.001f);
 
@@ -1726,7 +1728,8 @@ TEST(wc3_spell, roc_rank_three_devotion_uses_shared_target_mask) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_spell, auras_ignore_hidden_and_invisible_sources_and_recipients) {
+/* 1.29.2 helps an invisible recipient (#3123, aura-ends.j); an invisible or hidden source gives nothing new. */
+TEST(wc3_spell, auras_ignore_hidden_and_invisible_sources_and_help_invisible_recipients) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y3;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
@@ -1746,67 +1749,64 @@ TEST(wc3_spell, auras_ignore_hidden_and_invisible_sources_and_recipients) {
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     source->s.renderfx |= RF_HIDDEN;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     source->s.renderfx &= ~RF_HIDDEN;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     target->s.renderfx |= RF_HIDDEN;
-    level.time += AURA_UPDATE_MS;
+    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     target->s.renderfx &= ~RF_HIDDEN;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     source->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
     G_InitVisibility(source);
     source->vision->reveal_until = 0;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     source->runtime.flags &= ~UNIT_BALANCE_PERMANENT_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     target->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
     G_InitVisibility(target);
     target->vision->reveal_until = 0;
-    level.time += AURA_UPDATE_MS;
-    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
-    target->runtime.flags &= ~UNIT_BALANCE_PERMANENT_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
+    target->runtime.flags &= ~UNIT_BALANCE_PERMANENT_INVISIBLE;
 
     source->runtime.flags |= UNIT_BALANCE_GHOST_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     source->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     target->runtime.flags |= UNIT_BALANCE_GHOST_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
-    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
-    target->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
+    target->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
 
     source->unit_state->overrides.added[0] = MAKEFOURCC('A', 's', 'h', 'm');
     ARRAY_COUNT(source->unit_state->overrides.added) = 1;
     shadowMeld_t *meld = G_AddShadowMeld(source);
     meld->active = true;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     meld->active = false;
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     target->unit_state->overrides.added[0] = MAKEFOURCC('A', 's', 'h', 'm');
     ARRAY_COUNT(target->unit_state->overrides.added) = 1;
     meld = G_AddShadowMeld(target);
     meld->active = true;
-    level.time += AURA_UPDATE_MS;
-    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
+    auras_end();
+    T_FEQ(S_DevotionArmorBonus(target), 4.0f, 0.001f);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -1873,8 +1873,7 @@ TEST(wc3_spell, devotion_aura_recipient_presents_authored_buff_and_target_art) {
     T_ASSERT(overlay->s.model != 0);
 
     target->s.origin2.x = 501.0f;
-    level.time = AURA_UPDATE_MS;
-    level.framenum++; G_RunEntities();
+    auras_end(); G_RunEntities();
     T_EQ(S_DevotionAuraBuff(target), 0);
     T_NULL(overlay->goalentity);
 
@@ -1929,7 +1928,7 @@ TEST(wc3_spell, selected_devotion_recipient_invalidates_status_panel_on_aura_tra
     T_EQ(game.clients[0].infopanel.entity, target->s.number);
 
     target->s.origin2.x = 2000;
-    level.time = AURA_UPDATE_MS * 2;
+    auras_end();
     S_RunAbilityUpdates(target);
     T_EQ(S_DevotionAuraBuff(target), 0);
     T_EQ(game.clients[0].infopanel.entity, UINT32_MAX);
@@ -2005,8 +2004,7 @@ TEST(wc3_spell, devotion_aura_source_shows_pattern_and_recipient_keeps_glow) {
     T_EQ(target_glow, 1);
 
     target->s.origin2.x = 2000.0f;
-    level.time = AURA_UPDATE_MS * 2;
-    level.framenum++;
+    auras_end();
     G_RunEntities();
     target_glow = source_pattern = 0;
     FOR_LOOP(i, globals.num_edicts) {
@@ -2019,7 +2017,7 @@ TEST(wc3_spell, devotion_aura_source_shows_pattern_and_recipient_keeps_glow) {
     T_EQ(source_pattern, 1);
 
     source->unit_state->ranks[0].level = 0;
-    level.time = AURA_UPDATE_MS * 3;
+    level.time += AURA_UPDATE_MS;
     level.framenum++;
     G_RunEntities();
     source_pattern = source_glow = 0;
@@ -2099,8 +2097,9 @@ TEST(wc3_spell, runtime_added_aura_alias_buffs_owned_hero_only) {
     enemy->s.player = 1;
     dummy->targtype = hero->targtype = enemy->targtype = TARG_GROUND;
     dummy->think = hero->think = enemy->think = monster_think;
-    T_ASSERT(G_ActorAddSkill(dummy, MAKEFOURCC('A','0','D','Y')));
     level.time = level.framenum = 0;
+    T_ASSERT(G_ActorAddSkill(dummy, MAKEFOURCC('A','0','D','Y')));
+    auras_begin();
     G_RunEntities();
     T_EQ(S_EnduranceAuraBuff(hero), MAKEFOURCC('B','0','3','H'));
     T_EQ(S_EnduranceAuraBuff(enemy), 0u);
@@ -2514,7 +2513,7 @@ static void custom_hero_aura_removal(cstring_t base, cstring_t alias, cstring_t 
             T_EQ(hero_aura_art_count(other, code, pattern), 1);
         }
         T_ASSERT(G_ActorRemoveSkill(other, rawcode));
-        level.time += AURA_UPDATE_MS; level.framenum++;
+        auras_end();
         G_RunEntities();
         T_EQ(hero_aura_art_count(source, code, glow), 0);
         T_EQ(hero_aura_art_count(other, code, pattern), 0);
@@ -2568,8 +2567,7 @@ TEST(wc3_spell, unholy_aura_percent_regen_and_recipient_presentation) {
     T_ASSERT(overlay->s.model != 0);
 
     target->s.origin2.x = 501.0f;
-    level.time = AURA_UPDATE_MS;
-    level.framenum++; G_RunEntities();
+    auras_end(); G_RunEntities();
     T_FEQ(S_UnholyMoveBonus(target), 0.0f, 0.001f);
     T_FEQ(S_UnholyHealthRegen(target), 0.0f, 0.001f);
     T_EQ(S_UnholyAuraBuff(target), 0);
@@ -3065,7 +3063,7 @@ TEST(wc3_spell, thorns_aura_returns_authored_fraction_for_melee_hits) {
 	T_FEQ(S_ThornsDamageReturn(target, attacker, 100.0f), 0.0f, 0.001f);
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
 	target->s.origin2.x = 901.0f;
-	level.time = AURA_UPDATE_MS;
+	auras_end();
 	T_FEQ(S_ThornsDamageReturn(target, attacker, 100.0f), 0.0f, 0.001f);
 	ability_t const *ability = FindAbilityByClassname("AEah");
 	T_NOT_NULL(ability);
@@ -3108,7 +3106,7 @@ TEST(wc3_spell, thorns_aura_shows_recipient_status_and_buff_art) {
 	T_EQ(hero_aura_art_count(target, base, glow), 1);
 
 	target->s.origin2.x = 901.0f;
-	level.time = AURA_UPDATE_MS;
+	auras_end();
 	S_UpdateHeroAuraEffects(target);
 	T_EQ(S_ThornsAuraBuff(target), 0u);
 	T_EQ(hero_aura_art_count(target, base, glow), 0);
@@ -3174,15 +3172,21 @@ TEST(wc3_spell, trueshot_aura_shows_recipient_status_art_and_ranged_bonus) {
 	target->unit_state->attack1.weapon = WPN_NORMAL;
 	target->unit_state->attack1.range = 90.0f;
 	T_FEQ(S_TrueshotAttackBonus(target), 0.0f, 0.001f);
-	S_UpdateHeroAuraEffects(target);
-	T_EQ(S_TrueshotAuraBuff(target), 0u);
 	{
 		float const health_before = victim->health.value;
 		S_ResolveAttackHit(target, victim, 100);
 		T_FEQ(health_before - victim->health.value, 100.0f, 0.001f);
 	}
+	auras_end();
+	S_UpdateHeroAuraEffects(target);
+	T_EQ(S_TrueshotAuraBuff(target), 0u);
+	target->unit_state->attack1.weapon = WPN_INSTANT;
+	target->unit_state->attack1.range = 400.0f;
+	auras_end();
+	S_UpdateHeroAuraEffects(target);
+	T_EQ(S_TrueshotAuraBuff(target), buff);
 	target->s.origin2.x = 901.0f;
-	level.time = AURA_UPDATE_MS;
+	auras_end();
 	S_UpdateHeroAuraEffects(target);
 	T_EQ(S_TrueshotAuraBuff(target), 0u);
 	T_EQ(hero_aura_art_count(target, base, glow), 0);
@@ -5596,11 +5600,12 @@ TEST(wc3_spell, howl_of_terror_reduces_enemy_attack_damage_by_authored_25_percen
 	}
 	T_ASSERT(S_UnitHasStatus(enemy, MAKEFOURCC('B','N','h','t')));
 	T_FEQ(unit_status_modifier_total(enemy, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT), -0.25f, 0.001f);
+	/* 1.29.2's Howl takes one less than the rounded share off (#3125): 24 for 25% of 100. */
 	S_ResolveAttackHit(enemy, victim, 100);
-	T_FEQ(victim->health.value, 425.0f, 0.001f);
+	T_FEQ(victim->health.value, 424.0f, 0.001f);
 	unit_removestatus(enemy, unit_findstatus(enemy, MAKEFOURCC('B','N','h','t')), STATUS_REMOVE_DISPEL);
 	S_ResolveAttackHit(enemy, victim, 100);
-	T_FEQ(victim->health.value, 325.0f, 0.001f);
+	T_FEQ(victim->health.value, 324.0f, 0.001f);
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
@@ -8974,7 +8979,7 @@ TEST(wc3_spell, roar_damage_bonus_is_shown_as_green_flat_damage_in_status_panel)
     unit->unit_state->attack1.numberOfDice = 1;
     unit->unit_state->attack1.sidesPerDie = 1;
     T_ASSERT(unit_addtimedstatus(unit, "Broa", 1, 30.0f));
-    UI_TestFormatAttackDamageWithStatus(display, sizeof(display), unit, 25, 25, 0.0f, 24.0f);
+    UI_TestFormatAttackDamage(display, sizeof(display), unit, &unit->unit_state->attack1);
     T_STREQ(display, "25 - 25 |cff00ff00+6|r");
 
     G_SetSLKRows("AbilityData", old);

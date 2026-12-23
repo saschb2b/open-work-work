@@ -5,7 +5,8 @@ Run by `tools/oww.py retail --driver` with DISPLAY and WINEPREFIX set to the run
 by input-lib.j's IP_Begin) in the prefix, then runs each statement of the script (docs/running-the-game.md#input-
 scripts) through tools/oww_input.py's retail runner, plus two verbs that file does not have:
     hold ctrl|shift|alt     the modifier goes down and stays down (a Shift-click, a Ctrl-drag)
-    release ctrl|shift|alt  and up again
+    hold left               the same with the mouse button where the pointer is (a button's pressed picture)
+    release ...             and up again
 Shots (`shot NAME`) land in the directory of $OWW_PROBE_SHOTS (default: the run's folder under build/retail/shots).
 """
 import glob
@@ -52,7 +53,10 @@ def main() -> int:
     for text_line in statements(text):
         verb, _, arg = text_line.partition(" ")
         if verb in ("hold", "release"):
-            x.key(oww_input.MODS[arg.strip()], verb == "hold")
+            if arg.strip() == "left":
+                x.button(1, verb == "hold")
+            else:
+                x.key(oww_input.MODS[arg.strip()], verb == "hold")
             continue
         steps = oww_input.parse(text_line, oww_input.RETAIL)
         oww_input.run_retail(steps, x, os.environ["DISPLAY"], size, out, stop, shots)
