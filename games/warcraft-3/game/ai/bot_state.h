@@ -23,17 +23,24 @@ typedef enum {
     BOT_CAPTAIN_RETREATING, /* running home from a fight, won or lost, ahead of its group */
 } botCaptainState_t;
 
+/* A member of an attack captain's group that is not near the captain (ai/g_bot_captain_stray.c). */
+typedef struct {
+    struct edict_s *unit;
+    bool lost; /* it was so far off that the captain has called it, or it is new: no second call until it was near */
+} botStray_t;
+
 /* Player AI force membership, goal and own place of one captain. 1.29.2's attack captain is no unit but walks the
  * map by itself, and CaptainIsHome and CaptainAtGoal ask where it is, not where its units are
  * (docs/games/warcraft-3/player-ai-captain-walk.md). */
 typedef struct {
     ARRAY(struct edict_s *, units); /* the first `claimed` are those AddAssault counted since InitAssault */
+    ARRAY(botStray_t, strays); /* those of them it waits for; a member without an entry was near at the last round */
     uint32_t claimed, desired; /* units counted and asked for since InitAssault */
     bool full; /* CaptainIsFull: InitAssault ran, and every AddAssault since got as many as it asked for */
-    bool called; /* AddAssault took new units: the group gets its order at the captain's next look */
     bool home_valid; /* home is the town's (G_BotTownHome) or a script's SetCaptainHome, not the unset (0, 0) */
     bool fresh; /* not out yet since CreateCaptains: its goal is the home it got then, whatever SetCaptainHome said */
     bool apart; /* sent on or home by its script in the middle of a fight: it walks there alone and then back to `foe` */
+    bool homeward; /* it has turned home and taken no enemy since: its group's order is "move", at rest too, else "AImove" */
     vec2_t home, goal;
     vec2_t home_widget; /* the free cell at the home, where the captain stands and new units walk */
     vec2_t at; /* where the captain itself stands */
@@ -46,6 +53,7 @@ typedef struct {
     vec2_t foe_at; /* the point of the group's "attack": the foe's place at the last look at which one of them fought him */
     uint32_t blow; /* ms, game time of its group's last blow at an enemy or of their first meeting, 0 until one takes him up */
     uint32_t turned; /* ms, game time at which it last took an enemy or turned home: hits right after that count nothing */
+    bool weak; /* what stood round it at its last look outweighed its side (ai/g_bot_captain_odds.c): a hit sends it home */
     botCaptainState_t state;
 } botCaptain_t;
 
@@ -114,6 +122,20 @@ typedef struct {
     struct edict_s *unit;
     uint32_t serial; /* the unit's, so a freed and reused edict is never taken for it */
 } botUnit_t;
+
+/* Where the computer itself is at home (ai/g_bot_captain_home.c): between its main hall and that hall's mine as its AI
+ * starts, at another hall once that one is lost. Its ways to an expansion begin there. SetCaptainHome does not change it. */
+typedef struct {
+    vec2_t at;
+    bool valid; /* its AI has started */
+} botHome_t;
+
+/* The Gold Mine the computer's expansion natives speak of (ai/g_bot_expansion.c). */
+typedef struct {
+    botUnit_t mine; /* NULL for none */
+    int32_t site; /* the number of its site as GetNextExpansion gives it, -1 for none */
+    uint32_t until; /* ms, last game time at which this answer stands, also the one that there is none; 0 before the first */
+} botExpansion_t;
 
 /* What a computer's script is told of its enemies (ai/g_bot_enemy.c). */
 typedef struct {

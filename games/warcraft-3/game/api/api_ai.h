@@ -244,14 +244,13 @@ uint32_t GetExpansionPeon(jass_t *j) {
     return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 
+/* common.ai declares both as integers. They came as reals, which a script's sum with one takes for 0 (#3392). */
 uint32_t GetExpansionX(jass_t *j) {
-    vec2_t position = G_BotExpansionPosition(jass_getcontext(j)->playerState);
-    return jass_pushnumber(j, position.x);
+    return jass_pushinteger(j, (int32_t)G_BotExpansionPosition(jass_getcontext(j)->playerState).x);
 }
 
 uint32_t GetExpansionY(jass_t *j) {
-    vec2_t position = G_BotExpansionPosition(jass_getcontext(j)->playerState);
-    return jass_pushnumber(j, position.y);
+    return jass_pushinteger(j, (int32_t)G_BotExpansionPosition(jass_getcontext(j)->playerState).y);
 }
 
 uint32_t SetExpansion(jass_t *j) {

@@ -340,7 +340,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 196 names each effect's model and point and keeps dying art on its unit (native 336). */
 /* Browser version 197 keeps the clocks and the running help of every aura family, not of two (native 337). */
 /* Browser version 198 has units that wait for a transport and units left on closed ground (native 338). */
-static uint32_t const save_version = 198;
+/* Browser version 199 saves a computer's home, its next mine and whom its attack captain waits for (native 339). */
+static uint32_t const save_version = 199;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -616,7 +617,8 @@ static uint32_t const save_version = 198;
 /* Version 337 has a clock and a running help for each of ten aura families in timedAuraProvider_t and _Recipient_t (#3123). */
 /* Version 338 registers cargo_fetch_think, units that wait for a transport (#3002); a unit a script put on closed ground
  * stays there for good (#3126). */
-static uint32_t const save_version = 338;
+/* Version 339 has botCaptain_t's strays, homeward and weak for called, bot_t.home and a computer's next mine (#3389). */
+static uint32_t const save_version = 339;
 
 #endif
 

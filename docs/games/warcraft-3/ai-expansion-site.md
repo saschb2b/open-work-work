@@ -2,8 +2,8 @@
 
 Where 1.29.2 lets a Town Hall stand by a Gold Mine, and where its AI puts the hall of an expansion
 (`StartExpansion`'s `SetExpansion(peon, hall)`), measured on Plunder Isle (#1605). The code is
-`G_BotExpansionSites` in `games/warcraft-3/game/ai/g_bot_expansion_site.c`, used by `G_BotSetExpansion` in `g_bot.c`,
-and `WC3_GOLD_MINE_MIN_DISTANCE` in `games/warcraft-3/common/ui_constants.h`. The tests are in
+`G_BotExpansionSites` in `games/warcraft-3/game/ai/g_bot_expansion_site.c`, used by `G_BotSetExpansion` in
+`g_bot_expansion.c`, and `WC3_GOLD_MINE_MIN_DISTANCE` in `games/warcraft-3/common/ui_constants.h`. The tests are in
 `games/warcraft-3/game/tests/t_bot_expansion_site.c`. The rest of expansion (which mine, which worker, the build
 loop) is in [Computer Player Expansion](player-ai-expansion.md).
 
@@ -17,7 +17,7 @@ loop) is in [Computer Player Expansion](player-ai-expansion.md).
    steps (1152) each way. A hall that takes gold starts 768 out. One that takes none (Necropolis, Tree of Life)
    starts one step out, beside the mine, so a Tree of Life can entangle it.
 3. **Order.** Nearest the mine first. Of two sites as near, the lower x, then the lower y.
-4. **Taken.** The first site in the worker's walkable region that faces the mine (`G_BotSiteFacesMine`) and that the
+4. **Taken.** The first site in the worker's walkable region that faces the mine (`bexp_faces_mine`) and that the
    build order accepts.
 
 Before, `G_BotSetExpansion` scanned square rings of 32-unit cells from 544 out, x then y, and took the first site. On
