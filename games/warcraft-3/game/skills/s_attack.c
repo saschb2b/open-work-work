@@ -658,12 +658,13 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
         target ? Vector2_distance(&attacker->s.origin2, &target->s.origin2) : 0.0f,
         attacker->orders->attackmove_waypoint != NULL,
         attacker->orders->patrol_a != NULL, attacker->orders->follow_target != NULL);
-    if (reason && !strcmp(reason, "chase_unreachable") && attacker->orders &&
-        (attacker->orders->attackmove_waypoint || attacker->orders->patrol_a ||
-         attacker->orders->follow_target) && target) {
-        attacker->orders->failed_chase_target = (edict_t *)target;
-        attacker->orders->failed_chase_target_spawn = target->spawn_time;
-        attacker->orders->failed_chase_retry_at = level.time + 1500u;
+    /* One with a way of its own leaves the target alone for a while. An idle one only starts home and takes it up again
+     * at its next look, to and fro for good as 1.29.2's does (#3160, chase-ends.j); ours stood at its wall. */
+    if (reason && !strcmp(reason, "chase_unreachable")) {
+        unitOrders_t *o = attacker->orders;
+        o->failed_chase_target = (edict_t *)target;
+        o->failed_chase_target_spawn = target->spawn_time;
+        o->failed_chase_retry_at = level.time + (o->attackmove_waypoint || o->patrol_a || o->follow_target ? 1500 : FRAMETIME);
     }
     if (attacker->orders) attacker->orders->chase_unreachable_since = 0;
     unit_leavecombat(attacker);
@@ -2591,21 +2592,9 @@ static void ai_attack_walk(edict_t *ent) {
             if (attack_retarget_nearer(ent) || (move_chase_blocked(ent) && attack_retarget_in_crowd(ent))) return;
             unit_changeangle_for_radius(ent, ent->collision);
         }
-        /* A pending shared field is not a failed chase. For a confirmed
-         * unreachable automatic child, retry for a bounded interval, then
-         * return to the still-owned Patrol/Follow/Attack Move destination. */
-        if (ent->movement && ent->movement->flow_unreachable &&
-            ent->movement->flow_generation && ent->orders &&
-            (ent->orders->patrol_a || ent->orders->attackmove_waypoint ||
-             ent->orders->follow_target)) {
-            if (!ent->orders->chase_unreachable_since)
-                ent->orders->chase_unreachable_since = level.time ? level.time : 1;
-            if ((uint32_t)(level.time - ent->orders->chase_unreachable_since) >= 1200u) {
-                attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
-                return;
-            }
-        } else if (ent->orders) {
-            ent->orders->chase_unreachable_since = 0;
+        if (S_AttackChaseIsOver(ent)) {
+            attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
+            return;
         }
         if (ent->movement->flow_unreachable) return;
         S_MoveChaseStep(ent, before);

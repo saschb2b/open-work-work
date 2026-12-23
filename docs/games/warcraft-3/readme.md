@@ -170,7 +170,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
-- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home
+- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home;
+  before a closed room the attacker walks to the nearest place and his order ends.
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
