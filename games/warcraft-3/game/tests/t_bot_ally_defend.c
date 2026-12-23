@@ -9,6 +9,7 @@
 
 #define BAD_NEAR 1500.0f // world units from the computer's home to the attacker; scenes 0 and 4
 #define BAD_WAY 3000.0f // the same in scenes 3 and 7
+#define BAD_SWING 1400 // ms between two blows of the creep, a Footman: 1.35 s in the recording, so every third one calls
 
 static edict_t *bad_farm, *bad_foe;
 
@@ -27,7 +28,8 @@ static void bad_hit_at(uint32_t ms) {
 }
 
 /* Scenes 4 to 7: AImove to the attacker for all of them on the frame of the hit on the Farm, nothing for a hit on the ally's
- * Footman beside it. In scene 4 they got "attack" at 18.507 s where he stood by then, once their captain was there. */
+ * Footman beside it. In scene 4 they got "attack" at 18.507 s where he stood by then, once their captain was there, and
+ * nothing in between: it had let him go three looks after the first call, but not far enough from home yet to turn back. */
 TEST(wc3_bot_ally_defend, a_hit_on_an_allied_building_sends_the_home_army) {
     hom_world(4, true);
     bad_ally(BAD_NEAR);
@@ -40,8 +42,8 @@ TEST(wc3_bot_ally_defend, a_hit_on_an_allied_building_sends_the_home_army) {
     T_ASSERT(hom_all("AImove", CAPT_BASE + BAD_NEAR, 0));
     T_ASSERT(G_BotTownThreatened(&game.clients[CAPT_BOT].ps));
     capt_put(bad_foe, CAPT_BASE + BAD_NEAR + 40, 60);
-    FOR_LOOP(i, 7) {
-        capt_run(1000);
+    FOR_LOOP(i, 5) {
+        capt_run(BAD_SWING);
         S_ResolveAttackHit(bad_foe, bad_farm, 10);
     }
     T_ASSERT(hom_all("attack", CAPT_BASE + BAD_NEAR + 40, 60));

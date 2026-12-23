@@ -131,7 +131,7 @@ TEST(wc3_home_army, a_hit_on_a_building_sends_all_of_them) {
 TEST(wc3_home_army, all_attack_once_their_captain_is_there) {
     player_t *player = hom_world(4, true);
     edict_t *foe = capt_idler(CAPT_BASE + HOM_FAR, 0), *first = hom_guards()->units[0], *last = hom_guards()->units[1];
-    capt_put(first, CAPT_BASE + 850, 0);
+    capt_put(first, CAPT_BASE + 700, 0); /* never 900 from the captain, which would call it back */
     capt_put(last, CAPT_BASE - 500, 0);
     uint32_t const from = level.events.write;
     uint32_t tick = 0;
@@ -168,13 +168,15 @@ TEST(wc3_home_army, a_kill_ends_the_fight) {
     hom_done();
 }
 
-/* Scene 12: one made while they are out walks by itself to the captain in the field, not home, and gets its "attack" with the
- * others there. */
+/* Scene 12: one made while they are out, two seconds after the first hit, walks by itself to the captain in the field, not
+ * home, and gets its "attack" with the others there. */
 TEST(wc3_home_army, a_new_one_goes_along) {
     hom_world(2, true);
     edict_t *foe = capt_idler(CAPT_BASE + 900, 0);
-    T_Damage(hom_hall(), foe, 5);
-    capt_run(500);
+    FOR_LOOP(i, 2) {
+        T_Damage(hom_hall(), foe, 5);
+        capt_run(1000);
+    }
     edict_t *late = hom_made(CAPT_BASE - 200, -1000);
     T_EQ(G_GetIssuedOrderId(late), G_OrderId("move"));
     T_FEQ(late->goalentity->s.origin2.x, hom_guards()->at.x, 1.0f);
@@ -281,11 +283,15 @@ TEST(wc3_home_army, survives_a_save) {
     edict_t *foe = capt_idler(CAPT_BASE + HOM_FAR, 0);
     uint32_t const number = (uint32_t)(foe - g_edicts);
     T_Damage(hom_hall(), foe, 5);
+    uint32_t const late = hom_guards()->late;
+    T_ASSERT(late > level.time);
     capt_run(1000);
     T_ASSERT(WriteGame(file));
     G_BotCreateCaptains(player);
+    T_EQ(hom_guards()->late, 0u);
     T_ASSERT(ReadGame(file));
     remove(file);
+    T_EQ(hom_guards()->late, late);
     T_EQ(ARRAY_COUNT(hom_guards()->units), 2u);
     T_EQ(hom_guards()->foe, g_edicts + number);
     T_EQ(hom_guards()->state, BOT_CAPTAIN_ACTIVE);

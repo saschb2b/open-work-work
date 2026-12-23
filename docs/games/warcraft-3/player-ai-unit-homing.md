@@ -223,7 +223,7 @@ building is a part of with `SetDefendPlayer`:
 
 - **A hit on a building is what counts**, or one beside something of the computer's own. The paused Footman was hit 2.2 s
   and 5.6 s into the home scenes at 1500 and 3000, with nothing of the computer's near, and nobody moved. A creep that hit
-  him beside a Farm of the computer's drew all of them in that instant (scene 4 of `ally-defend-p4.j`, #2954).
+  him beside a Farm of the computer's drew all of them in that instant (`ad_pick` 4 with `ad_owner` 1, #2954).
 - **They answer at any distance**, on the frame of the hit. With the captain already in a fight with somebody who hit one
   of them, or with the enemy in its sight, they get `attack` instead.
 - **The late answers** (walk 3000, and 1.74 to 2.2 s after a far gathering in the earlier runs of #1627) have two reasons.
@@ -231,7 +231,10 @@ building is a part of with `SetDefendPlayer`:
   so long. The captains hear only the first call between two even seconds of game time
   ([#1783](https://github.com/saschb2b/open-work-work/issues/1783)).
 - **The orders on whole seconds** (`move` home, `attack` at the attacker, `move` home again) are the captain letting him go
-  after three looks without a hit, and taking him again at the next one.
+  after three looks without a call, and taking him again at the next one. The Farm calls no sooner than 3 s after the last
+  time, at the next blow then, so on a long way the army turns round though the attack goes on: at 6.0, 3.0 s after the
+  first hit, in the home scene at 3000. In the one at 1500 it went on without a word. Its captain had
+  [set out late](player-ai-home-army.md#the-towns-attacker) and was not 710.6 from its home yet at the third look.
 
 ## In the engine
 

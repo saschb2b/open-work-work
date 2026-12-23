@@ -57,6 +57,7 @@ typedef struct {
     vec2_t foe_at; /* the point of the group's "attack": the foe's place at the last look at which one of them fought him */
     uint32_t blow; /* ms, game time of its group's last blow at an enemy or of their first meeting, 0 until one takes him up */
     uint32_t turned; /* ms, game time at which it last took an enemy or turned home: hits right after that count nothing */
+    uint32_t late; /* ms, game time until which it still stands where its units were at rest round it: they set out first */
     bool weak; /* what stood round it at its last look outweighed its side (ai/g_bot_captain_odds.c): a hit sends it home */
     bool early; /* it fought this enemy before he struck the town: his last place becomes its goal even if he is removed */
     bool immune; /* nobody could hurt this enemy when it took him from its town, or since: that does not end the fight */

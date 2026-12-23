@@ -19,6 +19,7 @@
 #define BOT_CAPTAIN_SIZE 16.0f // world units; its collision without a unit to take it from, one path cell
 #define BOT_CAPTAIN_STEP 16.0f // world units; half a path cell, so that it turns a corner where the flow field does
 #define BOT_CAPTAIN_END 128.0f // world units; four path cells before the flow field's end it goes straight on
+#define BOT_CAPTAIN_LATE 500 // ms; called with its units at rest round it, it sets out so much after them: 0.56 s measured
 
 static botCaptain_t *captain_of(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -139,10 +140,22 @@ void G_BotCaptainSend(botCaptain_t *captain, vec2_t const *goal, edict_t *target
     G_RunEventsNow();
 }
 
+/* Whether one of its group stands beside a captain at rest. */
+static bool captain_hemmed(botCaptain_t const *captain) {
+    if (captain->state != BOT_CAPTAIN_IDLE) return false;
+    FOR_EACH_ARRAY(edict_t *const, member, captain->units)
+        if (G_BotUnitAlive(*member) && !G_GetCurrentOrderId(*member) && !G_BotCaptainMisses(captain, *member)) return true;
+    return false;
+}
+
 /* The captain goes to `goal` for its town's sake (0xabb930). Its lasting goal and what its script sent it for stay, and one
  * in a fight only comes there after it. Whoever strikes nobody in that fight is told to attack again then (0xacba90;
- * ai-captain-step.j, scene 1). The caller runs the events. */
+ * ai-captain-step.j, scene 1). 1.29.2's captain has a body, and with its units at rest round it it sets out after them: 0.56 s
+ * in ai-home-late.j, scene 4, more than 0.38 in ally-defend.j, scene 4, less than 0.87 in ai-home-army.j, scene 6. That
+ * keeps it near its home for the first three looks after a hit from afar, so that an attack that goes on does not turn the
+ * whole army round in the middle of the way (G_BotArmyReturn). The caller runs the events. */
 void G_BotCaptainGoTo(botCaptain_t *captain, vec2_t const *goal) {
+    if (captain_hemmed(captain)) captain->late = level.time + BOT_CAPTAIN_LATE;
     captain->call = *goal;
     captain->called = true;
     captain->state = BOT_CAPTAIN_ACTIVE;
@@ -294,6 +307,7 @@ static void captain_walk(botCaptain_t *captain) {
         return;
     }
     captain_set_pace(captain);
+    if (level.time < captain->late) return;
     if (captain->foe && !captain->apart) {
         /* The defence captain can have an enemy nobody was told to attack, the town's: they walk to him with "AImove". Once it
          * stands before him all of them get their "attack", wherever they are (0xac9560, 0xaca2b0; ai-home-army.j, scenes 7,
