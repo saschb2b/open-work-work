@@ -316,6 +316,7 @@ static void wse_cargo(wseFix_t *fix, float x) {
     static UnitAbilities_t const hold = { .abilList = "Sch3,Aloa,Adro" }, none = { .abilList = "" };
     wse_begin(fix);
     fix->a = wse_unit(MAKEFOURCC('n','z','e','p'), 0, &hold, 48.0f);
+    fix->a->aiflags |= AI_FLYING;
     fix->b = wse_unit(MAKEFOURCC('h','f','o','o'), x, &none, 31.0f);
     wse_script_run();
 }

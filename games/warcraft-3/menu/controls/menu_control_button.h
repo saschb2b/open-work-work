@@ -151,6 +151,8 @@ static void UI_DrawButtonText(frameDef_t const *frame, rect_t const *rect) {
                           text_frame->Font.DisabledColor.b);
     if (use_disabled_color) {
         text_frame->Font.Color = text_frame->Font.DisabledColor;
+    } else if (UI_HasTabFocus(frame) && text_frame->Font.HighlightColor.a) {
+        text_frame->Font.Color = text_frame->Font.HighlightColor; /* where Tab stopped, 1.29.2 writes the words white */
     }
     UI_DrawText(text_frame, &text_rect);
     text_frame->Font.Color = original_color;

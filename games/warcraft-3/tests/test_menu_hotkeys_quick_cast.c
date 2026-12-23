@@ -167,19 +167,21 @@ TEST(menu_hotkeys_quick_cast, an_old_file_loads_and_space_cycles_the_choice) {
     Cmd_ExecuteString("menu_hotkeys cell " BZ_XSTR(MQC_REPAIR));
     T_STREQ(mqc_shown(), "Default (On)");
     T_ASSERT(strstr(UI_FindFrame("HotkeysNote")->Text, "Space sets its Quick Cast") != NULL);
-    optionsMenuScreen.key_event(27, true);
+    menuExport_t const menu = M_GetAPI(mi);
+    test_glue_tick(1000), test_glue_tick(1000); /* no key counts before the page has landed */
+    menu.KeyEvent(27, 0, true, 0);
     T_ASSERT(!mqc_label()->hidden);
     T_ASSERT(strstr(UI_FindFrame("HotkeysNote")->Text, "follows the Interface page's Quick Cast (On)") != NULL);
-    optionsMenuScreen.key_event(' ', true);
+    menu.KeyEvent(' ', 0, true, 0);
     T_ASSERT(strstr(mqc_file(), "[Arep]\nQuickCast=1\nHotkey=A\n") != NULL); /* below the header, the key kept */
-    optionsMenuScreen.key_event(' ', true);
+    menu.KeyEvent(' ', 0, true, 0);
     T_ASSERT(strstr(mqc_file(), "QuickCast=0\n") != NULL);
-    optionsMenuScreen.key_event(' ', true);
+    menu.KeyEvent(' ', 0, true, 0);
     T_NULL(strstr(mqc_file(), "QuickCast"));
     T_ASSERT(strstr(mqc_file(), "[Arep]\nHotkey=A\n") != NULL);
     Cmd_ExecuteString("menu_hotkeys unit 0");
     T_ASSERT(mqc_label()->hidden);
-    optionsMenuScreen.key_event(' ', true);
+    menu.KeyEvent(' ', 0, true, 0);
     T_NULL(strstr(mqc_file(), "QuickCast"));
     mqc_close(&saved);
 }

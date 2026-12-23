@@ -135,9 +135,11 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
 - [Order of region events](region-event-order.md): which enter and leave filters and actions come first where regions overlap and when several units cross
+- [Keys of the main menu](menu-keys.md): letters, Tab, Enter and Escape on each page, and long texts in edit boxes
+- [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar
 - [The panel of a hold](hold-panel.md): passengers' seats, icons and life bars, measured in 1.29.2
 - [The level and class under a unit's name](unit-class-line.md): who shows `Level 3` or `Mechanical` in the info panel
-- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, and how one comes for a unit that is sent aboard, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
@@ -154,6 +156,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   selections, and hide your own from them
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
+- [A unit on ground it cannot stand on](blocked-ground.md): what `SetUnitX/Y` leaves there, and the order that moves it out
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
@@ -236,6 +239,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Creep Combat Effects](creep-combat-effects.md): Disease Cloud, Pulverize, Web, Monsoon and Incinerate data contracts, lifecycle and save/load tests.
 <- [Item Orbs](item-orbs.md): `AIDB` orb DataA damage via `CAbilityAttackBonus`, `S_OrbOnHit` BuffID state.
 - [Unit Stat Modifiers](unit-stat-modifiers.md): modifier ledgers, physical/spell/direct damage paths, and implementation checklist.
+- [Attack Damage](attack-damage.md) and [the damage bonus of auras and statuses](attack-damage-bonus.md), the green or red number in the panel.
 - [Poison Attacks](poison-attacks.md): `Aven`/`Apoi`/`Apo2` on-hit buff state and data-driven periodic DPS.
 - [Implemented Ability Verification Review](ability-verification-review.md): reproduced failures, lifecycle fixes, and permanent regression coverage.
 - [Wave Spell Timing](wave-spell-timing.md): Blizzard and Rain of Fire waves one `Cast` apart, channel length, the other wave spells' intervals.

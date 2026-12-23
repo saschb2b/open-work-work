@@ -1,6 +1,8 @@
 #ifndef UI_CONTROL_EDITBOX_H
 #define UI_CONTROL_EDITBOX_H
 
+static float edit_scroll; /* how far left of its box the focused box's text stands (M_TextInput_Scroll) */
+
 static frameDef_t *UI_CreateEditTextFrame(frameDef_t *frame) {
     frameDef_t *text_frame;
     frameDef_t const *template;
@@ -113,6 +115,7 @@ static void UI_FocusEdit(frameDef_t *frame) {
     if (active_edit != frame) {
         frameDef_t *text_frame = UI_EditTextFrame(frame);
         active_edit = frame;
+        edit_scroll = 0.0f;
         active_ti.text = text_frame ? text_frame->TextStorage : NULL;
         active_ti.size = text_frame ? sizeof(text_frame->TextStorage) : 0;
         active_ti.max_chars = UI_EditMaxChars(frame);
@@ -158,38 +161,42 @@ void UI_EditTextInput(cstring_t text) {
     }
 }
 
+/* The part of an edit box its text may fill. */
+static rect_t UI_EditInner(frameDef_t const *frame, rect_t const *rect) {
+    float const border = MAX(0.0f, frame->Edit.BorderSize);
+    return MAKE(rect_t, rect->x + border + frame->Edit.TextOffset.x, rect->y + border + frame->Edit.TextOffset.y,
+                MAX(0.0f, rect->w - border * 2.0f), MAX(0.0f, rect->h - border * 2.0f));
+}
+
+/* How the box's text is measured and its caret drawn: from the left of the box, or as far left of it as edit_scroll
+ * says, and nothing outside the box. */
+static drawText_t UI_EditStyle(frameDef_t const *frame, frameDef_t const *text_frame, rect_t const *inner) {
+    float const left = active_edit == frame ? edit_scroll : 0.0f;
+    return MAKE(drawText_t, .font = mi.GetRenderer()->LoadFont(UI_FontFile(text_frame->Font.Name),
+                                                              UI_FontPixelSize(text_frame->Font.Size)),
+                .rect = { inner->x - left, inner->y, inner->w + left, inner->h }, .textWidth = inner->w + left,
+                .lineHeight = 1.33f, .halign = FONT_JUSTIFYLEFT, .valign = text_frame->Font.Justification.Vertical,
+                .flags = DRAW_CLIP, .clip = *inner);
+}
+
 /* Resolve the nearest character boundary in the current edit text. */
 static uint32_t UI_EditCursorAt(frameDef_t const *frame, float x) {
     refExport_t *renderer = mi.GetRenderer();
     frameDef_t *text_frame = UI_EditTextFrame(frame);
     rect_t const *rect = UI_LayoutRect(frame);
     cstring_t text = UI_EditText(frame);
-    font_t const *font;
-    char prefix[512];
-    drawText_t measure;
-    size_t n, len;
-    float const origin = rect ? rect->x + MAX(0.0f, frame->Edit.BorderSize) +
-                                frame->Edit.TextOffset.x : 0.0f;
-    float const target = MAX(0.0f, x - origin);
+    uint32_t const len = (uint32_t)strlen(text);
     float previous = 0.0f;
-    if (!renderer || !text_frame)
-        return (uint32_t)strlen(text);
-    font = renderer->LoadFont(UI_FontFile(text_frame->Font.Name),
-                              UI_FontPixelSize(text_frame->Font.Size));
-    if (!font) return (uint32_t)strlen(text);
-    len = MIN(strlen(text), sizeof(prefix) - 1);
-    measure = MAKE(drawText_t, .font = font, .lineHeight = 1.33f,
-                        .halign = FONT_JUSTIFYLEFT);
-    for (n = 1; n <= len; ++n) {
-        float width;
-        memcpy(prefix, text, n);
-        prefix[n] = '\0';
-        measure.text = prefix;
-        width = renderer->GetTextSize(&measure).x;
-        if (target < (previous + width) * 0.5f) return (uint32_t)(n - 1);
+    if (!renderer || !text_frame || !rect) return len;
+    rect_t const inner = UI_EditInner(frame, rect);
+    drawText_t const style = UI_EditStyle(frame, text_frame, &inner);
+    if (!style.font) return len;
+    for (uint32_t n = 1; n <= len; ++n) {
+        float const width = M_TextInput_Width(renderer, &style, text, n);
+        if (x - style.rect.x < (previous + width) * 0.5f) return n - 1;
         previous = width;
     }
-    return (uint32_t)len;
+    return len;
 }
 
 static void UI_EditPointer(frameDef_t *frame, float x, bool extend) {
@@ -205,88 +212,50 @@ static void UI_DrawEditBox(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
     frameDef_t *text_frame = UI_EditTextFrame(frame);
     frameDef_t const *backdrop = UI_FindFrameNear(frame, frame->Control.Backdrop.Normal);
-    rect_t text_rect = *rect;
+    rect_t const inner = UI_EditInner(frame, rect);
+    cstring_t const text = UI_EditText(frame);
+    bool const focused = active_edit == frame;
+    drawText_t style, words;
 
     UI_DrawBackdropWithColor(backdrop, rect, frame->Color);
     if (!text_frame) {
         return;
     }
-
-    if (frame->Edit.BorderSize > 0.0f) {
-        text_rect.x += frame->Edit.BorderSize;
-        text_rect.y += frame->Edit.BorderSize;
-        text_rect.w = MAX(0.0f, text_rect.w - frame->Edit.BorderSize * 2.0f);
-        text_rect.h = MAX(0.0f, text_rect.h - frame->Edit.BorderSize * 2.0f);
+    style = UI_EditStyle(frame, text_frame, &inner);
+    if (!style.font) return;
+    /* The text is cut at the box and follows the caret. A long one ran on out of the box, over the map list (#2938). */
+    if (focused) {
+        edit_scroll = M_TextInput_Scroll(edit_scroll, M_TextInput_Width(renderer, &style, text, active_ti.cursor),
+                                         inner.w - M_TextInput_Width(renderer, &style, "|", 1));
+        style = UI_EditStyle(frame, text_frame, &inner);
     }
-    text_rect.x += frame->Edit.TextOffset.x;
-    text_rect.y += frame->Edit.TextOffset.y;
 
     /* Paint selected text before glyphs and the caret; the default is grey. */
-    if (active_edit == frame && M_TextInput_HasSelection(&active_ti)) {
-        cstring_t text = UI_EditText(frame);
-        size_t len = strlen(text);
-        size_t start = MIN(MIN(active_ti.anchor, active_ti.cursor), len);
-        size_t end = MIN(MAX(active_ti.anchor, active_ti.cursor), len);
-        char prefix[512], selected[512];
-        font_t const *font = renderer->LoadFont(UI_FontFile(text_frame->Font.Name),
-                                                UI_FontPixelSize(text_frame->Font.Size));
-        if (font && end < sizeof(prefix)) {
-            drawText_t measure = MAKE(drawText_t, .font = font, .lineHeight = 1.33f,
-                                      .rect = text_rect, .textWidth = text_rect.w,
-                                      .halign = FONT_JUSTIFYLEFT,
-                                      .valign = text_frame->Font.Justification.Vertical);
-            vec2_t before_size, selection_size;
-            rect_t highlight = text_rect;
-            color32_t color = frame->Edit.HighlightColor.a
-                ? frame->Edit.HighlightColor : MAKE(color32_t, 120, 120, 120, 255);
-            memcpy(prefix, text, start); prefix[start] = 0;
-            memcpy(selected, text + start, end - start); selected[end - start] = 0;
-            measure.text = prefix;
-            before_size = renderer->GetTextSize(&measure);
-            measure.text = selected;
-            selection_size = renderer->GetTextSize(&measure);
-            highlight.x += before_size.x;
-            highlight.w = MIN(selection_size.x, MAX(0.0f, text_rect.w - before_size.x));
-            if (highlight.w > 0) renderer->DrawImageEx(&MAKE(drawImage_t,
-                .texture = NULL, .shader = SHADER_UI, .alphamode = BLEND_MODE_BLEND,
-                .screen = highlight, .uv = MAKE(rect_t, 0, 0, 1, 1),
-                .color = color, .flags = DRAW_CLIP, .clip = text_rect));
-        }
+    if (focused && M_TextInput_HasSelection(&active_ti)) {
+        float const at[2] = {
+            M_TextInput_Width(renderer, &style, text, MIN(active_ti.anchor, active_ti.cursor)),
+            M_TextInput_Width(renderer, &style, text, MAX(active_ti.anchor, active_ti.cursor)),
+        };
+        renderer->DrawImageEx(&MAKE(drawImage_t,
+            .texture = NULL, .shader = SHADER_UI, .alphamode = BLEND_MODE_BLEND,
+            .screen = { style.rect.x + at[0], style.rect.y, at[1] - at[0], style.rect.h }, .uv = MAKE(rect_t, 0, 0, 1, 1),
+            .color = frame->Edit.HighlightColor.a ? frame->Edit.HighlightColor : MAKE(color32_t, 120, 120, 120, 255),
+            .flags = DRAW_CLIP, .clip = inner));
     }
     /* Retail edit boxes always write from the left: their FDF text frames (NewProfileEditBoxText, the Battle.net
      * account boxes) set no FontJustificationH, which parses as centre, yet 1.29.2 draws "ref" at the box's left. The
      * selection and caret here measure from the left too. */
-    UI_DrawTextAligned(text_frame, &text_rect, FONT_JUSTIFYLEFT);
+    words = UI_FrameText(text_frame, &style.rect);
+    words.halign = FONT_JUSTIFYLEFT, words.flags = DRAW_CLIP, words.clip = inner;
+    if (text[0]) renderer->DrawText(&words);
     /* A box without a label says what it is for while it is empty (the map lists' search box, map_filter.c). */
-    if (frame->Edit.Placeholder[0] && active_edit != frame && !UI_EditText(frame)[0]) {
-        font_t const *font = renderer->LoadFont(UI_FontFile(text_frame->Font.Name), UI_FontPixelSize(text_frame->Font.Size));
-        if (font) renderer->DrawText(&MAKE(drawText_t, .font = font, .text = frame->Edit.Placeholder, .rect = text_rect,
-                                           .color = Theme_HintTextColor(), .textWidth = text_rect.w, .lineHeight = 1.33f,
-                                           .halign = FONT_JUSTIFYLEFT, .valign = text_frame->Font.Justification.Vertical));
+    if (frame->Edit.Placeholder[0] && !focused && !text[0]) {
+        words = style, words.text = frame->Edit.Placeholder, words.color = Theme_HintTextColor();
+        renderer->DrawText(&words);
     }
-
-    if (active_edit == frame && renderer && renderer->DrawText && renderer->GetTextSize) {
-        cstring_t text = UI_EditText(frame);
-        font_t const *font = renderer->LoadFont(UI_FontFile(text_frame->Font.Name),
-                                          UI_FontPixelSize(text_frame->Font.Size));
-        color32_t cursor_color = frame->Edit.CursorColor.a ? frame->Edit.CursorColor : COLOR32_WHITE;
-
-        if (!font) {
-            return;
-        }
-        M_DrawTextInputCursor(renderer,
-                               &MAKE(drawText_t,
-                                     .font = font,
-                                     .text = text,
-                                     .rect = text_rect,
-                                     .textWidth = text_rect.w,
-                                      .lineHeight = 1.33f,
-                                      .halign = FONT_JUSTIFYLEFT,
-                                     .valign = text_frame->Font.Justification.Vertical),
-                               text,
-                               active_ti.cursor,
-                               cursor_color);
-    }
+    if (focused)
+        M_DrawTextInputCursor(renderer, &style, text, active_ti.cursor,
+                              frame->Edit.CursorColor.a ? frame->Edit.CursorColor : COLOR32_WHITE);
 }
 
 #endif

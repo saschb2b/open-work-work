@@ -1,0 +1,10 @@
+# The script of input-card-grid.j at 1024x768: the plain card, then Move and the second item under the held button.
+wait 2
+move 500 150
+console s1; wait 4; shot 1-hero
+move 815 624; wait 1; hold left; wait 1; shot 2-held-move; move 500 150; wait 0.5; release left; wait 1
+move 719 664; wait 1; hold left; wait 1; shot 3-held-item; move 500 150; wait 0.5; release left; wait 1
+console s2; wait 4; shot 4-shop
+console s3; wait 4; shot 5-autocast
+console s4; wait 4; shot 6-backpack
+console s5; wait 8; shot 7-hold

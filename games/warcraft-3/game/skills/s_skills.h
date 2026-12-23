@@ -123,7 +123,8 @@ BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
 void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from the ground, under any order */
-float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise ends at */
+void S_ChangeHeight(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from where it is, up or down */
+float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise or a landing ends at */
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);

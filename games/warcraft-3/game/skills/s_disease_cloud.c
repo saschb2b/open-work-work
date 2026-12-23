@@ -138,7 +138,7 @@ BZ_ABILITY_PROC(CAbilityDiseaseCloud) {
     if (msg != A_UPDATE || !ent) return CAbilityPassive(ent, msg, call);
     ability = S_ResolveAbilityAlias(ent, ID_DISEASE_CLOUD);
     if (ability.alias || cloud_fx[ent->s.number]) cloud_sync_art(ent, ability.alias);
-    if (!ability.alias || cloud_stopped(ent) || !cloud_owned(ent, ability.alias) || !S_DevotionAuraSourceActive(ent))
+    if (!ability.alias || cloud_stopped(ent) || !cloud_owned(ent, ability.alias) || !S_AuraSourceActive(ent))
         return true;
     row = G_AbilityLevel(ability.alias, ability.level);
     if (row->area <= 0.0f) return true;

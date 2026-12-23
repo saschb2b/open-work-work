@@ -6,8 +6,8 @@
 The scene is spliced, with input-lib.j, into a copy of a stock melee map as `tools/oww.py parity` does (its
 `// globals` block and Probe_Start); it ends Probe_Start with IP_Begin(seconds). The lib's rows (selection, camera,
 orders, resources) are the trace. The script uses the verbs both engines know (docs/running-the-game.md#input-
-scripts) at the same --size, plus `hold ctrl|shift|alt` and `release ...`; it starts when the map has (ours: once the
-start is on screen; retail: when the probe has written input-ready.txt, see input-driver.py). Rows are kept under
+scripts) at the same --size, plus `hold ctrl|shift|alt|left` and `release ...`; it starts when the map has (ours: once
+the start is on screen; retail: when the probe has written input-ready.txt, see input-driver.py). Rows are kept under
 build/parity/<scene>/ as retail.rows and native.rows, shots beside them in shots-retail/ and shots-native/. `--side`
 plays only one engine and keeps what the other left; `--prefix` names retail's Wine prefix; `--shots` needs ffmpeg
 (set OWW_FFMPEG) for retail's.
@@ -44,13 +44,15 @@ def rows(path: Path) -> list[str]:
 
 
 def ours(script: str) -> str:
-    """`hold`/`release` are the scripted-input commands ed_keydown/ed_keyup on our engine."""
+    """`hold`/`release` are the scripted-input commands ed_keydown/ed_keyup, or ed_press/ed_release, on our engine."""
     out = []
     for line in script.splitlines():
         stmts = []
         for stmt in line.split("#", 1)[0].split(";"):
             verb, _, arg = stmt.strip().partition(" ")
-            if verb in ("hold", "release"):
+            if verb in ("hold", "release") and arg.strip() == "left":
+                stmt = f"cmd ed_{'press' if verb == 'hold' else 'release'} left"
+            elif verb in ("hold", "release"):
                 stmt = f"cmd ed_key{'down' if verb == 'hold' else 'up'} {arg.strip()}"
             stmts.append(stmt)
         out.append("; ".join(stmts))

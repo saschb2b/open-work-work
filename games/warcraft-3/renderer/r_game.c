@@ -1,4 +1,4 @@
-#include "games/warcraft-3/common/cursor.h"
+#include "r_cursor_mode.h"
 #include "games/warcraft-3/common/area_preview.h"
 #include "renderer/r_game.h"
 #include "games/warcraft-3/common/wc3_coords.h"
@@ -136,24 +136,6 @@ static struct {
     [WC3_CURSOR_SCROLL_DOWN_RIGHT] = { "Scroll Down Right", {255,255,255,255} },
 };
 
-static wc3CursorMode_t R_ResolveCursorMode(drawCursor_t const *cursor) {
-    static wc3CursorMode_t const scroll[3][3] = {
-        {WC3_CURSOR_SCROLL_UP_LEFT, WC3_CURSOR_SCROLL_UP, WC3_CURSOR_SCROLL_UP_RIGHT},
-        {WC3_CURSOR_SCROLL_LEFT, WC3_CURSOR_NORMAL, WC3_CURSOR_SCROLL_RIGHT},
-        {WC3_CURSOR_SCROLL_DOWN_LEFT, WC3_CURSOR_SCROLL_DOWN, WC3_CURSOR_SCROLL_DOWN_RIGHT},
-    };
-    /* CSignalMode locks the owner until exit; neither hover nor scroll replaces it. */
-    if (cursor->interaction == WC3_POINTER_SIGNALING) return WC3_CURSOR_SIGNAL;
-    if (cursor->scroll.x || cursor->scroll.y)
-        return scroll[1 - (cursor->scroll.y > 0) + (cursor->scroll.y < 0)]
-                     [1 + (cursor->scroll.x > 0) - (cursor->scroll.x < 0)];
-    if (cursor->interaction == WC3_POINTER_HOLDING) return WC3_CURSOR_HOLD_ITEM;
-    bool const target = cursor->interaction == WC3_POINTER_TARGETING;
-    if (!cursor->hover) return target ? WC3_CURSOR_TARGET : WC3_CURSOR_NORMAL;
-    wc3CursorMode_t const selection = cursor->hostile ? WC3_CURSOR_SELECT_RED :
-        cursor->friendly ? WC3_CURSOR_SELECT_GREEN : WC3_CURSOR_SELECT_YELLOW;
-    return (wc3CursorMode_t)(selection + (target ? WC3_CURSOR_TARGET : 0));
-}
 static cstring_t cursor_anim;
 static uint32_t cursor_time, cursor_frame;
 static bool cursor_restart;

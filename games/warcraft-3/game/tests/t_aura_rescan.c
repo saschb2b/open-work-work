@@ -9,6 +9,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
+#include "t_aura_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -57,7 +58,7 @@ TEST(wc3_aura_rescan, a_learned_rank_provides_its_aura_without_unit_ability_data
     T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
     src->unit_state->ranks[0].level = 0;
     S_AuraProviderOwnershipChanged(src);
-    /* 1.29.2 keeps a removed aura to the second 2 s check without it (#1695, item-aura-linger.j's Devotion pair). */
+    /* 1.29.2 keeps what a removed aura gave to the end of its 4 s (#1695, item-aura-linger.j's Devotion pair). */
     T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
     level.time += AURA_UPDATE_MS;
     T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
@@ -78,6 +79,7 @@ TEST(wc3_aura_rescan, a_recipient_spawned_past_the_cleared_rows_keeps_one_overla
     T_ASSERT(late->s.number > first->s.number);
     FOR_LOOP(frame, 3) {
         level.framenum++;
+        level.time += AURA_CHECK_MS; /* the source's next check finds it */
         monster_think(first); monster_think(late);
         T_EQ(ars_overlays(first), 1);
         T_EQ(ars_overlays(late), 1);

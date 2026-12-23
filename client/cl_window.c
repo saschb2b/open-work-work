@@ -1203,6 +1203,9 @@ static void CL_WindowEndSliderDrag(void) {
     cl_windows.slider_drag_frame = 0;
 }
 
+/* No frame waits any more for the left button to come up over it. */
+static void CL_WindowDropPress(void) { cl_windows.pressed_window = NULL, cl_windows.pressed_frame = 0; }
+
 /* Duplicate score-window refreshes may already be in flight at Continue.
  * Preserve the blackout for the same presentation ID, never an unrelated
  * window reusing the unique class or a normal gameplay popup. */
@@ -1239,10 +1242,7 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
     } else {
         SCR_ReleaseWindowCameraEvents(window->camera_namespace);
         window->camera_namespace = 0;
-        if (cl_windows.pressed_window == window) {
-            cl_windows.pressed_window = NULL;
-            cl_windows.pressed_frame = 0;
-        }
+        if (cl_windows.pressed_window == window) CL_WindowDropPress();
         if (cl_windows.edit_drag_window == window) {
             cl_windows.edit_drag_window = NULL;
             cl_windows.edit_drag_frame = 0;
@@ -1281,15 +1281,14 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
         }
     }
     CL_WindowSyncPause();
+    /* 1.29.2 lights a button that comes to lie under a resting cursor. Ours waited for the mouse to move (#3042). */
+    CL_WindowMouseEvent(MENU_MOUSE_MOVE, (int)mouse.origin.x, (int)mouse.origin.y, 0);
 }
 
 void CL_WindowClose(uint32_t id) {
     clientWindow_t *window = CL_WindowById(id);
     if (!window) return;
-    if (cl_windows.pressed_window == window) {
-        cl_windows.pressed_window = NULL;
-        cl_windows.pressed_frame = 0;
-    }
+    if (cl_windows.pressed_window == window) CL_WindowDropPress();
     if (cl_windows.edit_drag_window == window) {
         cl_windows.edit_drag_window = NULL;
         cl_windows.edit_drag_frame = 0;
@@ -1462,8 +1461,7 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
      * repeated Continue actions may be activated while navigation is pending. */
     if (modal && modal->blackout) return true;
     if (event == MENU_MOUSE_DOWN && param == 1) {
-        cl_windows.pressed_window = NULL;
-        cl_windows.pressed_frame = 0;
+        CL_WindowDropPress();
         cl_windows.edit_drag_window = NULL;
         cl_windows.edit_drag_frame = 0;
     }
@@ -1614,8 +1612,7 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
             if (frame && cl_windows.pressed_window == window &&
                 cl_windows.pressed_frame == frame->number)
                 CL_WindowActivateFrame(window, frame);
-            cl_windows.pressed_window = NULL;
-            cl_windows.pressed_frame = 0;
+            CL_WindowDropPress();
         }
         else if (event == MENU_MOUSE_DOWN && param == 1 && !frame && (window->flags & UI_WINDOW_MOVABLE) &&
                  point.y <= window->offset.y + 24.0f) {
@@ -1627,8 +1624,7 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
     }
     if (event == MENU_MOUSE_UP && param == 1) {
         bool consumed = cl_windows.pressed_window != NULL;
-        cl_windows.pressed_window = NULL;
-        cl_windows.pressed_frame = 0;
+        CL_WindowDropPress();
         if (consumed) return true;
     }
     if (event == MENU_MOUSE_DOWN && param == 1 && !modal) cl_windows.focus = NULL;

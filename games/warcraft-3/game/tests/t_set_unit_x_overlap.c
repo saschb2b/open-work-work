@@ -5,8 +5,8 @@
  * 1.29.2's SetUnitX/Y are raw coordinate setters (docs/games/warcraft-3/pathfinding.md): tools/parity/probes/
  * move-u-pocket.j stands paused Footmen 32 apart, overlapping, and they stay so. Open Work Work's next simulation step
  * ran CreateUnit's free-spot search on every scripted move (G_SettleRepositionedUnit), against units too, and spread
- * the probe's U onto a 64-unit grid with stragglers outside it. Ground a script leaves blocked, a doodad or a cliff,
- * still settles (wc3_api.blocked_scripted_reposition_settles_after_save_load).
+ * the probe's U onto a 64-unit grid with stragglers outside it. What a unit does on ground a script leaves closed, a
+ * doodad or a cliff, is in t_blocked_ground.c (#3126).
  *
  * Covered (real G_RunFrame scheduler):
  *   - a paused unit moved onto another one keeps its point

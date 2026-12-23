@@ -84,6 +84,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
 | WC3 attack damage math, runtime modifiers, armor/type multipliers, projectile impact timing | [docs/games/warcraft-3/attack-damage.md](games/warcraft-3/attack-damage.md) |
+| WC3 damage bonus of auras, Roar and curses: one whole number from the weapon's average, in every hit and in the info panel | [docs/games/warcraft-3/attack-damage-bonus.md](games/warcraft-3/attack-damage-bonus.md) |
 | WC3 attack reach: where a swing or shot starts on a unit and on a building (collision circle, footprint contact), measured in 1.29.2 | [docs/games/warcraft-3/attack-reach.md](games/warcraft-3/attack-reach.md) |
 | An Attack order whose target dies or is removed first: how far the attacker walks on, the orders a computer's unit gives itself afterwards | [docs/games/warcraft-3/attack-target-lost.md](games/warcraft-3/attack-target-lost.md) |
 | WC3 Spirit Walker forms, Rowt training, revival and remaining parity | [docs/games/warcraft-3/spirit-walker.md](games/warcraft-3/spirit-walker.md) |
@@ -149,7 +150,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Neutral Hostile camp assistance, creep guard leash, scripted guard controls and persistence | [docs/games/warcraft-3/neutral-creep-guard.md](games/warcraft-3/neutral-creep-guard.md) |
 | WC3 regeneration auras and Fountain health/mana alias/data flow | [docs/games/warcraft-3/regeneration-auras.md](games/warcraft-3/regeneration-auras.md) |
 | WC3 Disease Cloud carriers, cloud model, Plague Ward, Meat Wagon's Plague Toss | [docs/games/warcraft-3/disease-cloud.md](games/warcraft-3/disease-cloud.md) |
-| WC3 aura target masks, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
+| WC3 aura target masks, when an aura starts and stops to help and who gets it, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
 | WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), the dirt it leaves, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
@@ -171,6 +172,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Quest journal, single-player Message Log, upper-button wiring, retained message history | [docs/games/warcraft-3/quest-and-message-log-ui.md](games/warcraft-3/quest-and-message-log-ui.md) |
 | Developer cheat commands, WC3 quest/trigger/objective/JASS/cinematic debugging and in-game console feedback | [docs/cheat-commands.md](cheat-commands.md) |
 | WC3 in-game Menu/F10 overlay, EscMenu panel flow, modal pause/input, leave/exit actions | [docs/games/warcraft-3/in-game-menu.md](games/warcraft-3/in-game-menu.md) |
+| WC3 main menu keys: the letter each page's buttons take, Tab from control to control, Enter and Escape, text longer than its edit box, measured 1.29.2 | [docs/games/warcraft-3/menu-keys.md](games/warcraft-3/menu-keys.md) |
 | WC3 Allies/F11 dialog, directional alliances, shared vision/control, draft/Accept semantics | [docs/games/warcraft-3/allies-menu.md](games/warcraft-3/allies-menu.md) |
 | WC3 Hero skill tree, skill points, rank requirements, learning UI, JASS progression | [docs/games/warcraft-3/hero-abilities.md](games/warcraft-3/hero-abilities.md) |
 | WC3 Arthas Paladin/Death Knight abilities, hero aura presentation, corpse revival/sacrifice contracts | [docs/games/warcraft-3/arthas-abilities.md](games/warcraft-3/arthas-abilities.md) |
@@ -186,8 +188,9 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
 | WC3 info panel's line under a unit's name: a creep's level, the class (Mechanical, Undead, Tauren, Giant), measured 1.29.2 | [docs/games/warcraft-3/unit-class-line.md](games/warcraft-3/unit-class-line.md) |
+| WC3 info panel of an ally's building (the ally's gold, lumber and food) and of another player's Hero (no experience bar), measured 1.29.2 | [docs/games/warcraft-3/ally-panel.md](games/warcraft-3/ally-panel.md) |
 | WC3 info panel of a holder with units aboard (Burrow, Zeppelin, ship, Meat Wagon, Entangled Gold Mine), seats per unit (`cargoSize`), who sees the passengers, measured 1.29.2 | [docs/games/warcraft-3/hold-panel.md](games/warcraft-3/hold-panel.md) |
-| WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
+| WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin, Transport Ship), a unit's own `smart` or `board` at one that then comes for it, `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
 | WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |
 | WC3 gold/lumber gain transactions and world-space `+N` presentation | [docs/games/warcraft-3/resource-gain-text.md](games/warcraft-3/resource-gain-text.md) |
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
@@ -195,7 +198,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 selected-unit timed-status countdown bar, Bmil/BTLF eligibility, HUD data flow | [docs/games/warcraft-3/timed-status-presentation.md](games/warcraft-3/timed-status-presentation.md) |
 | WC3 `SetUnitVertexColor`, per-frame tint transport, explicit alpha-zero semantics, tints and fades of invisible, melded, banished and illusory units and portraits, what states and new forms leave of a script's colour (1.29.2 measured) | [docs/games/warcraft-3/unit-vertex-color.md](games/warcraft-3/unit-vertex-color.md) |
 | WC3 dissipating Heroes and ethereal units drawn additive (`EF_ADDITIVE`), what 1.29.2 shows, game/client/renderer roles | [docs/games/warcraft-3/ghost-draw.md](games/warcraft-3/ghost-draw.md) |
-| WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
+| WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection, which unit of a group is active as it changes | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
 | WC3 selecting an item on the ground or a barrel: panel, portrait, ring, box (1.29.2 measured) | [docs/games/warcraft-3/widget-selection.md](games/warcraft-3/widget-selection.md) |
 | WC3 player/team/unit color ownership, MDX TeamColor/TeamGlow precedence, projectile/effect/UI inheritance, lobby and JASS overrides | [docs/games/warcraft-3/team-colors.md](games/warcraft-3/team-colors.md) |
@@ -213,7 +216,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 arrow key player events (`EVENT_PLAYER_ARROW_*`): a press and a release each, no repeats, none from the chat box, measured 1.29.2 | [docs/games/warcraft-3/arrow-key-events.md](games/warcraft-3/arrow-key-events.md) |
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 Deny Indicator: a floating "Denied" over a unit killed by its own side, fog, the per-player option (`UI_TEXT_OPTION`), not measured against Reforged | [docs/games/warcraft-3/deny-indicator.md](games/warcraft-3/deny-indicator.md) |
-| WC3 command card: buttons that share a Buttonpos cell, where each goes, the card order, dead Heroes' cells, which is not shown, the lit button, the dark button of a spell that is still on, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
+| WC3 command card: size and place of the buttons and of the inventory's icons, buttons that share a Buttonpos cell, where each goes, the card order, dead Heroes' cells, which is not shown, the lit button of one unit and of a group, the dark button of a spell that is still on, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
 | WC3 Options Hotkeys page: Classic, Grid and Custom layouts, rebinding a card's buttons, conflicts, the CustomKeys.txt it writes | [docs/games/warcraft-3/hotkey-editor.md](games/warcraft-3/hotkey-editor.md) |
 | WC3 building construction: the index of the construction pages below | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 build menu authority, `wc3_build_all`, tech maxima, training queues | [docs/games/warcraft-3/building-construction/build-menu.md](games/warcraft-3/building-construction/build-menu.md) |
@@ -264,6 +267,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
+| A unit `SetUnitX/Y` put on closed ground, or whose ground a script closed: when and where it leaves (1.29.2 measured) | [docs/games/warcraft-3/blocked-ground.md](games/warcraft-3/blocked-ground.md) |
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
 | How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |

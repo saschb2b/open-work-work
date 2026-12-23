@@ -3,13 +3,14 @@
 #define UNITS_MOVING_BUILDING_H
 
 #include "g_local.h"
+#include "blocked_ground.h" /* what else holds a walker in its place */
 
 bool G_BuildingTypeStays(edict_t const *unit);
 bool G_BuildingStays(edict_t const *ent);
 bool G_UnitStandsFast(edict_t const *unit);
 bool G_BlocksByFootprint(edict_t const *ent);
 bool G_FootprintHolds(edict_t const *ent);
-bool G_HeldOrderIsOver(edict_t const *ent);
+bool G_HeldOrderIsOver(edict_t *ent);
 
 void left_footprint_think(edict_t *left);
 bool G_LeftFootprintIsGone(edict_t const *ent);

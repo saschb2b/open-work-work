@@ -144,11 +144,30 @@ Selection membership and focused-unit presentation are separate state. The serve
 retains one focused entity from the current selection; `G_GetMainSelectedUnit()`
 returns that entity while it remains selected, then falls back to the first unit
 in canonical Warcraft selection order if the focus becomes invalid.
-`G_SelectEntity()` still establishes an initial focus while membership is being
-built, while the completed `select` command replaces that provisional choice with
-the first canonically ordered unit. `G_FocusSelectedUnit()` changes focus without
+`G_FocusSelectedUnit()` changes focus without
 changing any selection bits. Focus is transient UI/input state and is reset when
 map-player state is initialized rather than being added to the save format.
+
+### Which unit is active as the selection changes
+
+The active unit owns the card and the portrait, and the panel marks its type. Measured in 1.29.2 with
+`tools/parity/probes/input-ally-panel.j`, stages 20 to 25
+([#3330](https://github.com/saschb2b/open-work-work/issues/3330)); the panel's order was Paladin, Footman, Peasant:
+
+| The player's selection | Active |
+|---|---|
+| Footman, then Paladin and Peasant by Shift-click or `SelectUnit` | the Footman |
+| Peasant, then two Footmen by Shift-click | the Peasant |
+| The active one is Shift-clicked away | the panel's first |
+| A box over several, also with Shift around an earlier unit | the panel's first |
+| `SelectGroupBJ`, which clears the selection and selects one after the other | the group's first |
+
+So one unit that joins never takes over, whatever its priority. Of one type the lowest handle acts
+([#743](spell-cast-phases.md#channel-options)). `games/warcraft-3/game/player/selection_focus.c` has both rules, for
+clicks, scripts and the idle worker's button. Ours went to the panel's first with every change. Not measured: a
+Shift-double-click, which counts as a box here, and which unit answers a Shift-click, here the panel's first. The card
+of several units frames [what any unit of the active type does](command-card-layout.md#several-units). Tests:
+`wc3_active_group.*`.
 
 ### Multi-selection ordering
 
@@ -174,8 +193,7 @@ server's deterministic edict scan order rather than Warsmash's original input-li
 order. Reproducing that final within-type detail would require retaining selection
 insertion order as additional transient state.
 
-The completed `select` command uses the first sorted unit for both default focus
-and the initial selection acknowledgement sound, matching Warsmash's flow where
+The first sorted unit answers a click with its selection sound, as in Warsmash, where
 `selectUnits()` chooses `selectedUnits.get(0)` after sorting. Clicking a later
 multiselect portrait may still explicitly focus that unit without reordering the
 panel.

@@ -44,6 +44,7 @@ static char const runc_abilities_slk[] =
     "C;X5;K120\nC;X6;K4\nC;X7;K0\nC;X8;K\"\"\n"
     "C;X1;Y3;K\"Ablo\"\nC;X2;K\"Ablo\"\nC;X3;K\"ground,friend\"\nC;X4;K0\n"
     "C;X5;K600\nC;X6;K0.4\nC;X7;K0.25\nC;X8;K\"\"\n"
+    "C;X1;Y4;K\"Abtl\"\nC;X2;K\"Abtl\"\nC;X3;K\"ground,player,vuln,invu\"\nC;X4;K1000\nC;X8;K\"opeo\"\n"
     "E\n";
 static char const runc_weapons_slk[] =
     "ID;PWXL;N;E\n"

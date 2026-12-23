@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "t_aura_clock.h"
 
 #define BIN_AURA MAKEFOURCC('A', 'I', 'b', 'a')
 #define BIN_POTION MAKEFOURCC('A', 'I', 'v', '1')
@@ -46,6 +47,7 @@ TEST(wc3_brilliance_invisibility, in_range_recipients_gain_equal_mana_with_or_wi
     };
     T_ASSERT(G_ActorAddSkill(source, BIN_AURA));
     FOR_LOOP(i, 3) bin_drink(units[i * 2 + 1]);
+    auras_begin();
     FOR_LOOP(i, 1000 / FRAMETIME) {
         level.time += FRAMETIME;
         G_RunEntities();
@@ -62,21 +64,22 @@ TEST(wc3_brilliance_invisibility, in_range_recipients_gain_equal_mana_with_or_wi
     free_slk_rows(rows);
 }
 
-TEST(wc3_brilliance_invisibility, potion_keeps_brilliance_without_enabling_other_auras) {
+/* Only Brilliance reached an invisible unit here; 1.29.2 helps it with every family (#3123, aura-ends.j). */
+TEST(wc3_brilliance_invisibility, a_potion_keeps_every_aura) {
     setup_test_world();
     slkTestData_t *rows = parse_slk_string(bin_rows), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *source = bin_hero(0, 0), *target = bin_hero(680, 0);
     T_ASSERT(G_ActorAddSkill(source, BIN_AURA));
     T_ASSERT(G_ActorAddSkill(source, MAKEFOURCC('A', 'H', 'a', 'd')));
-    level.time += 500 + FRAMETIME;
+    auras_begin();
     T_FEQ(S_DevotionArmorBonus(target), 3.0f, 0.001f);
     heroabilitystatus_t *status = bin_drink(target);
-    T_FEQ(S_BrillianceManaRegen(target), 0.625f, 0.001f);
-    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
-    level.time += 500;
-    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
+    FOR_LOOP(i, 3) {
+        T_FEQ(S_BrillianceManaRegen(target), 0.625f, 0.001f);
+        T_FEQ(S_DevotionArmorBonus(target), 3.0f, 0.001f);
+        auras_end();
+    }
     unit_removestatus(target, status, STATUS_REMOVE_SCRIPT);
-    level.time += 500;
     T_FEQ(S_DevotionArmorBonus(target), 3.0f, 0.001f);
     target->s.renderfx |= RF_HIDDEN; /* ShowUnit(false) without the potion status */
     T_FEQ(S_BrillianceManaRegen(target), 0.0f, 0.001f);
