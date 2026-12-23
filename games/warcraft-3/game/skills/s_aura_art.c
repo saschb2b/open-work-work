@@ -14,32 +14,25 @@ enum {
     AURA_ART_BUFF_ONLY = 1 << 1, /* a buff without art shows nothing, never the ability's ground pattern */
 };
 
-/* Families outside the regeneration ones. roc_buff stands in where RoC's AbilityData has no BuffID column; a map's own
- * BuffID still wins. */
+/* Every family, by auraOwnedSlot_t; the regeneration ones, before AURA_TIMED_FIRST, show a buff only on a unit that needs
+ * what they give. roc_buff stands in where RoC's AbilityData has no BuffID column; a map's own BuffID still wins. */
 static struct {
-    auraOwnedSlot_t slot;
     uint32_t base, roc_buff, flags;
-} const aura_art[] = {
-    { AURA_OWNED_BRILLIANCE, ID_BRILLIANCE, MAKEFOURCC('B','H','a','b') },
-    { AURA_OWNED_DEVOTION, ID_DEVOTION_AURA, MAKEFOURCC('B','H','a','d') },
-    { AURA_OWNED_UNHOLY, ID_UNHOLY_AURA, MAKEFOURCC('B','U','a','u') },
-    { AURA_OWNED_ENDURANCE, ID_ENDURANCE_AURA, MAKEFOURCC('B','O','a','e'), AURA_ART_BUFF_ONLY },
-    { AURA_OWNED_VAMPIRIC, ID_VAMPIRIC_AURA, MAKEFOURCC('B','U','a','v') },
-    { AURA_OWNED_THORNS, ID_THORNS_AURA, MAKEFOURCC('B','E','a','h') },
-    { AURA_OWNED_TRUESHOT, ID_TRUESHOT_AURA, MAKEFOURCC('B','E','a','r') },
-    { AURA_OWNED_COMMAND_NEUTRAL, ID_COMMAND_AURA_NEUTRAL, MAKEFOURCC('B','O','a','c'), AURA_ART_BUFF_ONLY },
-    { AURA_OWNED_WAR_DRUMS, ID_WAR_DRUMS, MAKEFOURCC('B','a','k','b'), AURA_ART_BUFF_ONLY },
-    { AURA_OWNED_SLOW, ID_SLOW_AURA, MAKEFOURCC('B','a','s','l'), AURA_ART_BUFF_ONLY | AURA_ART_ENEMY },
+} const aura_art[AURA_OWNED_COUNT] = {
+    [AURA_OWNED_LIFE_ORC] = { ID_REGEN_LIFE_ORC },
+    [AURA_OWNED_LIFE_BLIGHT] = { ID_REGEN_LIFE_BLIGHT },
+    [AURA_OWNED_MANA] = { ID_REGEN_MANA },
+    [AURA_OWNED_DEVOTION] = { ID_DEVOTION_AURA, MAKEFOURCC('B','H','a','d') },
+    [AURA_OWNED_UNHOLY] = { ID_UNHOLY_AURA, MAKEFOURCC('B','U','a','u') },
+    [AURA_OWNED_BRILLIANCE] = { ID_BRILLIANCE, MAKEFOURCC('B','H','a','b') },
+    [AURA_OWNED_ENDURANCE] = { ID_ENDURANCE_AURA, MAKEFOURCC('B','O','a','e'), AURA_ART_BUFF_ONLY },
+    [AURA_OWNED_VAMPIRIC] = { ID_VAMPIRIC_AURA, MAKEFOURCC('B','U','a','v') },
+    [AURA_OWNED_TRUESHOT] = { ID_TRUESHOT_AURA, MAKEFOURCC('B','E','a','r') },
+    [AURA_OWNED_THORNS] = { ID_THORNS_AURA, MAKEFOURCC('B','E','a','h') },
+    [AURA_OWNED_COMMAND] = { ID_COMMAND_AURA, MAKEFOURCC('B','O','a','c'), AURA_ART_BUFF_ONLY },
+    [AURA_OWNED_WAR_DRUMS] = { ID_WAR_DRUMS, MAKEFOURCC('B','a','k','b'), AURA_ART_BUFF_ONLY },
+    [AURA_OWNED_SLOW] = { ID_SLOW_AURA, MAKEFOURCC('B','a','s','l'), AURA_ART_BUFF_ONLY | AURA_ART_ENEMY },
 };
-enum { AURA_ART_COUNT = sizeof(aura_art) / sizeof(*aura_art) };
-
-/* The regeneration families, by slot: they show a buff only on a unit that needs what they give. */
-static uint32_t const aura_regen_base[] = {
-    [AURA_OWNED_LIFE_ORC] = ID_REGEN_LIFE_ORC,
-    [AURA_OWNED_LIFE_BLIGHT] = ID_REGEN_LIFE_BLIGHT,
-    [AURA_OWNED_MANA] = ID_REGEN_MANA,
-};
-enum { AURA_REGEN_COUNT = sizeof(aura_regen_base) / sizeof(*aura_regen_base) };
 
 /* One unit's aura art and buffs. The effects are found again from the edicts by every scan (S_AuraArtBind), so a saved
  * game needs none of this. */
@@ -50,25 +43,20 @@ typedef struct {
 
 static auraArtRow_t aura_art_rows[MAX_ENTITIES];
 static bool aura_art_bound[MAX_ENTITIES]; /* the row holds a pointer, so S_AuraArtUnbind has to clear it */
-static uint32_t aura_buffs[MAX_ENTITIES][AURA_OWNED_COUNT];
-/* The edict lifetime (edict_t.serial) the buffs above were written for: a unit in a recycled slot read the freed unit's
- * aura buffs until its own first update, which scripts now see (#1840). */
-static uint32_t aura_buffs_serial[MAX_ENTITIES];
-static uint8_t timed_aura_visual_mask[MAX_ENTITIES];
-
-typedef struct {
-    float amount;
-    auraAbilityRef_t ability;
-} auraArtPick_t;
+/* Aura of Blight's buff, and the edict lifetime (edict_t.serial) it was written for: a unit in a recycled slot read the
+ * freed unit's until its own first update, which scripts now see (#1840). */
+static struct {
+    uint32_t buff, serial;
+} blight_buffs[MAX_ENTITIES];
+static uint16_t timed_aura_visual_mask[MAX_ENTITIES]; /* the families of s_timed_aura.c the unit's art shows */
 
 void S_AuraArtForget(void) {
-    memset(aura_buffs, 0, sizeof(aura_buffs));
+    memset(blight_buffs, 0, sizeof(blight_buffs));
     memset(timed_aura_visual_mask, 0, sizeof(timed_aura_visual_mask));
 }
 
 void S_AuraArtReset(void) {
     S_AuraArtForget();
-    memset(aura_buffs_serial, 0, sizeof(aura_buffs_serial));
     memset(aura_art_rows, 0, sizeof(aura_art_rows));
     memset(aura_art_bound, 0, sizeof(aura_art_bound));
 }
@@ -90,9 +78,7 @@ size_t S_TestAuraArtCopy(void *to) {
 
 /* The family an aura effect's summon_ability names, AURA_OWNED_COUNT for none. */
 static auraOwnedSlot_t aura_art_slot(uint32_t code) {
-    if (!code) return AURA_OWNED_COUNT;
-    FOR_LOOP(i, AURA_REGEN_COUNT) if (aura_regen_base[i] == code) return (auraOwnedSlot_t)i;
-    FOR_LOOP(i, AURA_ART_COUNT) if (aura_art[i].base == code) return aura_art[i].slot;
+    FOR_LOOP(slot, code ? AURA_OWNED_COUNT : 0) if (aura_art[slot].base == code) return (auraOwnedSlot_t)slot;
     return AURA_OWNED_COUNT;
 }
 
@@ -113,7 +99,7 @@ void S_AuraArtBind(edict_t *effect) {
         effect->goalentity != effect->owner) return;
     if (effect->aura_effect_role == AURA_EFFECT_SOURCE)
         bound = &aura_art_rows[effect->owner->s.number].source[slot];
-    else if (effect->aura_effect_role == AURA_EFFECT_RECIPIENT || (uint32_t)slot < AURA_REGEN_COUNT)
+    else if (effect->aura_effect_role == AURA_EFFECT_RECIPIENT || slot < AURA_TIMED_FIRST)
         bound = &aura_art_rows[effect->owner->s.number].recipient[slot];
     else
         return;
@@ -140,90 +126,41 @@ static edict_t *aura_art_sync(edict_t *unit, edict_t **bound, uint32_t base, uin
     return effect;
 }
 
-/* The unit's buffs, cleared when the edict was another unit's. */
-static uint32_t *aura_buff_row(edict_t const *unit) {
-    uint32_t const n = unit->s.number;
-    if (aura_buffs_serial[n] != unit->serial) memset(aura_buffs[n], 0, sizeof(aura_buffs[n]));
-    aura_buffs_serial[n] = unit->serial;
-    return aura_buffs[n];
-}
-
-static uint32_t aura_buff(edict_t const *unit, auraOwnedSlot_t slot) {
-    if (!unit || unit->s.number >= MAX_ENTITIES || aura_buffs_serial[unit->s.number] != unit->serial) return 0;
-    return aura_buffs[unit->s.number][slot];
-}
-
 static bool aura_buff_blank(cstring_t buff_id) {
     return !buff_id || !*buff_id || !strcmp(buff_id, "-") || !strcmp(buff_id, "_");
 }
 
-static uint32_t aura_recipient_code(auraAbilityRef_t ability, uint32_t base) {
-    cstring_t buff_id = G_AbilityLevel(ability.alias, ability.level)->buffID;
-    if (aura_buff_blank(buff_id) && ability.alias != base) buff_id = G_AbilityLevel(base, ability.level)->buffID;
+/* The buff that a family's help puts on the unit, 0 without. */
+static uint32_t aura_help_buff(timedAuraEffect_t const *help, auraOwnedSlot_t slot) {
+    uint32_t const base = aura_art[slot].base;
+    if (!help) return 0;
+    cstring_t buff_id = G_AbilityLevel(help->alias, help->rank)->buffID;
+    if (aura_buff_blank(buff_id) && help->alias != base) buff_id = G_AbilityLevel(base, help->rank)->buffID;
     uint32_t const buff = S_AuraBuffCode(buff_id);
 #if BZ_COMPAT_WORKAROUNDS
-    FOR_LOOP(i, buff ? 0 : AURA_ART_COUNT) if (aura_art[i].base == base) return aura_art[i].roc_buff;
+    if (!buff) return aura_art[slot].roc_buff;
 #endif
     return buff;
 }
 
-/* The strongest aura of each family that reaches `unit`, and the auras the unit carries itself. Presentation follows the
- * primary authored value (DataA); custom aliases keep the stable source order for equal values. The numeric consumers
- * still resolve each contribution on their own. */
-static void aura_art_pick(edict_t *unit, auraArtPick_t best[AURA_ART_COUNT], auraAbilityRef_t own[AURA_OWNED_COUNT]) {
-    uint32_t count, open = 0;
-    auraProvider_t const *providers = S_AuraProviders(&count);
-    FOR_LOOP(f, AURA_ART_COUNT)
-        if (S_AuraRecipientActive(unit, aura_art[f].base) && !S_AuraRemoved(unit, aura_art[f].slot) &&
-            (aura_art[f].slot != AURA_OWNED_BRILLIANCE || unit->mana.max_value > 0.0f)) open |= 1u << f;
-    FOR_LOOP(i, count) {
-        edict_t *source = providers[i].source;
-        if (source == unit) memcpy(own, providers[i].owned, sizeof(providers[i].owned));
-        if (!open) continue;
-        bool const active = S_AuraUnitActive(source);
-        FOR_LOOP(f, AURA_ART_COUNT) {
-            auraAbilityRef_t const ability = providers[i].owned[aura_art[f].slot];
-            if (!ability.alias || !(open & (1u << f)) || S_TimedAuraSourceOwns(source, ability.alias)) continue;
-            if (!active && !(ability.alias == ID_DEVOTION_AURA && S_DevotionAuraSourceActive(source))) continue;
-            abilityLevel_t const *row = G_AbilityLevel(ability.alias, ability.level);
-            if (!S_AuraReaches(source, unit, row, aura_art[f].flags & AURA_ART_ENEMY) ||
-                !S_AuraAttackAllows(unit, aura_art[f].base, row)) continue;
-            float const amount = fabsf(row->data[0].number);
-            if (best[f].ability.alias && amount <= best[f].amount) continue;
-            best[f] = MAKE(auraArtPick_t, .amount = amount, .ability = ability);
-        }
-    }
-    FOR_LOOP(f, AURA_ART_COUNT)
-        if ((open & (1u << f)) && !best[f].ability.alias) S_AuraLingers(unit, aura_art[f].slot, &best[f].ability);
+static uint32_t aura_buff(edict_t *unit, auraOwnedSlot_t slot) {
+    return aura_help_buff(S_TimedAuraEffect(unit, slot), slot);
 }
 
-static uint8_t timed_aura_mask(edict_t *unit) {
-    return (S_TimedAuraEffect(unit, TIMED_AURA_DEVOTION) ? 1u << TIMED_AURA_DEVOTION : 0u) |
-           (S_TimedAuraEffect(unit, TIMED_AURA_JANGGO) ? 1u << TIMED_AURA_JANGGO : 0u);
-}
-
-bool S_TimedAuraArtStale(edict_t *unit) { return timed_aura_mask(unit) != timed_aura_visual_mask[unit->s.number]; }
-
-/* The measured timed instance of Devotion or Endurance (s_timed_aura.c) when it is the stronger one. */
-static auraAbilityRef_t aura_art_merge_timed(edict_t *unit, auraOwnedSlot_t slot, auraArtPick_t legacy) {
-    timedAuraEffect_t const *effect = slot == AURA_OWNED_DEVOTION ? S_TimedAuraEffect(unit, TIMED_AURA_DEVOTION) :
-        slot == AURA_OWNED_ENDURANCE ? S_TimedAuraEffect(unit, TIMED_AURA_JANGGO) : NULL;
-    if (!effect || (legacy.ability.alias && effect->value[0] < legacy.amount)) return legacy.ability;
-    return MAKE(auraAbilityRef_t, .alias = effect->alias, .level = effect->rank);
-}
+bool S_TimedAuraArtStale(edict_t *unit) { return S_TimedAuraMask(unit) != timed_aura_visual_mask[unit->s.number]; }
 
 /* The glow and the ground pattern of one family. 1.29.2 puts the buff's art on everyone the aura helps but a carrier of
  * the same family, whichever source helps it: that one wears its ability's Targetart alone and still has the buff
  * (input-aura-each-art.j, s3 and s6). Ours drew both on the carrier. */
-static void aura_art_show(edict_t *unit, uint32_t family, auraAbilityRef_t aura, auraAbilityRef_t own) {
+static void aura_art_show(edict_t *unit, auraOwnedSlot_t slot, auraAbilityRef_t own) {
     auraArtRow_t *row = aura_art_rows + unit->s.number;
-    auraOwnedSlot_t const slot = aura_art[family].slot;
-    uint32_t const base = aura_art[family].base;
-    uint32_t glow = aura.alias && !own.alias ? aura_recipient_code(aura, base) : 0;
+    timedAuraEffect_t const *help = own.alias ? NULL : S_TimedAuraEffect(unit, slot);
+    uint32_t const base = aura_art[slot].base;
+    uint32_t glow = aura_help_buff(help, slot);
     edict_t *effect;
-    if (aura.alias && !own.alias && !(aura_art[family].flags & AURA_ART_BUFF_ONLY)) {
+    if (help && !(aura_art[slot].flags & AURA_ART_BUFF_ONLY)) {
         cstring_t const art = glow ? G_AbilityEffectArt(glow, WC3_EFFECT_TARGET, 0) : NULL;
-        if (!art || !*art) glow = aura.alias;
+        if (!art || !*art) glow = help->alias;
     }
     effect = aura_art_sync(unit, &row->recipient[slot], base, glow);
     if (effect) effect->aura_effect_role = AURA_EFFECT_RECIPIENT;
@@ -232,33 +169,31 @@ static void aura_art_show(edict_t *unit, uint32_t family, auraAbilityRef_t aura,
 }
 
 static void aura_art_update(edict_t *unit) {
-    auraArtPick_t best[AURA_ART_COUNT] = {0};
     auraAbilityRef_t own[AURA_OWNED_COUNT] = {0};
-    uint32_t *buffs = aura_buff_row(unit), old[AURA_OWNED_COUNT];
-    uint8_t const old_timed = timed_aura_visual_mask[unit->s.number];
+    uint32_t count, scan;
+    auraProvider_t const *carriers = S_AuraProviders(&count, &scan);
+    uint16_t const mask = (uint16_t)S_TimedAuraMask(unit);
     edict_t *effect;
 
-    memcpy(old, buffs, sizeof(old));
-    timed_aura_visual_mask[unit->s.number] = timed_aura_mask(unit);
-    aura_art_pick(unit, best, own);
-    FOR_LOOP(f, AURA_ART_COUNT) {
-        auraOwnedSlot_t const slot = aura_art[f].slot;
-        buffs[slot] = best[f].ability.alias ? aura_recipient_code(best[f].ability, aura_art[f].base) : 0;
-        aura_art_show(unit, f, aura_art_merge_timed(unit, slot, best[f]), own[slot]);
-    }
+    FOR_LOOP(i, count) if (carriers[i].source == unit) memcpy(own, carriers[i].owned, sizeof(own));
+    for (uint32_t slot = AURA_TIMED_FIRST; slot < AURA_OWNED_COUNT; slot++) aura_art_show(unit, slot, own[slot]);
     /* Aura of Blight is the one regeneration aura whose ability has a Targetart: the Obsidian Statue's pink cloud. */
     effect = aura_art_sync(unit, &aura_art_rows[unit->s.number].source[AURA_OWNED_LIFE_BLIGHT], ID_REGEN_LIFE_BLIGHT,
                            S_AuraUnitActive(unit) ? own[AURA_OWNED_LIFE_BLIGHT].alias : 0);
     if (effect) effect->aura_effect_role = AURA_EFFECT_SOURCE;
-    if (old_timed != timed_aura_visual_mask[unit->s.number] || memcmp(old, buffs, sizeof(old)))
-        G_InvalidateUnitInfoPanel(unit);
+    if (mask != timed_aura_visual_mask[unit->s.number]) G_InvalidateUnitInfoPanel(unit);
+    timed_aura_visual_mask[unit->s.number] = mask;
 }
 
 void S_UpdateHeroAuraEffects(edict_t *unit) {
-    if (!unit || !unit->inuse || unit->s.number >= MAX_ENTITIES) return;
-    /* A unit can carry Devotion without anyone querying its armor. Observe the numeric cadence here as well. */
-    S_RefreshAuraValues(unit);
-    aura_art_update(unit);
+    if (unit && unit->inuse && unit->s.number < MAX_ENTITIES) aura_art_update(unit);
+}
+
+static void blight_buff_set(edict_t *unit, uint32_t buff) {
+    uint32_t const n = unit->s.number;
+    if (blight_buffs[n].buff == buff && blight_buffs[n].serial == unit->serial) return;
+    blight_buffs[n].buff = buff, blight_buffs[n].serial = unit->serial;
+    G_InvalidateUnitInfoPanel(unit);
 }
 
 /* One regeneration family's glow, on a unit short of the life or mana it gives. */
@@ -271,12 +206,12 @@ static void regen_art_show(edict_t *unit, auraOwnedSlot_t slot) {
     cstring_t const art = code ? G_AbilityEffectArt(code, WC3_EFFECT_TARGET, 0) : NULL;
     edict_t *effect;
 
-    aura_buff_row(unit)[slot] = code;
+    if (slot == AURA_OWNED_LIFE_BLIGHT) blight_buff_set(unit, code);
     /* Buff rows may carry only the icon while the alias owns Targetart. Keep the authored buff presentation when
      * present, then fall back to the ability alias so a valid aura cannot become visually silent. Aura of Blight's own
      * Targetart is its carrier's. */
     if (needs && (!art || !*art)) code = slot == AURA_OWNED_LIFE_BLIGHT ? 0 : info->alias;
-    effect = aura_art_sync(unit, &aura_art_rows[unit->s.number].recipient[slot], aura_regen_base[slot], code);
+    effect = aura_art_sync(unit, &aura_art_rows[unit->s.number].recipient[slot], aura_art[slot].base, code);
     if (!effect) return;
     /* Regeneration bypasses the status art path, leaving both fountains silent while restoring units. */
     effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(code, true);
@@ -284,12 +219,13 @@ static void regen_art_show(edict_t *unit, auraOwnedSlot_t slot) {
 }
 
 void S_UpdateRegenerationAuraEffects(edict_t *unit) {
-    FOR_LOOP(slot, AURA_REGEN_COUNT) regen_art_show(unit, (auraOwnedSlot_t)slot);
+    FOR_LOOP(slot, AURA_TIMED_FIRST) regen_art_show(unit, (auraOwnedSlot_t)slot);
 }
 
 /* Aura presentation is an ability-owned periodic update; a dead unit drops all of it at once. */
 void S_AuraArtUnitDied(edict_t *unit) {
     uint32_t const n = unit->s.number;
+    S_ForgetTimedAuras(unit);
     FOR_LOOP(slot, AURA_OWNED_COUNT) {
         edict_t *const effects[] = { aura_art_rows[n].source[slot], aura_art_rows[n].recipient[slot] };
         FOR_LOOP(i, 2)
@@ -297,48 +233,35 @@ void S_AuraArtUnitDied(edict_t *unit) {
                 G_DestroyEffect(effects[i]);
     }
     memset(aura_art_rows + n, 0, sizeof(aura_art_rows[n]));
-    memset(aura_buffs[n], 0, sizeof(aura_buffs[n]));
+    blight_buffs[n].buff = 0;
     aura_art_bound[n] = false;
 }
 
-static uint32_t timed_aura_buff(edict_t *unit, timedAuraFamily_t family, float legacy, auraOwnedSlot_t slot) {
-    timedAuraEffect_t const *effect = S_TimedAuraEffect(unit, family);
-    uint32_t const base = family == TIMED_AURA_DEVOTION ? ID_DEVOTION_AURA : ID_ENDURANCE_AURA;
-    if (effect && effect->value[0] >= legacy)
-        return aura_recipient_code(MAKE(auraAbilityRef_t, .alias = effect->alias, .level = effect->rank), base);
-    return aura_buff(unit, slot);
-}
-
 uint32_t S_BrillianceAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_BRILLIANCE); }
-uint32_t S_DevotionAuraBuff(edict_t *unit) {
-    return timed_aura_buff(unit, TIMED_AURA_DEVOTION, S_HeroAuraBonus(unit, ID_DEVOTION_AURA), AURA_OWNED_DEVOTION);
-}
+uint32_t S_DevotionAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_DEVOTION); }
 uint32_t S_UnholyAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_UNHOLY); }
-uint32_t S_EnduranceAuraBuff(edict_t *unit) {
-    return timed_aura_buff(unit, TIMED_AURA_JANGGO, S_HeroAuraBonus(unit, ID_ENDURANCE_AURA), AURA_OWNED_ENDURANCE);
-}
+uint32_t S_EnduranceAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_ENDURANCE); }
 uint32_t S_VampiricAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_VAMPIRIC); }
 uint32_t S_ThornsAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_THORNS); }
 uint32_t S_TrueshotAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_TRUESHOT); }
-uint32_t S_CommandAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_COMMAND_NEUTRAL); }
+uint32_t S_CommandAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_COMMAND); }
 uint32_t S_WarDrumsAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_WAR_DRUMS); }
 uint32_t S_SlowAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_SLOW); }
-uint32_t S_BlightAuraBuff(edict_t *unit) { return aura_buff(unit, AURA_OWNED_LIFE_BLIGHT); }
+uint32_t S_BlightAuraBuff(edict_t *unit) {
+    if (!unit || unit->s.number >= MAX_ENTITIES || blight_buffs[unit->s.number].serial != unit->serial) return 0;
+    return blight_buffs[unit->s.number].buff;
+}
 
-/* #2044: removing just the icon left the stat bonus live. Clear every column of each visible family of that side and
- * keep presentation scans from restoring it before the recipient's regular aura check. */
+/* #2044: removing just the icon left the stat bonus live. Ends what each visible family of that side gives. */
 void S_RemoveAuraBuffs(edict_t *unit, bool positive) {
     uint32_t slots = 0;
     if (!unit || !unit->inuse || !S_CountAuraBuffs(unit, positive)) return;
-    if (positive) {
-        S_RemoveTimedAuras(unit);
-        if (aura_buff(unit, AURA_OWNED_LIFE_BLIGHT)) slots |= 1u << AURA_OWNED_LIFE_BLIGHT;
+    for (uint32_t slot = AURA_TIMED_FIRST; slot < AURA_OWNED_COUNT; slot++)
+        if (!(aura_art[slot].flags & AURA_ART_ENEMY) == positive && aura_buff(unit, slot)) slots |= 1u << slot;
+    S_RemoveTimedAuras(unit, slots);
+    if (positive && S_BlightAuraBuff(unit)) {
+        S_RemoveBlightAura(unit);
+        regen_art_show(unit, AURA_OWNED_LIFE_BLIGHT);
     }
-    FOR_LOOP(f, AURA_ART_COUNT)
-        if (!(aura_art[f].flags & AURA_ART_ENEMY) == positive && aura_buff(unit, aura_art[f].slot))
-            slots |= 1u << aura_art[f].slot;
-    S_RemoveAuraValues(unit, slots);
-    if (slots & (1u << AURA_OWNED_LIFE_BLIGHT)) regen_art_show(unit, AURA_OWNED_LIFE_BLIGHT);
     aura_art_update(unit);
-    G_InvalidateUnitInfoPanel(unit);
 }

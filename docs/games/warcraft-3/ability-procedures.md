@@ -251,17 +251,14 @@ Concrete ability procedures remain the owners of Warcraft-specific policy, but r
 
 The first shared acquisition family is `S_AutocastAcquireUnit()`. Ordinary unit-target autocast abilities supply whether they want friendly or enemy candidates, whether candidates must be wounded, and the fallback acquisition radius. The helper then performs the common live-unit scan, authored target-mask check, nearest-candidate selection, and calls `S_CastUnitTargetSpell()` so mana, cooldown, validation, spell events, and execution stay on the normal cast path. Human, Undead, and general melee spell procedures use this one implementation. Abilities with genuinely different acquisition contracts (for example Barkskin's existing-buff exclusion or Moon Well's Area/threshold rules) keep their specialized acquisition code.
 
-The combat-aura cache in `s_hero_passives.c` is the shared resolver for authored
-alias/rank, range, target masks and strongest non-stacking numeric contributions.
-Endurance Aura now uses that same resolver for both movement and attack speed
-instead of rescanning all entities independently in `s_move.c` and `s_attack.c`.
-Its DataA/DataB real fields are already authored as fractional bonuses (for
-example `0.10` for +10%), so the shared resolver returns them directly without
-an additional percentage conversion. Consumers therefore receive the authored
-fraction, matching the existing aura-family numeric contract. Slow Aura also uses the same cache:
-cache keys declare whether a contribution comes from friendly or enemy sources,
-so hostile movement/attack reductions no longer need their own entity scans. The
-consumer keeps Slow Aura's 90% reduction clamp.
+`s_timed_aura.c` is the one owner of the combat auras' numbers: `s_hero_passives.c` resolves
+authored alias/rank, range and target masks, and each carrier's
+[checks](aura-targets-and-overlays.md#when-an-aura-helps) write what a family gives onto the unit's own record. Move,
+attack, armor and mana read that record and scan nothing.
+Endurance Aura's DataA/DataB real fields are already authored as fractional bonuses (for
+example `0.10` for +10%), so they are returned directly without
+an additional percentage conversion. Slow Aura uses the same record from enemy sources and keeps its 90% reduction
+clamp.
 
 Corpse revival likewise has one death-state teardown primitive in `m_unit.c`.
 `G_ReviveCorpse()` restores an ordinary permanent unit and reactivates food;

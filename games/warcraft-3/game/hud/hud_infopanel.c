@@ -20,6 +20,7 @@
 #include "hud/hud_subgroup_commands.h"
 #include "replay_console.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_attack_bonus.h"
 #include "../units/stock.h"
 
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
@@ -233,41 +234,27 @@ static void HideLegacyUnitStats(void) {
         UI_SetHidden(frames_to_hide[i], true);
 }
 
-static void FormatAttackDamageValue(char *buffer, size_t buffer_size,
-                                    int32_t min_damage, int32_t max_damage, float temporary_bonus) {
-    int32_t const bonus = (int32_t)temporary_bonus;
-    if (bonus > 0) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%ld|r",
-                 (long)min_damage, (long)max_damage, (long)bonus);
-    } else if (bonus < 0) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cffff0000%ld|r",
-                 (long)min_damage, (long)max_damage, (long)bonus);
-    } else {
-        snprintf(buffer, buffer_size, "%ld - %ld", (long)min_damage, (long)max_damage);
-    }
+/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
+static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
+    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
+    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
 }
 
-static void FormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
-                                         edict_t const *ent, int32_t min_damage,
-                                         int32_t max_damage, float temporary_bonus,
-                                         float damage_base) {
-    float const roar_bonus = S_RoarDamageBonus(ent);
-    float const percent = unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
-    if (roar_bonus != 0.0f) {
-        int32_t const bonus = (int32_t)(damage_base * roar_bonus + 0.5f);
-        if (bonus > 0) {
-            snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%ld|r",
-                     (long)min_damage, (long)max_damage, (long)bonus);
-            return;
-        }
-    }
-    if (percent != 0.0f) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%d%%|r",
-                 (long)min_damage, (long)max_damage, (int)(percent * 100.0f + 0.5f));
-        return;
-    }
-    temporary_bonus += unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
-    FormatAttackDamageValue(buffer, buffer_size, min_damage, max_damage, temporary_bonus);
+/* All a hit adds to that range: the equipment's damage, a timed item's, and what auras and statuses add. */
+static int32_t AttackDamageBonus(edict_t *ent, unitAttack_t const *atk) {
+    return (int32_t)(atk->temporaryDamageBonus + S_AttackBonus(ent, S_AttackAverage(atk)) +
+                     unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT));
+}
+
+/* Fix (#3125): the bonus is one green or red number, for every aura and status (input-damage-bonus.j). Roar's stood
+ * there in place of the equipment's, Inner Fire's as a percentage, and no aura or curse showed any. */
+static void FormatAttackDamage(char *buffer, size_t buffer_size, edict_t *ent, unitAttack_t const *atk) {
+    int32_t const bonus = AttackDamageBonus(ent, atk);
+    int32_t range[2];
+    AttackDamageRange(atk, range);
+    if (!bonus) snprintf(buffer, buffer_size, "%ld - %ld", (long)range[0], (long)range[1]);
+    else snprintf(buffer, buffer_size, "%ld - %ld |cff%s%+ld|r", (long)range[0], (long)range[1],
+                  bonus > 0 ? "00ff00" : "ff0000", (long)bonus);
 }
 
 static void AppendInfoPanelBonus(char *body, size_t body_size, cstring_t label, float bonus) {
@@ -278,29 +265,9 @@ static void AppendInfoPanelBonus(char *body, size_t body_size, cstring_t label, 
              value > 0 ? "|cff00ff00+" : "|cffff0000", value);
 }
 
-static void AppendDamageBonusTooltip(char *body, size_t body_size, edict_t const *ent,
-                                     float temporary_bonus, float damage_base) {
-    float const roar = S_RoarDamageBonus(ent);
-    float const percent = unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
-    float bonus = temporary_bonus;
-    if (roar != 0.0f) bonus = damage_base * roar;
-    else if (percent != 0.0f) {
-        size_t const used = body ? strlen(body) : 0;
-        int const value = (int)(percent * 100.0f + 0.5f);
-        if (body && used < body_size)
-            snprintf(body + used, body_size - used, "\nBonus Damage: |cff00ff00+%d%%|r", value);
-        return;
-    }
-    AppendInfoPanelBonus(body, body_size, "Bonus Damage", bonus);
-}
-
 #ifdef BZ_TESTS
-void UI_TestFormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
-                                         edict_t const *ent, int32_t min_damage,
-                                         int32_t max_damage, float temporary_bonus,
-                                         float damage_base) {
-    FormatAttackDamageWithStatus(buffer, buffer_size, ent, min_damage, max_damage,
-                                 temporary_bonus, damage_base);
+void UI_TestFormatAttackDamage(char *buffer, size_t buffer_size, edict_t *ent, unitAttack_t const *atk) {
+    FormatAttackDamage(buffer, buffer_size, ent, atk);
 }
 #endif
 
@@ -321,12 +288,6 @@ static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *en
     cstring_t const color = bonus > 0.0f ? "|cff00ff00" : "|cffff0000";
     double const shown_bonus = round((double)bonus * 10.0) / 10.0;
     snprintf(buffer, buffer_size, "%ld %s%+.*f|r", base, color, whole ? 0 : 1, shown_bonus);
-}
-
-/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
-static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
-    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
-    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
 }
 
 /* The attacks (0 = attack 1, 1 = attack 2) the panel shows, in block order: one per attack the unit can use now. It
@@ -353,10 +314,8 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
 
     FOR_LOOP(i, 2) {
         unitAttack_t const *atk = i < count && slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
-        int32_t dmg[2] = { 0, 0 };
-        if (i < count) AttackDamageRange(atk, dmg);
         UI_SetText(blocks[i][0], "Damage:");
-        FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        FormatAttackDamage(buffer, sizeof(buffer), ent, atk);
         UI_SetText(blocks[i][1], "%s", buffer);
         UI_SetText(blocks[i][2], "Range:");
         UI_SetText(blocks[i][3], "%d", (int)(atk->range + 0.5f));
@@ -1023,14 +982,12 @@ static void FormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
     InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_END);
 }
 
-static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
-                             int32_t min_damage, int32_t max_damage, float range,
-                             float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base) {
+static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade) {
     static char tips[2][DAMAGE_TOOLTIP_TIP_SIZE];
     static char bodies[2][DAMAGE_TOOLTIP_BODY_SIZE];
     static uint32_t slot;
     char damage_value[128];
+    int32_t range[2];
     uint32_t const current = slot++ & 1u;
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
@@ -1042,13 +999,12 @@ static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
         icon->Tip = icon->Ubertip = NULL;
         return;
     }
+    AttackDamageRange(atk, range);
     FormatDamageTooltip(tips[current], sizeof(tips[current]), bodies[current], sizeof(bodies[current]),
-                        type, min_damage, max_damage, range, cooldown,
+                        atk->type, range[0], range[1], atk->range, atk->cooldown,
                         upgrade_name, upgrade_level);
-    AppendDamageBonusTooltip(bodies[current], sizeof(bodies[current]), ent,
-                             temporary_damage_bonus, damage_base);
-    FormatAttackDamageWithStatus(damage_value, sizeof(damage_value), ent, min_damage,
-                                 max_damage, temporary_damage_bonus, damage_base);
+    AppendInfoPanelBonus(bodies[current], sizeof(bodies[current]), "Bonus Damage", AttackDamageBonus(ent, atk));
+    FormatAttackDamage(damage_value, sizeof(damage_value), ent, atk);
     snprintf(tips[current], sizeof(tips[current]), "%s %s",
              InfoPanelString("COLON_DAMAGE", "Damage:"), damage_value);
     icon->Tip = tips[current];
@@ -1064,12 +1020,8 @@ void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
                         range, cooldown, upgrade_name, upgrade_level);
 }
 
-void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
-                             int32_t min_damage, int32_t max_damage, float range,
-                             float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base) {
-    SetDamageTooltip(icon, ent, type, min_damage, max_damage, range, cooldown, upgrade,
-                     temporary_damage_bonus, damage_base);
+void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade) {
+    SetDamageTooltip(icon, ent, atk, upgrade);
 }
 
 void UI_TestFormatArmorValue(char *buffer, size_t buffer_size, edict_t const *ent) {
@@ -1362,11 +1314,9 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     FOR_LOOP(i, shown) {
         unitAttack_t const *atk = slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
         cstring_t const type = slots[i] ? weapons->attack2.attackType : weapons->attack1.attackType;
-        int32_t dmg[2];
-        AttackDamageRange(atk, dmg);
         SetTypedInfoPanelIcon(blocks[i].backdrop, "Damage", type, weapon_upgrade != 0);
-        SetDamageTooltip(blocks[i].backdrop, ent, atk->type, dmg[0], dmg[1], atk->range, atk->cooldown, weapon_upgrade, atk->temporaryDamageBonus, atk->damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        SetDamageTooltip(blocks[i].backdrop, ent, atk, weapon_upgrade);
+        FormatAttackDamage(value, sizeof(value), ent, atk);
         UI_SetText(blocks[i].value, "%s", value);
         SetUpgradeLevel(blocks[i].level, weapon_upgrade, ent);
         UI_WriteFrame(blocks[i].wrap);

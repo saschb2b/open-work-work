@@ -3,23 +3,17 @@
 
 #include "g_local.h"
 
-#define TIMED_DEVOTION_ABILITY MAKEFOURCC('A', 'H', 'a', 'd')
-#define TIMED_JANGGO_ABILITY MAKEFOURCC('A', 'I', 'a', 'e')
+#define AURA_CHECK_MS 500 // milliseconds between two checks of a carrier's aura, 1.29.2 (aura-provider-timing.j)
+#define AURA_HELP_MS 4000 // milliseconds one application lasts, whatever becomes of its source (aura-ends.j)
 
-typedef struct {
-    edict_t *unit;
-    uint32_t alias, rank;
-    timedAuraFamily_t family;
-} timedAuraSource_t;
-
-void S_TimedAuraOwnershipChanged(edict_t *unit);
-bool S_TimedAuraSourceOwns(edict_t const *unit, uint32_t alias);
-timedAuraSource_t const *S_TimedAuraSources(uint32_t *count);
-bool S_DevotionAuraSourceActive(edict_t const *unit);
-bool S_FriendlyAuraReaches(edict_t *source, edict_t *recipient, abilityLevel_t const *row);
-void S_UpdateTimedAuras(void);
+bool S_AuraSourceActive(edict_t const *unit);    /* gives its auras: a hidden or paused unit does, an invisible not */
+bool S_AuraRecipientActive(edict_t const *unit); /* can be helped: an invisible unit can, one inside another not */
 void S_ResetTimedAuras(void);
-timedAuraEffect_t const *S_TimedAuraEffect(edict_t *unit, timedAuraFamily_t family);
-void S_RemoveTimedAuras(edict_t *unit);
+timedAuraEffect_t const *S_TimedAuraEffect(edict_t *unit, auraOwnedSlot_t slot); /* NULL without */
+uint32_t S_TimedAuraMask(edict_t *unit);                  /* a bit per auraOwnedSlot_t that helps the unit now */
+void S_RemoveTimedAuras(edict_t *unit, uint32_t slots);   /* until its sources' next renewal */
+void S_ForgetTimedAuras(edict_t *unit);                   /* its death ends them */
+float S_ThornsAuraReturn(edict_t *unit);                  /* share of a melee hit */
+float S_AuraFlatDamage(edict_t *unit);                    /* what attack aura rows with a Flat Bonus add to a hit */
 
 #endif

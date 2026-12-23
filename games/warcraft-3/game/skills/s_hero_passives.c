@@ -3,7 +3,6 @@
 #include "skills/s_timed_aura.h"
 #include "units/ability_ranks.h"
 
-#define ID_ITEM_INVIS MAKEFOURCC('A', 'I', 'v', 'i')
 #define ID_CRITICAL_STRIKE MAKEFOURCC('A', 'O', 'c', 'r')
 #define ID_CREEP_CRITICAL_STRIKE MAKEFOURCC('A', 'C', 'c', 't')
 #define ID_SPIKED_CARAPACE MAKEFOURCC('A', 'U', 't', 's')
@@ -27,51 +26,12 @@ static bool cold_attack_ability(uint32_t code) {
     return code == ID_FROST_ATTACK || base == ID_FROST_ATTACK || base == ID_COLD_ARROWS;
 }
 
-typedef struct {
-    uint32_t code, data;
-    bool enemy;
-} aura_cache_key_t;
-
-enum { HERO_AURA_CACHE_KEYS = 14 };
-
-static aura_cache_key_t const aura_cache_keys[HERO_AURA_CACHE_KEYS] = {
-    { ID_BRILLIANCE, 1 },
-    { ID_DEVOTION_AURA, 1 },
-    { ID_UNHOLY_AURA, 1 },
-    { ID_UNHOLY_AURA, 2 },
-    { ID_ENDURANCE_AURA, 1 },
-    { ID_ENDURANCE_AURA, 2 },
-    { ID_VAMPIRIC_AURA, 1 },
-    { ID_TRUESHOT_AURA, 1 },
-    { ID_THORNS_AURA, 1 },
-    { ID_COMMAND_AURA, 1 },
-    { ID_COMMAND_AURA_NEUTRAL, 1 },
-    { ID_WAR_DRUMS, 1 },
-    { ID_SLOW_AURA, 1, true },
-    { ID_SLOW_AURA, 2, true }
-};
-
-/* Each provider family's base rawcode, by auraOwnedSlot_t. `combat` below can reference the same owned ability more
- * than once for its separate data columns. */
+/* Each provider family's base rawcode, by auraOwnedSlot_t. */
 static uint32_t const aura_owned_codes[AURA_OWNED_COUNT] = {
     ID_REGEN_LIFE_ORC, ID_REGEN_LIFE_BLIGHT, ID_REGEN_MANA,
     ID_DEVOTION_AURA, ID_UNHOLY_AURA, ID_BRILLIANCE,
     ID_ENDURANCE_AURA, ID_VAMPIRIC_AURA, ID_TRUESHOT_AURA,
-    ID_THORNS_AURA, ID_COMMAND_AURA, ID_COMMAND_AURA_NEUTRAL,
-    ID_WAR_DRUMS, ID_SLOW_AURA
-};
-
-/* Parallel to aura_cache_keys: an authored combat DataA/DataB entry always
- * refers to exactly one resolved owned aura family. Avoid searching the
- * 14-family table again for every combat key on every provider refresh. */
-static uint8_t const aura_combat_owned_slots[HERO_AURA_CACHE_KEYS] = {
-    AURA_OWNED_BRILLIANCE, AURA_OWNED_DEVOTION,
-    AURA_OWNED_UNHOLY, AURA_OWNED_UNHOLY,
-    AURA_OWNED_ENDURANCE, AURA_OWNED_ENDURANCE,
-    AURA_OWNED_VAMPIRIC, AURA_OWNED_TRUESHOT,
-    AURA_OWNED_THORNS, AURA_OWNED_COMMAND,
-    AURA_OWNED_COMMAND_NEUTRAL, AURA_OWNED_WAR_DRUMS,
-    AURA_OWNED_SLOW, AURA_OWNED_SLOW
+    ID_THORNS_AURA, ID_COMMAND_AURA, ID_WAR_DRUMS, ID_SLOW_AURA
 };
 
 /* Ability ownership is stable across most simulation frames. Keep the resolved
@@ -113,6 +73,7 @@ static uint32_t regen_source_count;
 static uint32_t regen_cache_frame = UINT_MAX;
 static uint32_t regen_cache_generation = UINT_MAX;
 static bool regen_scan_dirty; /* a unit's auras may have changed since this frame's last scan */
+static uint32_t regen_scan; /* scans made, so s_timed_aura.c sees a carrier found later in the frame */
 /* Rows of the effect bindings (s_aura_art.c) regen_aura_cache_update clears: rows at or past it are zero. */
 static uint32_t regen_overlay_rows;
 /* Visual-only, rebuilt on level/map reset and save restore. The per-entity
@@ -121,27 +82,7 @@ static edict_t *spiked_barricades_fx[MAX_ENTITIES];
 static uint32_t regen_value_next_update[MAX_ENTITIES];
 static uint32_t regen_visual_next_update[MAX_ENTITIES];
 static void const *regen_value_ability_data[MAX_ENTITIES];
-static timedAuraSource_t timed_aura_sources[MAX_ENTITIES * TIMED_AURA_COUNT];
-static uint32_t timed_aura_source_count;
-
-static float aura_cache[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
-typedef struct {
-    auraAbilityRef_t ability;
-    uint32_t serial;
-    uint16_t number;
-} auraCachedSource_t;
-
-/* Friendly aura bonuses with measured linger expire at the second missing check. */
-static uint8_t aura_cache_misses[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
-static auraCachedSource_t aura_cache_src[MAX_ENTITIES][HERO_AURA_CACHE_KEYS];
-static uint32_t aura_cache_serial[MAX_ENTITIES];
-static bool aura_cache_hard[MAX_ENTITIES]; /* the recipient or ability data changed */
-static bool aura_cache_potion_hidden[MAX_ENTITIES]; /* only Brilliance is cached for this recipient */
-static uint32_t aura_cache_owner_seen[MAX_ENTITIES], aura_cache_owner_generation; /* ability/item ownership */
-static uint32_t aura_cache_next_update[MAX_ENTITIES];
-static uint32_t aura_removed[MAX_ENTITIES]; /* bit per auraOwnedSlot_t: cleared by script until the next regular check */
-static uint32_t aura_cache_generation[MAX_ENTITIES];
-static uint32_t aura_cache_last_time = UINT_MAX;
+static uint32_t regen_last_time = UINT_MAX;
 #ifdef BZ_TESTS
 static uint32_t test_hero_aura_alias_resolves;
 void S_TestResetHeroAuraAliasResolves(void) { test_hero_aura_alias_resolves = 0; }
@@ -149,18 +90,15 @@ uint32_t S_TestHeroAuraAliasResolves(void) { return test_hero_aura_alias_resolve
 #endif
 
 /* Invalidate deadlines when a new map or test resets the simulation clock. */
-static void aura_cache_update_time(void) {
-    if (level.time < aura_cache_last_time) {
+static void regen_update_time(void) {
+    if (level.time < regen_last_time) {
         memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
         memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
         memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
-        memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
-        memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
-        memset(aura_cache_hard, 1, sizeof(aura_cache_hard)); /* no value lingers into another map or test */
         S_AuraArtForget();
         memset(spiked_barricades_fx, 0, sizeof(spiked_barricades_fx));
     }
-    aura_cache_last_time = level.time;
+    regen_last_time = level.time;
 }
 
 /* Cairne's TFT Endurance Aura row is a concrete hero alias. Keep its family
@@ -170,7 +108,8 @@ static void aura_cache_update_time(void) {
 static bool aura_alias_matches_base(uint32_t alias, uint32_t base_code) {
     return alias == base_code || G_AbilityCode(alias) == base_code ||
         (base_code == ID_ENDURANCE_AURA && alias == MAKEFOURCC('A','O','r','2')) ||
-        (base_code == ID_COMMAND_AURA_NEUTRAL && (alias == ID_COMMAND_AURA || G_AbilityCode(alias) == ID_COMMAND_AURA));
+        (base_code == ID_COMMAND_AURA &&
+         (alias == ID_COMMAND_AURA_CREEP || G_AbilityCode(alias) == ID_COMMAND_AURA_CREEP));
 }
 
 /* Shared owned-alias resolver: actual rawcode plus actual rank for base_code,
@@ -453,9 +392,6 @@ static void aura_resolve_owned_abilities(edict_t *ent, auraAbilityRef_t resolved
 bool S_TestAuraDiscoveryMatchesResolver(edict_t *ent) {
     auraAbilityRef_t resolved[AURA_OWNED_COUNT];
     aura_resolve_owned_abilities(ent, resolved);
-    FOR_LOOP(i, HERO_AURA_CACHE_KEYS) {
-        if (aura_cache_keys[i].code != aura_owned_codes[aura_combat_owned_slots[i]]) return false;
-    }
     FOR_LOOP(i, AURA_OWNED_COUNT) {
         abilityAliasRef_t const expected = S_ResolveAbilityAlias(ent, aura_owned_codes[i]);
         if (resolved[i].alias != expected.alias || resolved[i].level != expected.level)
@@ -515,44 +451,39 @@ static auraAbilityRef_t mana_shield_ability(edict_t *ent) {
     return ref.alias ? ref : unit_ability_with_proc(ent, CAbilityManaShield);
 }
 
-/* Retail's Brilliance recipient keeps its buff and mana bonus under item invisibility (#1771).
- * RF_HIDDEN also covers units held outside the world, so identify the item status and keep those exclusions. */
-static bool brilliance_item_concealed(edict_t const *unit) {
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        if (!status->level || !status->data || G_AbilityCode(status->data) != ID_ITEM_INVIS) continue;
-        return G_UnitIsWorldActive(unit) && !(unit->svflags & SVF_NOCLIENT) &&
-               !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && !S_GoldMineWorkerIsInside(unit) &&
-               !(G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) && S_CargoTransportForUnit(unit));
-    }
-    return false;
-}
-
-/* Fog and detection are viewer state. The Brilliance exception applies only to its recipient. */
-static bool aura_unit_active(edict_t const *unit, bool allow_hidden) {
+/* A living unit in a form that takes part in auras at all. Fog and detection are viewer state and do not count. */
+static bool aura_unit_present(edict_t const *unit) {
     return unit && unit->inuse && !M_IsDead(unit) &&
            !(unit->svflags & (SVF_STATIC_SCENERY | SVF_OWNER_ONLY)) &&
            !G_GetConstruction(unit) &&
-           (!(unit->s.renderfx & RF_HIDDEN) || allow_hidden) &&
            !(unit->aiflags & AI_ILLUSION) &&
-           !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit) &&
+           !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit);
+}
+
+bool S_AuraUnitActive(edict_t const *unit) {
+    return aura_unit_present(unit) && !(unit->s.renderfx & RF_HIDDEN) &&
            !S_PermanentInvisibilityActive(unit) && !S_GhostActive(unit) && !S_ShadowMeldActive(unit);
 }
 
-bool S_AuraUnitActive(edict_t const *unit) { return aura_unit_active(unit, false); }
-
-static bool hero_aura_recipient_active(edict_t const *unit, uint32_t code) {
-    bool const potion = code == ID_BRILLIANCE && (unit->s.renderfx & RF_HIDDEN) && brilliance_item_concealed(unit);
-    return aura_unit_active(unit, potion);
+/* RF_HIDDEN also covers units held outside the world: in a mine, a transport or a building that trains them. */
+static bool aura_unit_outside(edict_t const *unit) {
+    return !G_UnitIsWorldActive(unit) || (unit->svflags & SVF_NOCLIENT) || G_IsDeferredFree(unit) ||
+           G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) || S_GoldMineWorkerIsInside(unit) || S_CargoTransportForUnit(unit);
 }
 
-bool S_DevotionAuraSourceActive(edict_t const *unit) {
-    if (S_AuraUnitActive(unit)) return true;
-    return G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN) &&
-           G_UnitIsWorldActive(unit) && !(unit->svflags & SVF_NOCLIENT) &&
-           !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && !G_IsDeferredFree(unit) &&
-           !S_UnitHasInvisibilityState(unit) && !S_GoldMineWorkerIsInside(unit) &&
-           !S_CargoTransportForUnit(unit) && aura_unit_active(unit, true);
+/* Every family, not only Devotion Aura: a carrier hidden by ShowUnit goes on, one that turns invisible stops
+ * (aura-ends.j, #3123). */
+bool S_AuraSourceActive(edict_t const *unit) {
+    return S_AuraUnitActive(unit) ||
+           (G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN) && aura_unit_present(unit) &&
+            !S_UnitHasInvisibilityState(unit) && !aura_unit_outside(unit));
+}
+
+/* 1.29.2's auras help invisible units, every family (aura-ends.j); only Brilliance under a potion did (#1771). */
+bool S_AuraRecipientActive(edict_t const *unit) {
+    return S_AuraUnitActive(unit) ||
+           (aura_unit_present(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN) &&
+            S_UnitHasInvisibilityState(unit) && !aura_unit_outside(unit));
 }
 
 static bool aura_target_has_token(cstring_t targets, cstring_t full, cstring_t short_name) {
@@ -625,13 +556,9 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
  * Fix (#3108): the distance was taken to the unit's centre. With Area 900, 1.29.2 buffs a Footman (collision 31) at 929
  * and not at 933, an Abomination (48) at 946 and not at 950; Slow Aura and Aoar likewise (aura-recipient-rules.j). */
 bool S_AuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *row, bool enemy) {
-    return (enemy ? S_SpellIsEnemy(source, unit) : S_SpellIsFriend(source, unit)) &&
-           Vector2_distance(&source->s.origin2, &unit->s.origin2) <= row->area + MAX(0.0f, unit->collision) &&
+    return Vector2_distance(&source->s.origin2, &unit->s.origin2) <= row->area + MAX(0.0f, unit->collision) &&
+           (enemy ? S_SpellIsEnemy(source, unit) : S_SpellIsFriend(source, unit)) &&
            aura_allows_target(source, unit, row->targs);
-}
-
-bool S_FriendlyAuraReaches(edict_t *source, edict_t *recipient, abilityLevel_t const *row) {
-    return S_AuraReaches(source, recipient, row, false);
 }
 
 static bool aura_attack_is_ranged(unitAttack_t const *attack) {
@@ -645,11 +572,11 @@ static bool aura_attack_is_ranged(unitAttack_t const *attack) {
  * Bonus) and DataC (Ranged Bonus) say which. Fix (#3108): the rawcode decided, so a Trueshot with Melee Bonus helped
  * Riflemen, and Command Aura and War Drums helped wards, towers and a unit without Attack; a weapon weapsOn leaves off,
  * like the Paladin's second one, counted too. 1.29.2 gives none of them the buff (aura-recipient-rules.j). */
-bool S_AuraAttackAllows(edict_t const *unit, uint32_t base_code, abilityLevel_t const *row) {
-    bool const vampiric = base_code == ID_VAMPIRIC_AURA;
+bool S_AuraAttackAllows(edict_t const *unit, auraOwnedSlot_t slot, abilityLevel_t const *row) {
+    bool const vampiric = slot == AURA_OWNED_VAMPIRIC;
     bool melee = false, ranged = false;
-    if (!vampiric && base_code != ID_TRUESHOT_AURA && base_code != ID_COMMAND_AURA &&
-        base_code != ID_COMMAND_AURA_NEUTRAL && base_code != ID_WAR_DRUMS) return true;
+    if (!vampiric && slot != AURA_OWNED_TRUESHOT && slot != AURA_OWNED_COMMAND && slot != AURA_OWNED_WAR_DRUMS)
+        return true;
     if (!unit->unit_state || G_UnitIsStructure(unit)) return false;
     unitAttack_t const *attacks[] = { &unit->unit_state->attack1, &unit->unit_state->attack2 };
     uint32_t const enabled = S_UnitWeaponsOn(unit);
@@ -665,8 +592,8 @@ bool S_AuraAttackAllows(edict_t const *unit, uint32_t base_code, abilityLevel_t 
 static regenerationAuraInfo_t regen_value_cache[MAX_ENTITIES][REGEN_FAMILY_COUNT][REGEN_VALUE_COUNT];
 
 /* Ability and inventory ownership can change within a frame. Invalidate the
- * affected unit's resolved list and refresh recipients without waiting for the
- * periodic aura-value deadline; a friendly aura that refresh finds gone stays to the 2 s checks (aura_cache_linger). */
+ * affected unit's resolved list and refresh the regeneration auras' recipients
+ * without waiting for their deadline; the other families keep clocks of their own (s_timed_aura.c). */
 void S_AuraProviderOwnershipChanged(edict_t *unit) {
     if (unit && unit->s.number < MAX_ENTITIES && g_edicts &&
         g_edicts + unit->s.number == unit) {
@@ -679,7 +606,9 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
         /* Rescanned with the edicts that may provide (s_aura_scan.c), not with all of them: a full walk per spawned
          * creep was a quarter of a DotA wave tick (#2166). It used to set regen_cache_frame as below. */
         regen_scan_dirty = true, S_AuraScanTouch(unit, false);
-        S_TimedAuraOwnershipChanged(unit);
+        auraAbilityRef_t owned[AURA_OWNED_COUNT];
+        aura_resolve_owned_abilities(unit, owned);
+        S_TimedAuraOwnershipChanged(unit, owned);
     } else {
         if (++aura_owned_ability_global_generation == 0) {
             memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
@@ -688,14 +617,12 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
         regen_cache_frame = UINT_MAX;
         S_AuraScanReset(); /* every unit's resolved auras are stale: walk them all */
     }
-    aura_cache_owner_generation++;
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
 }
 
 void G_ResetHeroPassiveCaches(void) {
     S_ResetTimedAuras();
-    timed_aura_source_count = 0;
     S_AuraArtReset();
     memset(regen_sources, 0, sizeof(regen_sources));
     memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
@@ -711,18 +638,7 @@ void G_ResetHeroPassiveCaches(void) {
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
     memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
-    memset(aura_cache, 0, sizeof(aura_cache));
-    memset(aura_removed, 0, sizeof(aura_removed));
-    memset(aura_cache_misses, 0, sizeof(aura_cache_misses));
-    memset(aura_cache_src, 0, sizeof(aura_cache_src));
-    memset(aura_cache_serial, 0, sizeof(aura_cache_serial));
-    memset(aura_cache_hard, 0, sizeof(aura_cache_hard));
-    memset(aura_cache_potion_hidden, 0, sizeof(aura_cache_potion_hidden));
-    memset(aura_cache_owner_seen, 0, sizeof(aura_cache_owner_seen));
-    aura_cache_owner_generation = 0;
-    memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
-    memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
-    aura_cache_last_time = UINT_MAX;
+    regen_last_time = UINT_MAX;
 #ifdef BZ_TESTS
     S_TestResetHeroAuraAliasResolves();
 #endif
@@ -734,12 +650,6 @@ uint32_t S_AuraBuffCode(cstring_t buff_id) {
     return code;
 }
 
-static void record_timed_aura(edict_t *source, auraAbilityRef_t ability, timedAuraFamily_t family) {
-    if (S_TimedAuraSourceOwns(source, ability.alias))
-        timed_aura_sources[timed_aura_source_count++] = MAKE(timedAuraSource_t,
-            .unit = source, .alias = ability.alias, .rank = ability.level, .family = family);
-}
-
 /* One in-use edict's provider entry: appended to regen_sources when it owns any aura. An edict with neither unit
  * ability metadata nor unit state resolves to no aura (aura_resolve_owned_abilities_uncached), and most of a large
  * map's edicts are such destructables, so they skip the resolver and its cache lookup. */
@@ -749,12 +659,8 @@ static void regen_aura_record_source(edict_t *source) {
     if ((!source->data.UnitAbilities && !source->unit_state) || (source->svflags & SVF_OWNER_ONLY)) return;
     aura_resolve_owned_abilities(source, entry->owned);
     entry->source = source;
-    record_timed_aura(source, entry->owned[AURA_OWNED_DEVOTION], TIMED_AURA_DEVOTION);
-    record_timed_aura(source, entry->owned[AURA_OWNED_ENDURANCE], TIMED_AURA_JANGGO);
     FOR_LOOP(i, AURA_OWNED_COUNT) if (entry->owned[i].alias) owns = true;
-    if (!owns) return;
-    entry->active = S_AuraUnitActive(source);
-    regen_source_count++;
+    if (owns) regen_source_count++;
 }
 
 /* One in-use edict of the scan (s_aura_scan.c). Only unit ability metadata or unit state (regen_aura_record_source)
@@ -787,7 +693,7 @@ static void regen_aura_cache_update(void) {
         return;
     regen_scan_dirty = false;
     regen_source_count = 0;
-    timed_aura_source_count = 0;
+    regen_scan++;
     regen_cache_frame = level.framenum;
     regen_cache_generation = ability_generation;
     regen_overlay_rows = MAX(regen_overlay_rows, (uint32_t)globals.num_edicts);
@@ -799,21 +705,15 @@ static void regen_aura_cache_update(void) {
 #endif
 }
 
-auraProvider_t const *S_AuraProviders(uint32_t *count) {
+auraProvider_t const *S_AuraProviders(uint32_t *count, uint32_t *scan) {
     regen_aura_cache_update();
-    *count = regen_source_count;
+    *count = regen_source_count, *scan = regen_scan;
     return regen_sources;
 }
 
-timedAuraSource_t const *S_TimedAuraSources(uint32_t *count) {
-    regen_aura_cache_update();
-    *count = timed_aura_source_count;
-    return timed_aura_sources;
-}
-
 #ifdef BZ_TESTS
-/* Regression oracle for s_aura_scan.c: the providers, their active flags and the effect bindings the last scan built
- * are what a full walk of the edicts builds now (#2166). Leaves the full walk's result in place. */
+/* Regression oracle for s_aura_scan.c: the providers and the effect bindings the last scan built are what a full walk
+ * of the edicts builds now (#2166). Leaves the full walk's result in place. */
 bool S_TestAuraScanMatchesFull(void) {
     size_t const size = S_TestAuraArtCopy(NULL);
     uint8_t *before = malloc(size), *after = malloc(size);
@@ -828,7 +728,7 @@ bool S_TestAuraScanMatchesFull(void) {
     same &= count == regen_source_count;
     FOR_LOOP(i, MIN(count, regen_source_count)) {
         auraProvider_t const *a = saved + i, *b = regen_sources + i;
-        same &= a->source == b->source && a->active == b->active && !memcmp(a->owned, b->owned, sizeof(a->owned));
+        same &= a->source == b->source && !memcmp(a->owned, b->owned, sizeof(a->owned));
     }
     S_TestAuraArtCopy(after);
     same &= !memcmp(before, after, size);
@@ -919,7 +819,7 @@ static float regen_aura_bonus(edict_t *unit, uint32_t base_code, bool use_maximu
     void const *ability_data;
 
     if (!unit || unit->s.number >= MAX_ENTITIES) return 0.0f;
-    aura_cache_update_time();
+    regen_update_time();
     family = regen_family(base_code);
     value = use_maximum ? REGEN_VALUE_MAXIMUM : REGEN_VALUE_NORMAL;
     ability_data = G_AbilityData(ID_REGEN_LIFE_ORC);
@@ -961,9 +861,14 @@ float S_RegenerationManaAura(edict_t *unit) {
     return regen_aura_bonus(unit, ID_REGEN_MANA, true);
 }
 
+/* What a script took off a unit (UnitRemoveBuffs): no Aura of Blight until the next snapshot. */
+void S_RemoveBlightAura(edict_t *unit) {
+    memset(regen_value_cache[unit->s.number][REGEN_FAMILY_LIFE_BLIGHT], 0, sizeof(regen_value_cache[0][0]));
+}
+
 /* Gate ordinary presentation reconciliation independently from value refreshes. */
 bool S_RegenerationAuraUpdateDue(edict_t *unit) {
-    aura_cache_update_time();
+    regen_update_time();
     if (!unit || unit->s.number >= MAX_ENTITIES) return false;
     if (level.time < regen_visual_next_update[unit->s.number] &&
         !S_TimedAuraArtStale(unit)) return false;
@@ -1056,252 +961,6 @@ void S_UpdateUnitPassiveEffects(edict_t *unit) {
     S_UpdateHeroAuraEffects(unit);
     spiked_barricades_sync_effect(unit);
 }
-
-/* Refresh all combat aura families together so one recipient scan serves every consumer. */
-/* What the source's research adds to one Data field of its aura. raud "Aura Data Bonus" adds the owner's research to
- * DataA of the ability the upgrade's code names: Upgraded War Drums (Rwdm, 0.1 on Aakb) makes the Kodo's 0.1 a 0.2.
- * It was not read before, and the research changed nothing. */
-static float aura_upgrade_bonus(edict_t const *source, uint32_t alias, uint32_t data) {
-    return data == 1 ? G_UnitUpgradeAbilityBonus(source, ID_UPGRADE_EFFECT_AURA_DATA, alias) : 0.0f;
-}
-
-typedef enum {
-    AURA_DROP,
-    AURA_KEEP_VALUE,
-    AURA_KEEP_BUFF,
-} auraLoss_t;
-
-static auraLoss_t aura_loss(edict_t *unit, uint32_t slot) {
-    auraCachedSource_t const previous = aura_cache_src[unit->s.number][slot];
-    edict_t *source = g_edicts + previous.number;
-
-    if (!source->inuse || source->serial != previous.serial || M_IsDead(source) || G_IsDeferredFree(source))
-        return aura_cache_keys[slot].code == ID_DEVOTION_AURA ? AURA_KEEP_BUFF : AURA_DROP;
-    bool const active = previous.ability.alias == ID_DEVOTION_AURA
-        ? S_DevotionAuraSourceActive(source) : S_AuraUnitActive(source);
-    if (!active || !S_SpellIsFriend(source, unit) || S_TimedAuraSourceOwns(source, previous.ability.alias))
-        return AURA_DROP;
-    FOR_LOOP(i, regen_source_count) {
-        auraAbilityRef_t const ability = regen_sources[i].owned[aura_combat_owned_slots[slot]];
-        if (regen_sources[i].source != source || !ability.alias) continue;
-        abilityLevel_t const *row = G_AbilityLevel(ability.alias, ability.level);
-        return previous.ability.alias == TIMED_JANGGO_ABILITY &&
-               Vector2_distance(&source->s.origin2, &unit->s.origin2) > row->area + MAX(0.0f, unit->collision) &&
-               aura_allows_target(source, unit, row->targs) ? AURA_KEEP_BUFF : AURA_DROP;
-    }
-    return AURA_KEEP_VALUE;
-}
-
-/* Ownership refreshes between the regular checks preserve the previous bonus without counting an extra miss. */
-static void aura_cache_linger(edict_t *unit, float const *old, bool due, bool hard) {
-    uint32_t const n = unit->s.number;
-    FOR_LOOP(j, sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)) {
-        auraLoss_t const loss = aura_cache[n][j] || !old[j] || hard || aura_cache_keys[j].enemy
-            ? AURA_DROP : aura_loss(unit, j);
-        if (loss != AURA_DROP && (!due || ++aura_cache_misses[n][j] < 2)) {
-            aura_cache[n][j] = old[j];
-            continue;
-        }
-        if (loss == AURA_KEEP_BUFF) regen_visual_next_update[n] = 0;
-        aura_cache_misses[n][j] = 0;
-    }
-}
-
-static uint32_t aura_cache_slot(uint32_t code, uint32_t data) {
-    FOR_LOOP(i, HERO_AURA_CACHE_KEYS)
-        if (aura_cache_keys[i].code == code && aura_cache_keys[i].data == data) return i;
-    return HERO_AURA_CACHE_KEYS;
-}
-
-static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
-    uint32_t const slot = aura_cache_slot(code, data);
-    uint32_t ability_generation;
-
-    if (slot == HERO_AURA_CACHE_KEYS || !unit || unit->s.number >= MAX_ENTITIES)
-        return 0.0f;
-    if (code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) return 0.0f;
-    /* Slow auras are position-dependent and their range applies immediately,
-     * so share the provider snapshot but evaluate current range and target
-     * eligibility instead of caching the recipient result. */
-    if (aura_cache_keys[slot].enemy) {
-        float result = 0.0f;
-        uint32_t const owned = aura_combat_owned_slots[slot];
-        if (!S_AuraUnitActive(unit) || (aura_removed[unit->s.number] & (1u << owned))) return 0.0f;
-        regen_aura_cache_update();
-        FOR_LOOP(i, regen_source_count) {
-            auraProvider_t const *source = regen_sources + i;
-            auraAbilityRef_t const ability = source->owned[owned];
-            edict_t *aura = source->source;
-            abilityLevel_t const *row;
-            if (!ability.alias || !S_AuraUnitActive(aura) || !S_SpellIsAliveTarget(aura)) continue;
-            row = G_AbilityLevel(ability.alias, ability.level);
-            if (!S_AuraReaches(aura, unit, row, true)) continue;
-            /* Retail Aasl (Tornado Slow Aura) stores negative DataA1 (-0.60); take magnitude. */
-            float const raw_val = row->data[data - 1].number + aura_upgrade_bonus(aura, ability.alias, data);
-            result = MAX(result, fabsf(raw_val));
-        }
-        return result;
-    }
-    bool const active = S_AuraUnitActive(unit);
-    bool const potion_hidden = !active && hero_aura_recipient_active(unit, ID_BRILLIANCE);
-    if (!active && !potion_hidden) {
-        aura_cache_hard[unit->s.number] = true;
-        return 0.0f;
-    }
-    if (potion_hidden != aura_cache_potion_hidden[unit->s.number]) {
-        aura_cache_potion_hidden[unit->s.number] = potion_hidden;
-        aura_cache_hard[unit->s.number] = true;
-    }
-    if (potion_hidden && code != ID_BRILLIANCE) return 0.0f;
-    ability_generation = G_AbilityDataGeneration();
-    aura_cache_update_time();
-    regen_aura_cache_update();
-    bool source_changed = false;
-    FOR_LOOP(i, regen_source_count) {
-        auraProvider_t *source = regen_sources + i;
-        bool const active = S_AuraUnitActive(source->source);
-        if (active != source->active) {
-            source->active = active;
-            source_changed = true;
-        }
-    }
-    if (aura_cache_generation[unit->s.number] != ability_generation || aura_cache_serial[unit->s.number] != unit->serial)
-        aura_cache_hard[unit->s.number] = true;
-    if (level.time >= aura_cache_next_update[unit->s.number] || aura_cache_hard[unit->s.number] || source_changed ||
-        aura_cache_owner_seen[unit->s.number] != aura_cache_owner_generation) {
-        bool const due = level.time >= aura_cache_next_update[unit->s.number];
-        bool const hard = aura_cache_hard[unit->s.number];
-        /* Buffs a script took off come back now. The art keeps its own 2 s deadline, which can fall just before this
-         * check: a hurt unit, whose regeneration asks here every frame, waited for the one after. */
-        if ((due || hard) && aura_removed[unit->s.number])
-            aura_removed[unit->s.number] = 0, regen_visual_next_update[unit->s.number] = 0;
-        float old[sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
-        memcpy(old, aura_cache[unit->s.number], sizeof(old));
-        memset(aura_cache[unit->s.number], 0, sizeof(aura_cache[unit->s.number]));
-        regen_aura_cache_update();
-        FOR_LOOP(i, regen_source_count) {
-            auraProvider_t const *source = regen_sources + i;
-            edict_t *aura = source->source;
-            bool const active_source = S_AuraUnitActive(aura);
-            bool const hidden_devotion = !active_source && source->owned[AURA_OWNED_DEVOTION].alias == ID_DEVOTION_AURA &&
-                                         S_DevotionAuraSourceActive(aura);
-            if (!active_source && !hidden_devotion) continue;
-            FOR_LOOP(j, sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)) {
-                auraAbilityRef_t const ability = source->owned[aura_combat_owned_slots[j]];
-                abilityLevel_t const *row;
-                if (aura_removed[unit->s.number] & (1u << aura_combat_owned_slots[j])) continue;
-                if (!ability.alias) continue;
-                if (hidden_devotion && ability.alias != ID_DEVOTION_AURA) continue;
-                if (S_TimedAuraSourceOwns(aura, ability.alias)) continue;
-                if (potion_hidden && aura_cache_keys[j].code != ID_BRILLIANCE) continue;
-                if (aura_cache_keys[j].code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) continue;
-                row = G_AbilityLevel(ability.alias, ability.level);
-                if (!S_AuraReaches(aura, unit, row, aura_cache_keys[j].enemy) ||
-                    !S_AuraAttackAllows(unit, aura_cache_keys[j].code, row)) continue;
-                {
-                    uint32_t const field = aura_cache_keys[j].data;
-                    float amount = row->data[field - 1].number + aura_upgrade_bonus(aura, ability.alias, field);
-                    /* ABILITY_BLF_PERCENT_BONUS_UAU3: when enabled, Unholy
-                     * Aura's DataB is max-life regeneration per second. DataA
-                     * remains the ordinary movement-speed fraction. */
-                    if (aura_cache_keys[j].code == ID_UNHOLY_AURA &&
-                        aura_cache_keys[j].data == 2 && row->data[2].number != 0.0f)
-                        amount *= unit->health.max_value;
-                    if (aura_cache_keys[j].code == ID_DEVOTION_AURA &&
-                        aura_cache_keys[j].data == 1 && row->data[1].number != 0.0f) {
-                        UnitBalance_t const *balance = unit->data.UnitBalance;
-                        if (!balance) balance = G_UnitBalance(unit->class_id);
-                        /* Had2 percent mode uses the authored `def` Defense Base,
-                         * not realdef, agility, upgrades, or current runtime armor. */
-                        amount *= balance ? (float)balance->baseArmor : 0.0f;
-                    }
-                    if (amount > aura_cache[unit->s.number][j]) {
-                        aura_cache[unit->s.number][j] = amount;
-                        aura_cache_src[unit->s.number][j] = MAKE(auraCachedSource_t,
-                            .ability = ability, .serial = aura->serial, .number = aura->s.number);
-                    }
-                }
-            }
-        }
-        aura_cache_linger(unit, old, due, hard);
-        if (due || hard) aura_cache_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
-        aura_cache_hard[unit->s.number] = false;
-        aura_cache_owner_seen[unit->s.number] = aura_cache_owner_generation;
-        aura_cache_generation[unit->s.number] = ability_generation;
-        aura_cache_serial[unit->s.number] = unit->serial;
-    }
-    return aura_cache[unit->s.number][slot];
-}
-
-float S_HeroAuraBonus(edict_t *unit, uint32_t code) { return hero_aura_bonus(unit, code, 1); }
-
-void S_RefreshAuraValues(edict_t *unit) {
-    hero_aura_bonus(unit, unit->mana.max_value > 0.0f ? ID_BRILLIANCE : ID_DEVOTION_AURA, 1);
-}
-
-bool S_AuraRecipientActive(edict_t const *unit, uint32_t base_code) { return hero_aura_recipient_active(unit, base_code); }
-
-bool S_AuraRemoved(edict_t const *unit, auraOwnedSlot_t slot) { return aura_removed[unit->s.number] & (1u << slot); }
-
-/* A family whose last source is out of reach or dead while its buff stays: the aura that gave it. */
-bool S_AuraLingers(edict_t *unit, auraOwnedSlot_t slot, auraAbilityRef_t *last) {
-    uint32_t const key = aura_cache_slot(aura_owned_codes[slot], 1);
-    if (key == HERO_AURA_CACHE_KEYS || aura_cache_keys[key].enemy || aura_cache[unit->s.number][key] == 0.0f ||
-        aura_loss(unit, key) != AURA_KEEP_BUFF) return false;
-    *last = aura_cache_src[unit->s.number][key].ability;
-    return true;
-}
-
-/* What a script took off a unit: nothing of these families until the recipient's next regular check. */
-void S_RemoveAuraValues(edict_t *unit, uint32_t slots) {
-    uint32_t const n = unit->s.number;
-    FOR_LOOP(i, HERO_AURA_CACHE_KEYS) {
-        if (!(slots & (1u << aura_combat_owned_slots[i]))) continue;
-        aura_cache[n][i] = 0;
-        aura_cache_misses[n][i] = 0;
-    }
-    aura_removed[n] |= slots;
-    if (slots & (1u << AURA_OWNED_LIFE_BLIGHT))
-        memset(regen_value_cache[n][REGEN_FAMILY_LIFE_BLIGHT], 0, sizeof(regen_value_cache[n][REGEN_FAMILY_LIFE_BLIGHT]));
-}
-
-static uint32_t hero_timed_aura_base(timedAuraFamily_t family) {
-    return family == TIMED_AURA_DEVOTION ? ID_DEVOTION_AURA : ID_ENDURANCE_AURA;
-}
-
-static float hero_timed_aura_bonus(edict_t *unit, timedAuraFamily_t family, uint32_t data) {
-    timedAuraEffect_t const *effect = S_TimedAuraEffect(unit, family);
-    float const legacy = hero_aura_bonus(unit, hero_timed_aura_base(family), data);
-    return effect ? MAX(legacy, effect->value[data - 1]) : legacy;
-}
-
-float S_BrillianceManaRegen(edict_t *unit) { return hero_aura_bonus(unit, ID_BRILLIANCE, 1); }
-float S_DevotionArmorBonus(edict_t *unit) { return hero_timed_aura_bonus(unit, TIMED_AURA_DEVOTION, 1); }
-float S_UnholyHealthRegen(edict_t *unit) { return hero_aura_bonus(unit, ID_UNHOLY_AURA, 2); }
-float S_UnholyMoveBonus(edict_t *unit) { return hero_aura_bonus(unit, ID_UNHOLY_AURA, 1); }
-float S_EnduranceMoveBonus(edict_t *unit) { return hero_timed_aura_bonus(unit, TIMED_AURA_JANGGO, 1); }
-float S_EnduranceAttackBonus(edict_t *unit) { return hero_timed_aura_bonus(unit, TIMED_AURA_JANGGO, 2); }
-/* An attack aura's bonus while the unit still has the weapon its source's row names: the cached value is up to 2 s old. */
-static float hero_aura_attack_bonus(edict_t *unit, uint32_t code) {
-    float const bonus = hero_aura_bonus(unit, code, 1);
-    if (bonus == 0.0f) return 0.0f;
-    auraAbilityRef_t const ability = aura_cache_src[unit->s.number][aura_cache_slot(code, 1)].ability;
-    return S_AuraAttackAllows(unit, code, G_AbilityLevel(ability.alias, ability.level)) ? bonus : 0.0f;
-}
-
-float S_VampiricLifeSteal(edict_t *unit) { return hero_aura_attack_bonus(unit, ID_VAMPIRIC_AURA); }
-
-float S_SlowAuraMoveReduction(edict_t const *unit) {
-    return MAX(0.0f, MIN(0.9f, hero_aura_bonus((edict_t *)unit, ID_SLOW_AURA, 1)));
-}
-float S_SlowAuraAttackReduction(edict_t const *unit) {
-    return MAX(0.0f, MIN(0.9f, hero_aura_bonus((edict_t *)unit, ID_SLOW_AURA, 2)));
-}
-float S_CommandAuraAttackBonus(edict_t *unit) {
-    return MAX(hero_aura_attack_bonus(unit, ID_COMMAND_AURA), hero_aura_attack_bonus(unit, ID_COMMAND_AURA_NEUTRAL));
-}
-float S_WarDrumsAttackBonus(edict_t *unit) { return hero_aura_attack_bonus(unit, ID_WAR_DRUMS); }
-float S_TrueshotAttackBonus(edict_t *unit) { return hero_aura_attack_bonus(unit, ID_TRUESHOT_AURA); }
 
 static bool attack_modifier_is_active(uint32_t code) {
     uint32_t const base = G_AbilityCode(code);
@@ -1572,7 +1231,7 @@ float S_ManaShieldDamage(edict_t *target, float damage) {
 /* Called after the attack resolver has selected the active weapon profile.
  * Do not infer melee from Attack 1 when the hit used Attack 2. */
 float S_ThornsMeleeDamageReturn(edict_t const *target, float damage) {
-    return target && damage > 0.0f ? damage * hero_aura_bonus((edict_t *)target, ID_THORNS_AURA, 1) : 0.0f;
+    return target && damage > 0.0f ? damage * S_ThornsAuraReturn((edict_t *)target) : 0.0f;
 }
 
 /* Melee is the engine's one definition: a ranged instant weapon (Rifleman) used to count and took the return. */
