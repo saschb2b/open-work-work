@@ -339,7 +339,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 195 has a Haunted or Entangled Mine's gold in its own count, not the covered mine's (native 335). */
 /* Browser version 196 names each effect's model and point and keeps dying art on its unit (native 336). */
 /* Browser version 197 keeps the clocks and the running help of every aura family, not of two (native 337). */
-static uint32_t const save_version = 197;
+/* Browser version 198 has units that wait for a transport and units left on closed ground (native 338). */
+static uint32_t const save_version = 198;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -613,7 +614,9 @@ static uint32_t const save_version = 197;
 /* Version 335 has a Haunted or Entangled Mine's gold in its own count and adds mineOverlay_t.spent (#3338). */
 /* Version 336 names each effect's model and point; a dying effect is still linked, to the unit of its point (#3133). */
 /* Version 337 has a clock and a running help for each of ten aura families in timedAuraProvider_t and _Recipient_t (#3123). */
-static uint32_t const save_version = 337;
+/* Version 338 registers cargo_fetch_think, units that wait for a transport (#3002); a unit a script put on closed ground
+ * stays there for good (#3126). */
+static uint32_t const save_version = 338;
 
 #endif
 
@@ -726,6 +729,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(healing_wave_think),
     SAVE_CFUNCTION(mana_burn_think),
     SAVE_CFUNCTION(cargo_leave_think),
+    SAVE_CFUNCTION(cargo_fetch_think),
 };
 
 static int SaveCFunctionIndex(void *func) {

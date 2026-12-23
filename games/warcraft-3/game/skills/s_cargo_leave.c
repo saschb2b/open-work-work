@@ -72,7 +72,9 @@ void S_CargoKeepAboard(edict_t *holder) {
 /* PauseUnit did the same to a Zeppelin, and they stayed after the unpause too, but a Burrow's Peons left while it was
  * paused (hold-unload-pause.j). TODO: only these two were measured; a building without a Dur is taken for the reason. */
 void S_CargoHolderPaused(edict_t *holder) {
-    if (!(holder->aiflags & AI_IMMOBILE)) S_CargoKeepAboard(holder);
+    if (holder->aiflags & AI_IMMOBILE) return;
+    S_CargoKeepAboard(holder);
+    S_CargoFetchOrdered(holder, NULL);
 }
 
 /* A click on a passenger's icon. 1.29.2 raises the holder's "unload" event at the unit and lets it out as the order does,

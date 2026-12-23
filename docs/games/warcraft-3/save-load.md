@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 338 (browser 198) adds `cargo_fetch_think` to the callbacks, one for each transport that
+[units wait for](transport-script-orders.md#a-unit-that-sends-itself-aboard) (#3002), and a unit that a script left on
+[closed ground](blocked-ground.md) stays there after a load too (#3126). Regressions:
+`wc3_transport_fetch.a_save_keeps_the_wait`, `wc3_api.blocked_scripted_reposition_settles_after_save_load`.
+
 Version 337 (browser 197) has [the clocks and the running help](aura-targets-and-overlays.md#when-an-aura-helps) of ten aura
 families in the pools of `timedAuraProvider_t` and `timedAuraRecipient_t`, not of two (#3123). A carrier's record keeps
 three clocks per family; a unit's keeps what each family gives it until when, and the last sixteen sources that found it

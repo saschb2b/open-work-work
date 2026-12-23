@@ -39,6 +39,23 @@ static edict_t *zlo_unit(uint32_t class_id, float x, uint32_t player, UnitAbilit
 
 static edict_t *zlo_zeppelin(void) {
     static UnitAbilities_t const hold = { .abilList = "Sch3,Aloa,Adro" };
-    return zlo_unit(MAKEFOURCC('n','z','e','p'), 0.0f, 0, &hold, 48.0f);
+    edict_t *zep = zlo_unit(MAKEFOURCC('n','z','e','p'), 0.0f, 0, &hold, 48.0f);
+    zep->aiflags |= AI_FLYING;
+    return zep;
 }
+
+/* The order events of `unit` queued since the last call, as "name name ..." in out; empties the queue. */
+static inline void zlo_events(edict_t *unit, char *out, size_t size) {
+    out[0] = 0;
+    for (uint32_t i = level.events.read; i < level.events.write; i++) {
+        gameEvent_t const *evt = G_QueuedEvent(i);
+        if (evt->edict != unit || (evt->type != EVENT_PLAYER_UNIT_ISSUED_ORDER &&
+            evt->type != EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER && evt->type != EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER))
+            continue;
+        strlcat(out, G_OrderId2String((uint32_t)evt->value), size);
+        strlcat(out, " ", size);
+    }
+}
+
+static inline void zlo_flush(void) { level.events.read = level.events.write; }
 #endif

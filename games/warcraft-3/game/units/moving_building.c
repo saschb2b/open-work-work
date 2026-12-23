@@ -42,9 +42,11 @@ bool G_FootprintHolds(edict_t const *ent) {
     return ent->pathtex && G_UnitIsStructure(ent) && !(ent->aiflags & AI_FLYING) && !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING);
 }
 
-/* Its Move and its Attack-Move are over soon, so that a tower sent off goes on to shoot. Its Patrol goes on. */
-bool G_HeldOrderIsOver(edict_t const *ent) {
-    return ent->movement && G_FootprintHolds(ent) && level.time - ent->movement->leg_started >= HELD_ORDER_LASTS;
+/* Its Move and its Attack-Move are over soon, so that a tower sent off goes on to shoot. Its Patrol goes on. So it is
+ * with a unit deep in closed ground (blocked_ground.c). */
+bool G_HeldOrderIsOver(edict_t *ent) {
+    return ent->movement && level.time - ent->movement->leg_started >= HELD_ORDER_LASTS &&
+        (G_FootprintHolds(ent) || G_BlockedGroundHolds(ent));
 }
 
 static bool left_footprint_of(edict_t const *left, edict_t const *building) {

@@ -139,7 +139,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar
 - [The panel of a hold](hold-panel.md): passengers' seats, icons and life bars, measured in 1.29.2
 - [The level and class under a unit's name](unit-class-line.md): who shows `Level 3` or `Mechanical` in the info panel
-- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, and how one comes for a unit that is sent aboard, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
@@ -156,6 +156,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   selections, and hide your own from them
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
+- [A unit on ground it cannot stand on](blocked-ground.md): what `SetUnitX/Y` leaves there, and the order that moves it out
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
