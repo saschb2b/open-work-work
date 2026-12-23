@@ -371,7 +371,8 @@ twinked-hero limit). The natives answer from `fs_expansion`
 
 TFT melee initialization adds `Amic` to each starting town hall and marks it permanent before race AI starts.
 `UnitAddAbility` and `UnitRemoveAbility` therefore maintain per-unit runtime additions and suppressions over immutable
-`UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes.
+`UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes
+([what a change of type keeps](form-abilities.md)).
 Duplicate adds, absent removes, and permanence requests for absent abilities return false. Runtime skill queries consume
 the same overlay, and entity removal, level shutdown, and test resets release its storage.
 

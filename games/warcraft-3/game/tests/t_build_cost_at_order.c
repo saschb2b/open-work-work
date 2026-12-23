@@ -128,7 +128,8 @@ TEST(wc3_build_cost, the_order_event_comes_before_the_payment) {
     T_EQ(bco_gold(), 1000);
 }
 
-/* Not measured in 1.29.2: a trigger that empties the purse. The worker sets off unpaid and is refused at the site. */
+/* 1.29.2's worker reads no order as the native returns and stands there (order-event-purse.j, case farmpoor). Ours set
+ * off unpaid and was refused at the site. */
 TEST(wc3_build_cost, a_purse_emptied_by_the_event_pays_nothing) {
     vec2_t const point = { 64.0f, 64.0f };
     edict_t *worker = bco_worker();
@@ -138,12 +139,8 @@ TEST(wc3_build_cost, a_purse_emptied_by_the_event_pays_nothing) {
     T_ASSERT(G_IssueBuildOrder(worker, bco_barracks, &point));
     T_EQ(bco_gold(), 1);
     T_EQ(bco_lumber(), 1000);
-    T_ASSERT(!worker->orders->build_paid);
-    worker->s.origin2 = worker->goalentity->s.origin2;
-    build_build(worker);
-    T_ASSERT(!worker->build);
-    T_EQ(bco_gold(), 1);
-    T_EQ(bco_lumber(), 1000);
+    T_ASSERT(!worker->orders->build_paid && !worker->orders->build_project);
+    T_EQ(G_GetCurrentOrderId(worker), 0);
 }
 
 /* Retail: Stop 1 s after a Farm order gave back all of its 80/20 in that frame. */

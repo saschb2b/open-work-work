@@ -22,7 +22,6 @@
 #include "units/stock.h"
 #include "units/unit_form.h"
 #include "units/upgrade_effect.h"
-#include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -818,7 +817,6 @@ uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     if (S_LocustAttacking(self)) return G_OrderId("attackonce");
     /* A shop pawn or point drop uses the inventory move without publishing an issued order (#2248, #2020). */
     if (G_DropItemOrderActive(self)) return G_OrderId("dropitem");
-    if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     /* A rally order (setrally, or Smart on a rally-capable producer) changes metadata and reads idle in 1.29.2 (#1976, #2875). */
     if ((id == G_OrderId("setrally") || id == G_OrderId("smart")) && G_UnitHasRally(self)) return 0;
     /* A Wisp's boarding move ends in the hold, but Harvest remains current for JASS while it mines (#2195). */
@@ -1529,25 +1527,20 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     gameClient_t *client;
     float health_ratio, temporary_armor, temporary_health, temporary_mana;
     float temporary_attack1, temporary_attack2;
+    formChange_t form;
     heroMorph_t carry;
     bool hero;
     uint32_t old_flags;
     bool source_building, target_building;
-    /* SP_SpawnUnit initializes guards for new entities; a morph is not a spawn.
-     * Snapshot just the guard-owned fields, not the entire movement state. */
-    vec2_t creep_guard_origin;
-    uint32_t creep_guard_last_hit_ms, creep_guard_outside_ms;
-    uint32_t creep_guard_return_retries, creep_guard_retry_at_ms;
-    bool creep_guard_enabled;
-    creepGuardPhase_t creep_guard_phase;
 
     if (!unit || !type || !G_UnitUI(type)->modelFile) return false;
-    hero = G_HeroMorphSave(unit, &carry);
     source_building = G_UnitIsBuilding(unit->class_id);
     target_building = G_UnitIsBuilding(type);
     /* Keep pathing/lifecycle ownership coherent: morphs may stay within the
      * mobile-unit family or within the building family, but never cross it. */
     if (source_building != target_building) return false;
+    G_FormLeave(unit, &form); /* first: an ability that goes takes its bonuses along */
+    hero = G_HeroMorphSave(unit, &carry);
     health_ratio = unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f;
     edictStat_t const mana = unit->mana;
     float const training = hero ? 0.0f : G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_MAX_MANA);
@@ -1557,13 +1550,6 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     temporary_attack1 = unit->unit_state->attack1.temporaryDamageBonus;
     temporary_attack2 = unit->unit_state->attack2.temporaryDamageBonus;
     old_flags = unit->s.flags;
-    creep_guard_origin = unit->orders->creep_guard_origin;
-    creep_guard_last_hit_ms = unit->orders->creep_guard_last_hit_ms;
-    creep_guard_outside_ms = unit->orders->creep_guard_outside_ms;
-    creep_guard_return_retries = unit->orders->creep_guard_return_retries;
-    creep_guard_retry_at_ms = unit->orders->creep_guard_retry_at_ms;
-    creep_guard_enabled = unit->orders->creep_guard_enabled;
-    creep_guard_phase = unit->orders->creep_guard_phase;
     /* Fix (#1891): SP_SpawnUnit adds the target type's rhpr research; the source type's stayed, so a Headhunter
      * turned Berserker regenerated 0.25 + 2 x 0.8 a second (retail 1.05). Items and uhpr keep theirs. */
     unit->unit_state->health_regen_bonus -= G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_HEALTH_REGEN);
@@ -1594,15 +1580,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     G_SpawnUnitForm(unit, previous_type);
     /* Spawn rebinding initializes the new type's base Hero state; a Hero form keeps the Hero's own (units/hero_morph.c). */
     if (hero) G_HeroMorphTake(unit, &carry);
-    /* A transformation retains the same handle, owner, and guard post. Do not
-     * silently recapture its current position or re-enable a disabled guard. */
-    unit->orders->creep_guard_origin = creep_guard_origin;
-    unit->orders->creep_guard_last_hit_ms = creep_guard_last_hit_ms;
-    unit->orders->creep_guard_outside_ms = creep_guard_outside_ms;
-    unit->orders->creep_guard_return_retries = creep_guard_return_retries;
-    unit->orders->creep_guard_retry_at_ms = creep_guard_retry_at_ms;
-    unit->orders->creep_guard_enabled = creep_guard_enabled;
-    unit->orders->creep_guard_phase = creep_guard_phase;
+    G_FormTake(unit, &form);
     G_ApplyTemporaryMaxHealthBonus(unit, temporary_health);
     G_ApplyTemporaryMaxManaBonus(unit, temporary_mana);
     G_SetHealth(unit, MIN(unit->health.max_value, MAX(0.0f, unit->health.max_value * health_ratio)));
@@ -1834,11 +1812,11 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
      * #1677). */
     if (id == ORDER_ID_CANCEL) return G_IssueCancelOrder(self);
     if (S_IssueUnitSpellOrderById(self, id, NULL, NULL)) return true;
-    accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
-        G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
-        G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
-        G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
-    if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
+    if (G_ProducerCanTrain(self, id)) accepted = SP_TrainUnit(self, id);
+    else if (G_ProducerCanUpgrade(self, id)) accepted = G_StartBuildingUpgrade(self, id);
+    else if (G_ProducerCanResearch(self, id)) accepted = G_QueueResearch(self, id);
+    else if ((accepted = G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id)))
+        G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL); /* the others raise theirs before they pay */
     return accepted || G_TakeBareOrder(self, id);
 }
 

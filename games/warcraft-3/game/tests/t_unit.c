@@ -2334,7 +2334,7 @@ TEST(wc3_unit, submerge_rejects_walkable_land_and_morphs_on_deep_water) {
     install_submerge_test_data(&rows, &old, &ui_rows, &old_ui);
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.5f, 0.5f);
     unit->svflags |= SVF_MONSTER;
-    T_ASSERT(G_ActorAddSkill(unit, asb1));
+    T_ASSERT(G_ActorAddSkill(unit, asb1) && G_ActorSetSkillPermanent(unit, asb1, true)); /* or its morph takes it (#3267) */
 
     CM_SetupTestPathmap(1, 1, land);
     T_ASSERT(!unit_issueimmediateorder(unit, "submerge"));
@@ -2389,7 +2389,7 @@ TEST(wc3_unit, submerge_toggle_state_selects_surface_button) {
     CM_SetupTestPathmap(1, 1, water);
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.5f, 0.5f);
     unit->svflags |= SVF_MONSTER;
-    T_ASSERT(G_ActorAddSkill(unit, asb1));
+    T_ASSERT(G_ActorAddSkill(unit, asb1) && G_ActorSetSkillPermanent(unit, asb1, true)); /* or its morph takes it (#3267) */
     T_ASSERT(G_BuildCommandButton(unit, "Asb1", false, 0, &button));
     T_STREQ(button.tooltip, "Submerge");
     T_STREQ(button.ubertip, "Hide beneath the water.");

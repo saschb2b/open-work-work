@@ -22,7 +22,8 @@ UnitProfile.Upgrade / uupt
        -> target Requires / Requiresamount
        -> relative target gold/lumber cost
        -> target Food Used - source Food Used
-    -> G_StartBuildingUpgrade
+    -> G_StartBuildingUpgrade (units/building_upgrade.c)
+       -> raise the order's event, run its triggers, ask the command state again
        -> deduct exact accepted cost
        -> reserve target Food Used on the existing edict
        -> mark target technology in progress
@@ -89,7 +90,8 @@ on its next upgrade tick after unpausing. A canceled or completed upgrade has no
 
 The same native left the measured Footman and Iron Forged Swords orders on their normal 20- and 60-second
 timers. For those active training and research heads and for an in-place upgrade, the script reads
-`GetUnitCurrentOrder() == 0`. The simulation keeps its normal internal order record.
+`GetUnitCurrentOrder() == 0`: the order is over once its triggers have run
+([production orders](../issued-target-order-events.md#production-orders)).
 
 Natural and scripted completion both queue the owner's skin-defined `UpgradeComplete` cue (#2026). The owner
 hears it once, alongside the in-place type transform. A separate retail seat control verified silence for

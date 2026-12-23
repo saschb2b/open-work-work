@@ -1,0 +1,15 @@
+# The script of input-production-orders.j at 1024x768: the first button of the command card, Keep's and Build in the third
+# row, the Archmage's and the Farm's in the second and Cancel in the last place.
+wait 2
+console s1; wait 1.5; click 815 625; wait 1; shot train; click 983 735; wait 1.5
+console s2; wait 1.5; click 815 735; wait 1; shot upgrade; click 983 735; wait 1.5
+console s3; wait 1.5; click 815 625; wait 0.5; click 815 625; wait 1.5
+console s4; wait 1.5; click 815 625; wait 1; shot research; click 983 735; wait 1.5
+console s5; wait 1.5; click 815 625; wait 0.5; click 815 625; wait 1.5
+console s6; wait 1.5; click 815 680; wait 1; shot hero; click 983 735; wait 1.5
+console s7; wait 1.5; click 815 625; wait 1.5
+console s8; wait 1.5; click 815 735; wait 1; click 983 735; wait 1.5
+console s9; wait 2
+console s10; wait 1.5; click 815 735; wait 0.5; click 815 680; wait 0.5; click 300 250; wait 0.5; shot farm; wait 1
+wait 1
+shot end

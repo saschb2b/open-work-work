@@ -874,7 +874,8 @@ void unit_build(edict_t *self, uint32_t class_id) {
     unit_setmove(self, &train_move_train);
 }
 
-bool G_QueueResearchEx(edict_t *producer, uint32_t upgrade_id, bool report_errors) {
+bool S_ResearchOrder(edict_t *producer, uint32_t upgrade_id, productionWay_t way) {
+    bool const report_errors = way != PRODUCE_CLICK_QUIET;
     gameClient_t *client;
     edict_t *clent;
     edict_t *item;
@@ -893,6 +894,10 @@ bool G_QueueResearchEx(edict_t *producer, uint32_t upgrade_id, bool report_error
         if (report_errors && clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
         return false;
     }
+    /* The order's triggers run before it pays, and it meets what they changed (units/production_order.c). */
+    if (!G_ProductionOrderRuns(producer, upgrade_id, way) || G_ProductionQueueCount(producer) >= MAX_BUILD_QUEUE ||
+        G_GetResearchCommandState(client, producer, upgrade_id, &level_value, NULL, 0) != BUILD_COMMAND_AVAILABLE)
+        return true;
 
     gold = G_UpgradeGoldCost(upgrade_id, level_value);
     lumber = G_UpgradeLumberCost(upgrade_id, level_value);
@@ -932,9 +937,8 @@ bool G_QueueResearchEx(edict_t *producer, uint32_t upgrade_id, bool report_error
     return true;
 }
 
-bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) { return G_QueueResearchEx(producer, upgrade_id, true); }
-
-bool SP_TrainUnitEx(edict_t *townhall, uint32_t class_id, bool report_errors) {
+bool S_TrainOrder(edict_t *townhall, uint32_t class_id, productionWay_t way) {
+    bool const report_errors = way != PRODUCE_CLICK_QUIET;
     gameClient_t *client;
     edict_t *clent, *item;
     player_t *player;
@@ -952,6 +956,8 @@ bool SP_TrainUnitEx(edict_t *townhall, uint32_t class_id, bool report_errors) {
         if (report_errors && clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
         return false;
     }
+    if (!G_ProductionOrderRuns(townhall, class_id, way) || G_ProductionQueueCount(townhall) >= MAX_BUILD_QUEUE ||
+        G_GetTrainCommandState(client, townhall, class_id, NULL, 0) != BUILD_COMMAND_AVAILABLE) return true;
     player = G_GetPlayerByNumber(townhall->s.player);
     token = G_HeroTokenPays(player, class_id);
     if (player_pay(player, class_id)) {
@@ -969,8 +975,6 @@ bool SP_TrainUnitEx(edict_t *townhall, uint32_t class_id, bool report_errors) {
     }
     return false;
 }
-
-bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) { return SP_TrainUnitEx(townhall, class_id, true); }
 
 BZ_ABILITY_PROC(CAbilityTrain) {
     /* With another move active the work animation no longer ticks the queue. Count one
