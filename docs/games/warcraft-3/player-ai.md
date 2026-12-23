@@ -140,6 +140,15 @@ marker and trained on the user slots too. `wc3_ai_start_slots.*` covers the gate
 campaign and direct starts. The LEFT state and other controller types retain their existing handling.
 [#2341](https://github.com/saschb2b/open-work-work/issues/2341)
 
+**Texts from natives.** Every script has a string table of its own, and a string is a number in it. In 1.29.2 a native
+that returns a text adds it to the table of the map's script and returns its number there (0x474ce0, 0x8d7230), but a
+computer's script looks that number up in its own table. So `SubString`, `StringCase`, `I2S`, `R2S`, `R2SW`,
+`GetPlayerName`, `GetObjectName`, `LoadStr` and `GetLocalizedString` give it another text, one with 0 to 22 letters for
+`"Foot"` or `"1234"`, and now and then the right one by chance. Two texts that the script joins itself are right. So is
+the answer of all nine when the map's script had made the same text before it started the computer's: that table seems
+to begin as a copy of the map's, and a map can use this to get around the fault. Recorded with `ai-strings.j`. Ours
+gives every script the right text (`t_ai_texts.c`, [#3393](https://github.com/saschb2b/open-work-work/issues/3393)).
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary
