@@ -386,6 +386,9 @@ typedef struct {
     uint32_t (*PollAsyncLoads)(double budget_ms);
     void (*FlushAsyncLoads)(void);
     void (*CancelAsyncLoads)(void);
+    /* The colour player `viewer` picked for the bar over a unit by whose it is; false where the bar shows the life's own
+     * colours. Last, so the members before it keep their offsets. */
+    bool (*HealthBarColor)(entityState_t const *unit, uint32_t viewer, color32_t *color);
 } refExport_t;
 
 

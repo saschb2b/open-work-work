@@ -203,6 +203,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
 | WC3 selecting an item on the ground or a barrel: panel, portrait, ring, box (1.29.2 measured) | [docs/games/warcraft-3/widget-selection.md](games/warcraft-3/widget-selection.md) |
 | WC3 player/team/unit color ownership, MDX TeamColor/TeamGlow precedence, projectile/effect/UI inheritance, lobby and JASS overrides | [docs/games/warcraft-3/team-colors.md](games/warcraft-3/team-colors.md) |
+| WC3 colors of the bars over units by life or by side (own, ally, neutral, enemy), the set for red-green color blindness | [docs/games/warcraft-3/health-bar-colors.md](games/warcraft-3/health-bar-colors.md) |
 | WC3 SDL2 gamepad input, Xbox/Nintendo face-button styles, 10-sector command radial and control-group bindings | [docs/games/warcraft-3/gamepad-controls.md](games/warcraft-3/gamepad-controls.md) |
 | WC3 mouse-edge scroll cursors, eight authored MDX directions, retail keyboard distinction | [docs/games/warcraft-3/scroll-cursors.md](games/warcraft-3/scroll-cursors.md) |
 | WC3 retail cursor frame/sprite ownership, animation clocks, virtual xrefs, D3D draw chain, reusable Ghidra/Frida probes | [docs/games/warcraft-3/cursor-rendering.md](games/warcraft-3/cursor-rendering.md) |

@@ -131,6 +131,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Click And Box Selection Rules](selection-rules.md)
 - [Selecting Items And Destructables](widget-selection.md)
 - [Team Colors](team-colors.md)
+- [Health Bar Colors](health-bar-colors.md): the bars over units by life or by side, and the set for red-green color blindness
 - [Shift Order Queue](order-queue.md)
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
