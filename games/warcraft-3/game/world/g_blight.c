@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_destructable.h"
 #include "skills/s_skills.h"
 
 #define WC3_BLIGHT_PATH_CELL 32.0f // world units; authoritative Blight cell width; used by simulation and network mask
@@ -117,6 +118,8 @@ static uint32_t G_SetBlightCorner(float x, float y, blightPaint_t const *p) {
     return changed;
 }
 
+static float G_NearestBlightCorner(float v) { return roundf(v / WC3_BLIGHT_TERRAIN_CELL) * WC3_BLIGHT_TERRAIN_CELL; }
+
 static float G_SnapBlightCorner(float value, float minimum) {
     return minimum + floorf((value - minimum) / WC3_BLIGHT_TERRAIN_CELL) * WC3_BLIGHT_TERRAIN_CELL;
 }
@@ -129,52 +132,31 @@ static uint32_t G_SetBlightCornerAt(int32_t i, int32_t j, blightPaint_t const *p
     return G_SetBlightCorner(x, y, p);
 }
 
-static bool G_BlightDestructableFootprintBlighted(edict_t const *ent) {
-    destructable_t *dstr = G_GetDestructable(ent);
-    pathTex_t const *pathtex;
-
-    if (!ent || !G_IsDestructable(ent) || dstr->dead) return false;
-    pathtex = dstr->alive_pathtex;
-    if (!pathtex || !pathtex->width || !pathtex->height)
-        return G_IsPointBlighted(&ent->s.origin2);
-    FOR_LOOP(y, pathtex->height) FOR_LOOP(x, pathtex->width) {
-        vec2_t sample;
-        if (!pathtex->map[x + y * pathtex->width].b) continue;
-        sample.x = ent->s.origin2.x + ((float)x + 0.5f - (float)pathtex->width * 0.5f) * WC3_BLIGHT_PATH_CELL;
-        sample.y = ent->s.origin2.y + ((float)y + 0.5f - (float)pathtex->height * 0.5f) * WC3_BLIGHT_PATH_CELL;
-        if (!G_IsPointBlighted(&sample)) return false;
-    }
-    return true;
-}
-
+/* A destructable reached by Blight, or by an Undead worker's chop, turns dead for good: 1.29.2 never takes the mark back
+ * (0x6d2cd0). */
 void G_BlightMarkDestructable(edict_t *ent) {
     destructable_t *dstr = G_GetDestructable(ent);
     if (!ent || !G_IsDestructable(ent) || dstr->blighted) return;
     dstr->blighted = true;
-    ent->vertex_color = MAKE(color32_t, 120, 185, 72, 255);
-    G_SetUnitFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET, true);
-    /* Preserve the authored replaceable texture: synthesizing a Blight
-     * filename selected missing assets such as Cliff1Blight and rendered a
-     * placeholder instead of the cliff texture with this tint. */
+    G_SetDestructableBlightImage(ent);
 }
 
+/* Fix (#3142): 1.29.2 asks at the new destructable's own point (0x6d0d6b); every cell it blocks had to be blighted. */
 void G_BlightInitializeDestructable(edict_t *ent) {
-    if (G_BlightDestructableFootprintBlighted(ent)) G_BlightMarkDestructable(ent);
+    if (G_IsPointBlighted(&ent->s.origin2)) G_BlightMarkDestructable(ent);
 }
 
-void G_BlightUpdateDestructables(box2_t const *region) {
-    box2_t expanded;
+/* The destructables Blight reaches as it spreads. Fix (#3142): 1.29.2 takes those whose own point is in the area itself,
+ * within n corners of a circle's middle (0x6d98d0), in the four tiles round a lone corner (0x6d9ab0) or between a
+ * rectangle's corners (0x6d9cf0). A tree beside a circle stays green though its ground turns black. */
+static void G_BlightMarkCircle(vec2_t const *middle, float radius) {
+    FILTER_EDICTS(ent, ent->inuse && G_IsDestructable(ent) && Vector2_distance(middle, &ent->s.origin2) <= radius)
+        G_BlightMarkDestructable(ent);
+}
 
-    if (!region) return;
-    expanded = *region;
-    expanded.min.x -= WC3_BLIGHT_TERRAIN_CELL;
-    expanded.min.y -= WC3_BLIGHT_TERRAIN_CELL;
-    expanded.max.x += WC3_BLIGHT_TERRAIN_CELL;
-    expanded.max.y += WC3_BLIGHT_TERRAIN_CELL;
-    FILTER_EDICTS(ent, ent->inuse && G_IsDestructable(ent) &&
-        !G_GetDestructable(ent)->blighted && Box2_containsPoint(&expanded, &ent->s.origin2)) {
-        if (G_BlightDestructableFootprintBlighted(ent)) G_BlightMarkDestructable(ent);
-    }
+static void G_BlightMarkBox(box2_t const *box) {
+    FILTER_EDICTS(ent, ent->inuse && G_IsDestructable(ent) && Box2_containsPoint(box, &ent->s.origin2))
+        G_BlightMarkDestructable(ent);
 }
 
 void G_BlightShutdown(void) {
@@ -249,11 +231,9 @@ void G_SetBlightPoint(vec2_t const *point, bool add) {
      * moves one corner up, even one on a corner (blight-grid.j); this took the corner below the point. */
     i = (int32_t)(point->x / WC3_BLIGHT_TERRAIN_CELL + 0.5f); j = (int32_t)(point->y / WC3_BLIGHT_TERRAIN_CELL + 0.5f);
     changed = G_SetBlightCornerAt(i, j, &MAKE(blightPaint_t, .add = add, .mask = G_BlightConnectedMask()));
-    if (add && changed) {
-        box2_t region = { { i * WC3_BLIGHT_TERRAIN_CELL, j * WC3_BLIGHT_TERRAIN_CELL },
-                          { i * WC3_BLIGHT_TERRAIN_CELL, j * WC3_BLIGHT_TERRAIN_CELL } };
-        G_BlightUpdateDestructables(&region);
-    }
+    if (add && changed)
+        G_BlightMarkBox(&MAKE(box2_t, .min = { (i - 1) * WC3_BLIGHT_TERRAIN_CELL, (j - 1) * WC3_BLIGHT_TERRAIN_CELL },
+                              .max = { (i + 1) * WC3_BLIGHT_TERRAIN_CELL, (j + 1) * WC3_BLIGHT_TERRAIN_CELL }));
 }
 
 void G_SetBlightRadius(vec2_t const *point, float radius, bool add) {
@@ -268,12 +248,9 @@ void G_SetBlightRadius(vec2_t const *point, float radius, bool add) {
     for (int32_t j = c.cy - c.n; j <= G_BlightTopRow(&c, add); j++)
         if (G_BlightCircleSpan(&c, j, &lo, &hi))
             for (int32_t i = lo; i <= hi; i++) changed += G_SetBlightCornerAt(i, j, &paint);
-    if (add && changed) {
-        float const reach = (float)c.n * WC3_BLIGHT_TERRAIN_CELL;
-        box2_t region = { { c.cx * WC3_BLIGHT_TERRAIN_CELL - reach, c.cy * WC3_BLIGHT_TERRAIN_CELL - reach },
-                          { c.cx * WC3_BLIGHT_TERRAIN_CELL + reach, c.cy * WC3_BLIGHT_TERRAIN_CELL + reach } };
-        G_BlightUpdateDestructables(&region);
-    }
+    if (add && changed)
+        G_BlightMarkCircle(&MAKE(vec2_t, c.cx * WC3_BLIGHT_TERRAIN_CELL, c.cy * WC3_BLIGHT_TERRAIN_CELL),
+                           (float)c.n * WC3_BLIGHT_TERRAIN_CELL);
 }
 
 /* The circles of the living Abli sources that create Blight and reach the area: the corners a dispel there keeps.
@@ -325,7 +302,9 @@ void G_SetBlightRect(box2_t const *rect, bool add) {
         for (float x = min_x; x <= rect->max.x; x += WC3_BLIGHT_TERRAIN_CELL)
             if (x >= rect->min.x && y >= rect->min.y)
                 changed += G_SetBlightCorner(x, y, &paint);
-    if (add && changed) G_BlightUpdateDestructables(rect);
+    if (add && changed)
+        G_BlightMarkBox(&MAKE(box2_t, .min = { G_NearestBlightCorner(rect->min.x), G_NearestBlightCorner(rect->min.y) },
+                              .max = { G_NearestBlightCorner(rect->max.x), G_NearestBlightCorner(rect->max.y) }));
 }
 
 uint32_t G_GetBlightStateSize(void) { return level.blight.cells ? G_BlightCellCount() : 0; }

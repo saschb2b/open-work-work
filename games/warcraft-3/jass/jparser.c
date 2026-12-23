@@ -249,6 +249,31 @@ static void jass_remove_quotes(string_t str, char quote) {
     }
 }
 
+/* The escapes of a string literal and the one character each stands for: all that 1.29.2 has (string-escapes.j). */
+static struct { char name, value; } const string_escapes[] = {
+    { 'n', '\n' }, { 'r', '\r' }, { 't', '\t' }, { 'b', '\b' }, { 'f', '\f' }, { '"', '"' }, { '\\', '\\' },
+};
+
+/* Turns a literal into the text it stands for, once, where the script is read; false at an escape the language does not
+ * have. The value kept a backslash and an n, which StringLength and StringHash counted and only messages drew as a line
+ * break, while two backslashes that a script had joined became one with every read (#3364). */
+static bool jass_read_literal(string_t str) {
+    string_t out = str;
+    jass_remove_quotes(str, '"');
+    for (cstring_t in = str; *in; in++, out++) {
+        uint32_t i = 0;
+        if (*in != '\\') {
+            *out = *in;
+            continue;
+        }
+        for (in++; i < sizeof(string_escapes) / sizeof(*string_escapes) && string_escapes[i].name != *in;) i++;
+        if (i == sizeof(string_escapes) / sizeof(*string_escapes)) return false;
+        *out = string_escapes[i].value;
+    }
+    *out = '\0';
+    return true;
+}
+
 token_t *alloc_ident_token(wordExtractor_t *p, TOKENTYPE tt) {
     token_t *t = alloc_token(tt);
     t->primary = strdup(parse_token(p));
@@ -303,7 +328,10 @@ wordExtractor_t(read_single_identifier) {
         left = alloc_ident_token(p, TT_REAL);
     } else if (is_string(tok)) {
         left = alloc_ident_token(p, TT_STRING);
-        jass_remove_quotes(left->primary, '\"');
+        if (!jass_read_literal(left->primary)) {
+            uint32_t const line = parser_line(p);
+            PARSER_THROW(JASS_ERR_SYNTAX, line, "a string has a backslash before no letter it goes with at line %u", line);
+        }
     } else if (is_fourcc(tok)) {
         left = alloc_ident_token(p, TT_FOURCC);
         jass_remove_quotes(left->primary, '\'');

@@ -29,8 +29,8 @@ TEST(wc3_bot, display_text_formats_only_authoritative_integer_templates) {
     int32_t values[] = {12, -3, 7};
     char text[64], small[8];
 
-    BotDisplayFormat(text, sizeof(text), "values %d %d %d %% %x\\n", values, sizeof(values) / sizeof(*values));
-    T_STREQ(text, "values 12 -3 7 % %x\n");
+    BotDisplayFormat(text, sizeof(text), "values %d %d %d %% %x\\n\n", values, sizeof(values) / sizeof(*values));
+    T_STREQ(text, "values 12 -3 7 % %x\\n\n"); /* the script's literal broke the line already (#3364) */
     BotDisplayFormat(text, sizeof(text), "missing %d", values, 0);
     T_STREQ(text, "missing %d");
     BotDisplayFormat(small, sizeof(small), "123456789", values, sizeof(values) / sizeof(*values));

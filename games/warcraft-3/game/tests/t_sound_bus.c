@@ -45,14 +45,16 @@ static void sb_positioned(vec3_t const *origin, edict_t *ent, int channel, int i
 
 typedef struct { slkTestData_t *ui, *uiold, *dlg, *dlgold, *amb, *ambold; gameTestMedia_t media; } busFix_t;
 
-/* One row in each catalog, shaped as retail's: DialogSounds has no Channel and '|' between its flags. */
+/* One row in each catalog, shaped as retail's: DialogSounds has no Channel and '|' between its flags. The other
+ * catalogs part them by commas, one of retail's rows with a blank behind it. */
 static void sb_setup(busFix_t *fix) {
     static char const ui[] =
         "ID;PWXL;N;E\n"
-        "B;X5;Y2;D0\n"
+        "B;X6;Y2;D0\n"
         "C;Y1;X1;K\"SoundName\"\nC;Y1;X2;K\"FileNames\"\nC;Y1;X3;K\"DirectoryBase\"\nC;Y1;X4;K\"Volume\"\n"
-        "C;Y1;X5;K\"Channel\"\n"
+        "C;Y1;X5;K\"Channel\"\nC;Y1;X6;K\"Flags\"\n"
         "C;Y2;X1;K\"TestClick\"\nC;Y2;X2;K\"Click.wav\"\nC;Y2;X3;K\"Sound\\Interface\\\"\nC;Y2;X4;K127\nC;Y2;X5;K\"8\"\n"
+        "C;Y2;X6;K\"WANT3D, ChannelFullPreempt,NODUPLICATES\"\n"
         "E\n";
     static char const dialog[] =
         "ID;PWXL;N;E\n"
@@ -98,6 +100,23 @@ TEST(wc3_sound_bus, ui_sound_for_a_player_is_an_interface_sound) {
     T_EQ(sb_seen.index, SB_INDEX);
     T_ASSERT(sb_seen.flags & SOUND_INTERFACE);
     T_ASSERT(!(sb_seen.flags & SOUND_VOICE));
+    sb_done(&fix);
+}
+
+/* 1.29.2 ends a word of Flags at a blank or a comma and reads it whatever its case, but not at the '|' that the rows of
+ * DialogSounds.slk have: their CHANNELFULLPREEMPT|LISTFULLPREEMPT is one word it has no flag for (#2927). */
+TEST(wc3_sound_bus, a_flag_ends_at_a_blank_or_a_comma_and_not_at_a_bar) {
+    busFix_t fix;
+
+    sb_setup(&fix);
+    G_PlayUISoundForPlayer(&g_edicts[0], "TestClick");
+    T_EQ(sb_seen.flags & (SOUND_CHANNEL_PREEMPT | SOUND_NO_DUPLICATES), SOUND_CHANNEL_PREEMPT | SOUND_NO_DUPLICATES);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call StartSound(CreateSoundFromLabel(\"T01Arthas01\", false, false, false, 10, 10))\n"
+        "endfunction\n"));
+    T_EQ(sb_seen.calls, 2u);
+    T_EQ(sb_seen.flags & (SOUND_CHANNEL_PREEMPT | SOUND_LIST_PREEMPT), 0);
     sb_done(&fix);
 }
 

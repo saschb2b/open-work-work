@@ -204,17 +204,58 @@ static uint16_t G_SoundRowBus(UnitAckSounds_t const *row) {
     return row >= g_UISounds && row < g_UISounds + g_UISoundsCount ? SOUND_INTERFACE : 0;
 }
 
+#define SOUND_ROW_SCALED (1u << 16) // past the policy's 16 flag bits; SCALEPRIORITY: a later variant has more priority
+
+/* The words of a sound row's Flags, with what each does here (0: nothing). The first 18 are 1.29.2's own, in its
+ * table's order (Warcraft III.exe at 0xe911c8). */
+static struct { cstring_t name; uint32_t flag; } const sound_flag_words[] = {
+    { "WANT3D", 0 },
+    { "CHANNELFULLPREEMPT", SOUND_CHANNEL_PREEMPT },
+    { "CHANNELFULLPREEMPTOLDEST", SOUND_CHANNEL_OLDEST },
+    { "LISTFULLPREEMPT", SOUND_LIST_PREEMPT },
+    { "LISTFULLPREEMPTOLDEST", SOUND_LIST_OLDEST },
+    { "NODUPLICATES", SOUND_NO_DUPLICATES },
+    { "DUPLICATEPREEMPT", SOUND_DUPLICATE_PREEMPT },
+    { "NODUPEUSERNAMES", SOUND_NO_DUPLICATE_USERS },
+    { "DUPUSERNAMEPREEMPT", SOUND_USER_PREEMPT },
+    { "SCALEPRIORITY", SOUND_ROW_SCALED },
+    { "NOECHODELAY", 0 },
+    { "RANDOMPITCH", 0 },
+    { "ZOOMEDINONLY", 0 },
+    { "DYNAMICOCCLUSION", 0 },
+    { "IGNOREUSERNAME", SOUND_IGNORE_USER },
+    { "INGAMEONLY", 0 },
+    { "CINEMATICSONLY", 0 },
+    { "DONOTATTENUATE2D", 0 },
+    /* Its own rows have these too, which are none of the 18 and name no flag there either (#2927). */
+    { "LOOPING", 0 },
+    { "CHANNELFULLPREEMPT|LISTFULLPREEMPT", 0 },
+    { "CHANNELFULLPREEMPT|LISTFULLPREEMPT|LOOPING", 0 },
+};
+
+/* A row's Flags. 1.29.2 ends a word at a blank or a comma, never at a '|', and compares it whatever its case
+ * (0x5bfb00). This ended it at the comma alone and dropped every word it did not know without a line in the log. */
+static uint32_t G_SoundRowFlags(UnitAckSounds_t const *row) {
+    static cstring_t const breaks = " ,\r\t\n";
+    uint32_t flags = 0;
+    for (cstring_t word = row->Flags ? row->Flags : ""; *(word += strspn(word, breaks));) {
+        size_t const len = strcspn(word, breaks);
+        bool known = false;
+        FOR_LOOP(i, sizeof(sound_flag_words) / sizeof(*sound_flag_words)) {
+            if (strlen(sound_flag_words[i].name) != len || strncasecmp(word, sound_flag_words[i].name, len)) continue;
+            flags |= sound_flag_words[i].flag;
+            known = true;
+        }
+        if (!known) fprintf(stderr, "WC3 sound %s: unknown flag '%.*s'\n", row->name, (int)len, word);
+        word += len;
+    }
+    return flags;
+}
+
 /* Default channel budgets recovered at 6fab5ec8 (1.27.1.7085). These are
  * game policy, not mixer constants. SLK Channel is a numeric string. */
 static soundPolicy_t G_SoundRowPolicy(UnitAckSounds_t const *row, uint32_t variant) {
     static uint8_t const limits[] = {16,3,3,3,3,8,2,3,5,3,3,8,1,6,2,2};
-    static struct { cstring_t name; uint16_t flag; } const flags[] = {
-        {"CHANNELFULLPREEMPT", SOUND_CHANNEL_PREEMPT}, {"CHANNELFULLPREEMPTOLDEST", SOUND_CHANNEL_OLDEST},
-        {"LISTFULLPREEMPT", SOUND_LIST_PREEMPT}, {"LISTFULLPREEMPTOLDEST", SOUND_LIST_OLDEST},
-        {"NODUPLICATES", SOUND_NO_DUPLICATES}, {"DUPLICATEPREEMPT", SOUND_DUPLICATE_PREEMPT},
-        {"NODUPEUSERNAMES", SOUND_NO_DUPLICATE_USERS}, {"DUPUSERNAMEPREEMPT", SOUND_USER_PREEMPT},
-        {"IGNOREUSERNAME", SOUND_IGNORE_USER}
-    };
     soundPolicy_t policy = { .priority = (uint32_t)MAX(0, row->Priority), .max_total = 24, .max_duplicates = 4,
         .flags = G_SoundRowBus(row) };
     char *end;
@@ -225,14 +266,9 @@ static soundPolicy_t G_SoundRowPolicy(UnitAckSounds_t const *row, uint32_t varia
     }
     policy.group = channel;
     policy.max_channel = limits[channel];
-    for (cstring_t word = row->Flags; word && *word;) {
-        cstring_t comma = strchr(word, ',');
-        size_t len = comma ? (size_t)(comma - word) : strlen(word);
-        FOR_LOOP(i, sizeof(flags) / sizeof(flags[0]))
-            if (strlen(flags[i].name) == len && !strncmp(word, flags[i].name, len)) policy.flags |= flags[i].flag;
-        if (len == strlen("SCALEPRIORITY") && !strncmp(word, "SCALEPRIORITY", len)) policy.priority += variant;
-        word = comma ? comma + 1 : NULL;
-    }
+    uint32_t const flags = G_SoundRowFlags(row);
+    policy.flags |= (uint16_t)flags;
+    if (flags & SOUND_ROW_SCALED) policy.priority += variant;
     return policy;
 }
 

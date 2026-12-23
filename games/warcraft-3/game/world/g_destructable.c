@@ -72,6 +72,30 @@ static void G_BindDestructablePlacement(edict_t *ent, destructable_t *dstr, dood
     ARRAY_COUNT(dstr->drop_sets) = placement->num_droppedItemSets;
 }
 
+/* On Blight 1.29.2 draws a destructable's texFile with "Blight" put at its end as it is written, and the living texture
+ * where that names no file, as for "MushroomTree.tga" and "Cliff1.tga" (input-tree-blight.j, #3142). Was: a green tint
+ * over the living texture. */
+void G_SetDestructableBlightImage(edict_t *ent) {
+    DestructableData_t const *row = ent->data.DestructableData;
+    PATHSTR path;
+    if (!row || !W3_AssetPath(row->textureFile)) return;
+    snprintf(path, sizeof(path), "%sBlight.blp", row->textureFile);
+    if (Game_FileExists(path)) ent->s.image = GI_ImageIndex(&gi, path);
+}
+
+/* The model and the texture a destructable's data names, at its spawn and after a load: the reloaded map numbers both
+ * anew, and a tree made or blighted in play has one its start never asked for. */
+void G_SetDestructableModel(edict_t *ent) {
+    DestructableData_t const *row = ent->data.DestructableData;
+    PATHSTR path = "";
+    /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
+    W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, ent->variation }, NULL, path, sizeof(path));
+    ent->s.model = G_RegisterModel(path);
+    /* texFile may include an extension; "_" means the model has no replacement texture. */
+    ent->s.image = W3_AssetPath(row->textureFile) ? GI_ImageIndex(&gi, row->textureFile) : 0;
+    if (G_GetDestructable(ent)->blighted) G_SetDestructableBlightImage(ent);
+}
+
 /* Saved records retain logical placement state; map/model pointers are rebuilt. */
 void G_RestoreDestructableData(edict_t *ent) {
     destructable_t *dstr = G_GetDestructable(ent);
@@ -81,6 +105,7 @@ void G_RestoreDestructableData(edict_t *ent) {
     /* gi.error drops the load and never returns; it used to return, and a missing placement went on to apply the
      * destructable's pathing (issue #479). */
     if (!row || !row->file) gi.error("WC3 LoadGame: missing DestructableData %.4s", (char const *)&ent->class_id);
+    G_SetDestructableModel(ent);
     dstr->alive_pathtex = M_LoadPathTex(row->pathingTexture);
     dstr->death_pathtex = M_LoadPathTex(row->deathPathingTexture);
     if (dstr->map_placed) {

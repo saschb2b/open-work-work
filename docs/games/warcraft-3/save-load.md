@@ -254,6 +254,13 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 336 (browser 196) has, after the lifecycle pools, the model and the
+[attachment point](effect-attachment-points.md) of every special effect as texts, in the order of the edicts
+(`session/save_strings.c`, #3135). The edict holds both as numbers of configstrings, which a load makes anew with the map, so
+a loaded aura ring could show another model. An effect whose Death plays on a unit keeps `MOVETYPE_LINK` with an empty
+`goalentity`, and its unit is in `s.hover_value` (#3133); an older save has it detached. Regression:
+`wc3_effect_sockets.a_load_gives_art_its_model_and_point_back`.
+
 Version 335 (browser 195) has the gold of a Haunted or Entangled Gold Mine in
 [its own](haunted-and-entangled-mine-income.md#its-own-gold) `edict_t.resources` (#3338). An older save has it in the
 covered mine's and 0 there. `mineOverlay_t.spent` marks a Haunted one that falls apart without gold (#3214). Regression:
@@ -1199,7 +1206,7 @@ The checksum and header preflight protect normal partial/corrupt-file and wrong-
 
 The saved quest graph occupies fixed `MAX_QUESTS` slots. `header.quests` is diagnostic metadata only: load restores the saved quest slots, so the number of active quests created during map startup may differ from the snapshot. This avoids rejecting valid same-map saves when startup has already recreated a different active quest set. `wc3_save.active_quest_count_may_differ_before_restore` covers this case.
 
-Persisted model configstring indexes are invalidated when the map is reloaded. After the lifecycle pools are restored, `ReadGame` runs `RebindEntityModels` on every classed edict to re-register each index from its stable object-data path: an item's `s.model` from `ItemData.file`; a unit's `s.model` from `UnitUI.modelFile`, or from the morph form's `UnitUI.modelFile` while the Polymorph component is attached, in which case its `original_model` is re-registered from the unit's own `UnitUI.modelFile`; and `attack1/attack2.projectile.model` from `UnitProfile.attack[n].art` for missile and artillery weapons. The `wc3_save.*_reregistered_after_load` and `polymorphed_unit_rebinds_form_and_original_models_after_load` tests substitute a per-path model-index callback to verify each restored index was registered from the expected path.
+Persisted model configstring indexes are invalidated when the map is reloaded. After the lifecycle pools are restored, `ReadGame` runs `RebindEntityModels` on every classed edict to re-register each index from its stable object-data path: an item's `s.model` from `ItemData.file`; a unit's `s.model` from `UnitUI.modelFile`, or from the morph form's `UnitUI.modelFile` while the Polymorph component is attached, in which case its `original_model` is re-registered from the unit's own `UnitUI.modelFile`; and `attack1/attack2.projectile.model` from `UnitProfile.attack[n].art` for missile and artillery weapons. The `wc3_save.*_reregistered_after_load` and `polymorphed_unit_rebinds_form_and_original_models_after_load` tests substitute a per-path model-index callback to verify each restored index was registered from the expected path. A destructable gets its model and its texture from `DestructableData` in the same loop (`G_RestoreDestructableData`, `G_SetDestructableModel`), the [Blight texture](blight.md#trees-and-other-destructables-on-blight) if it is marked. A special effect has no type to ask; its names are in the save since version 336.
 
 `wc3_save.fog_exploration_round_trips_and_visibility_restarts_clear` checks that exploration survives, transient visibility clears, dirty rows request resynchronization, and (when compiled) packed masks match the byte grids.
 

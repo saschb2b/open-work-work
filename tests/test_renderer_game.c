@@ -2127,9 +2127,9 @@ TEST(renderer_game, attachment_parents_resolve_through_the_scene_number_index) {
     tr = saved;
 }
 
-/* Issue #605: art attached at "overhead" names the Overhead socket. The parent's "OverHead Ref" places it, matched
- * case-insensitively by prefix as Footman.mdx spells it; a parent without one leaves the art at its own origin, which
- * the game raised by the unit's radius x 2.5. */
+/* Issue #605: art attached at "overhead" names the Overhead socket. The parent's "OverHead Ref" places it, matched by
+ * its words in any case, as Footman.mdx spells it. While the parent is not in the scene the art keeps its own origin,
+ * which the game raised by the unit's radius x 2.5. */
 TEST(renderer_game, overhead_art_sits_at_the_parents_overhead_ref) {
     struct render_globals saved = tr;
     mdxAttachment_t origin = { 0 }, head = { 0 };
@@ -2156,8 +2156,8 @@ TEST(renderer_game, overhead_art_sits_at_the_parents_overhead_ref) {
     T_FEQ(matrix.v[13], 200.0f, 0.001f);
     T_FEQ(matrix.v[14], 150.0f, 0.001f);
 
-    /* A model without the socket: the art keeps the height the game gave its origin. */
-    origin.next = NULL;
+    /* A parent out of sight: the art keeps the height the game gave its origin. */
+    entities[1].attachment_entity = 8;
     T_ASSERT(!R_W3ResolveAttachmentMatrix(&entities[1], &matrix));
     R_W3GetViewEntityMatrix(&entities[1], &matrix);
     T_FEQ(matrix.v[14], 90.0f, 0.001f);

@@ -164,6 +164,26 @@ Not measured: Blight drawn in the World Editor, and corners beside cliffs.
 
 The client knows only which corners are blighted now, so it cannot draw the dirt of earlier Blight without more state.
 
+## Trees and other destructables on Blight
+
+1.29.2 draws them with another texture, for good. Measured for
+[#3142](https://github.com/saschb2b/open-work-work/issues/3142) with the pictures of
+`tools/parity/probes/input-tree-blight.j`, and which ones it takes read from its program (`Warcraft III.exe` 0x6d0d6b,
+0x6d98d0, 0x6d9ab0, 0x6d9cf0):
+
+- **The texture** is `texFile` with `Blight` at its end, as `LordaeronSummerTreeBlight` for `LordaeronSummerTree`. Where no such
+  file is, the living texture stays: mushrooms, gates, barrels and rock columns look as before.
+- **Which ones.** A new destructable asks whether its own point is blighted. As Blight spreads it takes those within its own
+  area: within the radius of `SetBlight`, `SetBlightLoc` or an `Abli` source, measured in whole corners from the
+  corner nearest to the middle; within 128 on both axes of `SetBlightPoint`'s corner; between the corners nearest to the
+  ends of `SetBlightRect`. A tree just beside a circle stays green although the ground under it turns black.
+- **A chop** of an Undead worker turns the tree too, away from any Blight.
+- **Never back.** Clearing the Blight leaves the dead texture.
+
+`G_BlightMarkDestructable` (`g_blight.c`) sets the mark, which the save has, and `G_SetDestructableBlightImage`
+(`g_destructable.c`) the texture. It was a green tint over the living texture, on every destructable whose whole footprint was
+blighted. Tests: `wc3_destructable.blight_*`.
+
 ## Measured in 1.29.2
 
 Probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
@@ -210,7 +230,7 @@ The target model renders Blight as terrain texture selection rather than as a sq
 - `CL_ParseFrame()` assembles chunks into a persistent generic client `terrainMask_t` and exposes it through `viewDef_t.terrain_mask` with one assignment; incoming bits are compared against existing cells and bump generation only on change; WC3 contributes its Blight interpretation through `CL_GameModifyBuildPathing()`;
 - the WC3 terrain renderer recomputes all 128-unit corners and active flags from the full synchronized 32-unit plane on generation change, counts emitted tiles and allocates exactly six vertices each, builds a dedicated Blight terrain layer with the normal terrain shader, and draws it after normal ground layers but before cliffs; solid tiles use the atlas's opaque variation and partial tiles use its authored alpha edge masks via `SetTileUV()`. Authored W3E Blight remains visible without falling back to normal ground;
 - the placement preview lets WC3 overlay the synchronized Blight bit on each footprint sample before applying required/prevented flags; the server remains authoritative when the order arrives;
-- destructables carry a persistent one-way Blight presentation state, initialized from their footprint, updated by added Blight, and set by successful Undead lumber hits. The server presents it as a vertex colour on the authored texture (`G_BlightMarkDestructable`). A texture name made from the stem plus `Blight` is not used: it named files that do not exist, such as `Cliff1Blight` ([#3142](https://github.com/saschb2b/open-work-work/issues/3142) asks what 1.29.2 shows);
+- [destructables on Blight](#trees-and-other-destructables-on-blight) get their dead texture from the server, as the image of their entity;
 - remaining: retail verification of the buildable-ground raster edge cases where Warsmash consults ground-texture metadata rather than only WPM pathing.
 
 ## Verification

@@ -11,8 +11,7 @@ void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const
     uint32_t value = 0;
     size_t pos = 0;
     while (*format && pos + 1 < size) {
-        if (format[0] == '\\' && format[1] == 'n') dst[pos++] = '\n', format += 2;
-        else if (format[0] == '%' && format[1] == '%' && pos + 1 < size) dst[pos++] = '%', format += 2;
+        if (format[0] == '%' && format[1] == '%' && pos + 1 < size) dst[pos++] = '%', format += 2;
         else if (format[0] == '%' && format[1] == 'd' && value < count) {
             int written = snprintf(dst + pos, size - pos, "%d", values[value++]);
             if (written < 0) break;

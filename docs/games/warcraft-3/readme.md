@@ -211,6 +211,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
 - [How an open shop looks](shop-looks.md): a ware's icon, count, sweep and tooltip in each state, the customer's items beside it.
 - [Ability And Item Effects](ability-and-item-effects.md)
+- [The Point An Effect Hangs On](effect-attachment-points.md): the names of attachment points in the data and in scripts, a model without the point, dying effects.
 - [Ability Effect Sounds](ability-effect-sounds.md): `Effectsound` at the cast's effect, a buff's `Effectsoundlooped` from its art.
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.

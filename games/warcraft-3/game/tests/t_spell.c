@@ -5707,7 +5707,7 @@ TEST(wc3_spell, pit_lord_howl_target_art_tracks_status_refresh_and_expiry) {
     }
     T_EQ(count, 1u);
     T_NOT_NULL(effect);
-    if (effect) T_ASSERT(!(effect->s.flags & EF_NAMED_ATTACHMENT));
+    if (effect) T_ASSERT(effect->s.flags & EF_NAMED_ATTACHMENT); /* the model's own Origin point (#3134) */
     heroabilitystatus_t *status = unit_findstatus(enemy, buff);
     T_NOT_NULL(status);
     if (status) {

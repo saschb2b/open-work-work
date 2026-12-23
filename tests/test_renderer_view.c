@@ -57,6 +57,7 @@ TEST(renderer_view, building_ubersplat_tracks_runtime_structure_flag) {
 
 void R_SetupEnvironmentLighting(void) {}
 void R_AdvanceFrameClocks(viewDef_t *view) { (void)view; }
+void R_HideUnplacedArt(viewDef_t *view) { (void)view; }
 void R_ConformGroundSurfaces(viewDef_t *view) { (void)view; }
 void R_SetupViewport(rect_t const *rect) { (void)rect; }
 void R_SetupScissor(rect_t const *rect) { (void)rect; }

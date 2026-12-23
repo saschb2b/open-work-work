@@ -3581,7 +3581,6 @@ void G_SetBlightRadius(vec2_t const *point, float radius, bool add);
 void G_DispelBlightRadius(vec2_t const *point, float radius);
 void G_SetBlightRect(box2_t const *rect, bool add);
 void G_BlightInitializeDestructable(edict_t *ent);
-void G_BlightUpdateDestructables(box2_t const *region);
 void G_BlightMarkDestructable(edict_t *ent);
 uint32_t G_GetBlightStateSize(void);
 bool G_GetBlightState(uint8_t *out, uint32_t size);

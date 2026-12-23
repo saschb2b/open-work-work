@@ -12,6 +12,7 @@
 #include "script/region_walk.h"
 #include "units/hero_names.h"
 #include "units/moving_building.h"
+#include "world/g_destructable.h"
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
 #include "skills/s_move_crowd.h"
@@ -472,18 +473,10 @@ static void SP_SpawnDestructable(edict_t *edict) {
     DestructableData_t const *row = edict->data.DestructableData;
     cstring_t path_tex = row->pathingTexture;
     float radius = row->radius;
-    PATHSTR buffer;
-    cstring_t tex = row->textureFile;
-    /* texFile may include an extension; "_" means the model has no replacement texture. */
-    edict->s.image = W3_AssetPath(tex) ? GI_ImageIndex(&gi, tex) : 0;
-    /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
-    buffer[0] = '\0';
-    W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
-                   sizeof(buffer));
-    edict->s.model = G_RegisterModel(buffer);
     /* "Art - Tinting Color" (Castle Fight's red lane walls); the columns were read and never applied. */
     G_InitializeAuthoredVertexColor(edict, (int32_t const[3]){ row->colorR, row->colorG, row->colorB });
     dstr = G_AddDestructable(edict);
+    G_SetDestructableModel(edict);
     dstr->occluder_height = row->occluderHeight;
     dstr->alive_pathtex = M_LoadPathTex(path_tex);
     dstr->death_pathtex = M_LoadPathTex(row->deathPathingTexture);

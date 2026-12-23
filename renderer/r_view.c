@@ -156,6 +156,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     }
     R_SetupEnvironmentLighting();
     R_AdvanceFrameClocks(&tr.viewDef); /* before anything reads a frame: every pass draws the same one */
+    R_HideUnplacedArt(&tr.viewDef);
     R_ConformGroundSurfaces(&tr.viewDef);
 
     if (!tr.viewDef.scissor.w && !tr.viewDef.scissor.h) {
