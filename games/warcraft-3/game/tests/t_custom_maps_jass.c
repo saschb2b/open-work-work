@@ -5,6 +5,7 @@
  * test names a map or reads its archive. */
 #include "test.h"
 #include "t_utils.h"
+#include "t_jass_memory.h"
 #include "../g_local.h"
 #include "jass/jass.h"
 #include <string.h>
@@ -454,32 +455,12 @@ TEST(wc3_custom_maps, per_player_values_survive_a_save_across_a_wait) {
     remove(filename);
 }
 
-typedef struct {
-    uint8_t data[1 << 16];
-    uint32_t size, offset;
-} memorySnapshot_t;
-
-static bool memory_snapshot_write(void *context, void *data, uint32_t size) {
-    memorySnapshot_t *m = context;
-    if (m->size + size > sizeof(m->data)) return false;
-    memcpy(m->data + m->size, data, size);
-    m->size += size;
-    return true;
-}
-
-static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
-    memorySnapshot_t *m = context;
-    if (m->offset + size > m->size) return false;
-    memcpy(data, m->data + m->offset, size);
-    m->offset += size;
-    return true;
-}
-
 /* Versions 12–15 added per-player values, the return-bug table, 28 lanes and fractional event damage.
  * Versions 16–18 distinguish unassigned locals and keep unified public handle ids. Version 20 keeps who holds each
- * handle number and version 21 the hashtables' contents. Only the current format loads. */
+ * handle number, version 21 the hashtables' contents and version 22 a thread's place in the middle of an expression.
+ * Only the current format loads. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
-    static memorySnapshot_t m;
+    static jassMemory_t m;
     uint32_t version;
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -488,15 +469,15 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
         "function main takes nothing returns nothing\n"
         "    set localId = GetPlayerId(GetLocalPlayer())\n"
         "endfunction\n"));
-    m.size = m.offset = 0;
-    T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
-    memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 21);
-    T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    for (version = 11; version < 21; version++) {
-        memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
-        m.offset = 0;
-        T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
+    m.size = m.at = 0;
+    T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, jass_memory_write }));
+    memcpy(&version, m.bytes + sizeof(uint32_t), sizeof(version));
+    T_EQ(version, 22);
+    T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, jass_memory_read }));
+    for (version = 11; version < 22; version++) {
+        memcpy(m.bytes + sizeof(uint32_t), &version, sizeof(version));
+        m.at = 0;
+        T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, jass_memory_read }));
     }
 }
 

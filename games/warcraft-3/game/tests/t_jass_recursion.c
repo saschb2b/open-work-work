@@ -156,8 +156,7 @@ TEST(wc3_jass_recursion, suspended_frame_reloads_after_deep_evaluation) {
     if (!co) return;
     T_EQ(co->state->num_stack, 1u);
     T_EQ(co->state->stack_pages_used, 1u);
-    T_EQ(co->state->eval_depth, 0u);
-    T_NULL(co->state->eval_page);
+    T_EQ(co->state->eval_depth, 2u); /* its function and the statements left of it */
     bool const saved = WriteGame(path);
     T_ASSERT(saved);
     if (saved) {

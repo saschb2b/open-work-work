@@ -42,6 +42,7 @@ enum {
 
 struct token {
     uint32_t line; /* the script line the token stands on, from 1 (jass_check reports errors there) */
+    uint32_t number; /* names the token in a save, given anew by each one and each load (jthread.inc) */
     string_t primary;
     string_t secondary;
     TOKENTYPE type;

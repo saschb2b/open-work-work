@@ -208,7 +208,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
-- [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.
+- [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, a `return` in one player's branch, accepted desync limits.
 - [Runtime Unit Spawn Lifecycle](unit-spawn-lifecycle.md)
 - [Human07 Mission Troubleshooting](human07-troubleshooting.md): mission-end, AI assault, removal, spawn, collision, and Birth regressions.
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
@@ -281,7 +281,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Camera height](camera-height.md)
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
-- [JASS Timers](jass-timers.md)
+- [JASS Timers](jass-timers.md): expiry order and periods shorter than a frame, script sleeps and a sleep in the middle of an expression
 - [The steps of the game clock](tick-clock.md): on which side of a script's look a production ends
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)

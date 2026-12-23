@@ -15,7 +15,6 @@ KNOWN_AS(jass_array, jassArray_t);
 KNOWN_AS(jass_arraytable, jassArrayTable_t);
 KNOWN_AS(jass_dict, jassdict_t);
 KNOWN_AS(jass_arg, jassarg_t);
-KNOWN_AS(jass_coroutine_frame, jassCoroutineframe_t);
 KNOWN_AS(jass_program, jassprogram_t);
 KNOWN_AS(jass_ref, jassref_t);
 KNOWN_AS(jass_item_ref, jassItemRef_t);
@@ -131,34 +130,16 @@ struct jass_dict {
     bool argument; /* its hold on a handle's number ends with the call, unlike a declared local's (jass_deletelocals) */
 };
 
-typedef enum {
-    JASS_FRAME_FUNCTION,
-    JASS_FRAME_BLOCK,
-    JASS_FRAME_LOOP,
-    JASS_FRAME_IF_CONDITION,
-} JASSFRAMETYPE;
-
-struct jass_coroutine_frame {
-    jassCoroutineframe_t *next;
-    JASSFRAMETYPE type;
-    jassFunc_t const *func;
-    token_t const *body;
-    token_t const *pc;
-    jassdict_t *locals;
-    uint32_t loop_count;
-    bool return_boolean;
-    bool negate_condition;
-    uint32_t condition_mask; /* JASS_FRAME_IF_CONDITION: players (bit k = lane k) whose condition was true */
-};
-
 /* What a thread answers its event with, however long it sleeps: 1.29.2 keeps the number of either from the next object
  * until the thread ends, even when the object is long gone. */
 enum { JASS_HELD_TRIGGER, JASS_HELD_UNIT, JASS_HELD_COUNT };
 
+/* A script thread. All it has open, down to the middle of an expression, are the evaluator frames and values of its own
+ * state, which stay as they are while it sleeps (jthread.inc). */
 struct jass_coroutine {
     jasscoroutine_t *next;
     jass_t *state;
-    jassCoroutineframe_t *frames;
+    uint32_t native_depth; /* the root's when this slice began. A sleep deeper in is a callback's (jass_yielduntil) */
     uint32_t wake_time;
     uint32_t work; /* Operations since the last dispatch break. Suspended saves start a fresh dispatch. */
     uint32_t wake_run; /* first eligible dispatch at the root's jass_runevents count */
@@ -181,7 +162,7 @@ struct jass_program {
 };
 
 #define BZ_JASS_STACK_PAGE 64u
-#define BZ_JASS_STACK_LIMIT (1u << 18)
+#define BZ_JASS_STACK_LIMIT (1u << 20) // values; ends a recursion that never does, and leaves one that waits hours
 #define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
 #define BZ_JASS_LANE_OBJECT_IDS 8 // objects one per-player native call numbers alike in every lane; used by jassLaneIds_t
 
@@ -222,7 +203,9 @@ struct jass_s {
     uint32_t num_stack, stack_base;
     struct jass_eval_page *eval_page;
     uint32_t eval_depth;
+    uint32_t lane_frames; /* evaluator frames that run in one player's context, where a thread cannot sleep */
     uint32_t native_depth; /* root only: actual C/native re-entry */
+    bool cut; /* root only: the callback that runs now slept, which ends it (jass_execute_function) */
     uint32_t sync_work; /* Outermost synchronous entry, when no coroutine owns the work. */
     jassContext_t context;
     jass_t *root;
@@ -240,12 +223,12 @@ struct jass_s {
     bool rterror_pending;
     char rterror_message[512];
     cstring_t calling_native; /* native running now, for argument errors; NULL between calls, never saved */
-    jassFunc_t const *calling_function; /* innermost synchronous JASS call, for the same messages */
+    jassFunc_t const *calling_function; /* the script function running now, for the same messages */
     jmp_buf *sync_rterror_jmp; /* active synchronous error boundary on C stack; NULL outside synchronous calls */
     jassfilterframe_t *filters; /* root only: the evaluations running now, innermost first; never saved */
     uint32_t next_handle_id;
     jassLaneIds_t *lane_ids; /* root only: the per-player native call running now; NULL otherwise, never saved */
-    /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
+    /* Return-bug table (jass_finishreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;
     jassItemRef_t **items; /* root only, rebuilt by restoring light handles */

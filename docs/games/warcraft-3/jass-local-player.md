@@ -1,8 +1,9 @@
 # JASS Local Player and Per-Player Values
 
 Retail Warcraft III runs the map script on every machine, each with its own answer to `GetLocalPlayer()`. Open Work
-Work runs one authoritative script on the server. This page describes how the JASS VM (`games/warcraft-3/jass/jdo.c`)
-makes a single run behave like every machine's run where the script asks who the local player is.
+Work runs one authoritative script on the server. This page describes how the JASS VM (`games/warcraft-3/jass/jdo.c`,
+its statements and expressions in `jexec.inc`) makes a single run behave like every machine's run where the script asks
+who the local player is.
 
 ## Contract
 
@@ -31,16 +32,38 @@ makes a single run behave like every machine's run where the script asks who the
 | `set` a local of a function called in the player's context (`env.lane_frame`) | - | plain write |
 | Native or operator with a per-player argument | runs once per player in that player's context, result per player (`jass_callperplayer`) | arguments are already resolved |
 | Script function with a per-player argument | runs once; the argument becomes a per-player local | - |
-| `players[GetPlayerId(GetLocalPlayer())]` | each player reads its own element (`jass_evalperplayer`) | - |
-| `set seen[GetPlayerId(GetLocalPlayer())] = true` | the statement runs per player, each writing its own element's lane | - |
+| `players[GetPlayerId(GetLocalPlayer())]` | the index is evaluated once, then each player reads its own element (`jass_readlanes`) | - |
+| `set seen[GetPlayerId(GetLocalPlayer())] = true` | index and value are evaluated once, then each player writes its own element's lane (`jass_writelanes`) | - |
 | `and` / `or` | combine per player; the right operand runs once if any player still needs it | - |
-| `if` / `elseif` / `else` with a per-player condition | the chain runs per player in that player's context; each player takes its own branch (`jass_runperplayerif`) | plain `if` |
+| `if` / `elseif` / `else` with a per-player condition | the chain runs per player in that player's context; each player takes its own branch (`jass_steplaneif`) | plain `if` |
+| `return` in such a branch | the players at a machine decide what becomes of the function ([below](#a-return-in-the-branch-of-one-player)) | plain |
 | `exitwhen` with a per-player condition | exits when any player's condition is true; logged once | plain |
 
 The old special case (statically spotting `GetLocalPlayer` inside an `if` condition or a `call` statement and
 rerunning that statement per player) is gone; both forms fall out of the rules above. It used to drop `elseif`/`else`
 for local-player conditions and, for a local-player `if` nested inside another, reset `currentplayer` to the shared
 context in the middle of the outer branch.
+
+## A return in the branch of one player
+
+Many scripts leave a function early on every machine but one: `if GetLocalPlayer() != p then return endif`, then what
+`p` alone shall see. In 1.29.2 each machine goes on for itself. Here one run stands for all machines, so once every
+player has run its branch, `jass_steplaneif` looks at the players at a machine (`G_PlayerHasMachine`: a person or an
+observer in the slot who has not left):
+
+| Of the players at a machine | What happens |
+| --- | --- |
+| all returned | The function ends. Its value is one per player, and a plain one when they agree |
+| none returned | It goes on for everyone. What a computer or an empty slot would have done does not count, since no machine of theirs exists |
+| some returned | The others run the rest of the function one after another, each in its own context, loops and outer branches included. Then the function ends for everyone |
+
+A player who gave no value gets that of the first machine, so a value on which all machines agree is shared again and
+the statements behind it run once. In a game of computers alone every player of the map counts.
+
+Such a return used to end the function for every player where an expression had called it, so `p` saw nothing either.
+Where a statement of a thread had called it, it ended nothing, so everyone saw what was meant for `p`. DotA 6.78c
+reaches one within its first 3000 frames. Test: `wc3_jass_player_return.*`, each case also with a save and a load
+before every frame.
 
 ## Shared-context presentation
 
@@ -122,11 +145,11 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
   texttag text) is the follow-up.
 - `exitwhen` and conditions the engine evaluates itself (a `ForceEnumPlayers` filter) take "true when any player's
   is".
-- A `TriggerSleepAction` inside a per-player branch ends the branch; players after the one that waited skip it, and
-  the thread resumes after the `if` in the shared context (unchanged from before per-player values).
-- A `return` inside a per-player branch ends the function for every player. DotA 6.78c reaches one within its first
-  3000 frames (logged once, `JASS: return inside a per-player branch`).
-- A per-player index in a nested array dimension (`a[i][GetPlayerId(GetLocalPlayer())]`) reads as 0.
+- A `TriggerSleepAction` in one player's context ends the branch, or the rest of the function that this player runs
+  after others have returned. The players after the one that waited skip theirs, and the thread goes on in the shared
+  context once it wakes.
+- A per-player index with a further one behind it (`a[GetPlayerId(GetLocalPlayer())][i]`, which Warcraft's own JASS does
+  not have) reads as 0.
 - `GetCameraTargetPositionLoc()` and `GetCameraEyePositionLoc()` in the shared context return one location per player.
   `RemoveLocation` on it removes each player's location, as each machine would, but logs the shared-object limit once
   because a location is not a player argument.
@@ -145,6 +168,10 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 - `local_player_lanes_are_the_maps_players`: a classic map runs no lane for its absent players 12-23, a 1.29 map all 28.
 - `shared_object_given_per_player_value_keeps_the_last_players` pins the multiboard limit.
 
+`games/warcraft-3/game/tests/t_jass_player_return.c` has the returns in one player's branch: with one and two people, a
+player who has left, values in expressions, loops, two branches deep, and a wait in the rest.
+`t_jass_sleep_in_expression.c` `an_index_per_player_waits` has an index that differs per player and waits first.
+
 `games/warcraft-3/game/tests/t_shared_presentation.c` (KGS TD's intro shape, non-stock coordinates):
 
 - `camera_and_interface_from_timers_reach_every_player`: a 0.00 s timer trigger and a periodic timer hide the
@@ -154,8 +181,8 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
   `IsLeaderboardDisplayed` answer each player its own value.
 - `client_beginning_after_the_intro_started_keeps_it`: `G_ClientBegin` after the 0.00 s trigger keeps the intro.
 
-Run `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_custom_maps.*'` and
-`+test 'wc3_shared_presentation.*'`, each with and without `-tft`.
+Run `python3 tools/oww.py test wc3-engine 'wc3_custom_maps*'`, and the same with `'wc3_shared_presentation*'` and
+`'wc3_jass_player_return*'`, each with and without `--roc`.
 
 See also [custom-map script contracts](custom-map-script-contracts.md), [trigger events](trigger-events.md) (how
 `localPlayerState` is inherited by `TriggerExecute`) and [cinematics](cinematics.md).

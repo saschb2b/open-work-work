@@ -106,10 +106,10 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 event filters (`TriggerRegisterPlayerUnitEvent`, `TriggerRegisterFilterUnitEvent`), `TriggerRegisterUnitInRange` | [docs/games/warcraft-3/event-filters.md](games/warcraft-3/event-filters.md) |
 | WC3 rescuable units: `SetUnitRescuable`, `SetUnitRescueRange`, `EVENT_PLAYER_UNIT_RESCUED`, `ALLIANCE_RESCUABLE`, rescuable slots | [docs/games/warcraft-3/rescue.md](games/warcraft-3/rescue.md) |
 | WC3 region enter and leave triggers, their order, overlapping regions | [docs/games/warcraft-3/region-event-order.md](games/warcraft-3/region-event-order.md) |
-| WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
+| WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, a `return` in one player's branch, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
-| WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
+| WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor; script sleeps, their order and a sleep in the middle of an expression | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
 | 1.29.2's 5 ms game clock: the float steps, where it starts over, whether a training, research, revival or upgrade ends before or after a script's look | [docs/games/warcraft-3/tick-clock.md](games/warcraft-3/tick-clock.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
