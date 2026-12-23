@@ -109,7 +109,7 @@ static void bs_load(edict_t *unit) {
     static cstring_t const buffs[] = { "Bslo", "Bcrs", "Bcri", "Binf", "Bblo", "BUfa" };
     FOR_LOOP(i, sizeof(buffs) / sizeof(buffs[0])) bs_buff(unit, buffs[i]);
     T_ASSERT(unit_addstatus(unit, "BHab", 1));
-    S_SpellApplyStun(unit, BS_TIME);
+    S_SpellApplyStun(unit, NULL, 0, BS_TIME);
     T_ASSERT(S_UnitHasStatus(unit, BS_BSTU));
 }
 

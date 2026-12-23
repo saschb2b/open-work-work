@@ -64,6 +64,8 @@ TEST(renderer_socket, a_name_finds_the_point_with_its_words_in_any_order) {
         { tso_foot, "=Hand", NULL }, /* one of several arts of a buff takes no point with more words */
         { tso_foot, "=Chest Mount", NULL }, /* nor one with fewer */
         { tso_foot, "", NULL },
+        { tso_foot, "*", "Foot Left Ref" }, /* art whose data names no point: the first of the file (#3368) */
+        { tso_rider, "*", "Head Mount - Ref" },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         tsoModel_t fix;
@@ -108,6 +110,21 @@ TEST(renderer_socket, art_without_a_point_shows_only_on_a_building) {
     T_FEQ(height, 4.0f, 0.001f);
     T_ASSERT(tso_hidden(&farm, RF_BUILDING, "=Sprite Third", NULL)); /* a fire more than the building has places for */
     T_ASSERT(tso_hidden(&none, RF_BUILDING, "Origin", NULL));
+}
+
+/* A net and a heal's glow name no point (#3368). On a model without any they stay where the game put them. */
+TEST(renderer_socket, art_that_names_no_point_hangs_on_the_first) {
+    static cstring_t const bare[] = { NULL };
+    tsoModel_t foot, none;
+    float height = -1;
+    tso_build(&foot, tso_foot);
+    tso_build(&none, bare);
+    T_ASSERT(!tso_hidden(&foot, 0, "*", &height));
+    T_FEQ(height, 1.0f, 0.001f);
+    T_ASSERT(!tso_hidden(&foot, RF_BUILDING, "*", NULL));
+    height = -1;
+    T_ASSERT(!tso_hidden(&none, 0, "*", &height));
+    T_FEQ(height, -1.0f, 0.001f); /* no matrix: the art's own origin counts */
 }
 
 /* A hand that the animation takes away with the flesh takes the art along; it dropped to the corpse's own place. */

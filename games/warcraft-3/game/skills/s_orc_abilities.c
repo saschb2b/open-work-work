@@ -257,7 +257,7 @@ static void purge_execute(edict_t *caster, spellTarget_t st, abilityitem_t const
     unit_refreshstatusflags(st.entity);
     G_InvalidateUnitInfoPanel(st.entity);
     /* Purge's cast impact is authored as SpecialArt, not TargetArt. */
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, st.entity, "origin", true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, st.entity, NULL, true);
     /* The hostile-only movement effect is independent of Purge's dispel. */
     if (hostile) {
         buff = S_SpellBuffId(spell->code, level);

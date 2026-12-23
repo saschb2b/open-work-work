@@ -355,8 +355,9 @@ static void moon_well_update_effect(edict_t * well) {
         }
     }
     if (!effect) {
-        effect = G_SpawnAbilityEffectTarget(alias, WC3_EFFECT_EFFECT, moon_well_effect_index(well),
-                                            well, NULL, false);
+        /* On no point of the well: the renderer would take the point's height for the water's. */
+        effect = G_SpawnModelEffect(G_AbilityEffectArt(alias, WC3_EFFECT_EFFECT, moon_well_effect_index(well)), NULL,
+                                    well, NULL, false);
         if (!effect) return;
         effect->owner = well;
     }

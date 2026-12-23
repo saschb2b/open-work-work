@@ -1006,7 +1006,7 @@ void S_KeepSummonCorpse(edict_t *unit);
 bool S_SpellRemoveTimedLife(edict_t *unit);
 heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
-heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
+heroabilitystatus_t *S_SpellApplyStun(edict_t *target, edict_t *source, uint32_t code, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
 bool S_SpellTouch(edict_t *target, edict_t *caster);
 bool S_SpellHoldTouch(edict_t *target, edict_t *caster);
@@ -1070,6 +1070,8 @@ bool S_UnitIsBound(edict_t const *unit);
 bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 void S_NetEndsWork(edict_t *unit);
+void S_NetGone(edict_t *unit);
+bool S_UnitIsComputers(edict_t const *unit); /* s_attack.c */
 void S_RootsEndOrder(edict_t *unit);
 bool S_BindBarsWork(edict_t const *unit);
 bool S_BindBarsAbility(edict_t const *unit, uint32_t code);

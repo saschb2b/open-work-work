@@ -3668,11 +3668,18 @@ heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t cod
     return status;
 }
 
-/* Warcraft's standard stun lifecycle is always Bstu at status level one.
- * Callers own hit validation and the exact authored/resistant duration. */
-heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration) {
-    heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, "Bstu", 1, duration);
-    if (status) unit_status_enabletargetart(target, status, "overhead");
+/* Warcraft's standard stun lifecycle is always Bstu at status level one. Callers own hit validation and the exact
+ * authored/resistant duration. `source` is the unit that stuns, `code` the ability with which it closes the stun by a
+ * hit for nothing (S_DisableSource), 0 for none. Triggers run in it (G_StunBegins): the target may be dead after it.
+ * Fix (#3368): the last stun counted, so a Hurl Boulder cut a longer Storm Bolt short. 1.29.2 keeps the longer one. */
+heroabilitystatus_t *S_SpellApplyStun(edict_t *target, edict_t *source, uint32_t code, float duration) {
+    heroabilitystatus_t *status = unit_findstatus(target, MAKEFOURCC('B','s','t','u'));
+    if (status && duration > 0.0f && (int32_t)(status->timestamp - G_Time()) > duration * 1000.0f) return status;
+    status = S_SpellApplyTimedStatus(target, "Bstu", 1, duration);
+    if (!status) return NULL;
+    unit_status_enabletargetart(target, status, "overhead");
+    if (code) S_DisableSource(status, source, code);
+    G_StunBegins(target, source);
     return status;
 }
 
