@@ -949,12 +949,16 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
-static void SCR_LayoutDrawHighlightData(uiHighlight_t const *h, rect_t const *screen) {
+/* A window's payload lies wherever its message put it, so the highlight is copied out before it is read (UBSan:
+ * misaligned address). */
+static void SCR_LayoutDrawHighlightData(void const *data, rect_t const *screen) {
     texture_t const *texture;
-    if (!h || !screen || !(texture = CL_Pic(h->alphaFile))) return;
+    uiHighlight_t h = { 0 };
+    if (data) memcpy(&h, data, sizeof(h));
+    if (!data || !screen || !(texture = CL_Pic(h.alphaFile))) return;
     re.DrawImageEx(&MAKE(drawImage_t,
         .texture   = texture,
-        .alphamode = h->alphaMode,
+        .alphamode = h.alphaMode,
         .screen    = *screen,
         .uv        = MAKE(rect_t,0,0,1,1),
         .color     = COLOR32_WHITE,
