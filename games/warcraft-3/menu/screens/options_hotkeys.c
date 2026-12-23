@@ -8,7 +8,8 @@
  * Cast row of its own (Default, On, Off; Space cycles it), kept in the file as QuickCast=1 or 0. Every change is
  * written to <home>/CustomKeyBindings/CustomKeys.txt at once, the file the game reads at each map
  * (docs/games/warcraft-3/custom-keys.md); a player's own file is kept as CustomKeys.bak.txt before the page first
- * replaces it.
+ * replaces it. "Items and army", below the four races, shows the inventory's six slots and the army key instead, whose
+ * keys are the client's own bindings (options_command_keys.c).
  *
  * OptionsMenu.fdf has no such page, so its rows are made as every other page's of ours are (common/options_pages.h),
  * and a button beside the Gameplay page's Custom Keyboard Shortcuts opens it. The card is native command buttons, which
@@ -22,6 +23,7 @@
 #define HK_MAX_UNITS 32 // units; one popup's items (UI_MAX_MENU_ITEMS), and a race has fewer of each kind
 #define HK_KEY_ESCAPE 27 // SDL keycode of Esc: stops waiting for a key
 #define HK_KEY_SPACE 32 // SDL keycode of Space: cycles the chosen ability's Quick Cast; no button's key is a space
+#define HK_ITEMS HOTKEYS_RACES // hk.race; the Race popup's last item, "Items and army": no race's cards
 
 /* The page's popup rows, from the top. */
 typedef enum {
@@ -230,9 +232,10 @@ static void HK_UnitVisit(cstring_t section, cstring_t key, cstring_t value, void
 }
 
 static void HK_ListUnits(void) {
-    char *text = HK_Read(hotkeys_races[hk.race].units);
+    char *text = hk.race == HK_ITEMS ? NULL : HK_Read(hotkeys_races[hk.race].units);
     stbIniCache_t file = { 0 };
     hk.nunits = 0;
+    if (hk.race == HK_ITEMS) return;
     if (text && Stb_IniCacheLoadBuffer(&file, text)) Stb_IniCacheVisit(&file, HK_UnitVisit, NULL);
     else mi.Printf("Hotkeys: no %s\n", hotkeys_races[hk.race].units);
     Stb_IniCacheFree(&file);
@@ -289,17 +292,67 @@ static uint32_t HK_Icon(hotkeysUnit_t const *unit, hotkeysButton_t const *b) {
     return UI_LoadTexture(art, !strchr(art, '\\'));
 }
 
+/* Where the cells, their keys and the note stand. A card: the 4 by 3 grid under the last row, each key in its button's
+ * corner. The items: under the presets, two in a row as the inventory's slots, with room beside each for a key in words
+ * ("Alt+1", "Num 7"), and the army a row below them. */
+static void HK_PlaceCells(void) {
+    bool const items = hk.race == HK_ITEMS;
+    frameDef_t const *below = hk.rows[items ? HK_ROW_KIND : HK_ROW_QUICK][0];
+    uint32_t const columns = items ? 2 : COMMAND_CARD_COLUMNS;
+    float const pitch = items ? 0.1f : 0.044f;
+    FOR_LOOP(i, COMMAND_CARD_CELLS) {
+        frameDef_t *cell = hk.cells[i], *key = hk.keys[i];
+        UIFRAMEPOINT const corner = items ? FRAMEPOINT_RIGHT : FRAMEPOINT_BOTTOMRIGHT;
+        if (!cell) return;
+        cell->AnyPointsSet = key->AnyPointsSet = false;
+        UI_SetPoint(cell, FRAMEPOINT_TOPLEFT, below, FRAMEPOINT_BOTTOMLEFT, pitch * (float)(i % columns),
+                    -0.016f - 0.044f * (float)(i / columns));
+        UI_SetSize(key, !items ? 0.015f : i < COMMAND_KEYS - 1 ? pitch - 0.05f : 2 * pitch - 0.05f, items ? 0.04f : 0.015f);
+        UI_SetPoint(key, items ? FRAMEPOINT_LEFT : corner, cell, corner, items ? 0.006f : 0.0f, 0.0f);
+        key->Font.Justification.Horizontal = items ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER;
+    }
+    if (!hk.status) return;
+    hk.status->AnyPointsSet = false;
+    UI_SetSize(hk.status, 0.366f - pitch * (float)columns, 0.128f); /* to the same right edge in both */
+    UI_SetPoint(hk.status, FRAMEPOINT_TOPLEFT, hk.cells[0], FRAMEPOINT_TOPLEFT, pitch * (float)columns + 0.012f, 0.0f);
+}
+
+/* "Items and army": the presets on the row that names the kind of units for a race, then each command with its key. */
+static void HK_RefreshItems(void) {
+    optionsMenuItem_t items[COMMAND_KEY_PRESETS + 1];
+    uint32_t selected = 0, n = CommandKeys_Presets(items, &selected);
+    HK_SetRow(HK_ROW_KIND, items, n, selected, "items");
+    for (uint32_t row = HK_ROW_UNIT; row < HK_ROWS; row++) HK_SetRow((hkRow_t)row, NULL, 0, 0, "");
+    FOR_LOOP(i, COMMAND_CARD_CELLS) {
+        char words[64] = "";
+        if (!hk.cells[i]) continue;
+        UI_SetHidden(hk.cells[i], i >= COMMAND_KEYS), UI_SetHidden(hk.plates[i], true);
+        if (i < COMMAND_KEYS) hk.cells[i]->Texture.Image = UI_LoadTexture(CommandKeys_Icon(i), true);
+        if (i < COMMAND_KEYS) CommandKeys_Words(i, words, sizeof(words));
+        UI_SetText(hk.keys[i], "%s", words);
+    }
+    if (hk.status) UI_SetText(hk.status, "%s", CommandKeys_Note());
+}
+
 /* Every row from the data and the player's file, then the card. */
 static void HK_Refresh(void) {
     static char names[HK_MAX_UNITS + HOTKEYS_CARDS][64];
     optionsMenuItem_t items[HK_MAX_UNITS];
-    hotkeysUnit_t const unit = HK_Unit();
     uint32_t n = 0, card = 0;
     bool shown = false;
     FOR_LOOP(i, HOTKEYS_LAYOUTS) items[i] = (optionsMenuItem_t){ hotkeys_layout_names[i], (int32_t)i };
     HK_SetRow(HK_ROW_LAYOUT, items, HOTKEYS_LAYOUTS, HK_Layout(), "layout");
     FOR_LOOP(i, HOTKEYS_RACES) items[i] = (optionsMenuItem_t){ hotkeys_races[i].name, (int32_t)i };
-    HK_SetRow(HK_ROW_RACE, items, HOTKEYS_RACES, hk.race, "race");
+    items[HK_ITEMS] = (optionsMenuItem_t){ "Items and army", HK_ITEMS };
+    HK_SetRow(HK_ROW_RACE, items, HOTKEYS_RACES + 1, hk.race, "race");
+    if (hk.rows[HK_ROW_KIND][0])
+        UI_SetText(hk.rows[HK_ROW_KIND][0], "%s", hk.race == HK_ITEMS ? "Item keys:" : hk_controls[HK_ROW_KIND].label);
+    HK_PlaceCells();
+    if (hk.race == HK_ITEMS) {
+        HK_RefreshItems();
+        return;
+    }
+    hotkeysUnit_t const unit = HK_Unit();
     FOR_LOOP(i, HK_KINDS) items[i] = (optionsMenuItem_t){ hk_kind_names[i], (int32_t)i };
     HK_SetRow(HK_ROW_KIND, items, HK_KINDS, hk.kind, "kind");
     FOR_LOOP(i, hk.nunits) {
@@ -425,7 +478,11 @@ void OptionsMenu_Hotkeys(void) {
     uint32_t const value = (uint32_t)atoi(mi.Cmd_Argv(2));
     if (!strcmp(what, "layout") && value < HOTKEYS_LAYOUTS) HK_SetLayout((hotkeysLayout_t)value);
     else if (!strcmp(what, "quickcast") && value < HK_QC_CHOICES) hk.chosen = -1, HK_SetQuickCast((hkQuickCast_t)value);
-    else if (!strcmp(what, "race") && value < HOTKEYS_RACES) hk.race = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
+    else if (!strcmp(what, "race") && value <= HK_ITEMS) {
+        if (value == HK_ITEMS) hk.chosen = -1; /* no button of a card waits for a key there */
+        hk.race = value, hk.unit = 0, hk.card = 0, HK_ListUnits(), CommandKeys_Forget();
+    } else if (!strcmp(what, "items") && value <= COMMAND_KEY_PRESETS) CommandKeys_SetPreset(value);
+    else if (!strcmp(what, "cell") && hk.race == HK_ITEMS && value < COMMAND_KEYS) CommandKeys_Choose(value);
     else if (!strcmp(what, "kind") && value < HK_KINDS) hk.kind = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
     else if (!strcmp(what, "unit") && value < hk.nunits) hk.unit = value, hk.card = 0;
     else if (!strcmp(what, "card") && value < HOTKEYS_CARDS) hk.card = value;
@@ -448,8 +505,14 @@ void OptionsMenu_Hotkeys(void) {
 /* A key press while a button waits for its key: a letter or digit binds it, Esc keeps the old one. Space cycles the
  * chosen ability's Quick Cast, Default, On, Off, waiting or not: the keyboard's way to the row, since the page has no
  * focus to move, and no button's key is a space (game-design skill, accessibility.md: every action reachable from one
- * input). Returns whether the page took the key. */
-bool OptionsMenu_HotkeysKey(int key) {
+ * input). An item slot or the army takes any key, with Ctrl, Alt or Shift too (CommandKeys_Press). Returns whether the
+ * page took the key. */
+bool OptionsMenu_HotkeysKey(int key, uint32_t mods) {
+    if (hk.race == HK_ITEMS) {
+        bool const took = CommandKeys_Press(key, mods);
+        if (took) HK_Refresh();
+        return took;
+    }
     hotkeysButton_t const *b = hk.chosen >= 0 ? &hk.buttons[hk.chosen] : NULL;
     char const letter = key >= 'a' && key <= 'z' ? (char)(key - 'a' + 'A') : key >= '0' && key <= '9' ? (char)key : 0;
     hotkeysUnit_t const unit = HK_Unit();
@@ -494,8 +557,8 @@ static void HK_BuildButton(OptionsMenu_t const *m) {
     UI_SetOnClick(button, "menu_options_hotkeys");
 }
 
-/* The card: twelve command buttons below the rows, each with its key in the corner, and the note beside them. */
-static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const *label) {
+/* The card: twelve command buttons, each with its key, and the note beside them. HK_PlaceCells places all of it. */
+static void HK_BuildCard(frameDef_t *panel, frameDef_t const *label) {
     FOR_LOOP(i, COMMAND_CARD_CELLS) {
         frameDef_t *cell = UI_Spawn(FT_BUTTON, panel), *plate = cell ? UI_Spawn(FT_TEXTURE, cell) : NULL;
         frameDef_t *key = plate && label ? UI_CloneFrameTree(label, cell) : NULL;
@@ -507,8 +570,6 @@ static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const 
         snprintf(plate->Name, sizeof(plate->Name), HK_PREFIX "Plate%u", (unsigned)i);
         snprintf(key->Name, sizeof(key->Name), HK_PREFIX "Key%u", (unsigned)i);
         UI_SetSize(cell, 0.04f, 0.04f);
-        UI_SetPoint(cell, FRAMEPOINT_TOPLEFT, below, FRAMEPOINT_BOTTOMLEFT, 0.044f * (float)(i % COMMAND_CARD_COLUMNS),
-                    -0.016f - 0.044f * (float)(i / COMMAND_CARD_COLUMNS));
         /* The letter was drawn straight on the icon and vanished on bright art (#1348): a black square at 88% under
          * it keeps the yellow letter above 10:1 and a conflict's red above 4.5:1 even over white (game-design skill,
          * interface.md's readability floor). Spawned before the letter, so it draws under it. */
@@ -517,10 +578,7 @@ static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const 
         plate->Texture.Image = UI_LoadTexture("Textures\\Black32.blp", false);
         plate->Color = MAKE(color32_t, 255, 255, 255, 224), plate->AlphaMode = BLEND_MODE_BLEND;
         plate->ui_flags |= UIFLAG_PASSTHROUGH;
-        memset(&key->Points, 0, sizeof(key->Points));
-        UI_SetSize(key, 0.015f, 0.015f);
-        UI_SetPoint(key, FRAMEPOINT_BOTTOMRIGHT, cell, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-        key->Font.Justification.Horizontal = FONT_JUSTIFYCENTER, key->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+        key->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
         key->ui_flags |= UIFLAG_PASSTHROUGH;
         UI_SetHidden(key, false); /* a copy of a hidden row's label */
         UI_SetOnClick(cell, "menu_hotkeys cell %u", (unsigned)i);
@@ -528,12 +586,9 @@ static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const 
     }
     if ((hk.status = label ? UI_CloneFrameTree(label, panel) : NULL)) {
         snprintf(hk.status->Name, sizeof(hk.status->Name), HK_PREFIX "Note");
-        memset(&hk.status->Points, 0, sizeof(hk.status->Points));
         /* Right of the card, not below it: the Quick Cast row took the room below, and the note talks about the card's
          * chosen button, so it sits beside it (game-design skill, menus-and-screens.md: related things together). */
-        UI_SetSize(hk.status, 0.19f, 0.128f);
-        UI_SetPoint(hk.status, FRAMEPOINT_TOPLEFT, hk.cells[COMMAND_CARD_COLUMNS - 1], FRAMEPOINT_TOPRIGHT, 0.016f, 0.0f);
-        hk.status->Font.Justification.Vertical = FONT_JUSTIFYTOP;
+        hk.status->Font.Justification.Vertical = FONT_JUSTIFYTOP, hk.status->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
         UI_SetHidden(hk.status, false);
     }
 }
@@ -543,6 +598,7 @@ void OptionsMenu_OpenHotkeys(void) {
     HK_LoadData();
     HK_LoadCustom();
     HK_ListUnits();
+    CommandKeys_Forget();
     HK_Refresh();
 }
 
@@ -555,7 +611,7 @@ void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
         if (!(panel = UI_Spawn(FT_FRAME, (frameDef_t *)m->VideoPanel->Parent))) return;
         OptionsPage_Name(panel, hk_page.name, "Panel");
         if (!OptionsPage_Build(&(optionsBuild_t){ .panel = panel, .page = &hk_page }, &art)) return;
-        HK_BuildCard(panel, OptionsPage_Find(panel, hk_controls[HK_ROW_QUICK].cvar, "Label"), art.heading);
+        HK_BuildCard(panel, art.heading);
         HK_BuildButton(m);
     }
     FOR_LOOP(i, HK_ROWS) {

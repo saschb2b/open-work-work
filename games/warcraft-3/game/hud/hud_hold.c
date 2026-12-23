@@ -4,15 +4,16 @@
  * smaller, without life, that ran behind the inventory from the seventh seat on. */
 #include "hud_hold.h"
 #include "hud_unit_art.h"
+#include "core/machine.h"
 #include "../skills/s_cargo_query.h"
 
 /* What the panel last told each view of a hold. Passengers are in no snapshot, so this is what notices that one healed or
- * was hurt. A mine's gold is in the panel's own key (single_panel_key). By selection bit; runtime only. */
+ * was hurt. A mine's gold is in the panel's own key (single_panel_key). By machine; runtime only. */
 typedef struct {
     bool shown;
     uint8_t life[MAX_CARGO];
 } holdSent_t;
-static holdSent_t hold_sent[sizeof(uint32_t) * CHAR_BIT];
+static holdSent_t hold_sent[MAX_PEERS];
 
 /* Up to three seats stand in one row, and five. Any other number has two rows of half as many: an odd seventh or ninth
  * seat has no socket, and who sits there is not shown (measured with holds of 1 to 10 seats). */
@@ -32,7 +33,7 @@ static uint32_t hold_gold(edict_t *holder) {
 }
 
 bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
-    holdSent_t *sent = hold_sent + __builtin_ctz(G_ClientViewBit(viewer)), now;
+    holdSent_t *sent = hold_sent + G_ClientMachine(viewer), now;
     memset(&now, 0, sizeof(now)); /* memcmp reads the padding too */
     if (HUD_HoldShown(holder, viewer)) {
         cargo_t const *hold = G_GetCargo(holder);

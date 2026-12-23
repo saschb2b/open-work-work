@@ -25,8 +25,8 @@ Footmen walked up and broke it.
 - Every destructable target takes the wall's steering: when the field is unreachable, the mover walks to
   `CM_ClosestReachablePointForRadiusFlags`'s point, the rule of [moving to an unreachable point](move-unreachable-goal.md),
   which for a gate seen from outside is its outer face, and the attack's range check takes over from there.
-- A unit target is unchanged: a mover that cannot reach it (across water) waits on its side
-  (`group_smart_attack_keeps_unreachable_member_on_its_side_of_water` in `games/warcraft-3/game/tests/t_movement.c`).
+- An attack on a unit nobody can walk to (in a closed room, across water)
+  [ends at the nearest place](attack-target-lost.md#a-target-nobody-can-walk-to).
 
 ## A building beside a closed pocket
 
@@ -41,7 +41,7 @@ stopped half way, and one ordered to move to it walked round the rocks to the fa
 | Order | 1.29.2 | Before | Now |
 |---|---|---|---|
 | `attack`, `smart` | (180, 47), strikes | (-183, 55), round the rocks | (182, 46), strikes |
-| `attack` from (-560, 40) | (-180, 47), strikes | (-183, 55), round the rocks | (-162, 49), strikes |
+| `attack` from (-560, 40) | (-180, 47), strikes | (-183, 55), round the rocks | (-182, 46), strikes |
 | `move` | (123, 47) | (-88, 99), round the rocks | (125, 47) |
 
 `move_pocket_approach` (`skills/s_move.c`) picks that cell with the workers' search
@@ -50,11 +50,21 @@ and `move_fallback_steer` walks there. Repair, harvest and unsummon pick their o
 
 ## Open
 
-- **Off the building's axis** 1.29.2 aims at a cell beside the building, ours at its middle while the way is clear, so
-  the two end up to 100 apart along the wall (`tools/parity/probes/building-face.j`,
-  [#3159](https://github.com/saschb2b/open-work-work/issues/3159)).
-- **A unit nobody can walk to** (a closed ring, across water): 1.29.2's attacker walks up to the nearest point and its
-  order ends there. Ours stands there and keeps the order ([#3160](https://github.com/saschb2b/open-work-work/issues/3160)).
+**Off the building's axis** 1.29.2 aims at a cell beside the building, ours at its middle while the way is clear, so
+the two end up to 100 apart along the wall ([#3159](https://github.com/saschb2b/open-work-work/issues/3159)).
+`tools/parity/probes/building-rows.j` sends Footmen from 18 cells away and 0 to 14 cells to one side (`building-face.j`
+has a few with other orders). Cells count from the building's middle:
+
+| Building, its nearest free cell | 0 | 2 | 4 | 6 | 8 | 10 | 12 | 14 |
+|---|---|---|---|---|---|---|---|---|
+| Farm, 3 | 0 | 2 | 3 | 3 | 3 | 3 | 3 | 3 |
+| Barracks, 5 | 0 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| Town Hall, 7, from the west or south | 0 | 2 | 4 | 6 | 7 | 5 | 5 | 3 |
+| Town Hall, 7, from the east or north | 0 | 1 | 4 | 6 | 7 | 3 | 3 | 3 |
+
+Each cell lies on a shortest route of straight and diagonal steps to the building's middle. Which of these routes
+1.29.2 takes is open: no A* tried (24 orders of the neighbours, nine open lists, eight costs, seven estimates) gave more
+than 59 of the 108 cells, and the start's own row, right for the Farm, is four cells off at the Barracks.
 
 ## Running it
 

@@ -156,18 +156,22 @@ static FRAMEDEF MessageFrame(FRAMEDEF const *box, FRAMEDEF const *newer, cstring
 
 void WriteStoredMessageLayer(edict_t *ent) {
     FRAMEDEF box, frames[WC3_MESSAGE_LINES];
+    uint32_t shown = 0;
 
     if (!ent || !ent->client || !hud.msg_text.Name[0]) return;
     playerMessage_t const *msg = &ent->client->message;
+    uint32_t const machine = G_ClientViewBit(ent->client);
     UI_WriteStart(LAYER_MESSAGE);
     if (msg->lines[0].inuse) {
         box = UI_MessageBox(&msg->position);
         UI_WriteFrame(&hud.msg_root);
         UI_WriteFrame(&box);
-        /* Newest first: each older message anchors to a frame already written. */
+        /* Newest first: each older message anchors to a frame already written. A line this machine does not show takes
+         * no place either, as if its scene had begun without a subtitle. */
         for (uint32_t i = 0; i < WC3_MESSAGE_LINES && msg->lines[i].inuse; i++) {
-            frames[i] = MessageFrame(&box, i ? frames + i - 1 : NULL, msg->lines[i].text, msg->lines[i].alpha);
-            UI_WriteFrame(frames + i);
+            if (msg->lines[i].hidden & machine) continue;
+            frames[shown] = MessageFrame(&box, shown ? frames + shown - 1 : NULL, msg->lines[i].text, msg->lines[i].alpha);
+            UI_WriteFrame(frames + shown++);
         }
     }
     /* Typed chat waits for the interface in 1.29.2; we drew it over the letterbox (#2108). */
@@ -218,7 +222,13 @@ static void format_gameplay_transmission_message(gameClient_t *client, string_t 
 }
 
 void UI_ForceSubtitles(uint32_t player, bool force) {
-    if (player < MAX_CLIENTS) hud.subtitles[player].forced = force;
+    uint32_t const bit = player < MAX_CLIENTS ? 1u << player : 0;
+    hud.subtitles.forced = force ? hud.subtitles.forced | bit : hud.subtitles.forced & ~bit;
+}
+
+void UI_HideSubtitles(gameClient_t const *client, bool hide) {
+    uint32_t const bit = G_ClientViewBit(client);
+    hud.subtitles.hidden = hide ? hud.subtitles.hidden | bit : hud.subtitles.hidden & ~bit;
 }
 
 void UI_ClearLayer(edict_t *ent, uint32_t layer) {
@@ -292,16 +302,17 @@ void UI_ShowGameInterface(edict_t *ent) {
         ent->client->presentation_dirty = false;
 }
 
-static void UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text, float duration,
-                                bool record_in_log) {
+/* Returns the new line, NULL when there is none. */
+static messageLine_t *UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text, float duration,
+                                          bool record_in_log) {
     gameClient_t *client;
     cstring_t resolved, message;
 
-    if (!ent || !ent->client) return;
+    if (!ent || !ent->client) return NULL;
     /* G_LoadMap eagerly binds the HUD, but JASS tests and startup callbacks can
      * reach this API before a map exists; preserve the old lazy-init contract. */
     if (!hud.msg_text.Name[0]) UI_LoadHudMessage();
-    if (!hud.msg_text.Name[0]) return;
+    if (!hud.msg_text.Name[0]) return NULL;
     client = ent->client;
     resolved = UI_LevelStringSafe(text);
     message = UI_FormatMessageText(resolved);
@@ -321,6 +332,7 @@ static void UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text,
     if (record_in_log) UI_MessageLogAppend(ent, client->message.lines[0].text);
 
     UI_InvalidateDialoguePresentation(ent);
+    return &client->message.lines[0];
 }
 
 void UI_ShowText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration) {
@@ -336,17 +348,21 @@ void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float
 /* 1.29.2 gives a gameplay scene's subtitle to the game texts when the scene starts: under a blank line, for the
  * scene's duration and their fade. From there later texts push it up, ClearTextMessages takes it and the scene's end
  * leaves it (#2108). It used to be drawn from the running scene, always lowest, so it went at once with the scene and
- * the older texts dropped a line. The viewer's choice counts at the start only; a hidden line still enters the Log. */
+ * the older texts dropped a line. The viewer's choice counts at the start only, that of each machine for itself; a
+ * hidden line still enters the Log. */
 void UI_ShowTransmissionText(edict_t *ent, float duration) {
     char message[1200] = "\n";
 
     if (!ent || !ent->client) return;
-    uint32_t const player = ent->client->ps.number;
+    uint32_t const machines = G_ClientSelectionMask(ent->client);
+    bool const forced = hud.subtitles.forced & (1u << ent->client->ps.number);
+    uint32_t const hidden = forced ? 0 : hud.subtitles.hidden & machines;
     format_gameplay_transmission_message(ent->client, message + 1, sizeof(message) - 1);
     if (!message[1]) return;
     UI_MessageLogAppend(ent, UI_FormatMessageText(message + 1));
-    if (player < MAX_CLIENTS && hud.subtitles[player].hidden && !hud.subtitles[player].forced) return;
-    UI_ShowTextInternal(ent, NULL, message, duration, false);
+    if (hidden == machines) return;
+    messageLine_t *line = UI_ShowTextInternal(ent, NULL, message, duration, false);
+    if (line) line->hidden = hidden;
 }
 
 /* DisplayTextToPlayer's duration: StringLength(message) * 0.1 + 3.0 seconds of the resolved text. */
@@ -392,6 +408,16 @@ bool UI_UpdateTransmissionLifetime(gameClient_t *client, uint32_t paused_ms) {
 
     UI_EndTransmission(client);
     return true;
+}
+
+/* The end of each player's scene and the fade of its texts, before the pass over its machines. In that pass only the
+ * first machine was told of a change, so a co-op guest kept the faded texts and the portrait of a scene that was over. */
+void UI_RunGameTexts(void) {
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        bool const ended = UI_UpdateTransmissionLifetime(client, 0);
+        if (UI_FadeTextMessages(client) || ended) client->presentation_dirty = true;
+    }
 }
 
 /* `msec` of a pause off every showing message's remaining time, then the fade: the game clock stands still while

@@ -45,6 +45,8 @@ fight. Displacements of 420 to 600 did not repeat it.
   into a transport and a teleport by a spell (`S_SpellCommitRelocation`). Nothing measured the last two: walking back
   over the map would undo them.
 - A queued order, an attack-move, a patrol and a follow come before the way back.
+- A target it [cannot walk to](attack-target-lost.md#a-target-nobody-can-walk-to) sends it to and fro: it starts home
+  and takes the target up again at its next scan, as in 1.29.2.
 
 Left out: a creep with its own [camp guard](neutral-creep-guard.md), units of the neutral players, a computer with a
 running AI script, whose captains gather their units (not measured), and immobile units. A computer's unit without a

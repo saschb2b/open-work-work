@@ -7,6 +7,7 @@ applies_to: [game, menu, launcher, editor]
 symbols:
   games/warcraft-3/common/options_pages.h: [OptionsPage_Hotkey, OptionsPage_KeyFree]
   client/cl_window.c: [CL_WindowKeyEvent, CL_WindowGamepadNavigate]
+  client/keys.c: [Key_Label, Key_OwnLabel]
   games/warcraft-3/menu/menu_main.c: [M_KeyEvent, M_GamepadNavigate]
   client/cl_launcher_draw.c: [LD_FOCUS]
 sources:
@@ -21,10 +22,10 @@ generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22" }
 
 | Key | In the game | Main menu | Launcher |
 |---|---|---|---|
-| A white letter | presses its button | shown, and not read yet ([#3372](https://github.com/saschb2b/open-work-work/issues/3372)) | |
+| A white letter | presses its button | the same ([menu keys](../../games/warcraft-3/menu-keys.md)) | |
 | Escape | one step back | one step back | closes a dialog |
 | Enter | in an edit box, the button it belongs to | the same | presses what has the focus |
-| Arrows, Tab | the camera and subgroups | | move the focus |
+| Arrows, Tab | the camera and subgroups | Tab goes to the next button, Enter or Space presses it | move the focus |
 | D-pad | the nearest button that way | the same | the same |
 | A and B on a controller | click, Escape | the same | the same |
 
@@ -37,6 +38,15 @@ The World Editor uses a desktop program's keys: Ctrl+S, Ctrl+Z, Delete ([its pag
 - Retail's letter stays where retail has the button. Translations have their own, so never write one down in C.
 - A new button takes the letter its words mark if it is free, and else the first free letter (`OptionsPage_Hotkey`).
 - A button without a free letter has no white one. It is better to show none than one that does something else.
+
+## Naming a key
+
+A key is written as on the keyboard, its modifiers first: "Alt+Q", "Ctrl+Shift+F5", "Num 7", "Page Up" (`Key_Label`). A
+tip names a key in the color of a hotkey, in brackets after its first line, and only one the player chose: 1.29.2 names
+none for its own.
+
+A key that is already used is named with what it does before it is taken, and a second press takes it
+([items and army](../../games/warcraft-3/hotkey-editor.md#items-and-army)).
 
 ## Who gets the key
 
@@ -54,9 +64,10 @@ The World Editor uses a desktop program's keys: Ctrl+S, Ctrl+Z, Delete ([its pag
 
 ## Don't
 
-- Don't give a setting a key of its own. `Alt` for formations and the like are the game's own keys, and the player can
-  change those on the Hotkeys page.
-- Don't take a key the player may have bound. New keys go into `share/config.cfg`, where a player can change them.
+- Don't give a setting a key of its own. `Alt` for formations and the like are the game's own keys, and a player changes
+  those with a `bind` line in `config.cfg`. The Hotkeys page has the command card, the item slots and the army key.
+- Don't take a key the player may have bound. New keys go into `share/config.cfg`, where a player can change them. A
+  command that 1.29.2 does not have gets no key from the start ([the army key](../../games/warcraft-3/army-key.md)).
 
 ## Related
 

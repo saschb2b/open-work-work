@@ -12,7 +12,8 @@
 /* A camp disc remembered after its creeps went, as g_save.c stores it (#1197): the one marker the units cannot
  * rebuild. Explicit 4-byte fields, no padding. */
 typedef struct {
-    vec2_t spot;       /* the camp's centre, world units */
+    uint32_t camp;     /* its name, edict_t.creep_camp: a Hero revived in it brings the disc back to life */
+    vec2_t spot;       /* the camp's place, edict_t.camp_spot, world units */
     float scale;       /* MinimapMiddleCampScale for a middle camp, else 1 */
     color32_t tint;    /* the camp's difficulty colour */
     uint32_t remember; /* bit p: player p has not seen the spot since the creeps went */

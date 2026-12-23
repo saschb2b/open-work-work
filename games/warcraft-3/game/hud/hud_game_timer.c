@@ -4,13 +4,14 @@
  *
  * Each player's own choice, on until they turn it off: the Options row's cl_game_timer, which the client tells the
  * game as "userinfo cl_game_timer <0|1>" before begin and at each change (CVAR_USERINFO), or "/time" typed into chat,
- * which flips it for this game. The console carries one text frame for a player who has it on, and
+ * which flips it for this game. The console of each machine that has it on carries one text frame, and
  * the player's UI_PLAYERSTAT_GAME_CLOCK holds the elapsed seconds, so the layout is written once and the snapshots
  * move the value. The seconds are the simulation frames run (level.framenum, which the save keeps): they follow the
  * game speed, stand still while the game is paused and come back with a loaded game.
  */
 #include "hud_local.h"
 #include "hud_window_state.h"
+#include "mine_workers.h"
 #include "player/ally_plans.h"
 #include "player/quick_cast.h"
 #include "player/selection_prefs.h"
@@ -18,32 +19,26 @@
 #define GAME_TIMER_CVAR "cl_game_timer" // the client's Options checkbox (common/options_controls.h) the timer follows
 #define GAME_TIMER_HEIGHT 0.012f // FDF units; one line of the resource bar's font, right under the clock's listener
 
-static uint32_t game_timer_clients; /* bit per game.clients index: the player shows the timer. A preference, never
-                                     * saved: the client sends it again before each begin */
+static uint32_t game_timer_machines; /* the machines (G_ClientViewBit) that show the timer. A preference, never saved:
+                                      * the client sends it again before each begin. By player, a co-op guest's choice
+                                      * put the timer on the host's screen too or took it away (#3303) */
 
-_Static_assert(MAX_CLIENTS <= 32, "game_timer_clients holds one bit per client");
-
-static bool UI_GameTimerOn(gameClient_t const *client) {
-    return client && client >= game.clients && game_timer_clients & (1u << (uint32_t)(client - game.clients));
-}
+static bool UI_GameTimerOn(gameClient_t const *client) { return client && game_timer_machines & G_ClientViewBit(client); }
 
 /* The console is written again on the next resource-bar refresh (G_RefreshResourceBar), with or without the timer. */
 static void UI_SetGameTimer(edict_t *ent, bool on) {
-    uint32_t const bit = 1u << (uint32_t)(ent->client - game.clients);
-    if (!!(game_timer_clients & bit) == on) return;
-    game_timer_clients ^= bit;
+    if (UI_GameTimerOn(ent->client) == on) return;
+    game_timer_machines ^= G_ClientViewBit(ent->client);
     ent->client->resourcebar.gold = -1;
 }
 
-/* "userinfo <cvar> <value>": a preference of the player's own the client sends (CVAR_USERINFO). */
+/* "userinfo <cvar> <value>": a preference of the player's own the client sends (CVAR_USERINFO). Each is kept by the
+ * machine that sent it, as two machines may play one player (core/machine.h). */
 void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     if (!ent || !ent->client || argc < 3) return;
     if (!strcmp(argv[1], GAME_TIMER_CVAR)) UI_SetGameTimer(ent, atoi(argv[2]) != 0);
-    else if (!strcmp(argv[1], "cl_subtitles")) {
-        uint32_t const player = ent->client->ps.number;
-        if (player >= MAX_CLIENTS) return;
-        hud.subtitles[player].hidden = !atoi(argv[2]);
-    } else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
+    else if (!strcmp(argv[1], "cl_subtitles")) UI_HideSubtitles(ent->client, !atoi(argv[2])); /* hud_cinematic.c */
+    else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
     else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
     else if (!strcmp(argv[1], "cl_selection_limit")) G_SetSelectionLimit(ent, atoi(argv[2])); /* player/selection_prefs.c */
     else if (!strcmp(argv[1], "cl_box_army")) G_SetBoxArmy(ent, atoi(argv[2]) != 0);
@@ -59,11 +54,14 @@ bool UI_ChatGameTimer(edict_t *ent, cstring_t text) {
     return true;
 }
 
-/* Each frame: the elapsed seconds for every player who shows the timer, 0 (no snapshot traffic) for the rest. */
+/* Each frame: the elapsed seconds for every player with a machine that shows the timer, 0 (no snapshot traffic) for the
+ * rest. */
 void UI_UpdateGameTimers(void) {
     uint32_t const seconds = (uint32_t)((uint64_t)level.framenum * FRAMETIME / 1000);
-    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS))
-        game.clients[i].ps.stats[UI_PLAYERSTAT_GAME_CLOCK] = game_timer_clients & (1u << i) ? seconds : 0;
+    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+        bool const shown = game_timer_machines & G_ClientSelectionMask(&game.clients[i]);
+        game.clients[i].ps.stats[UI_PLAYERSTAT_GAME_CLOCK] = shown ? seconds : 0;
+    }
 }
 
 /* The h:mm:ss text, centred under the clock in the resource bar's font and shadow, where the player already looks for

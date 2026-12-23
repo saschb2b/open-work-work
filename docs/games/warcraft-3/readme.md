@@ -131,6 +131,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Click And Box Selection Rules](selection-rules.md)
 - [Selecting Items And Destructables](widget-selection.md)
 - [Team Colors](team-colors.md)
+- [Health Bar Colors](health-bar-colors.md): the bars over units by life or by side, and the set for red-green color blindness
 - [Shift Order Queue](order-queue.md)
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
@@ -146,6 +147,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order, a creep out of the hitter's reach.
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
+- [The army key](army-key.md): one key for the whole army, unbound from the start, and who belongs to it
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, an Interface option after Reforged 2.0
 - [Command card layout: buttons that share a cell](command-card-layout.md)
@@ -169,7 +171,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
-- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home
+- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home;
+  before a closed room the attacker walks to the nearest place and his order ends.
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not

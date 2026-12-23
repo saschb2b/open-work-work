@@ -40,7 +40,7 @@ says what it is about. "Selecting and casting:" is there for that reason.
 1. sliders
 2. pop-ups
 3. checkboxes
-4. groups under a [heading](../components/heading-and-note.md), each with its own checkboxes
+4. groups under a [heading](../components/heading-and-note.md), each in the same order again
 
 Within a kind, what people change most comes first. A setting that needs another one stands right below it, as FSR 1
 Upscaling below Render Scale. A page starts with a slider, a checkbox, a heading or a note, never with a pop-up.
@@ -68,7 +68,7 @@ What a page still had room for on 2026-12-23, counted in checkboxes. A row with 
 
 | Page | Main menu | In a game |
 |---|---|---|
-| Interface | 1 | 2 |
+| Interface | none | 1 |
 | Multiplayer | 5 | 6 |
 | Video | 5 | 7 |
 | Image Quality | none | 1 |
@@ -106,6 +106,7 @@ their own and no cvar row: Game Port and Display in the main menu, Game Speed an
 | Interface | Show during a game: "Denied" over denied units | checkbox | on | `cl_deny_indicator` |
 | Interface | Appearance: Modern HUD | checkbox | off | `ui_hud_mode` |
 | Interface | Appearance: Reforged Player Colors | checkbox | off | `r_player_colors` |
+| Interface | Appearance: Health Bars | pop-up: By life left, By side, Blue and orange | By life left | `r_health_bar_colors` |
 | Interface | Selecting and casting: Select up to 24 units at once | checkbox | on | `cl_selection_limit` |
 | Interface | Selecting and casting: A drag box leaves workers out | checkbox | off | `cl_box_army` |
 | Interface | Selecting and casting: Spell hotkeys cast at the cursor | checkbox | off | `cl_quick_cast` |

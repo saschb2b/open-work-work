@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 16 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 17 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -31,6 +31,7 @@
                              // 14: editorExport_t gained BridgeHold, the Agent panel's Ask before applying; 15:
                              // editorImport_t gained EventScripted, the host's own input told from the user's
                              // 16: editorImport_t gained DeferCommand for a camera pan before a scripted edit
+                             // 17: refExport_t gained HealthBarColor, for the bars over units in a game
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {

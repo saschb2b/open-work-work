@@ -35,11 +35,14 @@ static uint32_t creep_camp_places(uint32_t camp, edict_t const *joins) {
  * gone. camp_slot is the creep's place there: it takes the first free one, a dead creep's too, and who has the first of
  * the living leads. Fix (#2139): once the creep that had begun it was dead, a camp took in nobody any more, and buildings
  * were in none, though a map makes them first and the creeps round one are its camp. A creep removed this frame still
- * counts, as in 1.29.2: maps clear an area and fill it again in one go. Wards and summoned units belong to no camp. */
+ * counts, as in 1.29.2: maps clear an area and fill it again in one go. Wards and summoned units belong to no camp.
+ * camp_spot stays where the creep that began the camp was made, whatever becomes of that one: 1.29.2 draws the camp's
+ * disc there (world/g_minimap_markers.c, #3254). */
 void G_CreepCampJoin(edict_t *creep) {
     float best = G_CreepGuardMisc("CreepCampPathingCellDistance", 26) * W3_PATH_CELL;
     uint32_t camp = 0, places = 0;
     creep->creep_camp = creep->camp_slot = 0;
+    creep->camp_spot = creep->s.origin2;
     if (creep->targtype == TARG_WARD || S_UnitIsSummoned(creep)) return;
     FILTER_EDICTS(leader, leader != creep && G_CreepInCamp(leader)) {
         float const gap = Vector2_distance(&leader->s.origin2, &creep->s.origin2);
@@ -48,6 +51,7 @@ void G_CreepCampJoin(edict_t *creep) {
         uint32_t const taken = creep_camp_places(leader->creep_camp, creep);
         if (taken & ((1u << leader->camp_slot) - 1) || taken == (1u << CREEP_CAMP_PLACES) - 1) continue;
         camp = leader->creep_camp, places = taken, best = gap;
+        creep->camp_spot = leader->camp_spot;
     }
     creep->creep_camp = camp ? camp : creep->serial;
     while (places & (1u << creep->camp_slot)) creep->camp_slot++;

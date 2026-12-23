@@ -159,6 +159,10 @@ new or changed one and `unbind KEY` for a default they took off. `Com_ExecConfig
 file's bindings as the defaults, and `Key_WriteBindings` writes what differs from them. A default changed in a later
 version therefore reaches everyone who did not change that key.
 
+A page that shows or changes bindings asks `client/keys.c`, the menu through `menuImport_t`: `Key_OfCommand` finds the key
+a command is on, the player's own before a default, and `Key_Label` writes a key as a player reads it ("Alt+Q",
+"Num 7"). It answers only for keys the file can hold, so neither `+`, `;` and quotes nor the mouse and pads.
+
 Up to 0.21.0 the file held every binding, so a default outlived the version that shipped it. `Q` opened the Quest Log up
 to 0.17.1 (`bind q "cmd quests"`). A player who came from there still had that line, and a binding goes before the
 command card: no card's Q button could be pressed, and the open log took the keys that followed
@@ -312,6 +316,7 @@ All cvars registered in `Cvar_Init()`:
 | `r_gamma` | `"1"` | CVAR_ARCHIVE | Display gamma over the whole frame, UI included; above 1 brighter (clamped to 0.5..3) |
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
 | `r_player_colors` | `"0"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
+| `r_health_bar_colors` | `"0"` | CVAR_ARCHIVE, CVAR_UI | What the bars over units are coloured by: `0` the life (1.29.2), `1` whose unit it is, `2` the same in blue and orange; each player's own ([health bar colors](../games/warcraft-3/health-bar-colors.md)) |
 | `cl_game_timer` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
 | `cl_quick_cast` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes a targeted spell's hotkey cast at the cursor, for every spell without its own `QuickCast` in CustomKeys.txt; the client reports the cursor with every command hotkey and the game decides ([Quick Cast](../games/warcraft-3/quick-cast.md)) |
 | `cl_selection_limit` | `"24"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | Units one selection and one control group hold, 1 to 64; the game may allow fewer: Warcraft III takes 12 or 24, up to the host's `wc3_selection_limit` ([Selection Limit](../games/warcraft-3/selection-limit.md)) |
