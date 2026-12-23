@@ -120,11 +120,11 @@ Tests: `t_captain_walk.c`, `t_captain_group.c`, `t_captain_home.c`, `t_bot_harve
 
 ## What AMAI does with it
 
-AMAI's retreat job ends a retreat only once `CaptainIsHome` is true and calls `CaptainGoHome` again until then. Ours
-wanted every member within 128 of the home and called an empty group never at home, so AMAI's Human and Undead stayed in
-their first retreat for the rest of the game: over 380 and 220 tries in 20 minutes on Echo Isles. Blizzard's own scripts
-wait for the same answers in `SleepUntilAtGoal`, which has no time limit, and build their next wave with `InitAssault`
-while one may still be out.
+The retreat job of [AMAI](player-ai-amai.md) ends a retreat only once `CaptainIsHome` is true and calls `CaptainGoHome`
+again until then. Ours wanted every member within 128 of the home and called an empty group never at home, so AMAI's
+Human and Undead stayed in their first retreat for the rest of the game: over 380 and 220 tries in 20 minutes on Echo
+Isles. Blizzard's own scripts wait for the same answers in `SleepUntilAtGoal`, which has no time limit, and build their
+next wave with `InitAssault` while one may still be out.
 
 ## Left open
 

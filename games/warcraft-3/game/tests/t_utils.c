@@ -13,6 +13,7 @@
 #include "../skills/s_channel_end.h"
 #include "../skills/s_hit_clock.h"
 #include "../skills/s_move_crowd.h"
+#include "../player/player_machine.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
 #include "../hud/card_order.h"
@@ -347,6 +348,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .natives          = jass_funcs,
         .rawcodes         = jass_rawcodes,
         .GetPlayerByNumber = G_GetLanePlayer,
+        .PlayerHasMachine = G_PlayerHasMachine,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .RuntimeError     = ignore_jass_error,
         .SaveHandle       = G_SaveJassHandle,

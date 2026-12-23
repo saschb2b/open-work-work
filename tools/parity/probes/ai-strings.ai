@@ -1,0 +1,43 @@
+// Imported by ai-strings.j. Each verdict goes to the map script as the gold of an empty slot. It is a number, because a
+// text that an AI script passes on can end 1.29.2.
+function AS_Tell takes integer which, string got, string want returns nothing
+    local integer verdict = 4
+    if got == null then
+        set verdict = 2
+    elseif got == "" then
+        set verdict = 3
+    elseif got == want then
+        set verdict = 1
+    endif
+    call SetPlayerState(Player(11), PLAYER_STATE_RESOURCE_GOLD, 10000 * which + 1000 * verdict + StringLength(got))
+    call Sleep(0.3)
+endfunction
+
+function main takes nothing returns nothing
+    local hashtable kept = InitHashtable()
+    call SetMeleeAI()
+    call Sleep(1)
+    call SaveStr(kept, 1, 2, "kept")
+    call SaveStr(kept, 3, 4, "also kept")
+    call AS_Tell(1, GetPlayerName(Player(1)), "Anna")
+    call AS_Tell(2, "Foot" + "man", "Footman")
+    call AS_Tell(3, SubString("Footman", 0, 4), "Foot")
+    call AS_Tell(4, StringCase("Foot", true), "FOOT")
+    call AS_Tell(5, I2S(1234), "1234")
+    call AS_Tell(6, R2S(1.5), "1.500")
+    call AS_Tell(7, R2SW(1.5, 1, 1), "1.5")
+    call AS_Tell(8, GetPlayerName(Player(3)), "Clara")
+    call AS_Tell(9, GetObjectName('Hpal'), "Paladin")
+    call AS_Tell(10, LoadStr(kept, 1, 2), "kept")
+    call AS_Tell(11, GetLocalizedString("PERCENT_100"), "100%")
+    call AS_Tell(12, SubString("Archmage", 4, 8), "mage")
+    call AS_Tell(13, StringCase("ARCH", false), "arch")
+    call AS_Tell(14, I2S(-56), "-56")
+    call AS_Tell(15, R2S(0.25), "0.250")
+    call AS_Tell(16, R2SW(12.5, 1, 2), "12.50")
+    call AS_Tell(17, GetPlayerName(Player(2)), "Bertram")
+    call AS_Tell(18, GetObjectName('Ulic'), "Lich")
+    call AS_Tell(19, LoadStr(kept, 3, 4), "also kept")
+    call AS_Tell(20, GetLocalizedString("PERCENT_50"), "50%")
+    call Sleep(100)
+endfunction

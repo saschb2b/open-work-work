@@ -342,7 +342,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 198 has units that wait for a transport and units left on closed ground (native 338). */
 /* Browser version 199 saves a computer's home, its next mine and whom its attack captain waits for (native 339). */
 /* Browser version 200 has the step of a unit that turns into its egg and back (native 340). */
-static uint32_t const save_version = 200;
+/* Browser version 201 has what a sleeping script thread has open, down to the middle of an expression (native 341). */
+static uint32_t const save_version = 201;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -620,7 +621,8 @@ static uint32_t const save_version = 200;
  * stays there for good (#3126). */
 /* Version 339 has botCaptain_t's strays, homeward and weak for called, bot_t.home and a computer's next mine (#3389). */
 /* Version 340 has phoenix_t, the step of a unit that turns into its egg and back, for edict_t.phoenix_hatch_ms (#3077). */
-static uint32_t const save_version = 340;
+/* Version 341 has a sleeping script thread's open frames and values in the script machine's snapshot (jthread.inc, #3393). */
+static uint32_t const save_version = 341;
 
 #endif
 

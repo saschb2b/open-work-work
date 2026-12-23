@@ -147,9 +147,9 @@ a second turn. A speed change rescales just the outstanding portion of each wait
 Use the expiry or turn position (`level.timer_at`) as the start time. Convert the request at timer
 precision first because the literal 0.1 can parse as 100.0000076 ms. A resumed wait normally crosses
 its deadline, giving 11 turns for 1.0 s. The turn accepting a dialog includes the caller's pending
-one-turn wait. `PolledWait` in `Blizzard.j` checks a game timer between sleeps. The VM saves remaining
-game milliseconds as before. On load the call immediately preceding the saved program counter identifies
-a script wait. A sound wait or AI `Sleep` keeps using game time.
+one-turn wait. `PolledWait` in `Blizzard.j` checks a game timer between sleeps. A save has each thread's
+remaining game milliseconds and whether it waits on the script clock. A sound wait or AI `Sleep` keeps
+using game time.
 
 The probe `tools/parity/probes/jass-sleep-phases.j` registers actions for three timed events and
 starts each group of sleeps together. These are elapsed seconds in 1.29.2, read from a reference timer.
@@ -195,6 +195,27 @@ run-to-run variation ([#1946](https://github.com/saschb2b/open-work-work/issues/
   `floor(d / 0.1) + 1` turns, e.g. 11 turns for `1.0 s` = `1.10 / 0.88 / 0.66 s`) and `ceil(msec)`
   for non-resumed waits from timers and queued frame events (`api_trigger.h`, fixing earlier integer
   truncation on sub-millisecond and speed-scaled event waits).
+
+### A sleep inside an expression
+
+In 1.29.2 a statement waits for a function that sleeps wherever it calls it: `set x = f()`, `local integer y = f()`,
+`return f()`, `if a and f()`, `elseif f()`, `exitwhen f()`, `f()` as an index, as an argument or in the middle of a sum.
+After the sleep it goes on with the right value. What stood to the left of the call was read before it and is kept.
+`tools/parity/probes/sleep-in-expression.j` has sixteen such threads, and ours writes the same 58 rows in the same
+order ([#3393](https://github.com/saschb2b/open-work-work/issues/3393)). Only the first 0.3 s wait was a turn longer in
+that run of 1.29.2, which depends on where it starts, as above.
+
+A function that a native calls back is another matter: for a group's unit or a force's player, as a condition or as a
+filter. 1.29.2 cuts it off at its sleep and never wakes it, neither the native nor the thread behind it waits, and a
+condition that sleeps counts as false.
+
+A thread here had frames only for the functions that a `call` or a plain `if f()` had started. Every other expression
+ran to its end on another stack that could not wait, so a sleep in it dropped the rest of the function and of all its
+callers without a word. [AMAI](player-ai-amai.md), a computer the community wrote, builds, trains and expands through
+such calls and stood still at the first one. Now a thread has one stack of frames for statements and expressions alike
+(`jexec.inc`), a sleep only stops stepping it (`jass_resumecoroutine`, `jthread.inc`), and a save has the frames and the
+values that wait on them. Such a thread also skips World Editor's `debug` lines in a function that an expression calls.
+They ran there.
 
 ### Sleep order measured in 1.29.2
 
@@ -272,6 +293,8 @@ callback earlier in the same frame.
 sleeps, `PolledWait`, and non-timer event wait rounding across Fast, Normal and Slow speeds.
 `wc3_jass_sleep_order.*` checks two consecutive ties, `TriggerExecute`, `TriggerExecuteWait`, synchronous
 events from resumed threads, and an independent longer wait.
+`wc3_jass_sleep_in_expression.*` checks a sleep in every place an expression can stand, in calls inside calls, in
+conditions and callbacks, with the values already worked out kept over it, also through a save and load in the middle.
 `wc3_jass_wake_clock.*` covers the speed sweep, in-flight speed changes, dispatch ties, explicit pause,
 menu ownership and restoring a sound wait alongside a script wait. `wc3_jass_dialog_clock.*` covers
 different ages, hold lengths, button order, a cancelled opening and two connected players.

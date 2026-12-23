@@ -90,12 +90,12 @@ Tests: `t_ai_released_units.c`, `t_ai_setproduce.c` (the build order) and `t_com
 
 ## What AMAI does with them
 
-AMAI is a stronger computer that players put into their maps. Its scripts call these two natives about 110 times, on
-units of every kind. `CreatePathingUnitFull` in its `common.ai` makes a worker, hides and releases it and sends it to a
-Gold Mine, a shop or a camp to learn whether and how fast the place can be reached. Ours sent these workers to the
-trees at the next harvest pass, so AMAI had no place to expand to: on Echo Isles its two computers logged "Expansions
-not evaluated yet" 407 times in 20 minutes, against 18 times since. It takes units over the same way to heal at a
-Fountain, buy items, harass, send wounded units home and call Militia.
+[AMAI](player-ai-amai.md) is a stronger computer that players put into their maps. Its scripts call these two natives
+about 110 times, on units of every kind. `CreatePathingUnitFull` in its `common.ai` makes a worker, hides and releases
+it and sends it to a Gold Mine, a shop or a camp to learn whether and how fast the place can be reached. Ours sent these
+workers to the trees at the next harvest pass, so AMAI had no place to expand to: on Echo Isles its two computers logged
+"Expansions not evaluated yet" 407 times in 20 minutes, against 18 times since. It takes units over the same way to heal
+at a Fountain, buy items, harass, send wounded units home and call Militia.
 
 ## Left open
 
