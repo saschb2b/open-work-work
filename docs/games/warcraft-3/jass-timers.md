@@ -211,11 +211,11 @@ condition that sleeps counts as false.
 
 A thread here had frames only for the functions that a `call` or a plain `if f()` had started. Every other expression
 ran to its end on another stack that could not wait, so a sleep in it dropped the rest of the function and of all its
-callers without a word. AMAI, a computer the community wrote, builds, trains and expands through such calls and stood
-still at the first one. Now a thread has one stack of frames for statements and expressions alike (`jexec.inc`), a
-sleep only stops stepping it (`jass_resumecoroutine`, `jthread.inc`), and a save has the frames and the values that
-wait on them. Such a thread also skips World Editor's `debug` lines in a function that an expression calls. They ran
-there.
+callers without a word. [AMAI](player-ai-amai.md), a computer the community wrote, builds, trains and expands through
+such calls and stood still at the first one. Now a thread has one stack of frames for statements and expressions alike
+(`jexec.inc`), a sleep only stops stepping it (`jass_resumecoroutine`, `jthread.inc`), and a save has the frames and the
+values that wait on them. Such a thread also skips World Editor's `debug` lines in a function that an expression calls.
+They ran there.
 
 ### Sleep order measured in 1.29.2
 
