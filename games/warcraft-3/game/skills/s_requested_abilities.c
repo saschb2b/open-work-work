@@ -52,6 +52,7 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                   S_SpellResistantDuration(spell->code, level, st.entity));
     S_DisableSource(status, caster, spell->code);
+    G_StunBegins(st.entity, NULL); /* Sleep's event names no unit (#3368) */
 }
 
 /* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */

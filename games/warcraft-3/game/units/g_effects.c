@@ -620,12 +620,14 @@ static cstring_t G_AbilityEffectAttach(uint32_t ability_id, wc3EffectType_t type
     return name || type != WC3_EFFECT_TARGET ? name : G_AbilityEffectAttach(ability_id, WC3_EFFECT_EFFECT, index);
 }
 
-/* attach_point is for art whose data names no point. Fix (#3134): callers that gave none, such as aura rings and most
- * one-shots, had their art at the unit's own origin whatever the data said. */
+/* attach_point is for art whose data names no point; with NULL the art takes the model's first one, as in 1.29.2. Fix
+ * (#3134): callers that gave none, such as aura rings and most one-shots, had their art at the unit's own origin
+ * whatever the data said. */
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index,
                                    edict_t *target, cstring_t attach_point, bool temporary) {
-    cstring_t const authored = G_AbilityEffectAttach(ability_id, type, index);
-    return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, authored ? authored : attach_point, temporary);
+    cstring_t point = G_AbilityEffectAttach(ability_id, type, index);
+    if (!point) point = attach_point ? attach_point : "";
+    return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, point, temporary);
 }
 
 /* A buff's Specialart is the one-shot on a unit its holder hurts: 1.29.2's Immolation (BEim) and Cloak of Flames
@@ -639,7 +641,7 @@ edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
 void unit_status_enabletargetart(edict_t *ent, heroabilitystatus_t *status, cstring_t attach_point) {
     if (!ent || !status || !status->level) return;
     status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
-    G_SpawnStatusEffectTarget(status->code, ent, attach_point ? attach_point : "origin");
+    G_SpawnStatusEffectTarget(status->code, ent, attach_point);
 }
 
 /* Persistent buff/status visuals are presentation entities owned by the

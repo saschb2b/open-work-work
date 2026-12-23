@@ -345,7 +345,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 201 has what a sleeping script thread has open, down to the middle of an expression (native 341). */
 /* Browser version 202 has a mark before a clip's request that says how its variants are drawn (native 342). */
 /* Browser version 203 has each creep camp's place and the machines a message is not for (native 343). */
-static uint32_t const save_version = 203;
+/* Browser version 204 has the order that a stunned unit goes on with afterwards (native 344). */
+static uint32_t const save_version = 204;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -627,7 +628,8 @@ static uint32_t const save_version = 203;
 /* Version 342 has a mark before edict_t.animation_request that says how a clip's variants are drawn (clipDraw_t, #3228). */
 /* Version 343 has edict_t.camp_spot, a creep camp's place, and campMemory_t.camp, a remembered camp's name (#3254), and
  * messageLine_t.hidden, the machines of a player that do not show a message (#3303). */
-static uint32_t const save_version = 343;
+/* Version 344 adds heldOrder_t.own: the order a stunned unit goes on with, whose event comes again (#3368). */
+static uint32_t const save_version = 344;
 
 #endif
 

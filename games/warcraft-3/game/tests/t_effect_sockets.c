@@ -89,7 +89,7 @@ TEST(wc3_effect_sockets, the_data_parts_its_words_with_commas) {
         { "hand, left", "Hand Left" },
         { "sprite,first", "Sprite First" },
         { "nosuch", "Origin" },
-        { "", NULL },
+        { "", "*" }, /* the model's first point (#3368); the art stood at the unit's own place */
         { NULL, NULL },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases))
@@ -102,6 +102,7 @@ TEST(wc3_effect_sockets, the_unit_type_adds_its_link_words) {
     edict_t *unit = eso_unit(), *art;
     unit->data.UnitProfile = &demon;
     eso_expect(G_SpawnModelEffect(ESO_PULSE, NULL, unit, "hand,left", false), "Hand Left Alternate");
+    eso_expect(G_SpawnModelEffect(ESO_PULSE, NULL, unit, "", false), "*");
     art = G_SpawnModelEffect(ESO_PULSE, NULL, unit, NULL, false);
     G_HangEffect(art, "chest", SOCKET_SCRIPT);
     eso_expect(art, "Chest Alternate");
@@ -116,8 +117,43 @@ TEST(wc3_effect_sockets, the_datas_point_goes_before_the_callers) {
     eso_expect(G_SpawnAbilityEffectTarget(ESO_CODE, WC3_EFFECT_TARGET, 0, unit, "chest", true), "Hand Right");
     eso_expect(G_SpawnAbilityEffectTarget(ESO_CODE, WC3_EFFECT_CASTER, 0, unit, NULL, true), "Overhead");
     eso_expect(G_SpawnAbilityEffectTarget(ESO_CODE, WC3_EFFECT_SPECIAL, 0, unit, "chest", true), "Chest");
-    eso_expect(G_SpawnAbilityEffectTarget(ESO_CODE, WC3_EFFECT_SPECIAL, 0, unit, NULL, true), NULL);
+    eso_expect(G_SpawnAbilityEffectTarget(ESO_CODE, WC3_EFFECT_SPECIAL, 0, unit, NULL, true), "*");
     G_TestPopAbilityConfig();
+}
+
+/* A net's Beng names no point: 1.29.2 has it on the first one of the model, a Footman's left foot (#3368). */
+TEST(wc3_effect_sockets, a_buff_whose_data_names_no_point_takes_the_first_one) {
+    edict_t *unit = eso_unit();
+    T_ASSERT(G_TestPushAbilityConfig("[Beso]\nTargetart=" ESO_PULSE "\n"));
+    unit_addtimedstatus(unit, "Beso", 1, 10.0f);
+    uint32_t arts = 0;
+    FILTER_EDICTS(art, art->inuse && art->status_effect_code == ESO_CODE) {
+        eso_expect(art, "*");
+        T_EQ(art->s.hover_value, unit->s.number + 1);
+        arts++;
+    }
+    T_EQ(arts, 1);
+    G_TestPopAbilityConfig();
+}
+
+/* Its art names no point either, but the well's mana gives the water its height: on a point it would lie at that one's. */
+TEST(wc3_effect_sockets, the_water_of_a_moon_well_hangs_on_no_point) {
+    static UnitAbilities_t const abilities = { .abilList = "Ambt" };
+    slkTestData_t *rows = parse_slk_string("ID;PWXL;N;E\nB;X4;Y2;D0\n"
+        "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"DataD1\"\n"
+        "C;Y2;X1;K\"Ambt\"\nC;X2;K\"Ambt\"\nC;X3;K1\nC;X4;K40\nE\n"), *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *well = eso_unit(), *water;
+    T_ASSERT(G_TestPushAbilityConfig("[Ambt]\nEffectart=" ESO_PULSE "\n"));
+    well->data.UnitAbilities = &abilities;
+    well->mana.value = 50, well->mana.max_value = 100;
+    S_RunAbilityUpdates(well);
+    water = eso_art();
+    eso_expect(water, NULL);
+    if (water) T_FEQ(water->s.origin.z, well->s.origin.z + 20, 0.001f);
+    G_TestPopAbilityConfig();
+    reset_entities();
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
 }
 
 /* Bloodlust has one glow for each hand. 1.29.2 leaves out the glow of a hand the model lacks, where a single art takes

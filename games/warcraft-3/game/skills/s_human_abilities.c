@@ -642,7 +642,8 @@ static void aerial_shackles_execute(edict_t *caster, spellTarget_t st, abilityit
     }
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
     thinker->think = human_ability_think;
-    human_ability_think(thinker);
+    G_StunBegins(st.entity, NULL); /* before its first damage, and it names no unit (#3368); a trigger may end the channel */
+    if (S_SpellChannelActive(thinker)) human_ability_think(thinker);
 }
 
 /* Take the caster's marker off with its channel, unless a replacing cast of the same caster still channels: the

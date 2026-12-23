@@ -161,11 +161,11 @@ static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell
     cost = MAX(0.0f, S_SpellUnitCost(caster, spell->code, level));
     buff = S_SpellBuffId(spell->code, level);
     if (life <= 0.0f && mana <= 0.0f) return;
-    /* Caster and overhead art are different authored fields. Spawn them once
+    /* Caster and special art are different authored fields. Spawn them once
      * per cast, not once per recipient. The transient effect owner handles
      * model Birth/Death presentation and cleanup. */
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, "origin", true);
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, "overhead", true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, NULL, true);
     G_PlayAbilityEffectSound(spell->code, &caster->s.origin2);
     FILTER_EDICTS(target, undead_replenish_eligible(caster, target, spell->code, parts) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
@@ -788,6 +788,7 @@ static void possession_two_execute(edict_t *caster, spellTarget_t st, abilityite
     G_SetUnitFlag(thinker, UNIT_FLAG_INVULNERABLE, G_UnitHasFlag(st.entity, UNIT_FLAG_INVULNERABLE));
     thinker->think = possession_two_think;
     if (invuln > 0.0f) G_SetUnitFlag(st.entity, UNIT_FLAG_INVULNERABLE, true);
+    G_StunBegins(st.entity, caster);
 }
 
 bool S_PossessionSpellImmune(edict_t const *unit) {

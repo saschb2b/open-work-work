@@ -21,7 +21,7 @@ void SP_monster_tree(edict_t *self);
  * Ensnare's stock Melee Attack Range, 128. The rest as far as these tests read it: a worker's abilities, Defend, a
  * Hero's inventory, Call to Arms, Bear Form, Avatar and Blink. */
 static char const bo_slk[] =
-    "ID;PWXL;N;E\nB;X13;Y13;D0\n"
+    "ID;PWXL;N;E\nB;X13;Y15;D0\n"
     "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Dur1\"\n"
     "C;X7;K\"HeroDur1\"\nC;X8;K\"BuffID1\"\nC;X9;K\"DataA1\"\nC;X10;K\"DataB1\"\nC;X11;K\"DataC1\"\nC;X12;K\"DataD1\"\n"
     "C;X13;K\"UnitID1\"\n"
@@ -40,7 +40,11 @@ static char const bo_slk[] =
     "C;Y10;X1;K\"Amil\"\nC;X2;K\"Amil\"\nC;X3;K1\nC;X6;K45\nC;X9;K\"hpea\"\nC;X10;K\"hmil\"\n"
     "C;Y11;X1;K\"Abrf\"\nC;X2;K\"Abrf\"\nC;X3;K1\nC;X6;K1.45\nC;X9;K\"edoc\"\nC;X13;K\"edcm\"\n"
     "C;Y12;X1;K\"AHav\"\nC;X2;K\"AHav\"\nC;X3;K1\nC;X6;K60\nC;X7;K60\nC;X8;K\"BHav\"\nC;X9;K5\nC;X10;K500\nC;X11;K20\n"
-    "C;Y13;X1;K\"AEbl\"\nC;X2;K\"AEbl\"\nC;X3;K1\nC;X6;K0.33\nC;X9;K1000\nC;X10;K200\nE\n";
+    "C;Y13;X1;K\"AEbl\"\nC;X2;K\"AEbl\"\nC;X3;K1\nC;X6;K0.33\nC;X9;K1000\nC;X10;K200\n"
+    "C;Y14;X1;K\"AUsl\"\nC;X2;K\"AUsl\"\nC;X3;K1\nC;X4;K\"ground,air,enemy\"\nC;X5;K800\nC;X6;K3\nC;X7;K3\n"
+    "C;X8;K\"BUsl,BUsp,Bust\"\n"
+    "C;Y15;X1;K\"Amls\"\nC;X2;K\"Amls\"\nC;X3;K1\nC;X4;K\"ground,air,enemy\"\nC;X5;K550\nC;X6;K3\nC;X7;K3\n"
+    "C;X8;K\"Bmlc,Bmlt\"\nC;X9;K10\nE\n";
 
 static testSeq_t const bo_seqs[] = {
     { "Stand", 0, 500 },

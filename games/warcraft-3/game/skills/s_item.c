@@ -1021,6 +1021,7 @@ BZ_ABILITY_PROC(CAbilityItemSanctuary) {
         if (target->health.value >= target->health.max_value)
             unit_expirestatus(target, status);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+        G_StunBegins(target, ent);
         return true;
     }
     return CAbilitySimpleSpell(ent, msg, call);

@@ -24,6 +24,11 @@ Measured for [#3133](https://github.com/saschb2b/open-work-work/issues/3133),
   `hand nosuch` on a Footman the right hand, its first.
 - **No such point.** A unit shows nothing. A building shows the art on the first point of its model, which is mostly
   `Overhead Ref`.
+- **No point in the data.** The art hangs on the first point of the model, whichever that is. 119 `Targetart`, 52
+  `Casterart` and 73 `Specialart` sections of the stock data name none, among them a net on the ground (`Beng`), Holy
+  Light's and Dispel Magic's glow and Slow. A Footman and a Peasant wear them on their left foot, `Foot Left Ref`, a
+  Knight, a Grunt and a Paladin on their `Origin Ref`. Seen in pictures of a net
+  ([#3368](https://github.com/saschb2b/open-work-work/issues/3368)).
 - **Several arts of one buff** (`Targetattachcount`, Bloodlust's two hands) each need a point with exactly their words, by
   the program. The pictures have no unit without both hands: a Frost Wyrm and a Wisp have them too.
 - **Items and destructables** show nothing, whatever points their models have. The script still gets its effect.
@@ -37,9 +42,9 @@ Measured for [#3133](https://github.com/saschb2b/open-work-work/issues/3133),
 ## How it works here
 
 `G_HangEffect` (`units/effect_socket.c`) reads the name and writes the words as the models spell them, `Hand Left`. A `?`
-stands for a script's unknown word and a `=` in front for one of several arts. The snapshot carries them with
-`EF_NAMED_ATTACHMENT`: the unit's number in `hover_value`, the words in `name`. Both sides share the table in
-`common/attach_words.h`.
+stands for a script's unknown word, a `=` in front for one of several arts, and a `*` alone for art whose data names no
+point. The snapshot carries them with `EF_NAMED_ATTACHMENT`: the unit's number in `hover_value`, the words in `name`.
+Both sides share the table in `common/attach_words.h`.
 
 The game's renderer ranks the points of the unit's model (`MDLX_FindSocket`, `renderer/r_socket.c`), and
 `R_HideUnplacedArt` leaves out art without a point before anything is drawn. Where the unit is not in the scene, the
@@ -50,8 +55,8 @@ art stands on its own origin, with `overhead` at the unit's radius x 2.5.
 The snapshot leaves the art out with a hidden or removed unit (`G_EffectInSnapshot`, `world/g_effect_sight.c`).
 
 `G_SpawnAbilityEffectTarget` takes the point from the data (`Targetattach`, `Casterattach`, `Specialattach`,
-`Effectattach`) and the caller's only where the data names none. Most callers named none, and their art stood on the
-unit's own origin whatever the data said.
+`Effectattach`) and the caller's only where the data names none. Most callers name none, and their art takes the model's
+first point then. It stood on the unit's own origin, first whatever the data said and then where the data said nothing.
 
 A save has the model and the words of each effect as texts ([version 336](save-load.md)), because their numbers belong to
 the running map and a load makes new ones.
@@ -61,6 +66,10 @@ Tests: `t_effect_sockets.c`, `t_effect_overhead_attach.c`, `tests/test_renderer_
 
 ## Not measured
 
-- Art whose data names no point, such as a Moon Well's water. By its program 1.29.2 puts it on the first point of the
-  model; here it stays on the unit's own origin and its Death stays where it began.
+- Art whose data names no point on a model without any. Here it stands on the unit's own origin.
+- A Moon Well's water, whose art names no point either. The game moves its height by hand and leaves it on the unit's own
+  origin. The well's first point, `Birth Link`, is 1 beside that.
 - A point whose visibility track fades instead of switching.
+- The shape of a net. 1.29.2's is narrower at the ground, to 0.72 to 0.86 of ours, and wider at the top. The bone of the
+  net's hem has `DontInheritScaling`, which the renderer reads and does not follow (`renderer/mdx/r_mdx_anim.c`), and its
+  parent enlarges the net for middle and large units.
