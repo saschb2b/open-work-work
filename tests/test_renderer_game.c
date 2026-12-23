@@ -1003,7 +1003,7 @@ TEST(renderer_model, production_spn_dispatch_retains_spawn_after_parent_update) 
     R_UpdateEntityPresentation(&parent);
     T_EQ(test_spn_render_count, 1);
     T_EQ(test_spn_render_entity.model, child_model);
-    T_EQ(test_spn_render_entity.team, 2);
+    T_EQ(test_spn_render_entity.team, TEAM_NONE); /* 1.29.2 gives a spawned piece no owner */
     T_ASSERT(test_spn_render_entity.number > MAX_GAME_ENTITIES);
     T_FEQ(test_spn_render_transform.v[12], 11.0f, 0.001f);
     T_FEQ(test_spn_render_transform.v[13], 22.0f, 0.001f);

@@ -5,6 +5,7 @@
 #include "games/warcraft-3/common/wc3_coords.h"
 #include "games/warcraft-3/common/effect_rotation.h"
 #include "r_lightning.h"
+#include "r_model_file.h"
 #include "r_peer_cursor.h"
 #include "r_socket.h"
 #include "r_ubersplat.h"
@@ -15,7 +16,6 @@
 #include "games/warcraft-3/common/player_colors.h"
 #include "games/warcraft-3/common/selection_circle.h"
 #include "common/map_load_debug.h"
-#include <ctype.h>
 #include <limits.h>
 #include <math.h>
 
@@ -320,7 +320,7 @@ static bool event_warning_overflow_logged;
 #define WC3_EVENT_SPAWN_MAX 128 // effects; bounds renderer-owned SPN children without heap growth
 typedef struct {
     model_t *model; model_t const *source_model; uintptr_t source_instance_id; mat4_t transform;
-    uint32_t team, flags, start_time, frame, serial, depth;
+    uint32_t flags, start_time, frame, serial, depth;
     uint32_t event_frame, event_render_time;
     float scale; bool active, event_valid, entity_camera;
 } wc3EventSpawn_t;
@@ -602,21 +602,6 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
         child.flags |= RF_NO_SHADOW | RF_NO_FOGOFWAR;
         MDX_RenderModel(&child, model->mdx, &attachments[i].transform);
     }
-}
-
-static bool R_W3PathHasExtension(cstring_t path, cstring_t extension) {
-    size_t pathLen;
-    size_t extLen;
-
-    if (!path || !extension) {
-        return false;
-    }
-    pathLen = strlen(path);
-    extLen = strlen(extension);
-    if (pathLen < extLen) {
-        return false;
-    }
-    return !strcasecmp(path + pathLen - extLen, extension);
 }
 
 static void R_W3ReleaseSpawnModels(void) {
@@ -2147,55 +2132,19 @@ vec2_t R_WorldSize(void) {
 
 model_t *R_LoadModel(cstring_t modelFilename) {
     void *buffer = NULL;
-    int fileSize = ri.FS_ReadFile(modelFilename, &buffer);
+    int const fileSize = R_W3ReadModelFile(modelFilename, &buffer);
     model_t *model = NULL;
 
-    /* WC3 data files reference models with any extension (.MDL, .MDX, variant
-     * digits, etc.).  Strip to the stem via the last dot, optionally remove a
-     * trailing digit (WC3 convention: HeroArcher1.mdl → HeroArcher.mdx), then
-     * retry with .mdx.  Using strrchr avoids the strcasestr case-sensitivity
-     * issue and handles extensions of any length. */
-    if (fileSize < 0) {
-        PATHSTR tempFileName = { 0 };
-        cstring_t dot = strrchr(modelFilename, '.');
-        cstring_t stem_end = dot ? dot : modelFilename + strlen(modelFilename);
-        size_t stemLen;
-
-        if (stem_end > modelFilename && isdigit((unsigned char)*(stem_end - 1))) {
-            stem_end--;
-        }
-        stemLen = (size_t)(stem_end - modelFilename);
-        if (stemLen > sizeof(tempFileName) - 5) {
-            stemLen = sizeof(tempFileName) - 5;
-        }
-        memcpy(tempFileName, modelFilename, stemLen);
-        memcpy(tempFileName + stemLen, ".mdx", 5);
-        fileSize = ri.FS_ReadFile(tempFileName, &buffer);
-    }
-    if (fileSize < 0 || !buffer) {
-        return NULL;
-    }
-    if (*(uint32_t *)buffer == ID_MDLX) {
+    if (fileSize < 0 || !buffer) return NULL;
+    if (R_W3IsMdx(buffer, fileSize)) {
         mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize);
         if (mdx) {
             model = ri.MemAlloc(sizeof(model_t));
             model->mdx = mdx;
             model->modeltype = ID_MDLX;
         }
-    } else if (R_W3PathHasExtension(modelFilename, ".mdl")) {
-        /* Same case-insensitive issue: use stem length, not strstr. */
-        PATHSTR tempFileName = { 0 };
-        size_t stemLen = strlen(modelFilename) - 4;
-
-        if (stemLen > sizeof(tempFileName) - 5) {
-            stemLen = sizeof(tempFileName) - 5;
-        }
-        memcpy(tempFileName, modelFilename, stemLen);
-        memcpy(tempFileName + stemLen, ".mdx", 5);
-        ri.FS_FreeFile(buffer);
-        return R_LoadModel(tempFileName);
     } else {
-        fprintf(stderr, "Unknown model format %.4s in file %s\n", (string_t)buffer, modelFilename);
+        fprintf(stderr, "Unknown model format %.*s in file %s\n", MIN(fileSize, 4), (cstring_t)buffer, modelFilename);
     }
     ri.FS_FreeFile(buffer);
     return model;
@@ -2342,7 +2291,7 @@ static bool R_W3RenderEventSpawn(wc3EventSpawn_t *spawn, uint32_t slot) {
     child.number = MAX_GAME_ENTITIES + slot + 1;
     child.generation = spawn->serial;
     child.instance_id = spawn->source_instance_id;
-    child.team = spawn->team;
+    child.team = TEAM_NONE; /* 1.29.2 hands the piece no owner; it wore the player's colour here */
     child.flags = spawn->flags | RF_NO_SHADOW;
     child.scale = spawn->scale;
     child.frame = frame;
@@ -2408,7 +2357,7 @@ static void R_W3EmitSpawnEvent(wc3EventParams_t const *params) {
     slot = (uint32_t)(spawn - event_spawns);
     seq = child_model->mdx->sequences;
     *spawn = (wc3EventSpawn_t){
-        .model = child_model, .team = params->entity->team,
+        .model = child_model,
         .source_model = params->source_model,
         .source_instance_id = params->source_instance_id,
         .entity_camera = params->entity_camera,

@@ -28,6 +28,7 @@
 #include "../ai/bot_spawn_guard.h"
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
+#include "../core/g_model.h"
 #include "../units/creep_camp.h"
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
@@ -2973,10 +2974,9 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
     S_ArrowCastSwing(self);
     if (!self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     unit_setmove(self, move);
-    /* #2309: a repeat shot can select the same sequence before it ends.
-     * Its old frame would enter recovery before the new damage point. */
-    if (attack_animation_can_finish(self))
-        self->s.frame = self->animation->interval[0];
+    /* Each swing draws one of the attack clips (#3228). It starts at its first frame, also a repeat shot's that comes before
+     * the last one's clip ends (#2309): the old frame would enter recovery before the new damage point. */
+    if (attack_animation_can_finish(self)) G_RestartClip(self);
     self->wait = dmgpt;
     self->unit_state->attack_hit_time = G_Time() + hit_ms;
     /* A zero damage point is due now. Zero wait means already dealt to unit_runwait, so custom

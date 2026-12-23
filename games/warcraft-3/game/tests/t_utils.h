@@ -67,6 +67,7 @@ typedef struct {
     cstring_t name;
     uint32_t start, end;
     bool once; /* plays a single time, as an attack does; a stand loops */
+    float rarity; /* a step up halves the chance among the numbered variants */
 } testSeq_t;
 uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint32_t count);
 slkTestData_t *parse_slk_string(char const *slk_text);

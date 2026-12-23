@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 342 (browser 202) has a mark before `edict_t.animation_request` where a script asked for the rarest, the likeliest
+or the first of a clip's [numbered variants](unit-animation-properties.md#numbered-variants) (#3228), and the saved frame
+tells which variant plays. Regression: `wc3_clip_variants.a_save_keeps_the_variant_that_plays_and_the_draw`.
+
 Version 341 (browser 201) carries JSVM snapshot version 22, which has all that a sleeping script thread has open: its
 functions, blocks, loops and branches, and the calls, assignments and `and`/`or` in whose middle it
 [sleeps](jass-timers.md#a-sleep-inside-an-expression), each with the values read so far (#3393). It also says whether a
