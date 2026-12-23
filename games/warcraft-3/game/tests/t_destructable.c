@@ -407,6 +407,10 @@ TEST(wc3_destructable, hidden_nonsolid_placement_is_not_targetable) {
 }
 
 TEST(wc3_destructable, generated_script_reuses_and_activates_hidden_placement) {
+    /* The type needs a row: CreateDestructable makes none without one (#3054). */
+    slkTestData_t *rows = parse_slk_string("ID;PWXL;N;E\nC;Y1;X1;K\"ID\"\nC;Y1;X2;K\"file\"\n"
+                                           "C;Y2;X1;K\"B00X\"\nC;Y2;X2;K\"Test\"\nE\n");
+    slkTestData_t *const old = G_SetSLKRows("DestructableData", rows);
     doodad_t placement = { .flags = 0, .treeLife = 100, .unitID = 77 };
     edict_t *dest, *created;
     uint32_t count;
@@ -428,6 +432,8 @@ TEST(wc3_destructable, generated_script_reuses_and_activates_hidden_placement) {
     T_FEQ(dest->health.value, dest->health.max_value, 0.01f);
     T_FEQ(dest->s.origin2.x, 64.0f, 0.01f);
     T_FEQ(dest->s.origin2.y, 96.0f, 0.01f);
+    G_SetSLKRows("DestructableData", old);
+    free_slk_rows(rows);
 }
 
 TEST(wc3_destructable, instant_kill_cheat_makes_gate_damage_lethal) {

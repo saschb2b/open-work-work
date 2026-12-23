@@ -40,6 +40,12 @@ void S_BounceFinish(edict_t *thinker) {
     G_FreeEdict(thinker);
 }
 
+/* 1.29.2's chain passes whom the caster's player does not see, by night a unit 860 from a lone Far Seer (chain-sight.j,
+ * #3185). The neutral players see everyone, as for IsUnitVisible (#1117). */
+static bool chain_lightning_sees(edict_t const *caster, edict_t const *target) {
+    return caster->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || G_FowPlayerCanHoverEntity(caster->s.player, target);
+}
+
 /* Pick the nearest unvisited enemy only once the ordered target has been hit. */
 static edict_t *chain_lightning_next(edict_t *thinker, edict_t *caster) {
     edict_t *next = NULL;
@@ -48,7 +54,7 @@ static edict_t *chain_lightning_next(edict_t *thinker, edict_t *caster) {
     FILTER_EDICTS(target, S_SpellBounceTargetAllowed(caster, thinker->class_id, thinker, target,
                                                     thinker->collision, false)) {
         float distance;
-        if (S_BounceVisited(thinker, target)) continue;
+        if (S_BounceVisited(thinker, target) || !chain_lightning_sees(caster, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &thinker->s.origin2);
         /* Warcraft Chain Lightning follows the nearest eligible unvisited unit.
          * FILTER_EDICTS' stable scan order is the deterministic tie breaker. */
@@ -79,32 +85,36 @@ static void chain_lightning_bolt(edict_t *thinker, edict_t *next) {
     }
 }
 
-/* #1791: EFFECT launches the first bolt. The ordered unit takes damage one
- * interval later, before any nearest-target search. */
+/* #1791: EFFECT launches the first bolt. The ordered unit takes damage one interval later, before any nearest-target
+ * search. In 1.29.2 it does so also when its caster was removed meanwhile, and the spell ends there. If the unit died
+ * meanwhile the chain goes on from it (bolt-cut.j, #3185). Both ended the spell at once here. */
 void chain_lightning_think(edict_t *thinker) {
     edict_t *caster, *next;
     if (!thinker || !thinker->inuse) return;
     caster = S_SpellChannelOwner(thinker);
-    if (!caster || !thinker->resources) {
+    bool const struck = S_BounceVisited(thinker, NULL);
+    if ((!caster && struck) || !thinker->resources) {
         S_BounceFinish(thinker);
         return;
     }
     if (G_Time() < thinker->freetime) return;
-    if (S_BounceVisited(thinker, NULL)) {
+    if (struck) {
         next = chain_lightning_next(thinker, caster);
         if (next) chain_lightning_bolt(thinker, next);
     } else {
         next = thinker->goalentity;
-        if (!S_SpellIsAliveTarget(next) || next->spawn_time != thinker->damage) next = NULL;
+        if (!next->inuse || next->spawn_time != thinker->damage || G_IsDeferredFree(next)) next = NULL;
     }
     if (!next) {
         S_BounceFinish(thinker);
         return;
     }
-    /* Fix (#3182): the second bolt of rank 1 deals 85 less a tenth, 76.5 in 1.29.2; every spell cut such a rest off. */
-    S_SpellDamage(next, caster, MAX(1.0f, thinker->wait));
-    G_SpawnAbilityEffectTarget(thinker->class_id, WC3_EFFECT_TARGET, 0, next, NULL, true);
-    if (!--thinker->resources || !S_BounceMarkVisited(thinker, next)) {
+    if (S_SpellIsAliveTarget(next)) {
+        /* Fix (#3182): the second bolt of rank 1 deals 85 less a tenth, 76.5 in 1.29.2; every spell cut the rest off. */
+        S_SpellDamage(next, caster, MAX(1.0f, thinker->wait));
+        G_SpawnAbilityEffectTarget(thinker->class_id, WC3_EFFECT_TARGET, 0, next, NULL, true);
+    }
+    if (!caster || !--thinker->resources || !S_BounceMarkVisited(thinker, next)) {
         S_BounceFinish(thinker);
         return;
     }

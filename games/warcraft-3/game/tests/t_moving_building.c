@@ -465,6 +465,45 @@ TEST(wc3_moving_building, walks_after_an_upgrade) {
     mvb_end();
 }
 
+/* Closes or opens the 7x7 cells round the origin, more than a builder's reach and step. */
+static void mvb_ground(uint8_t mask, bool closed) {
+    FOR_LOOP(i, mask ? 49 : 0) {
+        vec2_t const cell = { ((int32_t)i % 7 - 3) * 32.0f, ((int32_t)i / 7 - 3) * 32.0f };
+        T_ASSERT(G_SetTerrainPathable(&cell, mask, closed));
+    }
+}
+
+/* #3252: the place for a type without a footprint is not asked about at all (tools/parity/probes/no-footprint-build.j):
+ * the order is taken on closed ground, and the builder begins there if it gets there, as on ground closed to building
+ * alone. Ours wanted the cell under the point free. */
+TEST(wc3_moving_building, without_a_footprint_is_built_anywhere) {
+    static uint8_t const closed[] = { 0, WC3_PATH_UNBUILDABLE, WC3_PATH_UNWALKABLE, WC3_PATH_UNWALKABLE | WC3_PATH_UNBUILDABLE };
+    static UnitProfile_t const profile = { .builds = "hMB1,hMB6" };
+    vec2_t const at = { 0, 0 };
+    FOR_LOOP(i, sizeof(closed)) {
+        mvb_begin();
+        edict_t *builder = mvb_make(FS_SLKKey("hpea"), -200, 0);
+        builder->data.UnitProfile = &profile;
+        G_GetPlayerByNumber(0)->stats[PLAYERSTATE_RESOURCE_GOLD] = 1000;
+        G_GetPlayerByNumber(0)->stats[PLAYERSTATE_RESOURCE_LUMBER] = 1000;
+        G_GetPlayerByNumber(0)->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
+        mvb_ground(closed[i], true);
+        T_EQ(G_EvaluateBuildPlacement(builder, MVB_STILL, &at, NULL), PLACE_OK);
+        T_ASSERT((G_EvaluateBuildPlacement(builder, MVB_FARM, &at, NULL) == PLACE_OK) == !closed[i]);
+        T_ASSERT(G_IssueBuildOrder(builder, MVB_STILL, &at));
+        T_EQ(G_GetCurrentOrderId(builder), MVB_STILL);
+        mvb_frames(30);
+        uint32_t sites = 0;
+        FILTER_EDICTS(site, site->class_id == MVB_STILL && site != builder->orders->build_preview) {
+            T_FEQ(Vector2_distance(&site->s.origin2, &at), 0, 0.01f);
+            sites++;
+        }
+        T_EQ(sites, (closed[i] & WC3_PATH_UNWALKABLE) ? 0u : 1u);
+        mvb_ground(closed[i], false);
+        mvb_end();
+    }
+}
+
 /* It gives way to its owner's building site as a unit does (1.29.2 took a Farm order over it); one without speed holds
  * the site. */
 TEST(wc3_moving_building, gives_way_to_a_site) {

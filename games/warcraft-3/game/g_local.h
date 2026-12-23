@@ -2200,16 +2200,16 @@ typedef struct {
     uint32_t waiting_since; /* worker-owned: the level time in ms it reached a full mine */
 } goldMine_t;
 
-/* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
+/* Haunted/Entangled mine overlay state. The overlay's own `resources` is its gold; `parent`, the Gold Mine it hides,
+ * keeps its number until the overlay ends and hands its own over. NULL for one a script made on open ground. */
 typedef struct {
     component_t component;
     edict_t *parent;
     uint32_t parent_spawn_time;
     uint32_t income_time;
     uint32_t active_interval_index;
-    /* Entangle Gold Mine owns caster-local ability presentation for exactly
-     * the overlay lifetime. Generation guards keep a recycled edict slot
-     * from inheriting the hidden/permanent Aent state after load/teardown. */
+    bool spent; /* a Haunted Mine whose last gold is out: it loses life until it dies */
+    /* The Tree whose Entangle command this overlay hides for as long as it stands, by spawn time as slots are reused. */
     edict_t *caster;
     uint32_t caster_spawn_time;
     edict_t *entangle_tree;
@@ -2562,7 +2562,7 @@ typedef struct {
     uint32_t attack_hit_time; /* ms; the last swing's damage point: an attack order before it drops its cooldown (#1589) */
     float attack_rate; /* attack_speed_divisor the times above were set for, 0 before the first swing (#3280) */
     uint32_t attack_target_spawn_time; /* active Attack target incarnation */
-    uint32_t death_deadline; /* simulation ms while the authored Death move is active */
+    uint32_t death_deadline; /* simulation ms; the end of the authored Death move and of the dying unit's sight */
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
@@ -5118,8 +5118,7 @@ void S_GoldMineReleaseWorker(edict_t *);
 bool S_MineOverlayBind(edict_t *, edict_t *);
 void S_MineOverlayBindPreplaced(void);
 void S_MineOverlayRelease(edict_t *);
-edict_t *S_CreateBlightedGoldmine(uint32_t, vec2_t const *, float);
-edict_t *S_GoldMineReservoir(edict_t *); /* the unit holding a mine's gold: an overlay's Gold Mine, else itself */
+edict_t *S_CreateBlightedGoldmine(uint32_t, vec2_t const *, float); /* facing in degrees */
 bool S_AcolyteHarvestOrder(edict_t *, edict_t *);
 bool S_AcolyteHarvestAutoStart(edict_t *);
 void S_AcolyteHarvestRelease(edict_t *);

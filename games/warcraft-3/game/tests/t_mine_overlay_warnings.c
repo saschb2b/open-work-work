@@ -111,30 +111,33 @@ TEST(wc3_mine_overlay_warnings, stock_overlays_warn_the_owner_and_eligible_liste
         int32_t const gold_before = game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD];
         level.time = 1000;
         if (kind == 0) blight_mine_think(mine); else CAbilityEntangledGoldMine(mine, A_UPDATE, NULL);
-        T_EQ(base->resources, 1500u);
+        T_EQ(mine->resources, 1500u);
         T_EQ(mow_voices[1][low], 1u);
         T_EQ(mow_voices[0][low], 0u);
         level.time += 1000;
         if (kind == 0) blight_mine_think(mine); else CAbilityEntangledGoldMine(mine, A_UPDATE, NULL);
-        T_EQ(base->resources, 1490u);
+        T_EQ(mine->resources, 1490u);
         T_EQ(mow_voices[1][low], 1u);
 
         level.alliances[1][0] |= 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
-        base->resources = 1510;
+        mine->resources = 1510;
         level.time += 1000;
         if (kind == 0) blight_mine_think(mine); else CAbilityEntangledGoldMine(mine, A_UPDATE, NULL);
-        T_EQ(base->resources, 1500u);
+        T_EQ(mine->resources, 1500u);
         T_EQ(mow_voices[1][low], 2u);
         T_EQ(mow_voices[0][low], 1u);
 
-        base->resources = 10;
+        mine->resources = 10;
         level.time += 1000;
         if (kind == 0) blight_mine_think(mine); else CAbilityEntangledGoldMine(mine, A_UPDATE, NULL);
-        T_EQ(base->resources, 0u);
+        T_EQ(mine->resources, 0u);
         T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD] - gold_before, 40);
         T_EQ(mow_voices[1][low], 2u);
         T_EQ(mow_voices[1][collapse], 1u);
         T_EQ(mow_voices[0][collapse], 1u);
+        /* The empty Haunted one falls apart, 50 of its 1200 life a second from its last gold on. */
+        T_EQ(M_IsDead(mine), kind == 1);
+        if (kind == 0) FOR_LOOP(i, 23) level.time += 1000, blight_mine_think(mine);
         T_EQ(mine->sound->world_pending, MOW_WORLD);
         T_ASSERT(M_IsDead(mine));
     }

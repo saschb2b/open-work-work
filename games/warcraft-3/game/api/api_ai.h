@@ -305,10 +305,16 @@ uint32_t GetUnitBuildTime(jass_t *j) {
     return jass_pushinteger(j, balance ? MAX(0, balance->buildTime) : 0);
 }
 
-uint32_t GetUpgradeLevel(jass_t *j) {
+/* The level a computer's script counts: what is done and what is under way or queued, as in 1.29.2 (upgrade-level.j).
+ * Fix (#3016): only the done ones counted, so common.ai's StartUpgrade missed its level for the whole research and went
+ * on to the prices and SetUpgrade on every pass. */
+static int32_t BotUpgradeLevel(jass_t *j, uint32_t upgrade_id) {
     player_t *player = jass_getcontext(j)->playerState;
-    return jass_pushinteger(j, player ? G_GetPlayerTechResearchedLevel(PLAYER_CLIENT(player), jass_checkinteger(j, 1)) : 0);
+    gameClient_t *client = player ? PLAYER_CLIENT(player) : NULL;
+    return client ? G_GetPlayerTechResearchedLevel(client, upgrade_id) + G_GetPlayerTechInProgress(client, upgrade_id) : 0;
 }
+
+uint32_t GetUpgradeLevel(jass_t *j) { return jass_pushinteger(j, BotUpgradeLevel(j, (uint32_t)jass_checkinteger(j, 1))); }
 
 uint32_t UnitAlive(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
@@ -716,23 +722,15 @@ uint32_t ConvertUnits(jass_t *j) {
     return jass_pushboolean(j, G_BotConvertUnits(jass_getcontext(j)->playerState,
         jass_checkinteger(j, 1), (uint32_t)jass_checkinteger(j, 2)));
 }
-static int32_t BotUpgradeNextLevel(jass_t *j, uint32_t upgrade_id) {
-    player_t *player = jass_getcontext(j)->playerState;
-    UpgradeData_t const *upgrade = G_UpgradeData(upgrade_id);
-    int32_t level;
-
-    if (!player || !upgrade || upgrade->id != upgrade_id || upgrade->maxLevel <= 0) return 0;
-    level = G_GetPlayerTechResearchedLevel(PLAYER_CLIENT(player), upgrade_id) + 1;
-    return level <= upgrade->maxLevel ? level : 0;
-}
-
+/* The price of the level after the one GetUpgradeLevel counts. 1.29.2 goes on past the last level: with all three in
+ * Iron Forged Swords costs 325 gold and 425 lumber (upgrade-level.j); it read 0 here. */
 uint32_t GetUpgradeGoldCost(jass_t *j) {
     uint32_t upgrade_id = (uint32_t)jass_checkinteger(j, 1);
-    return jass_pushinteger(j, G_UpgradeGoldCost(upgrade_id, BotUpgradeNextLevel(j, upgrade_id)));
+    return jass_pushinteger(j, G_UpgradeGoldCost(upgrade_id, BotUpgradeLevel(j, upgrade_id) + 1));
 }
 uint32_t GetUpgradeWoodCost(jass_t *j) {
     uint32_t upgrade_id = (uint32_t)jass_checkinteger(j, 1);
-    return jass_pushinteger(j, G_UpgradeLumberCost(upgrade_id, BotUpgradeNextLevel(j, upgrade_id)));
+    return jass_pushinteger(j, G_UpgradeLumberCost(upgrade_id, BotUpgradeLevel(j, upgrade_id) + 1));
 }
 /* Historical OpenRealm alias; retail common.ai calls this GetUpgradeWoodCost. */
 uint32_t GetUpgradeLumberCost(jass_t *j) { return GetUpgradeWoodCost(j); }

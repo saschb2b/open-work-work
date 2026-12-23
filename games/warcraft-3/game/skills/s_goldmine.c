@@ -9,6 +9,7 @@
 extern float HARVEST_GOLD_CAPACITY;
 
 #define WC3_MINE_OVERLAY_MATCH_RADIUS 8.0f // world units; map placement tolerance for pairing an overlay with its parent mine
+#define HAUNTED_MINE_LOSS 50.0f // life; what 1.29.2 takes from an emptied Haunted Mine each second (mine-last-life.j)
 #define GOLD_TRIP_LEG_MS 2000.0f // ms; 1.29.2 walks every gold leg from a worker's second trip on in 2.000 s (#1674)
 #define GOLD_TRIP_PACE_CAP 1.2f // factor; 1.29.2's fastest paced worker, 227.9 for a Peasant's 190 on 610-unit legs
 
@@ -877,35 +878,12 @@ static void haunted_mine_remove_effects(edict_t *mine);
 static void haunted_mine_dome(edict_t *mine, bool on);
 static void entangle_remove_caster_effects(edict_t *overlay);
 
-/* Validate and return a mine's live parent, clearing stale saved relationships. */
-static edict_t *mineoverlay_parent(edict_t *overlay) {
-    mineOverlay_t *ovl = G_GetMineOverlay(overlay);
-    edict_t *parent;
-
-    if (!overlay || !ovl || !(parent = ovl->parent)) return NULL;
-    if (!parent->inuse || parent->spawn_time != ovl->parent_spawn_time ||
-        M_IsDead(parent) || !S_GoldMineIsMine(parent)) {
-#ifdef WC3_DEBUG_MINING
-        fprintf(stderr, "WC3_MINING parent-invalid overlay=%ld parent=%ld parent_inuse=%d "
-                "spawn=%u/%u dead=%d goldmine=%d hidden=%d noclient=%d model=%d gold=%u\n",
-                (long)(overlay - globals.edicts), (long)(parent - globals.edicts), parent->inuse,
-                (unsigned)parent->spawn_time, (unsigned)ovl->parent_spawn_time,
-                M_IsDead(parent), S_GoldMineIsMine(parent), !!(parent->s.renderfx & RF_HIDDEN),
-                !!(parent->svflags & SVF_NOCLIENT), !!parent->s.model, (unsigned)parent->resources);
-#endif
-        ovl->parent = NULL;
-        ovl->parent_spawn_time = 0;
-        return NULL;
-    }
-    return parent;
-}
-
-/* Resolve a parent for teardown without requiring it to remain a valid gold mine. */
+/* The Gold Mine an overlay covers, for its end; NULL once that mine is gone. */
 static edict_t *mineoverlay_release_parent(edict_t *overlay) {
     mineOverlay_t *ovl = G_GetMineOverlay(overlay);
     edict_t *parent;
 
-    if (!overlay || !ovl || !(parent = ovl->parent) || !parent->inuse ||
+    if (!overlay || !ovl || !(parent = ovl->parent) || !parent->inuse || M_IsDead(parent) ||
         parent->spawn_time != ovl->parent_spawn_time) return NULL;
     return parent;
 }
@@ -935,6 +913,9 @@ void S_ReleaseEntangledMineForTree(edict_t *tree) {
     }
 }
 
+/* Covers a Gold Mine with an overlay, which starts with that mine's gold as its own count: 1.29.2's income and resource
+ * natives work on the overlay's alone until it ends (S_MineOverlayRelease). Fix (#3338): the covered mine held the gold
+ * for both, so a script that changed or killed it changed the mine that Acolytes and Wisps work. */
 bool S_MineOverlayBind(edict_t *overlay, edict_t *parent) {
     mineOverlay_t *ovl = G_GetMineOverlay(overlay);
     if (!overlay || !parent || overlay == parent || !overlay->inuse || !parent->inuse ||
@@ -959,6 +940,7 @@ bool S_MineOverlayBind(edict_t *overlay, edict_t *parent) {
     ovl->parent_spawn_time = parent->spawn_time;
     ovl->income_time = 0;
     ovl->active_interval_index = 0;
+    overlay->resources = parent->resources;
     parent->s.renderfx |= RF_HIDDEN;
     G_SetUnitFlag(parent, UNIT_FLAG_PAUSED, true);
     G_InvalidateUnitShortcutsForUnit(parent);
@@ -980,6 +962,16 @@ static bool mineoverlay_stands(edict_t *ent) {
     return goldmine_is_overlay_type(ent) && !M_IsDead(ent) && !G_IsDeferredFree(ent);
 }
 
+/* Puts a new, full Gold Mine under an overlay made without one. It stands at once instead of being born, takes no script
+ * number of its own (1.29.2's CreateBlightedGoldmine takes one) and enters the world first (enter-ways.j). */
+static bool mineoverlay_cover_new(edict_t *overlay) {
+    edict_t *mine = SP_SpawnAtLocationNoBirth(MAKEFOURCC('n','g','o','l'), PLAYER_NEUTRAL_PASSIVE, &overlay->s.origin2);
+    if (!mine) return false;
+    G_ReturnNewestJassObjectId(&mine->script_id);
+    G_UnitEnteredWorld(mine);
+    return S_MineOverlayBind(overlay, mine);
+}
+
 /* Pair map-placed overlay units with the neutral mine loaded at the same
  * location; construction performs this binding itself, but map units have no
  * builder callback to establish the relationship. */
@@ -994,62 +986,28 @@ void S_MineOverlayBindPreplaced(void) {
         FOR_LOOP(j, globals.num_edicts) {
             edict_t *parent = &globals.edicts[j];
             float distance;
-            /* RemoveUnit defers the old mine's free until tick end, so it can
-             * still be inuse beside the newly spawned replacement here. */
-            if (parent == overlay || !parent->inuse || G_IsDeferredFree(parent) ||
-                !S_GoldMineIsMine(parent) ||
-                goldmine_is_overlay_type(parent) || parent->s.player != PLAYER_NEUTRAL_PASSIVE) continue;
+            if (parent == overlay || !parent->inuse || !S_GoldMineIsMine(parent) || goldmine_is_overlay_type(parent) ||
+                parent->s.player != PLAYER_NEUTRAL_PASSIVE) continue;
             distance = Vector2_distance(&overlay->s.origin2, &parent->s.origin2);
             if (distance > WC3_MINE_OVERLAY_MATCH_RADIUS || distance >= best_distance) continue;
             best = parent;
             best_distance = distance;
         }
-        if (best) {
-            S_MineOverlayBind(overlay, best);
-            continue;
-        }
-        /* Retail's pre-placed parent is already in its stand state; creating the
-         * missing map parent must not replay its birth animation. */
-        best = SP_SpawnAtLocationNoBirth(MAKEFOURCC('n','g','o','l'), PLAYER_NEUTRAL_PASSIVE, &overlay->s.origin2);
-        if (best) {
-            G_ReturnNewestJassObjectId(&best->script_id); /* 1.29.2's CreateBlightedGoldmine takes one number */
-            best->resources = overlay->resources ? overlay->resources : S_GoldMineMaximumGold(best);
-            G_UnitEnteredWorld(best); /* CreateBlightedGoldmine's own mine enters first, before it is hidden (enter-ways.j) */
-            S_MineOverlayBind(overlay, best);
-#ifdef WC3_DEBUG_MINING
-            fprintf(stderr, "WC3_MINING preplaced-created-parent overlay=%ld parent=%ld gold=%u\n",
-                    (long)(overlay - globals.edicts), (long)(best - globals.edicts),
-                    (unsigned)best->resources);
-#endif
-            continue;
-        }
-#ifdef WC3_DEBUG_MINING
-        fprintf(stderr, "WC3_MINING preplaced-unbound overlay=%ld id=%.4s origin=(%.1f,%.1f)\n",
-                (long)(overlay - globals.edicts), (cstring_t)&overlay->class_id,
-                overlay->s.origin2.x, overlay->s.origin2.y);
-#endif
+        uint32_t const own = overlay->resources; /* the map's amount for the overlay itself stays its count */
+        if (best) S_MineOverlayBind(overlay, best);
+        else mineoverlay_cover_new(overlay);
+        if (own) overlay->resources = own;
     }
 }
 
-/* CreateBlightedGoldmine is a script-visible overlay constructor; bind it
- * immediately so subsequent scripted harvest orders receive a live target. */
+/* CreateBlightedGoldmine: a Haunted Mine with a Gold Mine of its own under it, both full, where CreateUnit puts a
+ * structure. Fix (#3214, #3338): it stood exactly at the asked point, covered a Gold Mine that stood there and answered
+ * with the player's overlay there. 1.29.2 touches neither and goes beside them (mine-own-gold.j, mine-in-place.j).
+ * BlightGoldMineForPlayer removes the Gold Mine first, so the melee start's keeps its place. */
 edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float facing) {
-    edict_t *overlay;
-
-    if (!origin) return NULL;
-    /* Fix (#3306): an overlay that dies or is being removed answered here, and the script held a mine that was gone a
-     * tick later. */
-    FILTER_EDICTS(existing, existing->inuse && existing->s.player == player && mineoverlay_stands(existing) &&
-                  Vector2_distance(&existing->s.origin2, origin) <= 1.0f) {
-        existing->facing = facing;
-        return existing;
-    }
-    overlay = SP_SpawnAtLocationNoBirth(MAKEFOURCC('u','g','o','l'), player, origin);
+    edict_t *overlay = unit_place(player, MAKEFOURCC('u','g','o','l'), origin, facing);
     if (!overlay) return NULL;
-    overlay->facing = facing;
-    S_MineOverlayBindPreplaced();
-    mineOverlay_t *ovl = G_GetMineOverlay(overlay); /* Binding attached the overlay record. */
-    if (!ovl || !ovl->parent) {
+    if (!mineoverlay_cover_new(overlay)) {
         G_FreeEdict(overlay);
         return NULL;
     }
@@ -1057,17 +1015,9 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
     return overlay;
 }
 
-/* The unit whose `resources` the resource natives read and write: for a Haunted or Entangled mine the Gold Mine
- * under it, which holds the gold (1.29.2's GetResourceAmount of an overlay reads 12500, #1679), else the unit. */
-edict_t *S_GoldMineReservoir(edict_t *mine) {
-    edict_t *parent = mineoverlay_parent(mine);
-    return parent ? parent : mine;
-}
-
 /* The gold a player can gather at this unit, which is how the computer player's town and harvest natives see mines:
- * a free Gold Mine's own gold, and for a Haunted or Entangled mine the player owns the gold of the mine under it.
- * Zero for another player's overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest
- * passes because it still holds the gold. */
+ * a free Gold Mine's own gold, and that of a Haunted or Entangled mine the player owns. Zero for another player's
+ * overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest passes because it has gold. */
 static bool mineoverlay_parent_listed(edict_t const *parent, uint32_t overlays) {
     FOR_LOOP(i, overlays) {
         mineOverlay_t const *ovl = G_GetMineOverlay(goldmine_overlays[i]);
@@ -1078,23 +1028,18 @@ static bool mineoverlay_parent_listed(edict_t const *parent, uint32_t overlays) 
 
 /* overlays < 0 scans every edict for an overlay holding the mine; otherwise goldmine_overlays holds that many. */
 static uint32_t goldmine_gold_for(uint32_t player, edict_t *mine, int32_t overlays) {
-    edict_t *parent;
-    if (!mine || !mine->inuse || M_IsDead(mine)) return 0;
-    /* Neither a free mine without gold nor another player's overlay gives any: spares the ability lists of the map's
-     * other units the three reads below (#1267). */
-    if (!mine->resources && mine->s.player != player) return 0;
-    if (!goldmine_is_overlay_type(mine))
-        return S_GoldMineCanHarvest(mine) && !(overlays < 0 ? mineoverlay_parent_in_use(mine, NULL) :
-            mineoverlay_parent_listed(mine, (uint32_t)overlays)) ? mine->resources : 0;
-    return mine->s.player == player && (parent = mineoverlay_parent(mine)) ? parent->resources : 0;
+    /* No gold, none to give: spares the ability lists of the map's other units the three reads below (#1267). */
+    if (!mine || !mine->inuse || M_IsDead(mine) || !mine->resources) return 0;
+    if (goldmine_is_overlay_type(mine)) return mine->s.player == player ? mine->resources : 0;
+    return S_GoldMineCanHarvest(mine) && !(overlays < 0 ? mineoverlay_parent_in_use(mine, NULL) :
+        mineoverlay_parent_listed(mine, (uint32_t)overlays)) ? mine->resources : 0;
 }
 
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) { return goldmine_gold_for(player, mine, -1); }
 
 /* Every unit S_GoldMineGoldFor gives the player gold at, in edict order, written to mines; returns how many. The
  * computer's town natives asked S_GoldMineGoldFor of every edict, and each Gold Mine then scanned every edict for an
- * overlay holding it (#1267); the overlays are listed once here. They are read as the pass reaches each mine, so
- * mineoverlay_parent's clearing of a stale parent is seen as before. */
+ * overlay holding it (#1267); the overlays are listed once here. */
 uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines) {
     uint32_t count = 0, overlays = 0;
     FILTER_EDICTS(ent, ent->inuse && G_GetMineOverlay(ent)) goldmine_overlays[overlays++] = ent;
@@ -1123,6 +1068,16 @@ void S_AcolyteHarvestRelease(edict_t *worker) {
     if (worker->orders->resource_goal == mine) worker->orders->resource_goal = NULL;
 }
 
+/* Sends a Haunted Mine's Acolytes away: their slots must be free before its edict can be used again. */
+static void haunted_mine_release_workers(edict_t *mine) {
+    FILTER_EDICTS(worker, worker->inuse) {
+        acolyteMine_t const *amine = G_GetAcolyteMine(worker);
+        if (!amine || amine->mine != mine || amine->mine_spawn_time != mine->spawn_time) continue;
+        S_AcolyteHarvestRelease(worker);
+        if (worker->currentmove && worker->currentmove->proc == CAbilityAcolyteHarvest) unit_stand(worker);
+    }
+}
+
 void S_MineOverlayRelease(edict_t *overlay) {
     mineOverlay_t *ovl = G_GetMineOverlay(overlay);
     edict_t *parent;
@@ -1131,18 +1086,7 @@ void S_MineOverlayRelease(edict_t *overlay) {
     haunted_mine_dome(overlay, false); /* the dome loop ends with the Acolytes released below, at death too */
     if (!ovl) return; /* a mine a script made on open ground, without a Gold Mine under it */
     entangle_remove_caster_effects(overlay);
-    /* A Haunted Mine owns fixed Acolyte relationships. Retiring the mine must
-     * free those slots before its edict can be reused. */
-    FILTER_EDICTS(worker, worker->inuse) {
-        acolyteMine_t const *amine = G_GetAcolyteMine(worker);
-        if (!amine || amine->mine != overlay || amine->mine_spawn_time != overlay->spawn_time) continue;
-        S_AcolyteHarvestRelease(worker);
-        if (worker->currentmove && worker->currentmove->proc == CAbilityAcolyteHarvest)
-            unit_stand(worker);
-    }
-
-    /* Teardown restores the bound edict by identity. Runtime mining validation
-     * above must not discard the parent before its hidden/paused state is undone. */
+    haunted_mine_release_workers(overlay);
     parent = mineoverlay_release_parent(overlay);
 #ifdef WC3_DEBUG_MINING
     fprintf(stderr, "WC3_MINING release overlay=%ld id=%.4s parent=%ld result=%ld "
@@ -1157,14 +1101,18 @@ void S_MineOverlayRelease(edict_t *overlay) {
     ovl->income_time = 0;
     ovl->active_interval_index = 0;
     if (!parent || mineoverlay_parent_in_use(parent, overlay)) return; /* the next overlay covers it already */
-    parent->s.renderfx &= ~RF_HIDDEN;
+    /* 1.29.2 hands the overlay's gold back with the mine. One without gold takes it along: the covered mine dies as it
+     * is, hidden and with its own number (mine-hand-back.j, mine-in-place.j). */
     G_SetUnitFlag(parent, UNIT_FLAG_PAUSED, false);
+    if (!overlay->resources) {
+        unit_die(parent, NULL);
+        return;
+    }
+    parent->resources = overlay->resources;
+    parent->s.renderfx &= ~RF_HIDDEN;
     G_InvalidateUnitShortcutsForUnit(parent);
     if (parent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(parent);
-    /* When the overlay collapsed because the reservoir hit 0 gold, collapse the
-     * underlying Gold Mine too rather than leaving a 0-gold mine behind. */
-    if (parent->resources == 0) goldmine_deplete(parent);
 #ifdef WC3_DEBUG_MINING
     fprintf(stderr, "WC3_MINING restored parent=%ld id=%.4s hidden=%d paused=%d noclient=%d "
             "model=%d dead=%d gold=%u\n", (long)(parent - globals.edicts), (cstring_t)&parent->class_id,
@@ -1314,13 +1262,16 @@ static uint32_t haunted_active_miners(edict_t *mine) {
     return count;
 }
 
-/* Validate ownership, construction state, parent lifetime, and remaining gold for a worker order. */
+/* Whether this Acolyte may stand at this mine: the player's own and finished. One at work stays without gold until its
+ * next load is due (haunted_mine_crumble). */
+static bool haunted_mine_open_to(edict_t *worker, edict_t *mine) {
+    return worker && mine && mine->inuse && !M_IsDead(mine) && !G_GetConstruction(mine) &&
+        worker->s.player == mine->s.player && haunted_mine_alias(mine);
+}
+
+/* Whether an Acolyte can be sent to this mine. One a script makes on open ground works too, once it is given gold. */
 static bool haunted_mine_valid_for(edict_t *worker, edict_t *mine) {
-    edict_t *parent;
-    if (!worker || !mine || !mine->inuse || M_IsDead(mine) || G_GetConstruction(mine) ||
-        worker->s.player != mine->s.player || !haunted_mine_alias(mine)) return false;
-    parent = mineoverlay_parent(mine);
-    return parent && parent->resources > 0;
+    return haunted_mine_open_to(worker, mine) && mine->resources > 0;
 }
 
 /* In 1.29.2 an Acolyte claims its slot from 264 units away and walks first at 268, on an axis or diagonal (#1817).
@@ -1360,8 +1311,7 @@ static bool acolyte_claim_slot(edict_t *worker, edict_t *mine) {
 
     /* Start the first interval on arrival. Using the last idle mine think
      * credited a frame early when the worker ran first (#1680, #1817). */
-    if (empty)
-        G_GetMineOverlay(mine)->income_time = G_Time();
+    if (empty) G_AddMineOverlay(mine)->income_time = G_Time(); /* a mine on open ground has no record yet */
     acolyteMine_t *amine = G_AddAcolyteMine(worker);
     amine->mine = mine;
     amine->mine_spawn_time = mine->spawn_time;
@@ -1436,7 +1386,7 @@ static void ai_acolyte_harvest_walk(edict_t *worker) {
 static void ai_acolyte_harvest_work(edict_t *worker) {
     acolyteMine_t *amine = G_GetAcolyteMine(worker);
     edict_t *mine = worker && amine ? amine->mine : NULL;
-    if (!haunted_mine_valid_for(worker, mine) || !S_AcolyteHarvestIsActive(worker)) {
+    if (!haunted_mine_open_to(worker, mine) || !S_AcolyteHarvestIsActive(worker)) {
         if (worker) unit_stand(worker);
         return;
     }
@@ -1489,11 +1439,21 @@ bool S_AcolyteHarvestAutoStart(edict_t *worker) {
     return best && S_AcolyteHarvestOrder(worker, best);
 }
 
+/* A Haunted Mine whose gold is gone when a load is due. 1.29.2 sends its Acolytes away and takes 50 life from it, then
+ * and every DataB after, so that a whole one dies 18 s later (mine-last-life.j). It died at once here. One that nobody
+ * works stands on without gold. */
+static void haunted_mine_crumble(edict_t *mine, mineOverlay_t *ovl, float interval_ms) {
+    if (ovl->spent && G_Time() < ovl->income_time + (uint32_t)interval_ms) return;
+    if (!ovl->spent) haunted_mine_release_workers(mine), haunted_mine_dome(mine, false);
+    ovl->spent = true, ovl->income_time = G_Time();
+    if (mine->health.value > HAUNTED_MINE_LOSS) G_SetHealth(mine, mine->health.value - HAUNTED_MINE_LOSS);
+    else unit_die(mine, NULL);
+}
+
 void blight_mine_think(edict_t *mine) {
     mineOverlay_t *ovl = G_GetMineOverlay(mine);
     uint32_t alias, maximum, active, interval_ms, now;
     int32_t gold_per_interval, gold;
-    edict_t *parent;
     player_t *player;
     float base_ms;
     bool const dying = G_UnitHasAuthoredDeath(mine);
@@ -1512,9 +1472,11 @@ void blight_mine_think(edict_t *mine) {
     active = haunted_active_miners(mine);
     haunted_mine_dome(mine, active > 0);
     if (G_GetConstruction(mine) || !(alias = haunted_mine_alias(mine))) return;
-    parent = mineoverlay_parent(mine);
-    if (!parent) return;
-    if (parent->resources == 0) { unit_die(mine, NULL); return; }
+    base_ms = MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f;
+    if (ovl && ovl->spent && !mine->resources) {
+        haunted_mine_crumble(mine, ovl, base_ms);
+        return;
+    }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
     if (!player || !maximum || !active) return;
@@ -1524,21 +1486,20 @@ void blight_mine_think(edict_t *mine) {
      * Previously integer division (maximum / active) made 3 and 4 Acolytes mine
      * at the full 5-Acolyte rate. */
     active = MIN(active, maximum);
-    base_ms = MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f;
     interval_ms = MAX(1u, (uint32_t)lroundf(base_ms * ((float)maximum / (float)active)));
     now = G_Time();
     if (now < ovl->income_time + interval_ms) return;
 
     gold_per_interval = (int32_t)MAX(0.0f, G_AbilityLevel(alias, 1)->data[0].number);
-    gold = MIN((int32_t)parent->resources, gold_per_interval);
-    ovl->income_time = now;
-    if (gold <= 0) return;
-    uint32_t const previous = parent->resources;
-    parent->resources -= (uint32_t)gold;
-    G_PlayMineHarvestWarningForRace(mine->s.player, STR_UNDEAD, previous, parent->resources);
-    G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
-    if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
-        unit_die(mine, NULL);
+    gold = MIN((int32_t)mine->resources, gold_per_interval);
+    ovl->income_time = now, ovl->spent = false;
+    if (gold > 0) {
+        uint32_t const previous = mine->resources;
+        mine->resources -= (uint32_t)gold;
+        G_PlayMineHarvestWarningForRace(mine->s.player, STR_UNDEAD, previous, mine->resources);
+        G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
+    }
+    if (!mine->resources && mine->inuse && !M_IsDead(mine)) haunted_mine_crumble(mine, ovl, base_ms);
 }
 
 /* Fix (#3087): the circles went only with a mine bound to a Gold Mine, so those of a mine a script made on open ground
@@ -1585,9 +1546,7 @@ static bool entangle_overlay_has_caster(edict_t const *overlay, edict_t const *c
     return overlay && overlay != except && overlay->inuse && ovl && !M_IsDead(overlay) &&
            ovl->caster == caster &&
            ovl->caster_spawn_time == caster->spawn_time &&
-           ovl->entangle_ability == alias &&
-           ovl->parent && ovl->parent->inuse &&
-           ovl->parent->spawn_time == ovl->parent_spawn_time;
+           ovl->entangle_ability == alias;
 }
 
 /* A Tree can maintain one mine link. Overlay ownership is generation-guarded
@@ -1856,13 +1815,13 @@ static uint32_t entangled_interval(uint32_t alias) {
 }
 
 /* #1680: the first Wisp waits a full rotation from boarding. Inheriting the
- * empty mine's next tick paid up to one interval early (wisp-first-gold.j). */
+ * empty mine's next tick paid up to one interval early (wisp-first-gold.j). In a mine without gold the clock never
+ * starts: 1.29.2 lets the Wisp in and the mine stands, also with gold from a script later (mine-wisp-empty.j). */
 void S_EntangledMineStartIncome(edict_t *mine) {
-    mineOverlay_t *ovl = G_GetMineOverlay(mine);
-    if (!ovl) return;
+    mineOverlay_t *ovl = G_AddMineOverlay(mine); /* a mine a script made on open ground has no record yet */
     uint32_t const alias = goldmine_actor_ability_alias(mine, MAKEFOURCC('A','e','g','m'));
     ovl->active_interval_index = 0;
-    ovl->income_time = G_Time() + entangled_interval(alias);
+    ovl->income_time = mine->resources ? G_Time() + entangled_interval(alias) : UINT32_MAX;
 }
 
 static void entangled_mine_update(edict_t *mine) {
@@ -1870,39 +1829,32 @@ static void entangled_mine_update(edict_t *mine) {
     mineOverlay_t *ovl = G_GetMineOverlay(mine);
     uint32_t alias, capacity, now, index;
     int32_t gold_per_interval, gold;
-    edict_t *parent;
     player_t *player;
 
-    if (!mine || !mine->inuse || M_IsDead(mine) || G_GetConstruction(mine) ||
+    if (!mine || !mine->inuse || !ovl || M_IsDead(mine) || G_GetConstruction(mine) ||
         !(alias = goldmine_actor_ability_alias(mine, MAKEFOURCC('A','e','g','m')))) return;
-    parent = mineoverlay_parent(mine);
     player = G_GetPlayerByNumber(mine->s.player);
     capacity = S_CargoCapacity(mine);
-    if (!parent || !player || !capacity) return;
+    if (!player || !capacity) return;
 
     now = G_Time();
     if (now < ovl->income_time) return;
     ovl->income_time = now + entangled_interval(alias);
-
-    if (parent->resources == 0) {
-        unit_die(mine, NULL);
-        return;
-    }
     if (!hold || !hold->count) return;
     index = (ovl->active_interval_index + 1) % capacity;
     ovl->active_interval_index = index;
     if (index >= hold->count) return;
 
     gold_per_interval = (int32_t)MAX(0.0f, G_AbilityLevel(alias, 1)->data[0].number);
-    gold = MIN((int32_t)parent->resources, gold_per_interval);
+    gold = MIN((int32_t)mine->resources, gold_per_interval);
     if (gold > 0) {
-        uint32_t const previous = parent->resources;
-        parent->resources -= (uint32_t)gold;
-        G_PlayMineHarvestWarningForRace(mine->s.player, STR_NIGHTELF, previous, parent->resources);
+        uint32_t const previous = mine->resources;
+        mine->resources -= (uint32_t)gold;
+        G_PlayMineHarvestWarningForRace(mine->s.player, STR_NIGHTELF, previous, mine->resources);
         G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
     }
-    if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
-        unit_die(mine, NULL);
+    /* Emptied, this one dies with its last load, unlike a Haunted Mine (mine-runs-out.j). */
+    if (!mine->resources && mine->inuse && !M_IsDead(mine)) unit_die(mine, NULL);
 }
 
 /* The ordinary unit ability scheduler owns mining, independent of its current order. */

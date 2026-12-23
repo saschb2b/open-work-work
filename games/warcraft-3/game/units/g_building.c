@@ -1804,15 +1804,15 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
  #endif
         return PLACE_INVALID_BUILDING;
     }
+    /* 1.29.2 asks nothing of the place for a type whose row names no footprint, "_" (no-footprint-build.j, #3252): its
+     * builder begins if it gets there. Ours wanted one free cell, as it still does for a type without a row. */
+    if (!pathtex && data->pathingTexture) return PLACE_OK;
     if (pathtex) {
         width = MAX(1, pathtex->width);
         height = MAX(1, pathtex->height);
     }
-    footprint.min.x = point.x - width * WC3_BUILD_CELL * 0.5f;
-    footprint.min.y = point.y - height * WC3_BUILD_CELL * 0.5f;
-    footprint.max.x = point.x + width * WC3_BUILD_CELL * 0.5f;
-    footprint.max.y = point.y + height * WC3_BUILD_CELL * 0.5f;
-
+    vec2_t const half = { width * WC3_BUILD_CELL * 0.5f, height * WC3_BUILD_CELL * 0.5f };
+    footprint = MAKE(box2_t, .min = Vector2_sub(&point, &half), .max = Vector2_add(&point, &half));
     if (!build_on) {
         FOR_LOOP(x, width) {
             FOR_LOOP(y, height) {

@@ -69,7 +69,11 @@ TEST(wc3_rawcode, unit_natives_take_and_return_big_endian_ids) {
 }
 
 TEST(wc3_rawcode, reforged_creation_natives_accept_big_endian_ids) {
+    /* No destructable comes of a type without a row (#3054), and the fixture archive has none. */
+    slkTestData_t *rows = parse_slk_string("ID;PWXL;N;E\nC;Y1;X1;K\"ID\"\nC;Y1;X2;K\"file\"\n"
+                                           "C;Y2;X1;K\"DTsb\"\nC;Y2;X2;K\"Test\"\nE\n");
     setup_test_world();
+    slkTestData_t *const old = G_SetSLKRows("DestructableData", rows);
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local unit u = BlzCreateUnitWithSkin(Player(0), 'hbar', 0.0, 0.0, 0.0, 'hbar')\n"
@@ -80,6 +84,8 @@ TEST(wc3_rawcode, reforged_creation_natives_accept_big_endian_ids) {
         "  call BJassAssert(GetDestructableTypeId(d) == 'DTsb', \"destructable rawcode\")\n"
         "endfunction\n"
     ));
+    G_SetSLKRows("DestructableData", old);
+    free_slk_rows(rows);
 }
 
 TEST(wc3_rawcode, string_conversions_use_big_endian_ids) {

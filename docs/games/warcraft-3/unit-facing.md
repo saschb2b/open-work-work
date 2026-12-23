@@ -91,6 +91,19 @@ the drawn facing trails.
 - Not measured: whether a move order or another turn ends a timed turn in 1.29.2, and a step longer than the angle
   left (the engine stops at the goal).
 
+### A rooted Ancient
+
+An Ancient that is made rooted turns to `RootAngle` (250, `Units\MiscGame.txt`) from the angle it was given, whoever owns
+it ([#3250](https://github.com/saschb2b/open-work-work/issues/3250)). `tools/parity/probes/ancient-facing.j` reads
+`GetUnitFacing` after `CreateUnit`: an Ancient Protector made at 0 is at 316.2 after 0.5 s, at 254.2 after 1 s and at 250
+from 3 s on, one made at 180 is there after 2 s. A Tree of Life and an Ancient of War do the same, a Hunter's Hall, a
+Farm and a Town Hall keep their angle. A Wisp's building site starts at 270 and turns at once, before it is built
+(`ancient-built.j`). So a Night Elf start's Tree of Life does not stand at the 270 its script asks for.
+
+`CAbilityRoot` sets the gameplay facing as the unit is made (`A_UNIT_INIT`), and the curve above draws the turn. The test
+is `games/warcraft-3/game/tests/t_ancient_facing.c`. Still different: an Ancient told to root where it stands ends at 239
+in 1.29.2.
+
 ## Tests
 
 `games/warcraft-3/game/tests/t_unit_facing.c`: `GetUnitFacing` trails `SetUnitFacing` by the curve through

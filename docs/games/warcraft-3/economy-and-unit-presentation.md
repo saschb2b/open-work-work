@@ -50,23 +50,8 @@ ability's maximum-gold field; map/JASS `SetResourceAmount` can then override tha
 therefore possible. When the remaining amount reaches zero, the mine enters its death/depleted state before waiting workers are
 woken, so none can enter an empty mine. A worker that deposits the final trip does not resume walking back to the depleted mine.
 
-A Haunted or Entangled Gold Mine holds no gold of its own: the Gold Mine hidden under it does. `GetResourceAmount`,
-`SetResourceAmount` and `AddResourceAmount` on the overlay work on that mine through `S_GoldMineReservoir`. 1.29.2's
-`GetResourceAmount` of a start's ugol or egol reads 12500, then 11950 after 90 s of mining (`econ-harvest.j`). Before
-[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. The test is
-`games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
-
-1.29.2 has two counts instead (`tools/parity/probes/covered-mine-gold.j`). An Entangled Gold Mine copies the Gold Mine's
-gold when it is made and hands its own back in the frame it dies. Until then the natives change either alone. A Haunted
-one from `CreateBlightedGoldmine` starts at 12500, whatever the Gold Mine under it has, and hands nothing back when it is
-removed. Ours differs for a script that changes the covered mine or sets no gold on a new Haunted one
-([#3338](https://github.com/saschb2b/open-work-work/issues/3338)). `BlightGoldMineForPlayer` does set it.
-
-`CreateBlightedGoldmine` answers with the overlay that stands at the point already. One that dies or is being removed
-does not count (`mineoverlay_stands`): a script that removed an Entangled Gold Mine and made a Haunted one in its place
-held the old one, which was gone a tick later. When only the overlay is removed, the next one takes over the Gold Mine
-under it in the same frame, and the old one's end leaves that mine covered. The test is
-`wc3_movement.a_haunted_mine_never_is_the_overlay_being_removed_there`.
+A Haunted or Entangled Gold Mine has gold of its own, which is not that of the Gold Mine it covers
+([its gold](haunted-and-entangled-mine-income.md#its-own-gold)).
 
 ### Race-Specific Gold Mining
 
@@ -76,7 +61,7 @@ removes that property.
 
 Undead and Night Elf gold mining deliberately do **not** reuse that state machine. the `mineOverlay_t` component (`G_GetMineOverlay`) points from a Haunted or
 Entangled Mine to the original live `Agld` entity and stores the parent's spawn generation. Binding an overlay hides and pauses the
-parent; destroying/removing the overlay restores and relinks it. The parent `resources` value remains authoritative for JASS resource
+parent; destroying/removing the overlay restores and relinks it. In between the overlay's own `resources` counts for JASS resource
 amounts and for both racial income paths. Build-on-mine Undead structures acquire this parent from the same placement lookup that
 validated `UnitData.isBuildOn`. Save format 21 persists the parent relationship.
 
@@ -87,17 +72,16 @@ the [rune circles](ability-and-item-effects.md) (#3087).
 Slots are evenly distributed at `(2*pi/N)*slot + pi/2`. An arriving Acolyte claims the nearest free slot, snaps to it, remains
 visible in `stand work`, and stores the mine pointer/spawn generation plus slot on the worker. Replacing the harvest behavior, worker
 death/removal, or mine teardown releases that relationship. The Haunted Mine scans those active relationships for income. DataA is
-gold per interval and DataB is the base interval; to match current Warsmash source the interval multiplier uses integer division
-`maxMiners / activeMiners`. Income is credited directly by the mine and deducted from the parent's finite `resources`; zero miners
-produce nothing, and exhausting the parent stops Haunted income without automatically killing the Haunted structure.
+gold per interval and DataB is the base interval, times `maxMiners / activeMiners`. Income is credited directly by the mine and
+deducted from its own finite `resources`; zero miners produce nothing.
 
 `Aent` now creates the authored resulting UnitID as a distinct overlay instead of transferring ownership of the neutral mine. The
 original mine is hidden/paused, the new structure begins the existing autonomous Night Elf construction clock without a construction
 Wisp, and `Aegm` becomes active after completion. Entangled mining reuses generic `Aenc` cargo: Smart boarding hides/pauses Wisps and
 cargo teardown restores them. DataA is gold per payout and DataB the interval. Each interval advances
 `active_interval_index = (index + 1) % capacity` before testing occupancy; a payout occurs only when that index is below the current
-cargo count. This reproduces Warsmash's proportional five-slot cadence without a second worker list. Parent depletion kills the
-Entangled overlay; ordinary death teardown unloads its Wisps and restores the original depleted mine.
+cargo count. This reproduces Warsmash's proportional five-slot cadence without a second worker list. The last load kills the
+Entangled overlay; ordinary death teardown unloads its Wisps.
 
 Haunted Mines now create the Warsmash-style persistent ability `EffectArt` at each authored Acolyte ring slot, using the same radial angle as the slot itself in the engine's radians-based entity-angle contract; teardown removes those components through the normal effect death path. Acolyte targeting/full-ring failures use the Warcraft `Targetblightedmine`, `Nototherplayersmine`, and `Blightringfull` command-error keys so mounted `CommandStrings` and race-skin sound data own their presentation. Entangle uses `Targetgoldmine`, retains persistent caster art/state, and hides/marks the caster ability permanent for the overlay lifetime. Wisp lumber (`Awha`) is persistent direct income at one reserved tree with TargetArt and looped harvest audio.
 

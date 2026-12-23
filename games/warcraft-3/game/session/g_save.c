@@ -335,7 +335,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 192 saves the pair of a couple order; a Mirror Image missile names its hidden image (native 332). */
 /* Browser version 193 saves each creep's place in its camp (native 333). */
 /* Browser version 194 counts a lit Immolation's steps from its lighting and knows the fires a script put out (native 334). */
-static uint32_t const save_version = 194;
+/* Browser version 195 has a Haunted or Entangled Mine's gold in its own count, not the covered mine's (native 335). */
+static uint32_t const save_version = 195;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -606,7 +607,8 @@ static uint32_t const save_version = 194;
 /* Version 332 adds couple_t (#3079); a Mirror Image missile names its hidden image, a Graveyard's corpses their owner. */
 /* Version 333 adds edict_t.camp_slot: a creep's place in its camp, whose first living creep leads it (#2139). */
 /* Version 334 adds level.fires_out and counts a lit Immolation's steps from its lighting; marks name their wave (#3216). */
-static uint32_t const save_version = 334;
+/* Version 335 has a Haunted or Entangled Mine's gold in its own count and adds mineOverlay_t.spent (#3338). */
+static uint32_t const save_version = 335;
 
 #endif
 

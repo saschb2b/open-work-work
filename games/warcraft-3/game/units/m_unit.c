@@ -1893,9 +1893,7 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
     vec2_t at = unit_inside_world(*location);
     G_PlaceCreatedStructure(unitid, &at);
     edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
-    if (!unit) {
-        return NULL;
-    }
+    if (!unit) return NULL;
     /* A Hero created by map JASS on a fresh mission starts ready to play.
      * Transition-carried Heroes use RestoreUnit, which applies their cached
      * health and mana after spawning and therefore keeps the carried values. */
@@ -1918,7 +1916,8 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
         fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
                 "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
                 (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
-    unit->s.angle = unit->facing = facing * M_PI / 180;
+    unit->s.angle = facing * M_PI / 180;
+    if (!S_AncientIsRooted(unit)) unit->facing = unit->s.angle; // a rooted Ancient turns to its RootAngle from there
     return unit;
 }
 

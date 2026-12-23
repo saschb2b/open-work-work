@@ -75,8 +75,34 @@ Measured with `input-lightning-spells.j`, seconds after the spell's EFFECT event
 
 Ours healed and burned as the spell was cast. Healing Wave's thinker (`s_healing_wave.c`) now heals its target when
 the bolt lands and sends the next bolt on at that moment, chosen then; Mana Burn's (`mana_burn_think`) burns after
-`DataB`. Both keep the bolt's thinker in the [save](save-load.md) since version 311. A target or caster gone before the
-bolt lands ends the spell, as Chain Lightning ends; 1.29.2's answer is not measured. Test: `wc3_bolt_landing.*`.
+`DataB`. Both keep the bolt's thinker in the [save](save-load.md) since version 311. Test: `wc3_bolt_landing.*`.
+
+When something happens to a unit while a bolt is on its way (`tools/parity/probes/bolt-cut.j`):
+
+| | 1.29.2 |
+|---|---|
+| The caster dies | every bolt still comes |
+| The caster is removed | the bolt on its way lands and is the last. Mana Burn does nothing then |
+| The bolt's target dies | it gets nothing, and the spell goes on from it at its usual time and with its usual loss |
+| The bolt's target is removed | the spell ends there |
+| The bolt's target turns invulnerable | Healing Wave heals and Mana Burn burns it. Chain Lightning does nothing to it and goes on |
+| Healing Wave's next target is hidden | it is healed all the same |
+
+Ours ended both spells with a dead target, and with a removed caster at once.
+
+## Where the next bolt goes
+
+Measured on flat ground with `chain-jumps.j`, `chain-reach.j` and `chain-sight.j` (`tools/parity/probes/`, #3185), all
+within the spell's area around the unit just hit:
+
+- Healing Wave goes to the friend that misses most life, not to the one with the least or to the nearest: a Knight at 500
+  of 835, then a Footman at 320 of 420, then a Peasant at 150 of 220. Ours took the nearest wounded one.
+- Chain Lightning goes to the nearest enemy that the caster's player sees at that moment. By night a lone Far Seer sees
+  800 far, and its chain did not reach a Knight 860 away. By day it did 1090 away, by night with a Peasant near. Ours
+  jumped into the fog. An invisible unit is passed unless it is detected, here too. A killed caster [sees
+  on](fog-and-cinematics.md#sight-of-the-dying) for as long as its chain needs.
+
+Among friends that miss the same 1.29.2 goes by its own order of units on the map. Ours takes the nearest.
 
 ## Checks
 
@@ -86,9 +112,10 @@ bolt lands ends the spell, as Chain Lightning ends; 1.29.2's answer is not measu
 - `python3 tools/parity/probes/lightning-bolts.py DIR`, then `python3 tools/parity/probes/input-probe.py
   tools/parity/probes/input-lightning-bolts.j tools/parity/probes/input-lightning-bolts.txt --stock
   DIR/lightning-bolts.w3x`; the spells take the same map, `input-lightning-ground.j` the stock one.
+- `python3 tools/oww.py parity bolt-cut --stock "$PWD/build/gen.w3x"`, likewise `chain-jumps`, `chain-reach` and
+  `chain-sight`, on the [empty map](creep-opening-spells.md#which-enemies-each-spell-wants): Lost Temple's ground hides
+  some of the units.
 
 ## Open
 
-- What Healing Wave and Mana Burn do when a target dies, turns invulnerable or leaves before its bolt lands, and when
-  the caster dies in between (#3185).
 - Whether an arrow ability (Searing Arrows, Black Arrow) or Lightning Attack wins on a unit that has both.

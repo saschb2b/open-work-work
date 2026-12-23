@@ -11,6 +11,7 @@ python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/moving-buil
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/moving-building-others.j     # stacks, sites, follow, combat
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/moving-building-work.j       # construction, upgrade, training
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/moving-building-held.j       # orders it cannot carry out
+python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/no-footprint-build.j         # where one without a footprint is built
 ```
 
 `input-moving-building.j` with `input-moving-building.txt` (card, clicks, boxes, groups) and
@@ -55,6 +56,9 @@ A right click on the ground sets the rally point of a producer, also of one that
 
 ## The rest
 
+- A type without a footprint, `upat` "_", can be ordered anywhere: on ground closed to building or walking, on a Farm, a
+  paused enemy or a tree. Its builder begins if it gets there, so on open ground and on ground closed to building alone.
+  Ours refused all but open ground (#3252, `G_EvaluateBuildPlacementPolicy`).
 - The player's other buildings can be placed on one that can walk: it gives way as a unit does.
 - An idle armed one walks to the enemy it acquires.
 - A follow of it goes on after the arrival, as one of a unit does. A follow of a standing building ends there.
