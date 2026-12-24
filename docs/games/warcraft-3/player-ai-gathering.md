@@ -120,7 +120,7 @@ A unit in a captain's group never counts as a harvester, but a pass that needs m
 
 A town's woodcutters do not all go to its nearest tree (#1226). 1.29.2 lists up to eight trees at the town's first
 wood pass and sends each woodcutter it orders to the next slot, in turn across passes, wrapping after the last.
-Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
+Native: `botTown_t.trees`, filled by `G_BotPrepareTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
 worker carrying no gold. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
 
 **Search distance (#1296).** `ai/g_bot_tree.c` limits the list to a circle of 1200 world units around the
@@ -157,7 +157,7 @@ The positions (320,448) and (448,320) switched order when creation was reversed.
 boundary (512,384) preceded (384,512) in either creation order. The original `treectl` pair T6 and
 T5 now works at the measured coordinates. Tests are in `t_ai_tree_ties.c` and `t_ai_tree_list.c`.
 
-`G_BotListTrees` fills eight slots in that order. A closer ninth candidate replaces the first farthest
+`G_BotPrepareTrees` fills eight slots in that order. A closer ninth candidate replaces the first farthest
 in place. An equal score leaves the old occupant there. Finally swap the nearest remaining entry
 into each slot in turn. This can change the relative order of equal scores even with only eight
 candidates. `t_ai_tree_selection.c` distinguishes those swaps from stable insertion.
@@ -168,11 +168,16 @@ including the far edges. For a 4×4 tree texture that clears three cells on each
 including a shared edge with a neighbour. Sum the length of each link truncated to whole half-cells.
 The map-aligned squares make translating the whole town by 64 or 128 change which trips tie.
 
-`G_BotPrepareTrees` runs once per wood pass before choosing workers. At map start the route grid
-acquires tree obstacles as each tested footprint is restored. Restore all occupied cells inside its
-rectangle, including those covered by a neighbour. Later searches start with every living footprint
+`G_BotPrepareTrees` runs once per wood pass before choosing workers. In a pass inside the map script's own
+start the route grid acquires tree obstacles as each tested footprint is restored. Restore all occupied cells
+inside its rectangle, including those covered by a neighbour. Later searches start with every living footprint
 present, even for trees created immediately before the pass. A pass at zero with no Peasants still
 selects the startup list. Ten Peasants created at 0.5 seconds got that list on the one-second pass.
+
+A stock script gathers first after its `Sleep(0.1)`, so it always has the whole wood in the grid (#3431). At the top
+start of Lost Temple `elf.ai` gave its Wisps, from the hall, (-704,256) (-576,512) (384,640) (-768,128) (-640,384)
+(-832,0) (512,640) (-704,512) (`ai-wisp-trees.j`). Here the first frame counted as the start too, and the last two
+places went to trees behind the first row, which no Wisp gets to.
 
 Number the twelve trees in `treectlring` below from 1 in creation
 order. Starting the computer immediately gave 9, 10, 5, 8, 3, 2, 6, 7. Delaying only `StartMeleeAI`
@@ -206,17 +211,20 @@ later. 1.29.2's rule:
 | 60 | 4, 0 to 3, 1 to 3 | all |
 
 Every stand starts where the turn of the one before ended, so a pass that counts differently shifts all later rows.
-The rows that differ are stands where nothing can join, see below. `tree-refill.j` in `tools/parity/probes/` repeats
+The rows that differed are stands where nothing can join, see below. `tree-refill.j` in `tools/parity/probes/` repeats
 twelve stands on Plunder Isle.
 
 The original Plunder Isle refill (`treectlrefill`) resumes at slot six and gives T5, T8, T7, N1, T2, N2, T6, T3. With
 the hall at (0,0) 1.29.2 gives T6, T8, T7, N1, T2, N2, T3, T5. The town's save record keeps each slot's tree, spawn
 time and trip, and the turn.
 
-**Nothing can join.** In 66 stands with gone trees and no other within range, 1.29.2 still sent workers to some of the
-gone ones. In slot order it skips the first gone tree and each one with a living tree behind it. Gone trees at the end
-of the list keep their turn: of 8 2 6 1 7 4 (3) (5) with 3 and 5 gone, 5 got a worker. Ours skips them all
-([#2998](https://github.com/saschb2b/open-work-work/issues/2998)). It takes two trees gone within one second to see it.
+**Nothing can join (#2998).** In 66 stands with gone trees and no other within range, 1.29.2 still sent workers to some
+of the gone ones. In slot order it skips the first gone tree and each one with a living tree behind it. Gone trees at
+the end of the list keep their turn: of 8 2 6 1 7 4 (3) (5) with 3 and 5 gone, 5 got a worker. The program says why.
+The walk through the slots (0xabf7f0) empties those of gone trees as it passes and stops at the tree it looks for, or
+at the first empty slot when it looks for one. So a pass empties the first gone tree's slot and, with a living tree to
+look up, every one in front of that. The turn (0xabee30) then takes each slot that still names a tree, felled or not.
+`G_BotTreeSlot` does the same. Until then ours skipped all gone trees. It takes two gone within one second to see it.
 
 Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
 from the hall, where a min-heap built by insertion never swaps:

@@ -97,6 +97,39 @@ the Wisp aims there and checks live collision on the last short step. Steering t
 could pull it out of an open lane. Rounding the projected point beyond range could leave it repeating the
 last step indefinitely. See `wc3_wisp_harvest_order.*`.
 
+## The Next Tree of a Wisp
+
+`wisp-behind-trees.j` and `wisp-tree-dies.j` in `tools/parity/probes/`, both on a flat map (#3431):
+
+| The tree a Wisp is sent to | 1.29.2 |
+|---|---|
+| the middle one of a closed block of nine, by `harvest` or a right click | walks up to the block and takes a tree of its rim. The right click ends as `harvest` |
+| one in a closed ring of blockers, another 704 away in the open | walks up to the ring and takes the other |
+| the same without another tree | walks up to the ring, the order ends |
+| one behind the ring of trees the Wisp stands in | takes a tree of the ring |
+| one where another Wisp works or gets in first | walks there and takes the next |
+| one that falls while the Wisp is on its way | walks on to 15 from where it stood and looks from there |
+| one that falls while the Wisp works on it | takes the next at once |
+
+The next tree is the nearest on foot within the 900 of `Awha`. With one 384 away behind a wall and one 640 away in the
+open, the Wisp took the second. `autoharvestlumber` chose the same way, within 2000. The walk there is the Wisp's own
+order `harvest`, which triggers hear with the new tree. A Wisp with a queued order and a neutral player's look for none
+(read from the program, 0xbbe560, not measured).
+
+1.29.2 (0xb7be60) searches the way from the Wisp to each tree on the [route grid](ai-build-site.md#the-rule) of a
+computer's town, with a budget of 32 queue entries and 16 more than the shortest one took once a tree was reached. The
+first of equals wins, in the [order of a computer's list](player-ai-gathering.md#the-woodcutting-list). Ours is
+`S_WispNextTree` (`skills/s_wisp_trees.c`) with `G_NearestTreeOnFoot` (`ai/g_bot_route.c`).
+
+Our game's orders in `wisp-tree-dies.j` are 1.29.2's, tree by tree, and in `wisp-behind-trees.j` every scene ends the
+same way. The three Wisps that take a tree of the rim take another one there, since they come to a stop on another
+side of it. From 1.29.2's places ours picks the same tree in two of the three (`t_wisp_out_of_reach.c`). In the first
+row's scene its Wisp stood at a corner of the wood and took the tree beside the corner tree, for no known reason.
+
+Three more things differ. 1.29.2 leaves out the last eight trees the Wisp failed to reach for 10 s, ours only the last
+one. A Wisp whose tree fell goes on from where it stood before it attached, about 90 off, ours from the tree's own
+place. And 1.29.2 weighs the trees of a Peasant's `autoharvestlumber` in the same way, ours still by the straight line.
+
 ## Near-Side Chop Targets
 
 Tree approach does not follow a field rooted at the tree centre. The centre is

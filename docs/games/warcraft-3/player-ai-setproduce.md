@@ -36,6 +36,7 @@ python3 tools/oww.py parity produce-buildings --ensure --timeout 400 --import $I
 | Farm, two or three idle Peasants | true, true, false | the first stood at his site after 2 s |
 | Farm, Barracks and Altar at once, five idle Peasants | true, false, false | one order at a time |
 | Two Farms, three idle Peasants | false ×3 | never both at once; the first two asks order one each |
+| Farm, no gold or no lumber | true at every ask | the order goes out and [comes to nothing](#a-building-without-the-money) |
 | Farm, a Peasant on a move order, or none | false ×3 | nobody is sent |
 | Farm, a Peasant patrolling, attacking a point, hidden or released | false | nobody is sent ([units a script takes](player-ai-released-units.md)) |
 | Arcane Sanctum without its requirement | false ×3 | a building never waits |
@@ -51,9 +52,23 @@ python3 tools/oww.py parity produce-buildings --ensure --timeout 400 --import $I
 - **The creep camp.** Player 1's start on Lost Temple has creeps in reach of its Peasants. The probes remove them. A
   Peasant hit on its way gives up the building here, unlike in 1.29.2, so the same site was ordered again
   ([#2982](https://github.com/saschb2b/open-work-work/issues/2982)).
-- **Still different.** With no gold 1.29.2 sends the worker of a Farm anyway and answers true, here nobody goes and the
-  answer is false ([#2983](https://github.com/saschb2b/open-work-work/issues/2983)). `StartUnit` asks only for what it
-  can pay, so the stock build loop never reaches this.
+
+### A Building Without The Money
+
+`produce-unpaid.j` asks for a Farm every two seconds, twelve times, with the creeps removed (#2983):
+
+```sh
+python3 tools/oww.py parity produce-unpaid --ensure --timeout 400 --import $I
+```
+
+1.29.2 never asks for the price. The newest free worker outside the mine hears the Farm as an order on its site, 851974
+and its work again: `harvest` at the town's Gold Mine, also when it stood idle, or 852660 with gold on its back, after
+which it stands until the next ask. The answer is true, at every ask. It is false only while nobody is outside the mine.
+With the money there again the next ask really orders the Farm. An upgrade without the money is false.
+
+`G_BotSendBuilder` (`ai/g_bot_site.c`) raises the same orders, `G_BotWorkAgain` (`ai/g_bot_home.c`) finds the work. Ours
+sent nobody and answered false. `StartUnit` asks only for what it can pay, so the stock build loop never gets here.
+`u05x02.ai` and `u05x03.ai` ask for their Guard Towers directly.
 
 ## Evidence (1.29.2)
 

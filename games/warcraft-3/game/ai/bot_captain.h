@@ -2,6 +2,7 @@
 #define BOT_CAPTAIN_H
 
 #include "g_local.h"
+#include "skills/s_skills.h" // returnResource_t
 
 /* A computer's captains, between the sources that share one. The natives' entry points are in g_local.h. */
 
@@ -122,6 +123,8 @@ bool G_BotOwnStep(botHoming_t const *it);
 void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain);
 void G_BotHomeTaken(edict_t const *unit);
 void G_BotBringLumber(edict_t *unit);
+bool G_BotHarvesting(edict_t *unit, returnResource_t resource);
+void G_BotWorkAgain(edict_t *unit);
 void G_BotMoveWidgets(bot_t *bot);
 
 #endif

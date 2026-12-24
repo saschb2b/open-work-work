@@ -2,7 +2,7 @@
 #include "core/g_footprint.h"
 
 /* Computer players make a short route estimate before committing a worker (#1296, #1513), and a long one to learn how
- * far on foot an enemy or a creep camp is (#2139).
+ * far on foot an enemy or a creep camp is (#2139). Anybody's Wisp picks its next tree by a short one (#3431).
  * A clear square is one step, however much ground it covers. Obstacles split it in quarters.
  * A worker's way to a tree is one cell wide, all others two, which can shut a gap or a corner to them.
  * The worker's eventual movement and the checks on the order itself are separate. */
@@ -13,6 +13,7 @@
 #define BR_BUILD 15 // queue pops per site, enough to reach fbAy1's diagonal but not fbA's
 #define BR_PUSHES (4 * (BR_TILE + 1)) // entries one pop can add to the queue, four full edges and four corners
 #define BR_SPARE 100 // queue pops the next way of a question gets beyond what this one took (1.29.2, 0xac22d4)
+#define BR_NEXT 16 // queue pops the way to a worker's next tree gets beyond what the shortest one took (1.29.2, 0xb7bfb0)
 #define BR_COST 24 // units per cell for comparing routes before rounding the chosen path to half-cells
 
 /* One square. Its first point of entry stays put even if a shorter route reaches another point. */
@@ -200,7 +201,7 @@ static float br_base(float v, float min) {
 botRoutes_t *G_BotRoutes(vec2_t center, botTown_t const *town) {
     botRoutes_t *r = br_new(MAKE(point2_t, BR_SIDE, BR_SIDE), town ? BR_WOOD : BR_BUILD);
     box2_t const bounds = CM_GetWorldBounds();
-    bool const opening = town && level.framenum <= 1;
+    bool const opening = town && !level.framenum;
     r->width = town ? 1 : 2;
     r->base = MAKE(vec2_t, br_base(center.x, bounds.min.x), br_base(center.y, bounds.min.y));
     r->center = br_cell(r, center);
@@ -212,8 +213,11 @@ botRoutes_t *G_BotRoutes(vec2_t center, botTown_t const *town) {
             *br_tile(r, r->grid, cell) |= UINT64_C(1) << br_bit(cell);
         }
     }
-    /* At map start both placed and scripted trees join the grid as the search restores each
-     * footprint. Even a tree created in the same call as a later pass is present from the start. */
+    /* In a pass that runs inside the map script's own start both placed and scripted trees join the grid as the search
+     * restores each footprint. Even a tree created in the same call as a later pass is present from the start.
+     * Fix (#3431): the first frame passed for the start too. That is when a stock script gathers first, after its
+     * Sleep(0.1), and 1.29.2 has every tree in the grid by then: a Night Elf computer's list held two trees of the
+     * second row, which no Wisp gets to (tools/parity/probes/ai-wisp-trees.j). */
     FILTER_EDICTS(ent, ent->inuse && ent->pathtex && !M_IsDead(ent)) {
         br_stamp(r, opening && ent->targtype == TARG_TREE ? r->full : r->grid, ent);
     }
@@ -410,4 +414,28 @@ int32_t G_BotWalk(botWalk_t *walk) {
     walk->used = r->used;
     walk->limit = MIN(walk->limit, r->used + BR_SPARE);
     return length;
+}
+
+/* The nearest of `trees` on foot for a worker that looks for its next one itself, NULL when no short way leads to any
+ * (0xb7be60). The way begins at the worker, the ground under both ends is free, the first of equal ways wins, and once
+ * a tree is found the ways to the others may take little more than the shortest one did. */
+edict_t *G_NearestTreeOnFoot(edict_t const *worker, edict_t *const *trees, uint32_t count) {
+    botRoutes_t *r = br_world();
+    box2_t const start = br_holds(worker);
+    edict_t *best = NULL;
+    int32_t shortest = INT32_MAX;
+    r->width = 1;
+    r->limit = BR_WOOD;
+    FOR_LOOP(i, count) {
+        box2_t const goal = br_holds(trees[i]);
+        br_endpoint(r, start, false);
+        br_endpoint(r, goal, false);
+        int32_t const length = br_search(r, br_cell(r, worker->s.origin2), br_cell(r, trees[i]->s.origin2));
+        br_endpoint(r, start, true);
+        br_endpoint(r, goal, true);
+        if (length < 0 || length >= shortest) continue;
+        best = trees[i], shortest = length;
+        r->limit = MIN(r->limit, r->used + BR_NEXT);
+    }
+    return best;
 }
