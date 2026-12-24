@@ -61,7 +61,7 @@ TEST(menu_view_replay, opens_folders_and_goes_back_up) {
     T_EQ(rows->count, 2u);
     T_STREQ(rows->items[0].name, "Autosaved");
     T_EQ(rows->items[0].kind, UI_MAP_ITEM_FOLDER);
-    T_STREQ(rows->items[1].name, "LastReplay");
+    T_STREQ(rows->items[1].name, "LastReplay\tBooty Bay\t\t0:37"); /* its header lists no player */
     T_EQ(rows->items[1].kind, UI_MAP_ITEM_MAP); /* retail's map icon, without a player count */
     T_EQ(rows->selected, 0u);
     T_ASSERT(ok->disabled);
@@ -83,7 +83,7 @@ TEST(menu_view_replay, opens_folders_and_goes_back_up) {
     Cmd_ExecuteString("menu_replay_select 1");
     Cmd_ExecuteString("menu_replay_open");
     T_EQ(rows->count, 2u);
-    T_STREQ(rows->items[1].name, "Replay_2026_12_13_0901");
+    T_STREQ(rows->items[1].name, "Replay_2026_12_13_0901\tBooty Bay\t\t0:37");
 
     /* a replay in a folder: its map, and it is watched by its name in the replays folder */
     Cmd_ExecuteString("menu_replay_select 1");

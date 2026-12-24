@@ -657,6 +657,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_options_layout.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
 	$(WC3_TEST_DIR)/test_menu_rejoin.c \
+	$(WC3_TEST_DIR)/test_menu_replay_search.c \
 	$(WC3_TEST_DIR)/test_menu_shortcuts.c \
 	$(WC3_TEST_DIR)/test_menu_edit_scroll.c \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \

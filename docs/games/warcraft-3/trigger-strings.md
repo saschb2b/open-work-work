@@ -51,6 +51,14 @@ them with hardcoded names.
   value into `CS_GENERAL`; resolution must happen in the WC3 game module.
 - Do not use installed retail archives in tests. The in-engine regression uses
   an in-memory profile row, map unit override, and WTS entry.
+- A localized map's string file may begin with UTF-8's byte order mark encoded
+  once more through a Windows code page: `C3 AF C2 BB C2 BF` in 80 maps of the
+  German game, `C4 8F C2 BB C5 BC` in Polish ones. The first `STRING` line stands
+  right behind it. In 39 of the 80 that is the map's own name, and 1.29.2 reads
+  it: its map list says "Der Gletscher taut" for `(2)GlacialThaw.w3x`.
+  `MapStrings_Text` (`common/mapinfo.h`) steps over the mark for both readers,
+  the menu's `UI_ParseTrigStrings` and the game's `CM_ParseStrings`; tests
+  `menu_fdf.map_strings_survive_mangled_bom` and `wc3_trigstr_lines.*`.
 
 ## Verification
 

@@ -67,6 +67,17 @@ TEST(menu_map_search, scraps_of_a_map_find_it) {
     T_ASSERT(MapSearch_Active(" td "));
 }
 
+/* A number is found from its first digit on, never inside another one: a version's last digits are not the version. */
+TEST(menu_map_search, a_number_is_found_from_its_first_digit) {
+    mapCatalogEntry_t const legion = mms_entry((mms_map_t){ "Maps\\LegionTD_v275.w3x", "Legion TD 3.41", "", "", 8, 1 });
+    T_EQ(MapSearch_Match("3.41", &legion), MAP_MATCH_NAME);
+    T_EQ(MapSearch_Match("legion 341", &legion), MAP_MATCH_NAME); /* typed without the point */
+    T_EQ(MapSearch_Match("v275", &legion), MAP_MATCH_TEXT);
+    T_EQ(MapSearch_Match("27", &legion), MAP_MATCH_TEXT);
+    T_EQ(MapSearch_Match("75", &legion), MAP_MATCH_NONE);
+    T_EQ(MapSearch_Match("2757", &legion), MAP_MATCH_NONE); /* a number takes no typo */
+}
+
 TEST(menu_map_search, distance_counts_edits_and_stops_past_the_limit) {
     T_EQ(MapSearch_Distance("temple", "temple", 1), 0u);
     T_EQ(MapSearch_Distance("tempel", "temple", 1), 1u); /* a swap is one edit */
