@@ -7,6 +7,393 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.22.0 (2026-12-24)
+
+Computers fight as one army, defend their town and finish their games, and in a team game you see what your allies are planning. Health bars can show whose unit it is, a drag box can leave your workers out, and your Hero's items take the keys you choose. Auras, nets, transports and dying mines follow Warcraft III 1.29.2, and more custom maps run to the end, Random Farm TD among them. Everyone in a LAN or Internet game needs this version, and saved games and replays from older versions no longer open.
+
+### Highlights
+
+- **A computer's army fights as one, defends its town and finishes its games.** Its leader picks the enemy and sends the
+  whole group at it together, the others wait when a unit falls behind, and an army in flight turns on its pursuers near
+  its home, as in 1.29.2. It weighs a fight by the levels and the life of everybody near by, and after a lost attack it
+  comes home and leaves again. The units it keeps at home go together for whoever attacks the town, and a serious attack
+  also calls back the army on its way and brings its computer allies. Ours arrived one by one, stood still beside their
+  burning buildings and hardly ever ended a game. In test games on Echo Isles an Insane computer won 31 of 32 against an
+  Easy one, up from one.
+- **See what your allies are planning.** In a team game you see your allies' cursors in their colors, the order or
+  spell each is about to give, the building each is about to place and what they have selected. It is on from the start:
+  Options has a new page, Multiplayer, where you turn off what you do not want to see. Its last box hides your own plans
+  from your allies. Enemies and observers never see any of it
+  ([docs/games/warcraft-3/ally-plans.md](docs/games/warcraft-3/ally-plans.md)).
+- **Health bars can show whose unit it is.** With Options, Interface, "Health Bars" on "By side" your units have green bars,
+  allies teal, neutral units and creeps yellow, enemies red, and the length alone says how much life is left. "Blue and
+  orange" does the same in colors that players with any kind of color blindness can tell apart. As in 1.29.2 the bars go
+  from green to red until you change it.
+- **Select your army without its workers.** Tick "A drag box leaves workers out" on the Options page Interface, and a box
+  over a fight beside a gold mine selects the army alone. A box over workers alone still selects them, and holding Ctrl
+  takes everybody. On the Hotkeys page you can give your whole army a key: it takes your Heroes and every fighter and
+  caster, a press for each part of a large army. Both are off until you choose them. Each player also decides whether one
+  selection holds 24 units or the classic 12, in a multiplayer game up to what the host allows.
+- **Choose the keys of your Hero's items.** The Hotkeys page in Options has a new entry below the four races, "Items and
+  army". One pick moves all six slots from the number pad to Alt+1 to Alt+6, for a laptop without one, or give each slot
+  a key of its own. A key that already does something is named before you take it, and an item's tip shows the key you
+  chose.
+- **Workers over your gold mines, a game timer and "Denied" are on from the start.** Over each mine you see how many of
+  your workers harvest it, under the clock how long the game has run, and over a unit killed by its own side that it was
+  denied. They were off until you found them in Options. You can turn each off under Interface. If you played an earlier
+  version they come on once, whatever you had chosen ([docs/project-decisions.md](docs/project-decisions.md)). "Denied" no
+  longer shows over a critter, or over a unit that a spell gives up, such as a Skeleton in Dark Ritual.
+- **Options is tidied up, and Cancel takes your changes back.** The pages are the same in the main menu and in a game.
+  Twelve settings that are only on or off have a box to tick instead of a list, with words that say what you get, and the
+  other lists stand in one column. Video is about your display, with HDR Calibration behind a button beside HDR, and what
+  costs frames is on Image Quality, which was called Graphics. In the main menu the changes stayed after Cancel, and
+  Escape did nothing. Now both take them back, and with a list open Escape closes only the list
+  ([docs/options-pages.md](docs/options-pages.md)).
+- **A Goblin Zeppelin comes for the units you send aboard.** They used to walk all the way under it while it stood
+  still. Now it flies to the nearest one, takes one after the other and then goes on with its own move or patrol. Sending
+  a unit or the Zeppelin elsewhere calls it off, as in Warcraft III. A Siege Engine fills four of its eight seats again and
+  a Mortar Team two, and wards and uprooted Ancients stay outside. A Transport Ship comes as near as the water lets it and
+  no longer crosses the shore for a unit.
+- **Blight kills its trees, and Gargoyles turn to stone.** Trees on Blight get Warcraft III's own dead bark and leaves for
+  good, also when a Ghoul chops them, and a tree just outside it stays green. They only had a green tint. Gargoyles come
+  down in a cloud of dust and harden, and burst the stone, whose pieces stay on the ground for a while, before they take
+  off. They used to switch from one shape to the other at once.
+- **Random Farm TD no longer fades to black.** The map checks its version by a `GetHandleId` and expects the number
+  1.29.2 gives there. A destroyed object's number now goes to the next object once nothing in the script names the old
+  one, and a camera location takes one number, not one for each player, as in 1.29.2. Line breaks work in every map's
+  texts: a floating text or a board with `\n` showed the two characters, as this map's difficulty circles did. Save codes
+  that use a `\` or a `"` now come out right too.
+- **Copy Warcraft III from another computer at home.** Switch on "Share files on my network" in the launcher's
+  Settings on the computer that has the game, and the launchers on your other computers offer to copy its files. Each
+  one asks before it copies, and a stopped copy goes on where it was
+  ([docs/launcher-lan-share.md](docs/launcher-lan-share.md)).
+
+### LAN, internet and replays
+
+- **In a co-op campaign each player keeps their own options.** The guest's camera distance, hotkeys, Quick Cast,
+  subtitles, game timer, Modern HUD and selection rules took over the host's as the guest joined, or went with them.
+  An error line now shows only on the screen it belongs to, both players see the end of a scene and the messages of a
+  paused game, and a guest that loads the map before the host no longer takes the host's place.
+- **Tampered games and broken replays no longer crash yours.** What a host names, how long its texts are and the size
+  and order of its panels are checked before your game uses them, and what does not exist is left out. A guest in the
+  lobby can no longer crash the host, and two kinds of broken replay file no longer crash View Replay.
+- **Other computers on your network can no longer interfere with a game you host.** While you hosted, or played alone
+  after opening the LAN list, your game took messages from any computer that could reach it. It now listens to its own
+  server alone.
+- **An option you change in a LAN game always reaches the host.** Quick Cast, the game timer and the other options the
+  host follows were told once. When the network lost that message, the old choice stayed until the game's end.
+- **A lost packet no longer crashes a guest while someone speaks.** In a LAN game or a co-op campaign the crash could
+  come when a hero's line changed. The guest's replay now also has every line.
+- **A computer that hangs for more than ten seconds no longer ends your own game.** You landed in the menu with "You
+  were disconnected from the game.", as a host and in single player.
+- **`/squelch NAME` in the chat hides what a player writes, and `/unsquelch NAME` lets them back in.** The player's
+  minimap signals are hidden too, and nobody but you notices. `/ignore` and `/unignore` do the same, as in 1.29.2, and
+  `/hideminimapsignals` hides everybody's signals but your own until you enter `/showminimapsignals`.
+- **The Share Units box in the Allies menu is grey until you tick Ally and Share Vision.** Boxes that take no click were
+  drawn like the others, and Share Units ticked the other two along with itself.
+- **View Replay tells you why a replay cannot be watched.** One from a version this one can no longer play says
+  "Incompatible Replay!", and its button is grey. It used to look like any other, and a click did nothing. A replay
+  whose map is not on your computer says so too.
+
+### Interface, options and minimap
+
+- **A unit you add with Shift no longer takes over the command card.** The unit you were commanding stays the active one,
+  as in 1.29.2, also when a map's script adds a Hero to your selection. With several units selected the green frame
+  shows what any of them does, so Gather stays framed while one of your Peasants works in the mine.
+- **Select an ally's building to see what the ally has.** The panel shows their name, gold, lumber, food and upkeep, as
+  1.29.2 does, as long as they share their sight with you.
+- **The info panel tells a creep's level and what a unit is.** Under the name it reads `Level 3` for an Ogre Warrior,
+  `Level 1 Mechanical` for a Goblin Zeppelin and `Mechanical` or `Tauren` for your own units, as 1.29.2 does. Only
+  undead units and the Orc Transport Ship had that line. The experience bar is there for your own Heroes only; another
+  player's Hero shows its level and class as plain text.
+- **The info panel shows what auras and curses do to a unit's damage.** Trueshot Aura, Command Aura, War Drums, Inner Fire,
+  Roar, Cripple, Howl of Terror and Soul Burn add up with the items to one green or red number beside the damage.
+- **A selected mine shows how much gold is left, and counts down.** An Entangled and a Haunted Gold Mine now show their
+  gold in the info panel, an opponent's too, and the number follows the mining as in 1.29.2. A plain Gold Mine's number
+  used to stay as it was when you clicked it.
+- **A Burrow, Zeppelin, Meat Wagon or Entangled Gold Mine shows its passengers as 1.29.2 does.** Large icons with a life
+  bar and the unit's description, all of them in reach, where the last ones used to lie behind the inventory.
+  Opponents no longer see who is inside ([the panel](docs/games/warcraft-3/hold-panel.md)). A full transport shows no
+  Load button and an empty one no Unload.
+- **Command buttons, items, passengers and Hero buttons have the size and place of 1.29.2.** The icons are a little
+  larger and fill their sockets in the console. The green frame on a button is now the game's own picture, a deeper
+  green that lets the icon's border shine through. Maps that bring their own picture for it get theirs.
+- **The green frame on a unit's buttons shows what it does now.** Immolation, Defend, Unburrow, Uproot and autocasts no
+  longer keep the frame while they are on, and towers and Orc Burrows no longer show Stop lit. An Archmage has it on
+  Blizzard from the order to the last wave, and a Meat Wagon on Get Corpse while it walks to the body, as in 1.29.2.
+  Bladestorm's button is gone while the Blademaster spins.
+- **A spell that is still on has a dark button.** Wind Walk, Divine Shield, Avatar and Chemical Rage go dark while they
+  last, and Divine Shield can no longer be cast into itself. Garithos's Avatar works now.
+- **Pillage and Sacrifice show what they still need.** A Grunt's, Raider's and Peon's Pillage is a dark button before its
+  research, where it was missing, and an Acolyte's Sacrifice is dark until a Sacrificial Pit stands. In a custom map any
+  ability can wait for a building this way.
+- **A Hero that a map gives you gets the button place he has in 1.29.2.** He always went to the end of the row. The keys
+  F1 to F4 follow the buttons.
+- **A creep camp's disc stands where 1.29.2 puts it and stays there.** Two camps close to each other shared one disc,
+  and it moved as creeps died. Now each camp has its own, a camp of buildings too, until you see the place empty.
+- **The main menu listens to the keyboard on every page.** The white letter of a button presses it in Options, in the
+  game list and in the save list too, Tab goes from button to button and Return presses the lit one, as in 1.29.2. A
+  long name stays inside its text box, and a window that opens under the mouse lights the button under it at once.
+- **The game timer no longer stands in the title of an open window.** Game Speed is grey now where you can't change it.
+- **The pointer is yellow over every gold mine, whoever holds it.** It was green over your own Haunted or Entangled Gold
+  Mine and red over an enemy's. While you aim an order the crosshair turns cyan over an item on the ground, as in
+  1.29.2, instead of yellow.
+- **A spell's circle leaves the pointer together with its order.** Attack Ground's stayed after you selected another
+  unit, a spell's stayed under an item you took in hand, and a circle or a building stayed under the next order when you
+  pressed its key quickly.
+- **"+10", "90!" and "miss" have Warcraft III's size and start where it starts them.** They were a sixth too small and
+  hung below their unit. A blow out of Wind Walk shows its extra damage, such as "40!", and a sold item its price as a
+  "+125" over the seller. Floating texts of custom maps now start in the right place in windows of any shape, not only
+  in 16:9 ones.
+
+### Computer players and creeps
+
+- **An Insane computer gathers twice the gold and lumber.** Its workers bring 20 gold for the 10 its mine loses, as in
+  1.29.2. Ours was no richer than an Easy one.
+- **A computer finishes an enemy who has no town hall left.** It only ever looked for town halls, so its army stayed at
+  home for good while the enemy's other buildings stood. As in 1.29.2 it now goes for whatever is left and nearest on
+  foot. It attacks the main hall of an enemy less than half as strong as itself, and without siege units it stays away
+  from an expansion that two towers guard.
+- **A computer trains on creeps and expands to gold mines that it can walk to.** It went for the camp or the mine nearest
+  as the crow flies, and on Twisted Meadows and Lost Temple its army stood before trees or a cliff for the rest of the
+  game. As in 1.29.2 the way on foot counts now, to an enemy's base too, and a gap too narrow for an army is no way. A
+  mine that an enemy holds comes after the free ones, and an ally's is left alone.
+- **Maps with the AMAI computer get an opponent that plays on.** AMAI is a computer opponent that players put into their
+  maps. Its army stopped growing after ten minutes and its games had no end, because its script lost its place at every
+  wait in the middle of a calculation. It now keeps building, expands, attacks and can win.
+- **Games with many computer players run smoother.** Twelve of them on one map now take 40 percent less of the game's
+  time, and the moments in which they all plan at once are half as long. A long game no longer stops for seconds at a
+  time while a computer looks for room for a building.
+- **A wounded unit of a computer goes back to the fight after it has stepped back.** It joins its army against the enemy
+  the others are fighting. The wounded and the siege engines stay at home when the next wave leaves, until the computer
+  needs them again.
+- **A computer's army gathers behind its main hall.** It no longer stands between the hall and the Gold Mine. When the
+  main hall is lost, new units and the army gather at the newest other one instead of the ruins.
+- **A computer's Hero spends a skill point it had to save.** Its AI script is asked for that point again at the next
+  level, as in 1.29.2. Ours asked only for the new level's skill, so the saved point stayed unused.
+- **A computer player counts an upgrade it is researching as its own.** It asked for the price and tried to start it again
+  on every pass until the research was done.
+- **A computer leaves the units alone that its script has taken over.** A script can release a unit from its computer
+  or hide it. Ours still sent such a unit to the mine, the trees, a building site or the army; as in 1.29.2 it no
+  longer does. Community AIs such as AMAI scout for expansions, heal and buy items with units like that.
+- **Creeps and computer players raise Defend the moment they are hit.** A Footman puts his shield up at the first
+  piercing hit, which it already softens, and down three seconds after the last one, as in 1.29.2. Magic Defense in a
+  custom map answers magic in the same way.
+- **A creep camp has room for twelve and takes in new creeps when its first one is dead.** Its buildings belong to it
+  too. That counts for a computer that looks for a camp and for who comes to help in a fight.
+
+### Units, combat and sight
+
+- **Every aura starts, lasts and ends as in 1.29.2.** It helps half a second after a unit got it, looks for new units
+  twice a second, and its last help lasts four seconds whatever happens: the carrier dies or turns invisible, the item is
+  dropped, the unit walks off. Only Devotion Aura and the Ancient Janggo did. Invisible units are helped by every aura.
+- **Damage auras, Roar and curses add one whole number to every hit.** It comes from the weapon's average damage, as in
+  1.29.2, so a Knight under Soul Burn hits for 14 to 20, not for half of each roll. A custom aura with a flat bonus adds
+  that much damage; one of 20 used to multiply hits by 21.
+- **Spells reach as far and hit as hard as in 1.29.2.** A spell at a unit counts its range from edge to edge, so Storm
+  Bolt, Sleep or Devour is cast from farther away, most of all at a big target. Spells also deal and heal the fraction of
+  a point that they used to drop. Units caught in Howl of Terror or Earthquake now go for the caster.
+- **Healing Wave goes to whom it helps most.** It jumps to the friend that misses most life, no longer to the nearest
+  wounded one. Each heal lands a quarter second after its bolt leaves, and Mana Burn burns when its bolt arrives, as in
+  1.29.2. Chain Lightning no longer jumps to enemies you cannot see, and neither it nor Healing Wave stops at a unit
+  that dies before the bolt lands.
+- **Two Immolations, Lightning Shields or Bladestorms hit a unit as one, as in 1.29.2.** Two Demon Hunters beside one
+  unit, or a Demon Hunter and a Cloak of Flames, no longer burn it twice. Nor do two Blizzards, Flame Strikes, Rains of
+  Fire or Earthquakes on one place. Of two ranks the higher one takes over. Immolation burns as it is lit, not a second
+  later.
+- **Breath of Frost breathes a cone, as in 1.29.2.** A unit given the creeps' Breath of Frost no longer casts a Frost Nova
+  that killed its target. It now breathes a cone that deals 50 damage and then 7 a second, and its own units are spared.
+- **Chimaeras and Batriders leave no fire behind before it is researched, as in 1.29.2.** A Chimaera's hit leaves no acid
+  at all: Corrosive Breath only opens its stronger attack on buildings. A Batrider's Liquid Fire waits for its research.
+- **Ordering a spell twice no longer starts it over.** A second click on the spell a unit is already casting is ignored, as
+  in 1.29.2, where it used to restart the cast. In custom maps, an order that interrupts a cast now raises the "stops
+  casting" event before the order's own, with the spell's order still current.
+- **Attack speed changes take effect at once.** Bloodlust, agility, Gloves of Haste or a slow now also change the attack a
+  unit is in the middle of, as in 1.29.2, where they used to wait for the next one. An Orc Burrow shoots sooner as soon
+  as another Peon boards. An attack no longer hits 0.1 seconds early when the last swing ended just as the weapon was
+  ready again.
+- **Each form keeps its own autocast.** A Druid of the Talon lands with Faerie Fire switched on or off as you left it,
+  and a Crypt Fiend rises from its burrow with Web as you left it, as in Warcraft III. Both came back switched on every
+  time. An order given while a Druid takes off or a Gargoyle leaves its stone waits for the end of the change, and Stop
+  works during Mana Flare: the Faerie Dragon's order ends and the flare burns on.
+- **A unit caught by a net, Entangling Roots or Purge behaves as in 1.29.2.** In a net it keeps its way and walks on when
+  it is free, instead of marching on the spot, and it strikes only what it can reach. It cannot gather, repair, build or
+  change form until then, and those buttons are dark. Entangling Roots end its order for good. A worker no longer tries to
+  run from the net, and a Rifleman in one keeps his range.
+- **A unit stunned in the middle of a blow starts it over.** After a Cyclone, Sleep, Aerial Shackles or a Storm Bolt it
+  begins its swing, its chop or its repair anew. Before, it froze in its pose and finished the blow afterwards. A Bash or
+  a Hurl Boulder on a unit in a Storm Bolt no longer frees it early, for the longer stun counts.
+- **An idle unit runs from an enemy it cannot hurt.** Struck by an invulnerable unit, a Paladin under Divine Shield for
+  one, it walks away as in 1.29.2, and a creep steps out of his reach while its camp stays. Before, they fought him for
+  nothing.
+- **Your idle units no longer run at an attacker they cannot see.** When a unit or a building near them is hit, they come
+  to help only if you see who attacks it, and it calls them once every 3 seconds, not at every hit, as in 1.29.2.
+- **Drinking a potion or reading a scroll is now an order, as in Warcraft III.** The Hero stops, a channeled spell or Wind
+  Walk ends, and an enemy beside the Hero is attacked. Before, the Hero walked on or kept channeling, and a spell that
+  waited for its target was lost. A Potion of Divinity and the Paladin's own Divine Shield no longer share a cooldown.
+  Custom maps also get the spell events of the item, with the item still in its slot when it is used.
+- **Three more items work, and the Wand of Neutralization is kind to friends, as in 1.29.2.** The Wand of Mana Stealing
+  moves 50 mana to its Hero, the Amulet of Recall brings up to twelve of your units from a point, and the Ancestral Staff
+  calls two Troll Berserkers for a minute. The Wand of Neutralization takes only the harmful spells from your units and
+  only the good ones from an enemy's, and its bolt flies from unit to unit. The Stuffed Penguin can be squeezed, and the
+  Wand of Lightning Shield and the Staff of Teleportation no longer take the Hero who holds them.
+- **Upkeep takes its share of a bounty and of a sold item.** Both came in full, while 1.29.2 pays 42 of a 60 gold bounty
+  at Low Upkeep. Fractions of a coin are kept for the next gain, so a tenth is no longer lost each time. Transmute pays
+  the target's bounty twice, Pillage shows no number, and neither counts as mined gold any more.
+- **You see round a unit until its death is over.** The fog closed over a killed unit or a destroyed building at once. As
+  in 1.29.2 it now waits for the two to four seconds the death takes, so you see who did it.
+- **A repair asks for the money first.** A worker takes a repair order only with a gold and a lumber in hand, if the
+  repair costs both, and a click without them says "Not enough gold." or "Not enough lumber." Repairs are paid ahead,
+  piece by piece, and stop soon after either runs out, as in Warcraft III.
+- **An Acolyte is free again one second after it starts a building.** It stayed at the site for 2.3 seconds. An Ancient
+  razed before it is done now takes its Wisp along, as in 1.29.2, and cancelling it still gives the Wisp back.
+- **A Haunted Gold Mine that runs dry falls apart instead of dying at once.** Its Acolytes stop work, and it loses 50
+  life a second, 18 seconds for a whole one, as in 1.29.2. The Gold Mine under a mine that ran dry no longer comes back.
+- **The Meat Wagon loads and drops corpses as in 1.29.2.** Get Corpse and Drop All Corpses now take their cast time, the
+  corpses come out one by one, and the Drop button is there only while a corpse is aboard. The wagon no longer picks up a
+  unit that is still falling. In custom maps, a script's corpse orders work and raise their spell events.
+- **A Graveyard's corpses lie in a circle and do not rot while it stands.** As in 1.29.2 it replaces the ones that were
+  used, one every 15 seconds. Before, fallen Ghouls nearby took their places.
+- **A Sacrificial Pit calls its Acolyte, and a right click joins an Archer and a Hippogryph.** The Acolyte walks in by
+  itself from anywhere, and a right click on the Pit sends it there too. Before, the Pit took only an Acolyte that
+  already stood beside it. With Hippogryph Taming researched, either of the two can be sent at the other, and an order
+  to one of them calls it off.
+- **The Blademaster stays selected through Mirror Image.** Every cast dropped him from your selection, so the next order
+  went nowhere. While he is hidden he now also takes no damage and no orders, and his images form up by the way he
+  faces, as in Warcraft III.
+- **A Phoenix burns up and drops its egg.** It turns into the egg itself instead of dying, so its killer gets no experience
+  for the bird, only for the egg. A paused one dies for good.
+- **Dead Brood Mothers, Nerubian Warriors, Spider Lords and Ancient Hydras leave their young.** Spiders, spiderlings and
+  hydras crawl out of the body and go on fighting, as in 1.29.2. Before, these creeps died and left nothing.
+
+### Custom maps and scripts
+
+- **Custom maps can wait in the middle of a calculation.** A script that waits in a function called by `set x = f()`,
+  `return f()` or `if a and f()` stopped there for good, along with everything that had called it. It now goes on after
+  the wait with the right value, as in 1.29.2, and a saved game keeps its place.
+- **Messages and effects meant for one player reach only that player.** Many maps leave a function early for everyone but
+  one player. Depending on how the map called it, nobody or everybody saw the rest.
+- **Custom maps find in their hashtables what they saved there.** A point, rect or force that only a hashtable still
+  named was lost, which could crash the game, and a loaded game had none of them. Texts were cut after 255 characters.
+  An entry of a removed unit now reads as empty, as in 1.29.2, so maps that check for that work.
+- **A long game on a busy custom map no longer uses more and more memory.** Each time a map's script asked for a unit,
+  a player or a group, a small record stayed behind until the game ended. A script that does this all the time grew
+  the game by 2 MB for every second of game time. Now its size stays the same, however long you play.
+- **Unit indexing systems learn when a unit is removed or changes its form.** Defend's "undefend" and Immolation's
+  "unimmolation" order events now come when a unit dies, is removed, decays, changes its owner or its form, is paused or
+  loses the ability, as in 1.29.2, so maps that free a unit's number on them no longer run out. A new form also drops the
+  abilities and the invulnerability a script gave the old one, unless the script made the abilities permanent, and a
+  unit that loses Defend while it is on no longer keeps its damage reduction.
+- **Custom maps hear every unit, tree and crate die at the moment it does.** A tree's trigger ran late and read a dying
+  unit and a killer, and none ran for a unit or a tree the map took away. The triggers now come in 1.29.2's order. A
+  tree also keeps its share of life under a new maximum, and stands again when a map restores it.
+- **Maps hear what a player trains, researches and upgrades.** A click on the command card now raises the building's
+  order event, as a script's order does, and both come before the payment, as in 1.29.2. A trigger that watches or
+  forbids a unit works: take the gold in it and nothing begins. Cancelling an upgrade raises its order too, and a
+  cancelled building dies before its cancel is told.
+- **Custom maps hear of summons, mounts, sacrifices and Mirror Images as in 1.29.2.** Each of several summoned units is
+  told of before the next one is made. The Archer and the Hippogryph that become a Rider, a Rider that dismounts and the
+  Acolyte in a Sacrificial Pit now die instead of vanishing without an event. Their orders `coupletarget`,
+  `coupleinstant` and `requestsacrifice` work, and the Pit raises its training events. An illusion enters its regions
+  before it is summoned, and removing a Blademaster takes its images along.
+- **Custom maps hear repairs, loading and unloading.** A worker's repair and a transport's load and unload now raise the
+  spell events they raise in 1.29.2, so a map's "starts the effect of an ability" triggers see them and can stop them.
+  Scripts can also order an Acolyte's and a Wisp's repair by its own order name, "restoration" and "renew".
+- **Spell and item events name what they name in Warcraft III.** Avatar, Divine Shield, Wind Walk, Roar, most summons
+  and other spells without a target name nobody; a trigger that acts on the spell's target hit the caster before. Raise
+  Dead and Cannibalize name their corpse. The end of an instant spell, a form change, Mana Flare or Bladestorm reads the
+  order that began it. An item used on a unit or at a point loses its charge after the last spell event, and an order
+  given at the spell's effect ends the use and keeps the charge.
+- **`SelectUnit` and `ClearSelection` raise the selection events, as in 1.29.2.** A map's "player selects a unit"
+  trigger now hears a unit its script selects or deselects, not only the player's clicks. A hidden unit leaves the
+  selection at once.
+- **Scripts can order stunned and paused units, and hear of every stun.** An order to a stunned unit waits for the stun to
+  end and is carried out then, as in 1.29.2; before, walks and spells were lost and the rest happened at once. A paused
+  unit refuses every order but "stop" and goes on with its own. Order 851973 is issued as a Storm Bolt, War Stomp,
+  Cyclone, Sleep and every other stun takes hold, and a walk, a fight or a worker's job is told again once it is over.
+- **Orc Burrows and Zeppelins take a map's orders.** The `board` order works, and an unload order works on a Burrow too
+  and lets out every unit it names, one after the other. Battle Stations and Stand Down raise their spell events, and a
+  trigger that stops the Burrow keeps the Peons where they are. A Burrow fires as often as its taken seats allow, not its
+  number of Peons, which counts in maps that change the size of a Peon.
+- **A unit that a map puts on closed ground stays there.** It jumped to a free spot at once, up to a thousand units away,
+  which broke maps that stand units on walls or in water. It now leaves with its next order, a few steps at most, or
+  shoots and casts from there when nothing nearby is free, as in Warcraft III. A building type without a footprint can be
+  ordered anywhere, and items that a script makes on a building or tree land beside it, where a Hero can take them.
+- **Haunted and Entangled Gold Mines have gold of their own, as in 1.29.2.** A map that changes, kills or removes the Gold
+  Mine under one no longer changes it. `CreateBlightedGoldmine` brings a mine with 12500 gold and finds it a free place
+  beside a Gold Mine that is already there. A Gold Mine that comes back closes its ground again.
+- **More of a map's orders and buff checks get the answers of 1.29.2.** Rain of Chaos, Dark Portal and a few other spells
+  take their script order, an arrow order works on a unit that fights hand to hand, and Kaboom! gives up at a place where
+  another unit stands. `UnitCountBuffsEx` and `UnitRemoveBuffsEx` tell buffs apart by side and kind, Heal and Healing
+  Spray leave a buff to find, and area groups find Sentry Wards. A custom unit with several Phoenix Fires fires all of
+  them.
+- **Maps that refresh or order spells by script get 1.29.2's answers.** Taking an ability away and giving it back makes it
+  ready at once. After `UnitResetCooldown` a spell is refused in the same moment and ready the next. One order casts one of
+  two Wind Walks or Divine Shields, no longer both. Finger of Death answers its order. A swallowed unit raises its damage
+  event each second.
+- **Reign of Chaos maps no longer get units, items, trees and abilities of The Frozen Throne.** The game's tables list
+  both, and a map's script that asked for one got it, named by its code. As in 1.29.2 it now gets nothing.
+
+### Looks and sound
+
+- **Units, geysers and critters show all their moves, as often as in 1.29.2.** An idle Footman looks about now and then,
+  two swings of a fight differ, and a rare move stays rare. Units used to repeat the first stand and swing of their model,
+  and a map script's request for the rare or the usual one was ignored.
+- **The ground under a building fades in and out as in Warcraft III.** The stones, roots or bones it stands on come with
+  the construction site and fade away when the building is gone, instead of being there and gone at once. A destroyed
+  building's crater now lies on top of them, and an Ancient's roots fade as soon as it begins to uproot.
+- **Spell and buff art sits where 1.29.2 puts it on a unit.** Art at a unit's feet follows the model: 73 lower on a
+  Goblin Zeppelin, higher on tall buildings. A net, a heal and other effects for which the game's data names no place
+  hang on the first point of the unit's model, such as a Footman's left foot, and move with it. Art that ends goes on
+  with its unit while it fades, where it stayed behind on the ground. Maps find the attachment points they name:
+  `AddSpecialEffectTarget` reads "hand left" and "hand,left" as 1.29.2 does.
+- **Every Ancient turns to face the same way, as in 1.29.2.** A Tree of Life at the start and an Ancient that a Wisp grows
+  or a map creates turn to 250 degrees. They kept the angle they were placed with.
+- **The pieces of an Obsidian Statue and the stones of an Infernal are the right ones.** A statue's pieces fade after
+  about four seconds and no longer wear the player's color, and the stones differ from each other. One model stood in for
+  all of them, and the pieces lay there for twelve seconds.
+- **Blood and footprints of maps with their own splat table look as in Warcraft III.** All pictures come from the one
+  sheet that the table's `INIT` row names, whatever sheet the other rows name.
+
+### Launcher and website
+
+- **The launcher can update before you choose a Warcraft III folder.** The "Find Warcraft III" chooser now shows an
+  available update with its Update and Restart buttons, reachable by mouse, keyboard and controller, so a release
+  that fixes reading your game files can be installed first ([docs/updates.md](docs/updates.md)). An update that fails
+  right away says so and offers "Try Again", where the launcher could keep showing "Downloading" for good.
+- **Shared usage statistics count players correctly.** If you allow sharing, opening the launcher or the game now counts
+  as a visit, and installing an update no longer counts you as a new player. Your launcher still sends only the event,
+  your operating system and the app version, and nothing at all unless you choose Allow
+  ([docs/usage-statistics.md](docs/usage-statistics.md)).
+- **Watch the [One More Game trailer](docs/trailer.md) with English captions.** See campaign co-op, online play,
+  Rejoin and four classic custom maps in action.
+- **The website has a Design page.** It explains how the menus, the settings and the marks over the battlefield are made
+  and why, with examples you can click ([docs/website.md](docs/website.md#the-design-pages)).
+
+### Fixes
+
+- **A worker in the gold mine stays selected and takes orders.** Its panel no longer goes blank for a second of every
+  trip, and a click on a building is no longer refused for that second: the building is paid at once and the worker walks
+  off to build it as it comes out, with its gold. When the last selected unit boards your Zeppelin or Burrow, that is
+  selected. On custom maps, an order given inside a mine reaches the map's triggers when the worker comes out, as in
+  Warcraft III.
+- **One click turns every selected Obsidian Statue into a Destroyer, and a bear back into a Druid.** Before, only the
+  first statue changed, and a bear had no button for it. An order you give during the change now waits until it is done,
+  and a Destroyer you send off early rises into the air as it should instead of sliding along the ground. Its orb button
+  turns blue when it has no mana, a stone Gargoyle's button shows Gargoyle Form, and a form without its mana or on
+  cooldown says so.
+- **A unit on a long way no longer stops for good beside a tree or a wall.** Right before a place too narrow for it, it
+  could end up with no direction to go in and stood there until somebody gave it another order.
+- **An attack on a unit nobody can reach ends, as in 1.29.2.** The attacker walks to the nearest place it can get to and
+  is free again. It used to keep the order and stand there for good, and some of a group never left their place.
+- **Heroes no longer wander on their way to an item.** Picking up, dropping and handing over an item now lead round units
+  and walls as a normal move does. Heroes used to turn into gaps too narrow for them and took twice as long or never came.
+- **Metamorphosis no longer teaches a Demon Hunter skills it has not learned.** It gave Mana Burn, Immolation and
+  Evasion for free, and the hero kept them after the demon form.
+- **A netted Peasant and a crowd of Wisps no longer crash the game.** A Peasant caught in a net between two chops did, and
+  Wisps round a Gold Mine that was still being entangled did as it was done. The one the finished mine pushes away walks
+  back in.
+
 ## 0.21.1 (2026-12-20)
 
 Creep camps fight back as they do in Warcraft III 1.29.2, and LAN games end cleanly. Custom Hero maps, Footmen Frenzy and LegoWars get their skills, revive buttons and walking buildings. Saved games from older versions no longer load.

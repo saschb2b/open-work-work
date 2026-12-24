@@ -153,8 +153,13 @@ It also does what the original never did:
 - A friend can play your campaign missions with you on LAN, hosted from the campaign screen, and follows you into
   the next mission ([co-op campaign](docs/games/warcraft-3/coop-campaign.md)).
 - Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
-- Reforged 2.0's optional game timer, gold mine worker counts and Deny Indicator, Quick Cast, and a hotkey editor
-  with a Grid layout and per-ability Quick Cast settings ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
+- In a team game you see your allies' cursors, next orders, planned buildings and selections
+  ([ally plans](docs/games/warcraft-3/ally-plans.md)).
+- Reforged 2.0's game timer, gold mine worker counts and Deny Indicator are on from the start. Options turns each of
+  them off, and has health bars by side, a drag box without workers, Quick Cast, and a hotkey editor with a Grid
+  layout, item keys and a key for the whole army ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
+- The launcher copies Warcraft III's files from another computer at home that shares them
+  ([sharing on the network](docs/launcher-lan-share.md)).
 - Play with a mouse and keyboard or [aim with a controller](docs/games/warcraft-3/gamepad-controls.md#free-cursor-and-command-shortcuts).
   Hold LT or L2 in free cursor mode to see command shortcuts. Steam Deck Game Mode needs no keyboard.
 - An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and

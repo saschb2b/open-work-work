@@ -1,0 +1,149 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-14,Computer players,What a unit of a computer does after it has stepped back,I1372,1372,2026-12-14,2026-12-24,3421,2026-12-24,3421
+2026-12-14,Gameplay,Invisible units beside a tower or a ward that sees them,I2014,2014,2026-12-14,2026-12-15,2702,,
+2026-12-18,Custom maps,Random Farm TD past its version check,I2897,2897,2026-12-18,2026-12-22,3366,2026-12-22,3366
+2026-12-18,Multiplayer,Boxes of the Allies menu,I2924,2924,2026-12-24,2026-12-24,3420,2026-12-24,3420
+2026-12-19,Sound,Flags of dialogue sounds,I2927,2927,,2026-12-23,3400,,
+2026-12-19,Interface,Info panel of another players Hero and of an allied hall,I2947,2947,2026-12-19,2026-12-23,3402,2026-12-23,3402
+2026-12-19,Interface,Place and size of the command buttons,I2948,2948,2026-12-19,2026-12-23,3402,2026-12-23,3402
+2026-12-19,Computer players,Answer of a computer to an attack on its own building,I2954,2954,2026-12-19,2026-12-24,3421,2026-12-24,3421
+2026-12-19,Multiplayer,Squelched players and hidden minimap signals,I2969,2969,2026-12-19,2026-12-24,3420,2026-12-24,3420
+2026-12-19,Rendering,Ground and crater of a destroyed Necropolis,I2975,2975,2026-12-19,2026-12-23,3411,2026-12-23,3411
+2026-12-19,Rendering,How often units and doodads play a rare stand clip,I2977,2977,2026-12-19,2026-12-23,3412,2026-12-23,3412
+2026-12-19,Gameplay,Zeppelin that meets the unit it takes aboard,I3002,3002,2026-12-19,2026-12-23,3404,2026-12-23,3404
+2026-12-19,Computer players,GetUpgradeLevel while a research is under way,I3016,3016,2026-12-19,2026-12-23,3398,2026-12-23,3398
+2026-12-19,Gameplay,Way of a Hero who drops an item between idle Heroes,I3019,3019,2026-12-19,2026-12-23,3415,2026-12-23,3415
+2026-12-19,Interface,Button under a still pointer as a window opens,I3042,3042,2026-12-19,2026-12-23,3402,2026-12-23,3402
+2026-12-19,Custom maps,Frozen Throne types asked for in Reign of Chaos,I3054,3054,2026-12-19,2026-12-23,3398,2026-12-23,3398
+2026-12-19,Gameplay,Stock items with a spell of their own,I3063,3063,2026-12-19,2026-12-23,3418,2026-12-23,3418
+2026-12-19,Gameplay,Targets an item takes and refuses,I3064,3064,2026-12-19,2026-12-23,3418,2026-12-23,3418
+2026-12-19,Map scripts,Sacrifice order on a Sacrificial Pit,I3075,3075,2026-12-19,2026-12-22,3386,2026-12-22,3386
+2026-12-19,Gameplay,First corpse of a Graveyard,I3076,3076,2026-12-19,2026-12-22,3386,2026-12-22,3386
+2026-12-19,Gameplay,Phoenix that turns into its egg,I3077,3077,2026-12-19,2026-12-23,3408,2026-12-23,3408
+2026-12-19,Map scripts,Order of enter and summon events,I3078,3078,2026-12-19,2026-12-22,3383,2026-12-22,3383
+2026-12-19,Map scripts,Mount and dismount orders of a Hippogryph Rider,I3079,3079,2026-12-19,2026-12-22,3386,2026-12-22,3386
+2026-12-19,Map scripts,Number of Mirror Images and their region events,I3080,3080,2026-12-19,2026-12-22,3386,2026-12-22,3386
+2026-12-19,Interface,Pointer over gold mines and over items while aiming,I3091,3091,2026-12-19,2026-12-23,3402,2026-12-23,3402
+2026-12-19,Gameplay,Cone and damage of Breath of Frost,I3095,3095,2026-12-19,2026-12-21,3266,2026-12-21,3266
+2026-12-19,Map scripts,Arrow orders on a unit that fights hand to hand,I3098,3098,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Orders of Force of Nature and Kaboom without room,I3099,3099,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Right click on an item by a unit without a bag,I3101,3101,2026-12-19,2026-12-22,3383,2026-12-22,3383
+2026-12-19,Gameplay,Moment an aura starts and ends,I3123,3123,2026-12-19,2026-12-23,3401,2026-12-23,3401
+2026-12-19,Custom maps,Flat damage bonus of an attack aura,I3124,3124,2026-12-19,2026-12-23,3401,2026-12-23,3401
+2026-12-19,Interface,Damage bonus of auras in the info panel,I3125,3125,2026-12-19,2026-12-23,3401,2026-12-23,3401
+2026-12-19,Map scripts,Unit that SetUnitX puts on closed ground,I3126,3126,2026-12-19,2026-12-23,3404,2026-12-23,3404
+2026-12-19,Rendering,Ending effect on a unit that walks on,I3133,3133,2026-12-19,2026-12-23,3400,2026-12-23,3400
+2026-12-19,Rendering,Height of art at the feet of flyers and buildings,I3134,3134,2026-12-19,2026-12-23,3400,2026-12-23,3400
+2026-12-19,Rendering,Attachment point a script names for an effect,I3135,3135,2026-12-19,2026-12-23,3400,2026-12-23,3400
+2026-12-19,Rendering,Trees on Blight,I3142,3142,2026-12-19,2026-12-23,3400,2026-12-23,3400
+2026-12-19,Multiplayer,Place of a Hero button after the Hero is given away,I3147,3147,2026-12-19,2026-12-24,3420,2026-12-24,3420
+2026-12-19,Map scripts,Order darkportal of Dark Portal,I3154,3154,2026-12-19,2026-12-21,3262,2026-12-21,3262
+2026-12-19,Gameplay,Young that dead spiders and hydras leave,I3155,3155,2026-12-23,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Sentry Wards in area groups,I3158,3158,2026-12-19,2026-12-22,3383,2026-12-22,3383
+2026-12-19,Gameplay,Attack on a unit nobody can reach,I3160,3160,2026-12-19,2026-12-23,3415,2026-12-23,3415
+2026-12-19,Rendering,Snow and star in the main menu,I3161,3161,,,,2026-12-24,3420
+2026-12-19,Rendering,Bones of a corpse,I3167,3167,2026-12-19,2026-12-19,3203,,
+2026-12-19,Gameplay,Distance from which a spell reaches a large unit,I3176,3176,2026-12-19,2026-12-22,3379,2026-12-22,3379
+2026-12-19,Gameplay,Order and damage of Finger of Death,I3177,3177,2026-12-19,2026-12-22,3379,2026-12-22,3379
+2026-12-19,Gameplay,Answer to Howl of Terror and Earthquake,I3178,3178,2026-12-19,2026-12-22,3379,2026-12-22,3379
+2026-12-19,Map scripts,Current order of a sleeping or stunned unit,I3179,3179,2026-12-19,2026-12-22,3367,2026-12-22,3367
+2026-12-19,Map scripts,Buffs that Heal and Healing Spray leave,I3180,3180,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Damage events of a devoured unit,I3181,3181,2026-12-19,2026-12-22,3379,2026-12-22,3379
+2026-12-19,Gameplay,Fractions of spell damage,I3182,3182,2026-12-19,2026-12-22,3379,2026-12-22,3379
+2026-12-19,Gameplay,Moment Healing Wave heals and Mana Burn burns,I3185,3185,2026-12-19,2026-12-23,3398,2026-12-23,3398
+2026-12-19,Gameplay,Attack of a Chimaera before Corrosive Breath,I3186,3186,2026-12-19,2026-12-23,3398,2026-12-23,3398
+2026-12-19,Custom maps,Unit with several Phoenix Fires,I3191,3191,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Region events of units that cross in one moment,I3196,3196,2026-12-19,2026-12-22,3383,2026-12-22,3383
+2026-12-19,Map scripts,Undefend order of a unit that leaves the game,I3199,3199,2026-12-19,2026-12-21,3268,2026-12-21,3268
+2026-12-19,Map scripts,Selection events of SelectUnit and ClearSelection,I3200,3200,2026-12-19,2026-12-22,3383,2026-12-22,3383
+2026-12-19,Map scripts,Spell events of building repairing and loading,I3201,3201,2026-12-19,2026-12-22,3275,2026-12-22,3275
+2026-12-19,Gameplay,Two Immolations or Bladestorms on one unit,I3202,3202,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Rendering,Ground that fades in and out under a building,I3209,3209,2026-12-19,2026-12-23,3411,2026-12-23,3411
+2026-12-19,Custom maps,Acolytes at a Haunted Gold Mine on open ground,I3214,3214,2026-12-19,2026-12-23,3398,2026-12-23,3398
+2026-12-19,Map scripts,Corpse orders of a Meat Wagon,I3215,3215,2026-12-19,2026-12-22,3276,2026-12-22,3276
+2026-12-19,Gameplay,First burn and end of Immolation,I3216,3216,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Map scripts,Orders to stunned and paused units,I3218,3218,2026-12-19,2026-12-21,3269,2026-12-21,3269
+2026-12-19,Rendering,Stone Form of a Gargoyle,I3222,3222,2026-12-19,2026-12-23,3405,2026-12-23,3405
+2026-12-19,Rendering,Picture sheet of a custom splat table,I3224,3224,2026-12-19,2026-12-23,3411,2026-12-23,3411
+2026-12-19,Rendering,Other stand clips of idle units,I3228,3228,2026-12-19,2026-12-23,3412,2026-12-23,3412
+2026-12-19,Computer players,Moment a unit of a computer raises Defend,I3234,3234,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-19,Gameplay,Fountain of Health on a paused unit,I3236,3236,2026-12-19,2026-12-23,3388,2026-12-23,3388
+2026-12-20,Rendering,Facing of a rooted Ancient a script makes,I3250,3250,2026-12-20,2026-12-23,3398,2026-12-23,3398
+2026-12-20,Map scripts,Item made on the ground of a building,I3251,3251,2026-12-20,2026-12-23,3398,2026-12-23,3398
+2026-12-20,Custom maps,Building type without a footprint on closed ground,I3252,3252,2026-12-20,2026-12-23,3398,2026-12-23,3398
+2026-12-20,Interface,Discs of creep camps close to each other,I3254,3254,2026-12-20,2026-12-23,3417,2026-12-23,3417
+2026-12-20,Map scripts,Orders of stock spells whose data names none,I3261,3261,2026-12-20,2026-12-23,3388,2026-12-23,3388
+2026-12-21,Map scripts,Script abilities of a unit that changes its form,I3267,3267,2026-12-21,2026-12-23,3406,2026-12-23,3406
+2026-12-22,Map scripts,Spell events of Battle Stations and Stand Down,I3272,3272,2026-12-22,2026-12-22,3281,2026-12-22,3281
+2026-12-22,Map scripts,Order an Acolyte reads after it summoned a building,I3273,3273,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Map scripts,Repair of a building that a script heals,I3274,3274,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Interface,Green frame on Get Corpse,I3277,3277,2026-12-22,2026-12-23,3388,2026-12-23,3388
+2026-12-22,Map scripts,End event of an interrupted cast,I3278,3278,2026-12-22,2026-12-22,3283,2026-12-22,3283
+2026-12-22,Gameplay,Burrow cooldown as another Peon boards,I3280,3280,2026-12-22,2026-12-22,3287,2026-12-22,3287
+2026-12-22,Map scripts,Spell target of a spell without a target,I3282,3282,2026-12-22,2026-12-22,3294,2026-12-22,3294
+2026-12-22,Map scripts,Unload order at a Peon in a Burrow,I3286,3286,2026-12-22,2026-12-22,3300,2026-12-22,3300
+2026-12-22,Gameplay,Hit of a swing that follows the last one at once,I3288,3288,2026-12-22,2026-12-22,3289,2026-12-22,3289
+2026-12-22,Map scripts,Spell events of an item without a target,I3291,3291,2026-12-22,2026-12-22,3295,2026-12-22,3295
+2026-12-22,Map scripts,Spell target of Raise Dead and Cannibalize,I3292,3292,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Map scripts,End events of forms Mana Flare and Bladestorm,I3293,3293,2026-12-22,2026-12-22,3297,2026-12-22,3297
+2026-12-22,Map scripts,Autocast order at its research,I3296,3296,2026-12-22,2026-12-22,3359,2026-12-22,3359
+2026-12-22,Interface,Passenger icons of a transport,I3298,3298,2026-12-22,2026-12-22,3309,2026-12-22,3309
+2026-12-22,Gameplay,Side a Zeppelin over closed ground lets units out on,I3299,3299,2026-12-22,2026-12-23,3406,2026-12-23,3406
+2026-12-22,Interface,Potion drunk while a spell waits for its target,I3302,3302,2026-12-22,2026-12-22,3379,2026-12-22,3381
+2026-12-22,Gameplay,Seats a large unit takes in a transport,I3304,3304,2026-12-22,2026-12-22,3309,2026-12-22,3309
+2026-12-22,Interface,Level and class under the name of a unit,I3305,3305,2026-12-22,2026-12-22,3337,2026-12-22,3337
+2026-12-22,Interface,Gold left in an Entangled or Haunted Gold Mine,I3306,3306,2026-12-22,2026-12-22,3339,2026-12-22,3339
+2026-12-22,Interface,Buttons of a full and an empty transport,I3307,3307,2026-12-22,2026-12-22,3312,2026-12-22,3312
+2026-12-22,Interface,Green frame on the button of the current action,I3310,3310,2026-12-22,2026-12-22,3319,2026-12-22,3319
+2026-12-22,Custom maps,Burrow with Peons of two seats,I3311,3311,2026-12-22,2026-12-22,3341,2026-12-22,3341
+2026-12-22,Interface,Button that turns a bear back,I3313,3313,2026-12-22,2026-12-22,3325,2026-12-22,3325
+2026-12-22,Interface,Selected worker that goes into a gold mine,I3314,3314,2026-12-22,2026-12-22,3331,2026-12-22,3331
+2026-12-22,Interface,Dark button of a spell that is still on,I3315,3315,2026-12-22,2026-12-22,3347,2026-12-22,3347
+2026-12-22,Interface,Picture of the green frame,I3316,3316,2026-12-22,2026-12-22,3354,2026-12-22,3354
+2026-12-22,Gameplay,Skills of a Demon Hunter in demon form,I3321,3321,2026-12-22,2026-12-22,3332,2026-12-22,3332
+2026-12-22,Gameplay,Repair without gold or lumber,I3322,3322,2026-12-22,2026-12-22,3356,2026-12-22,3356
+2026-12-22,Map scripts,Orders of Destroyer Form and its orb,I3323,3323,2026-12-22,2026-12-22,3335,2026-12-22,3335
+2026-12-22,Map scripts,Orders of a Storm Crow that lands,I3324,3324,2026-12-22,2026-12-22,3359,2026-12-22,3359
+2026-12-22,Map scripts,Building of a removed Peon,I3326,3326,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Gameplay,Boarding a Zeppelin that is close by,I3327,3327,2026-12-22,2026-12-23,3404,2026-12-23,3404
+2026-12-22,Gameplay,Building order to a worker inside a gold mine,I3328,3328,2026-12-22,2026-12-22,3361,2026-12-22,3361
+2026-12-22,Map scripts,Order events of a worker inside a gold mine,I3329,3329,2026-12-22,2026-12-22,3361,2026-12-22,3361
+2026-12-22,Interface,Active unit after another one is added,I3330,3330,2026-12-22,2026-12-23,3402,2026-12-23,3402
+2026-12-22,Rendering,Pieces of an Obsidian Statue,I3333,3333,2026-12-22,2026-12-23,3412,2026-12-23,3412
+2026-12-22,Map scripts,First orders of a unit that is being made,I3334,3334,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Map scripts,Gold of the mine under a Haunted Gold Mine,I3338,3338,2026-12-22,2026-12-23,3398,2026-12-23,3398
+2026-12-22,Map scripts,Board order and who may enter a Burrow,I3340,3340,2026-12-22,2026-12-23,3404,2026-12-23,3404
+2026-12-22,Interface,Blademaster selected through Mirror Image,I3342,3342,2026-12-22,2026-12-22,3352,2026-12-22,3352
+2026-12-22,Interface,Bladestorm button during the storm,I3343,3343,2026-12-22,2026-12-23,3388,2026-12-23,3388
+2026-12-22,Map scripts,Two instant spells on one order,I3344,3344,2026-12-22,2026-12-22,3379,2026-12-22,3379
+2026-12-22,Gameplay,Cooldown of a Potion of Divinity and Divine Shield,I3345,3345,2026-12-22,2026-12-22,3379,2026-12-22,3379
+2026-12-22,Map scripts,Spell ordered in the moment of UnitResetCooldown,I3346,3346,2026-12-22,2026-12-22,3379,2026-12-22,3379
+2026-12-22,Gameplay,Places of a Blademaster and his only image,I3349,3349,2026-12-22,2026-12-22,3386,2026-12-22,3386
+2026-12-22,Map scripts,Images of a removed Blademaster,I3350,3350,2026-12-22,2026-12-22,3386,2026-12-22,3386
+2026-12-22,Map scripts,Selection of a unit a script hides,I3351,3351,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Interface,Size of the icons on the command card,I3353,3353,2026-12-22,2026-12-23,3402,2026-12-23,3402
+2026-12-22,Gameplay,Autocast Faerie Fire beside a paused enemy,I3358,3358,2026-12-22,2026-12-23,3388,2026-12-23,3388
+2026-12-22,Map scripts,Order event of a building before its price is taken,I3360,3360,2026-12-22,2026-12-22,3383,2026-12-22,3383
+2026-12-22,Custom maps,Line breaks in the texts of a script,I3364,3364,2026-12-22,2026-12-23,3400,2026-12-23,3400
+2026-12-22,Map scripts,Order events of a stun and of netted units,I3368,3368,2026-12-22,2026-12-23,3419,2026-12-23,3419
+2026-12-22,Interface,Main menu by its white letters,I3372,3372,2026-12-22,2026-12-23,3402,2026-12-23,3402
+2026-12-23,Computer players,Army that waits for its stragglers,I3389,3389,2026-12-23,2026-12-23,3407,2026-12-23,3407
+2026-12-23,Computer players,Odds at which a group breaks off a fight,I3390,3390,2026-12-23,2026-12-23,3407,2026-12-23,3407
+2026-12-23,Computer players,Units a computer keeps at home as one army,I3391,3391,2026-12-23,2026-12-24,3421,2026-12-24,3421
+2026-12-23,Computer players,Games between two computers that end,I3392,3392,,2026-12-23,3407,,
+2026-12-20,Map scripts,Handle numbers of camera locations,P3259,,2026-12-20,2026-12-20,3259,,
+2026-12-22,Computer players,Units a script has taken over from its computer,P3336,,2026-12-22,2026-12-22,3336,2026-12-22,3336
+2026-12-22,Gameplay,Units under a net or roots,P3367,,2026-12-22,2026-12-22,3367,2026-12-22,3367
+2026-12-22,Gameplay,Wisp pushed off a mine that is still being entangled,P3371,,2026-12-22,2026-12-22,3371,2026-12-22,3371
+2026-12-22,Map scripts,Hashtable entries whose object is gone,P3373,,2026-12-22,2026-12-22,3373,2026-12-22,3373
+2026-12-22,Computer players,Gold and lumber an Insane computer gathers,P3376,,2026-12-22,2026-12-22,3376,2026-12-22,3376
+2026-12-22,Gameplay,Upkeep on a bounty and on a sold item,P3376,,2026-12-22,2026-12-22,3376,2026-12-22,3376
+2026-12-22,Map scripts,Death events of units trees and crates,P3377,,2026-12-22,2026-12-22,3377,2026-12-22,3377
+2026-12-22,Interface,Size and place of floating texts,P3378,,2026-12-22,2026-12-22,3378,2026-12-22,3378
+2026-12-22,Computer players,Base and weak enemy a computer goes for,P3382,,2026-12-22,2026-12-22,3382,2026-12-22,3382
+2026-12-22,Computer players,Skill point the Hero of a computer has saved,P3384,,2026-12-22,2026-12-22,3384,2026-12-22,3384
+2026-12-23,Computer players,Creep camp a computer trains on,P3387,,2026-12-23,2026-12-23,3387,2026-12-23,3387
+2026-12-23,Gameplay,Sight around a unit that has just died,P3398,,2026-12-23,2026-12-23,3398,2026-12-23,3398
+2026-12-23,Computer players,Gold mine a computer expands to,P3407,,2026-12-23,2026-12-23,3407,2026-12-23,3407
+2026-12-23,Map scripts,Wait in the middle of a calculation,P3410,,2026-12-23,2026-12-23,3410,2026-12-23,3410
+2026-12-24,Gameplay,Idle units called against an attacker in the fog,P3421,,2026-12-24,2026-12-24,3421,2026-12-24,3421
