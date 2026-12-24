@@ -52,18 +52,40 @@ is separate from this shortcut subsystem.
   selects nobody, here too. Our F5 resets the zoom
   ([#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
 
-Hero slots follow the order the Heroes came into play, top first (`G_CompareHeroShortcutOrder` in `player/g_shortcuts.c`:
-the edict's `serial`, or `unitState_t.hero_order` once he changed hands or left an altar). Measured 2026-12-13 in 1.29.2
+Hero slots follow the order the Heroes came into play, top first. Measured 2026-12-13 in 1.29.2
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
 H001, H004, a stock Paladin and H004 again, then set H003 to level 3, and the buttons stacked in exactly that order;
 level, type and rawcode do not move a Hero, and the multiselect panel's order (priority, level, rawcode) is not the
 buttons'. A revived Hero comes back in his old place.
 
-**A Hero given with `SetUnitOwner` goes to the end** of the new owner's own ones, also one taken away and given back
-(`input-hero-given.j`; his creation decided here). Six of the seventeen measured gifts were Heroes their giver had made
-second, and 1.29.2 put them at the first, second or third place, the same one in each run. That rule is not found
-([#3147](https://github.com/saschb2b/open-work-work/issues/3147)). A trained Hero counts from the moment
-he comes out of the altar, because 1.29.2 makes him then. Our order of trained Heroes is not compared with it.
+### A Hero Who Changes Hands
+
+The rule is in the program ([#3147](https://github.com/saschb2b/open-work-work/issues/3147)), and it gives all
+seventeen places measured with `input-hero-given.j` and `input-hero-shared.j`:
+
+- **Every player's Heroes are numbered as they are made** (`0xb3f1f9`), and the count goes on after they are gone. A
+  Hero keeps his number with a new owner. Only a dead one gets a new number there (`0xb3f760`, not measured).
+- **Each machine has one list of all Heroes**, its player's own on top, whoever the others belong to and whether or not
+  they have a button (`0x638580`). A Hero is put above the first of his kind with a higher number, else behind them.
+- **A Hero who changes hands stays where he is if that still fits** (`0x657640`). The first of the others stands right
+  below the own ones, so he becomes the last of those. Any other is taken out and put in by his number.
+
+| Gift in the scene | His number | The new owner's numbers | Place |
+|---|---|---|---|
+| given s3 | 2 | 1, 2, 3 | 3rd of 4 |
+| given s7 | 4 | 4, 5, 6 | 2nd of 4 |
+| given s11, s15 | 6, 8 | 7 to 9, 10 to 12 | 1st of 4 |
+| shared s10 | 2 | 1 to 4 | 3rd of 5 |
+| shared s25 | 4 | 5, 6, 7 and 3 | 1st of 5 |
+| the other eleven | | no other player's Hero before him | last |
+
+`G_HeroShortcutJoins` numbers a Hero when he is made, or when he comes out of the altar, because 1.29.2 makes him then.
+`G_HeroShortcutChangesHands` places one who is given away. Both are in `player/g_shortcuts.c`; the numbers are in
+`unitState_t.hero_row` and `level.heroes_made` and are saved. Every given Hero went to the end here.
+
+**Not done:** the allied Heroes stand in the order they came into play. 1.29.2 puts one whom the player himself gave
+away higher up among them, by how many Heroes each owner has had since. A loaded game keeps the row as it was, while
+1.29.2 builds its list anew by number.
 
 ### Hidden, Carried, Split And Dead Heroes
 

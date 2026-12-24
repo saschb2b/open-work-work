@@ -44,6 +44,11 @@ void UI_ShowChatLine(edict_t *ent, cstring_t text, bool record_in_log) {
     UI_InvalidateDialoguePresentation(ent);
 }
 
+/* A line the player hides (player/chat_squelch.c): it stands in the history alone. */
+void UI_LogChatLine(edict_t *ent, cstring_t text) {
+    UI_MessageLogAppend(ent, UI_FormatMessageText(UI_LevelStringSafe(text)));
+}
+
 bool UI_UpdateChatLines(gameClient_t const *client, uint32_t paused_ms) {
     if (client->ps.number >= MAX_CLIENTS) return false;
     chatLines_t *stack = chat_lines + client->ps.number;
