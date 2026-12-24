@@ -991,7 +991,17 @@ function ow_harvest takes nothing returns nothing
     endif
 endfunction
 
+// The computers of a game set out in the same frame, and each goes over everybody it knows of once a second. For that long
+// a game of twelve stood still every second. A tenth of a second apart it is one or two of them in a frame.
+function ow_stagger takes real late returns nothing
+    local integer p = GetAiPlayer()
+    call Sleep(late + 0.1 * (p - p / 10 * 10))
+endfunction
+
 function ow_economy takes nothing returns nothing
+    call ow_harvest()
+    call ow_plan()
+    call ow_stagger(0.1)
     loop
         call ow_harvest()
         call ow_plan()
@@ -2003,6 +2013,7 @@ function ow_step takes nothing returns nothing
 endfunction
 
 function ow_army takes nothing returns nothing
+    call ow_stagger(0.6)
     loop
         exitwhen ow_heroes_here() > 0
         call Sleep(2.0)
