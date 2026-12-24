@@ -475,10 +475,10 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .icons = label->flags & UILABEL_ICONS ? cl.pics : NULL,
                 .lineHeight = 1.33,
                 .lineAdvance = label->lineheight / UI_FRAMEPOINT_SCALE,
-                /* FDF shadow offsets point up for positive y; the screen's y points down. */
-                .shadowOffset = MAKE(vec2_t, label->shadowx / UI_FRAMEPOINT_SCALE, -label->shadowy / UI_FRAMEPOINT_SCALE),
+                .shadowOffset = UI_SHADOW_OFFSET(label->shadowx / UI_FRAMEPOINT_SCALE, label->shadowy / UI_FRAMEPOINT_SCALE),
                 .shadowColor = label->shadow,
-                .flags = label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0,
+                .flags = (label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0) |
+                         (label->flags & UILABEL_KEEP_CROSSING ? DRAW_KEEP_CROSSING : 0),
                 .maxLines = (uint8_t)(label->flags >> UILABEL_LINES_SHIFT),
                 .textWidth = avl_width);
 }

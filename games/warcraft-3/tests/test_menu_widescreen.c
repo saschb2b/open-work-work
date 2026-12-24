@@ -58,8 +58,8 @@ TEST(menu_widescreen, campaign_labels_keep_their_shadows_over_bright_scenery) {
         drawText_t text = UI_FrameText(label, &rect);
         T_ASSERT(text.shadowColor.a > 0);
         T_EQ(text.shadowColor.a, label->Font.ShadowColor.a);
-        T_FEQ(text.shadowOffset.x, 0.001f, 0.00001f);
-        T_FEQ(text.shadowOffset.y, 0.001f, 0.00001f);
+        T_FEQ(text.shadowOffset.x, 0.0008f, 0.00001f); /* 0.001 of the 4:3 screen's width and height (#2987) */
+        T_FEQ(text.shadowOffset.y, 0.0006f, 0.00001f);
         frameDef_t plain = *label;
         plain.Font.ShadowColor.a = 0;
         T_EQ(UI_FrameText(&plain, &rect).shadowColor.a, 0);

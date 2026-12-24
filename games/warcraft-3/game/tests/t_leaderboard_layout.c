@@ -63,6 +63,7 @@ TEST(wc3_leaderboard_layout, keeps_the_fdf_width_left_aligns_the_title_and_cuts_
     strlcpy(board->label, "Sheep Status", sizeof(board->label));
     lbl_item(board, 0, LBL_LONG, 12345);
     lbl_item(board, 1, "x", 1);
+    board->size_by_item_count = 2; /* as LeaderboardResizeBJ sets it: without a size no row has room (#2987) */
     G_SetPlayerLeaderboard(0, board);
     lbl_count = 0;
     gi.Write = lbl_write; gi.unicast = lbl_unicast;

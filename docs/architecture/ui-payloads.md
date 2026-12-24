@@ -72,7 +72,8 @@ font 0 and drew no text: no tooltips, a blank F10 menu, in both directions. The
 fields are now `uint8_t` bitfields (a 1-byte unit under both rules) with an
 explicit tail word, which keeps the Unix image unchanged. Since protocol 41 that
 word is `flags`: `UILABEL_CUT_AT_WRAP` draws only what fits before each line's
-wrap ([text line breaking](../text-line-breaking.md#cut-at-the-wrap)). Since
+wrap, `UILABEL_KEEP_CROSSING` (protocol 69) also the letter across it
+([text line breaking](../text-line-breaking.md#cut-at-the-wrap)). Since
 protocol 43 its high byte is the most lines the text draws (`UILABEL_MAX_LINES(n)`,
 0 = all; [at most n lines](../text-line-breaking.md#at-most-n-lines)).
 

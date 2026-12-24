@@ -52,6 +52,7 @@ static void lbh_write_board(bool hide_row) {
     *item = (struct gleaderboarditem_s){ .player = PLAYER_NEUTRAL_AGGRESSIVE, .value = 7, .show_label = true,
                                          .show_value = !hide_row };
     strlcpy(item->label, "Sheep: 1", sizeof(item->label));
+    board->size_by_item_count = 1; /* room for the row, as LeaderboardResizeBJ makes it */
     G_SetPlayerLeaderboard(0, board);
     lbh_count = 0;
     gi.Write = lbh_write; gi.unicast = lbh_unicast;

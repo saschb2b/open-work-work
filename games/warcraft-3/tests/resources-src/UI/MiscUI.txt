@@ -5,6 +5,10 @@ WorldFrameUnitMessage=0.017
 
 [FontHeights]
 ToolTipDesc=0.011
+// As in the German game; the English one's 0.011 is the height of the boards' titles too.
+LeaderBoard=0.010
+// Deliberately not the stock 0.011, so a test sees the hover label's font come from this file.
+UnitTipUnitName=0.012
 
 [Hotkeys]
 GAMEOVER_CONTINUE='C'
