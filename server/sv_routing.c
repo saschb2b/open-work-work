@@ -67,6 +67,7 @@ struct {
     uint32_t height;
     pathMapCell_t *terrain;  /* WPM terrain before entity footprints; only script edits change it after load */
     pathMapCell_t *original;
+    pathMapCell_t *baked;    /* where CM_BakeStaticObstacles lays the footprints out, to compare them with original */
     pathMapCell_t *data;
     routeNode_t *heatmap;
     uint32_t *queue;          /* SPFA relaxation queue (ring buffer, width*height+1) */
@@ -79,17 +80,23 @@ struct {
     uint8_t *approach_mask;    /* reusable footprint-approach proximity/candidate mask */
 } pathmap = { 0 };
 
-#define HEATMAP_CACHE_SLOTS 16
+#define HEATMAP_CACHE_SLOTS 64 // fields; the most that are kept at once. The units of twelve computers go by up to 28 in one second, and by more in the ten that a field is kept for them (HEATMAP_IDLE)
+#define HEATMAP_CACHE_LEAST 16 // fields that a map of any size may keep, 126 MB on the largest one (1920x1024 cells)
+#define HEATMAP_CACHE_CELLS (16 << 20) // cells that all fields may have together beyond those, four bytes each: 64 fields of a 512x512 map, 40 of one with 640x640
+#define HEATMAP_IDLE 100 // frames; a field that nobody has gone by for so long gives its slot to the next one before there are more than HEATMAP_CACHE_LEAST
 
 typedef struct {
     point2_t target;    /* pathmap cell coordinate of the goal; {-1,-1} = invalid */
     int      radius_cells; /* mover footprint used when this field was built */
     uint8_t     blocked_flags; /* pathing bits treated as blocked by this field */
     uint32_t    generation;
+    uint32_t    revision; /* path_map_revision its build began at; with an older one the field leads on until the next is built */
+    uint32_t    used;     /* path_tick when somebody asked for it or went by it last */
     int     *prices;      /* cached distance-to-goal price per cell */
 } heatmapCacheEntry_t;
 
 static heatmapCacheEntry_t heatmap_cache[HEATMAP_CACHE_SLOTS];
+static uint32_t    heatmap_held = 0; /* slots with a field, the first ones */
 static uint32_t    heatmap_next_generation = 1;
 static int      heatmap_lru[HEATMAP_CACHE_SLOTS];
 static int      heatmap_lru_clock = 0;
@@ -103,6 +110,7 @@ typedef struct {
     edict_t *goalentity;
     int radius_cells;
     uint8_t blocked_flags;
+    uint32_t revision; /* path_map_revision when the flood began */
     uint32_t head;
     uint32_t tail;
     uint32_t work_done;
@@ -116,6 +124,8 @@ typedef struct {
     uint8_t blocked_flags;
     edict_t *requester;
     edict_t *goalentity;
+    uint32_t asked; /* path_tick when somebody asked for it last */
+    uint32_t stood; /* path_tick when somebody who asked for it stood last (CM_AwaitFlow); 0 for never */
 } heatmapRequest_t;
 
 typedef struct {
@@ -133,6 +143,8 @@ static heatmapJob_t heatmap_job = { 0 };
 static heatmapRequest_t *heatmap_pending = NULL;
 static uint32_t heatmap_pending_count = 0;
 static uint32_t heatmap_pending_capacity = 0;
+static uint32_t heatmap_passed = 0; /* builds that went before one for somebody on his way (heatmap_job_start_next) */
+static uint32_t path_tick = 2; /* calls of CM_ProcessPathJobs, one a frame, so that 0 is never the last one */
 static uint32_t path_search_stamp = 0;
 /* Changes only when static pathing/cache authority is republished, not when
  * an ordinary moving unit temporarily occupies a cell. Zero is reserved. */
@@ -153,6 +165,9 @@ uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
 #define PATH_ACCEL_MAX_EXPANSIONS 4096 // nodes/request; bounds immediate point-route work before shared-field fallback. Was 2048: a route round a band 2560 wide ran out, so 100 walkers to points of their own waited for one flow field each, the last at 5.0 s (1.29.2: 0.76 s, path-cost.j, #1455). 3072 still left some waiting; at 6144 the #1119 dead-end search (t_move_partial_turn.c) no longer runs out
 #define PATH_ACCEL_MAX_DISTANCE 48 // cells per axis beyond which only a scheduled static detour can run
+#define HEATMAP_PASSES 3 // builds; so many for movers that stand go before one for a mover on his way by another field, however long the queue is. In every fourth build that is about 35 a minute on a 512x512 map
+#define HEATMAP_ASKED 10 // frames; whoever wants a field asks for it in each, so one that nobody asked for in so long is for a goal its mover has left
+#define HEATMAP_NEAR 32 // cells on foot, 1024 world units; a field that ends so near a goal leads its movers there until they have their own. From its end the bounded search (PATH_ACCEL_MAX_DISTANCE) sees the goal
 #define FLOW_FAINT 0.001f // length; a mover waits on a direction up to this, so get_flow_direction never leaves it with one
 
 static uint8_t normalize_blocked_flags(uint8_t blocked_flags) {
@@ -178,6 +193,7 @@ routePerfStats_t CM_GetTestPathPerfStats(void) {
         g_perf.cache_hits, g_perf.cache_misses,
         g_perf.heatmap_iterations, g_perf.pathability_checks,
         g_perf.flow_cells_computed, g_perf.closest_reachable_calls, g_perf.region_labels, g_perf.unit_stamps,
+        .fields_held = heatmap_held,
     };
 }
 #define PERF_INC(field) g_perf.field++
@@ -187,9 +203,13 @@ routePerfStats_t CM_GetTestPathPerfStats(void) {
 #define PERF_ADD(field, n) ((void)0)
 #endif
 
-static void heatmap_cache_invalidate(void) {
+static void next_path_revision(void) {
     if (++path_map_revision == 0)
         ++path_map_revision;
+}
+
+static void heatmap_cache_invalidate(void) {
+    next_path_revision();
     FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
         heatmap_cache[i].target    = (point2_t){ -1, -1 };
         heatmap_cache[i].radius_cells = -1;
@@ -204,13 +224,29 @@ static void heatmap_cache_invalidate(void) {
      * monotonic across invalidations; zero remains the only invalid handle. */
     heatmap_lru_clock       = 0;
     active_heatmap          = NULL;
+    heatmap_held            = 0;
     memset(heatmap_lru, 0, sizeof(heatmap_lru));
     heatmap_job_cancel();
-    heatmap_pending_count = 0;
+    heatmap_pending_count = heatmap_passed = 0;
 }
 
 void CM_InvalidatePathCache(void) {
     heatmap_cache_invalidate();
+}
+
+/* Whether the field knows the obstacles as they are now. One from before the last change still leads its movers on, from
+ * one cell that is open now to the next, but where it leads nowhere there may be a way by now. */
+bool CM_FlowIsCurrent(uint32_t generation) {
+    if (!generation) return false;
+    FOR_LOOP(i, heatmap_held)
+        if (heatmap_cache[i].generation == generation) return heatmap_cache[i].revision == path_map_revision;
+    return false;
+}
+
+static void heatmap_use(int slot) {
+    active_heatmap = &heatmap_cache[slot];
+    active_heatmap->used = path_tick;
+    heatmap_lru[slot] = heatmap_lru_clock++;
 }
 
 /* Activate the cached integration field for a generation without rebuilding.
@@ -219,10 +255,9 @@ void CM_InvalidatePathCache(void) {
 bool CM_ActivateCachedFlow(uint32_t generation) {
     if (!generation)
         return false;
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
+    FOR_LOOP(i, heatmap_held) {
         if (heatmap_cache[i].generation == generation && heatmap_cache[i].prices) {
-            active_heatmap = &heatmap_cache[i];
-            heatmap_lru[i] = heatmap_lru_clock++;
+            heatmap_use(i);
             return true;
         }
     }
@@ -247,7 +282,7 @@ bool CM_FlowReachedGoal(uint32_t generation, float x, float y) {
     if (!generation || !pathmap.width || !pathmap.height)
         return false;
 
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
+    FOR_LOOP(i, heatmap_held) {
         if (heatmap_cache[i].generation != generation || !heatmap_cache[i].prices)
             continue;
         n = CM_GetNormalizedMapPosition(x, y);
@@ -295,6 +330,7 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     SAFE_DELETE(pathmap.data, MemFree);
     SAFE_DELETE(pathmap.terrain, MemFree);
     SAFE_DELETE(pathmap.original, MemFree);
+    SAFE_DELETE(pathmap.baked, MemFree);
     SAFE_DELETE(pathmap.heatmap, MemFree);
     SAFE_DELETE(pathmap.queue, MemFree);
     SAFE_DELETE(pathmap.pathnodes, MemFree);
@@ -324,6 +360,7 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     pathmap.data = MemAlloc(n);
     pathmap.terrain = MemAlloc(n);
     pathmap.original = MemAlloc(n);
+    pathmap.baked = MemAlloc(n);
     pathmap.heatmap = MemAlloc(n * sizeof(routeNode_t));
     pathmap.queue = MemAlloc((n + 1) * sizeof(uint32_t));
     pathmap.pathnodes = MemAlloc(n * sizeof(pathNode_t));
@@ -368,7 +405,7 @@ float CM_FlowDistance(uint32_t generation, vec2_t const *at) {
     if (!generation || !pathmap.width || !pathmap.height)
         return FLT_MAX;
 
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
+    FOR_LOOP(i, heatmap_held) {
         if (heatmap_cache[i].generation != generation || !heatmap_cache[i].prices)
             continue;
         n = CM_GetNormalizedMapPosition(at->x, at->y);
@@ -454,6 +491,7 @@ static void begin_heatmap_build(heatmapJob_t *job, point2_t target, int radius_c
     job->target = target;
     job->radius_cells = radius_cells;
     job->blocked_flags = normalize_blocked_flags(blocked_flags);
+    job->revision = path_map_revision;
     job->head = 0;
     job->tail = 1;
     job->work_done = 0;
@@ -700,19 +738,26 @@ static void routing_debug_pathtex(edict_t const *ent, point2_t p, pathTexTransfo
 
 /* Rebuild static obstacles from the terrain baseline (WPM plus script edits) whenever the
  * game publishes an authoritative footprint change. Ordinary live-unit
- * occupancy is transient and never triggers this shared cache rebuild. */
+ * occupancy is transient and never triggers this shared cache rebuild.
+ *
+ * Fix (#3397): every rebuild threw away all fields, the one being built and the whole queue, and whoever was on a long way
+ * stood until his was built again: a Footman that crossed (4)LostTemple while a tree fell every half second covered 1339 in
+ * 8 s, 1.29.2's 2124 (route-trees.j). Now a rebuild that changes no cell leaves everything as it is. Four of ten did not in
+ * a game of twelve computers, because a building that is begun or done keeps its footprint. After any other the fields
+ * lead on until they are renewed (request_heatmap). */
 void CM_BakeStaticObstacles(void) {
     uint32_t const cells = pathmap.width * pathmap.height;
     uint32_t blockers = 0;
 
     if (!pathmap.terrain || !pathmap.original)
         return;
+    dynamic_stamped = false;
     if (bake_blocker_cap < (uint32_t)ge->max_edicts) {
         SAFE_DELETE(bake_blockers, MemFree);
         bake_blockers = MemAlloc(ge->max_edicts * sizeof(*bake_blockers));
         bake_blocker_cap = ge->max_edicts;
     }
-    memcpy(pathmap.original, pathmap.terrain, cells);
+    memcpy(pathmap.baked, pathmap.terrain, cells);
     /* Lay walkable surfaces over terrain first. Ordinary blockers are stamped
      * afterwards so a bridge can open water without erasing an overlapping
      * building or destructable footprint due to edict iteration order. One pass
@@ -726,21 +771,20 @@ void CM_BakeStaticObstacles(void) {
             bake_blockers[blockers++] = i;
             continue;
         }
-        stamp_entity_obstacle(ent, pathmap.original, true);
+        stamp_entity_obstacle(ent, pathmap.baked, true);
 #ifdef WC3_DEBUG_ROUTING
         pathTexTransform_t const transform = CM_GetPathTexTransform(ent);
         routing_debug_pathtex(ent, LocationToPathMap(&ent->s.origin2), &transform);
 #endif
     }
     FOR_LOOP(i, blockers)
-        stamp_entity_obstacle(EDICT_NUM(bake_blockers[i]), pathmap.original, false);
-    if (pathmap.data) {
-        memcpy(pathmap.data, pathmap.original, cells);
-    }
-    dynamic_stamped = false;
+        stamp_entity_obstacle(EDICT_NUM(bake_blockers[i]), pathmap.baked, false);
+    if (!memcmp(pathmap.original, pathmap.baked, cells))
+        return;
+    memcpy(pathmap.original, pathmap.baked, cells);
+    memcpy(pathmap.data, pathmap.original, cells);
     static_prefix_stale = true;
-    /* Invalidate the cache so the next build uses the updated original. */
-    heatmap_cache_invalidate();
+    next_path_revision();
 }
 
 /* Apply only dynamic (unit/monster) obstacles into pathmap.data for
@@ -1972,7 +2016,8 @@ bool CM_FlowStraightStep(uint32_t generation, vec2_t const *from, vec2_t *dir) {
     int const step = abs(x) > abs(y) ? (x > 0) : 2 + (y > 0);
     int const next = (p.y + dy[step]) * pathmap.width + p.x + dx[step];
     int const price = active_heatmap->prices[p.y * pathmap.width + p.x];
-    if (price == INT_MAX || active_heatmap->prices[next] != price - gv[step]) return false;
+    if (price == INT_MAX || active_heatmap->prices[next] != price - gv[step] ||
+        !path_ok(p.x + dx[step], p.y + dy[step], active_heatmap->radius_cells, active_heatmap->blocked_flags)) return false;
     *dir = (vec2_t){ dx[step], dy[step] };
     return true;
 }
@@ -2228,28 +2273,25 @@ bool CM_ClosestReachablePointForRadius(vec2_t const *from, vec2_t const *target,
     return CM_ClosestReachablePointForRadiusFlags(from, target, radius, CM_PATHING_UNWALKABLE, out);
 }
 
-static int find_cached_heatmap(point2_t target, int radius_cells, uint8_t blocked_flags) {
+/* The slot of the field to `target`, current or from before the last change; -1 for none. */
+static int heatmap_slot(point2_t target, int radius_cells, uint8_t blocked_flags) {
     blocked_flags = normalize_blocked_flags(blocked_flags);
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
+    FOR_LOOP(i, heatmap_held) {
         if (heatmap_cache[i].generation &&
             heatmap_cache[i].target.x == target.x &&
             heatmap_cache[i].target.y == target.y &&
             heatmap_cache[i].radius_cells == radius_cells &&
             heatmap_cache[i].blocked_flags == blocked_flags &&
-            heatmap_cache[i].prices) {
-            heatmap_lru[i] = heatmap_lru_clock++;
-            active_heatmap = &heatmap_cache[i];
+            heatmap_cache[i].prices)
             return i;
-        }
     }
     return -1;
 }
 
-static bool heatmap_request_matches(heatmapRequest_t const *request, point2_t target,
-                                    int radius_cells, uint8_t blocked_flags) {
-    return request->target.x == target.x && request->target.y == target.y &&
-        request->radius_cells == radius_cells &&
-        request->blocked_flags == normalize_blocked_flags(blocked_flags);
+static int find_cached_heatmap(point2_t target, int radius_cells, uint8_t blocked_flags) {
+    int const slot = heatmap_slot(target, radius_cells, blocked_flags);
+    if (slot >= 0) heatmap_use(slot);
+    return slot;
 }
 
 static void heatmap_job_start(heatmapRequest_t const *request) {
@@ -2274,17 +2316,17 @@ static bool heatmap_request_enqueue(point2_t target, int radius_cells, uint8_t b
         .blocked_flags = normalize_blocked_flags(blocked_flags),
         .requester = requester,
         .goalentity = goalentity,
+        .asked = path_tick,
     };
 
     FOR_LOOP(i, heatmap_pending_count) {
         heatmapRequest_t *pending = heatmap_pending + i;
-        if (heatmap_request_matches(pending, target, radius_cells, blocked_flags))
-            return false;
+        if (pending->radius_cells != radius_cells || pending->blocked_flags != request.blocked_flags) continue;
         /* Moving targets can change cells while queued. Keep their FIFO place,
          * but update the destination so we do not later bake an obsolete field. */
-        if (goalentity && pending->goalentity == goalentity &&
-            pending->radius_cells == radius_cells && pending->blocked_flags == request.blocked_flags) {
+        if ((pending->target.x == target.x && pending->target.y == target.y) || (goalentity && pending->goalentity == goalentity)) {
             pending->target = target;
+            pending->asked = path_tick;
             return false;
         }
     }
@@ -2313,49 +2355,68 @@ static bool heatmap_request_enqueue(point2_t target, int radius_cells, uint8_t b
     return true;
 }
 
+/* The oldest request of those who stand (CM_AwaitFlow) comes first. Everybody else is on his way, by a field from before the
+ * last change, by one that ends beside his goal or by a way he found himself, and the oldest of these comes when nobody
+ * stands, or after HEATMAP_PASSES builds that went before it. A request that nobody has repeated of late falls out. In a
+ * game of twelve computers, whose groups get another point every few seconds, two hundred of those went before everybody
+ * who had just got an order. */
 static bool heatmap_job_start_next(void) {
-    while (heatmap_pending_count) {
-        heatmapRequest_t request = heatmap_pending[0];
-        memmove(heatmap_pending, heatmap_pending + 1,
-            (heatmap_pending_count - 1) * sizeof(*heatmap_pending));
-        heatmap_pending_count--;
-        if (find_cached_heatmap(request.target, request.radius_cells, request.blocked_flags) >= 0)
-            continue;
-        heatmap_job_start(&request);
-        return true;
+    int oldest[2] = { -1, -1 }; /* of those who stand, of those on their way */
+    uint32_t kept = 0;
+
+    FOR_LOOP(i, heatmap_pending_count) {
+        heatmapRequest_t const request = heatmap_pending[i];
+        int const slot = heatmap_slot(request.target, request.radius_cells, request.blocked_flags);
+        bool const walks = path_tick - request.stood > 1; /* nobody has stood for it in this frame or the last */
+        if (path_tick - request.asked > HEATMAP_ASKED) continue;
+        if (slot >= 0 && heatmap_cache[slot].revision == path_map_revision) continue; /* built since it was asked for */
+        if (oldest[walks] < 0) oldest[walks] = (int)kept;
+        heatmap_pending[kept++] = request;
     }
-    return false;
+    heatmap_pending_count = kept;
+    if (!kept) return false;
+    bool const walks = oldest[1] >= 0 && (oldest[0] < 0 || heatmap_passed >= HEATMAP_PASSES);
+    heatmap_passed = walks || oldest[1] < 0 ? 0 : heatmap_passed + 1;
+    int const next = oldest[walks];
+    heatmap_job_start(&heatmap_pending[next]);
+    memmove(heatmap_pending + next, heatmap_pending + next + 1, (kept - next - 1) * sizeof(*heatmap_pending));
+    heatmap_pending_count--;
+    return true;
 }
 
-static int choose_heatmap_cache_slot(void) {
+/* The slot for a new field: its predecessor's, else that of the field which nobody has used for longest. While even that one
+ * leads somebody a further slot is taken, as far as the memory for them goes. With 16 at most, three of four new fields in a
+ * game of twelve computers took the place of one that units were on their way by, and they stood. */
+static int choose_heatmap_cache_slot(heatmapJob_t const *job) {
+    uint32_t const most = MIN(MAX(HEATMAP_CACHE_CELLS / (pathmap.width * pathmap.height), HEATMAP_CACHE_LEAST), HEATMAP_CACHE_SLOTS);
+    int const old = heatmap_slot(job->target, job->radius_cells, job->blocked_flags);
     int evict = 0;
 
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
-        if (!heatmap_cache[i].generation)
-            return i;
-        if (heatmap_lru[i] < heatmap_lru[evict])
-            evict = i;
-    }
+    if (old >= 0) return old;
+    FOR_LOOP(i, heatmap_held)
+        if (heatmap_lru[i] < heatmap_lru[evict]) evict = i;
+    if (heatmap_held < HEATMAP_CACHE_LEAST ||
+        (heatmap_held < most && path_tick - heatmap_cache[evict].used <= HEATMAP_IDLE)) return heatmap_held++;
     return evict;
 }
 
-static uint32_t commit_heatmap(point2_t target, int radius_cells, uint8_t blocked_flags) {
+static uint32_t commit_heatmap(heatmapJob_t const *job) {
     uint32_t const map_cells = pathmap.width * pathmap.height;
-    int const evict = choose_heatmap_cache_slot();
+    int const evict = choose_heatmap_cache_slot(job);
 
     if (!heatmap_cache[evict].prices)
         heatmap_cache[evict].prices = MemAlloc(map_cells * sizeof(int));
     FOR_LOOP(i, map_cells)
         heatmap_cache[evict].prices[i] = pathmap.heatmap[i].price;
 
-    heatmap_cache[evict].target = target;
-    heatmap_cache[evict].radius_cells = radius_cells;
-    heatmap_cache[evict].blocked_flags = normalize_blocked_flags(blocked_flags);
+    heatmap_cache[evict].target = job->target;
+    heatmap_cache[evict].radius_cells = job->radius_cells;
+    heatmap_cache[evict].blocked_flags = job->blocked_flags;
+    heatmap_cache[evict].revision = job->revision;
     heatmap_cache[evict].generation = heatmap_next_generation++;
     if (heatmap_next_generation == 0)
         heatmap_next_generation = 1;
-    heatmap_lru[evict] = heatmap_lru_clock++;
-    active_heatmap = &heatmap_cache[evict];
+    heatmap_use(evict);
     return heatmap_cache[evict].generation;
 }
 
@@ -2373,7 +2434,7 @@ uint32_t CM_BuildHeatmapForRadius(edict_t *goalentity, float radius) {
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, CM_PATHING_UNWALKABLE);
-    if (cached >= 0) {
+    if (cached >= 0 && heatmap_cache[cached].revision == path_map_revision) {
         PERF_INC(cache_hits);
         return heatmap_cache[cached].generation;
     }
@@ -2388,7 +2449,7 @@ uint32_t CM_BuildHeatmapForRadius(edict_t *goalentity, float radius) {
     while (!step_heatmap_build(&job, UINT_MAX)) {
         /* UINT_MAX is already effectively unbounded for WC3 pathmap sizes. */
     }
-    return commit_heatmap(target, radius_cells, CM_PATHING_UNWALKABLE);
+    return commit_heatmap(&job);
 }
 
 uint32_t CM_BuildHeatmap(edict_t *goalentity) {
@@ -2397,33 +2458,36 @@ uint32_t CM_BuildHeatmap(edict_t *goalentity) {
 
 /* Request a game-routing field without doing a synchronous whole-map flood.
  * Cache misses take a place in the shared FIFO so an earlier entity visited
- * every frame cannot repeatedly claim the single build slot. */
+ * every frame cannot repeatedly claim the single build slot. A field from before
+ * the last change is returned until the one that is asked for here takes its place. */
 static uint32_t request_heatmap(edict_t *requester, edict_t *goalentity, vec2_t const *location,
                                 float radius, uint8_t blocked_flags) {
     point2_t target;
     int radius_cells;
     int cached;
+    uint32_t old;
 
     blocked_flags = normalize_blocked_flags(blocked_flags);
     if (!resolve_heatmap_request(location, radius, blocked_flags, &target, &radius_cells))
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, blocked_flags);
-    if (cached >= 0) {
+    old = cached >= 0 ? heatmap_cache[cached].generation : 0;
+    if (old && heatmap_cache[cached].revision == path_map_revision) {
         PERF_INC(cache_hits);
-        return heatmap_cache[cached].generation;
+        return old;
     }
 
     if (heatmap_job.active && heatmap_job.target.x == target.x &&
         heatmap_job.target.y == target.y && heatmap_job.radius_cells == radius_cells &&
         heatmap_job.blocked_flags == blocked_flags)
-        return 0;
+        return old;
 
     if (heatmap_request_enqueue(target, radius_cells, blocked_flags, requester, goalentity))
         PERF_INC(cache_misses);
     if (!heatmap_job.active)
         (void)heatmap_job_start_next();
-    return 0;
+    return old;
 }
 
 uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
@@ -2435,6 +2499,48 @@ uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
  * point of an unreachable Move); it shares the cache and the FIFO with entity goals. */
 uint32_t CM_RequestHeatmapForPointFlags(edict_t *requester, vec2_t const *point, float radius, uint8_t blocked_flags) {
     return request_heatmap(requester, NULL, point, radius, blocked_flags);
+}
+
+/* A field for a mover who waits for the one to his target, 0 for none. It ends beside that target (HEATMAP_NEAR), of several
+ * the one that ends nearest to it, and it brings him nearer: he is farther from its end than the target.
+ * Fix (#3397): a second click a little beside the first stopped a unit until the new field was there, and a computer's
+ * group, which is called to where its captain is about once a second, hardly ever got one. */
+uint32_t CM_FlowBeside(pathAccelParams_t const *params) {
+    uint8_t const blocked_flags = normalize_blocked_flags(params->blocked_flags);
+    point2_t const from = LocationToPathMap(params->from);
+    point2_t target;
+    int radius_cells, nearest = HEATMAP_NEAR * gv[0] + 1;
+    uint32_t found = 0;
+
+    if (!is_valid_point(from.x, from.y) ||
+        !resolve_heatmap_request(params->target, params->radius, blocked_flags, &target, &radius_cells)) return 0;
+    FOR_LOOP(i, heatmap_held) {
+        heatmapCacheEntry_t const *field = heatmap_cache + i;
+        if (field->radius_cells != radius_cells || field->blocked_flags != blocked_flags) continue;
+        int const rest = field->prices[target.y * pathmap.width + target.x];
+        int const way = field->prices[from.y * pathmap.width + from.x];
+        if (rest < nearest && way > rest && way != INT_MAX) nearest = rest, found = field->generation;
+    }
+    return found;
+}
+
+/* A mover stands until there is a field for him: his request goes before those of everybody who is on his way by another
+ * one (heatmap_job_start_next). So does the oldest one to somewhere beside his target, which will lead him on until his own is
+ * built. Whoever is sent to another place every second would get in line anew each time. */
+void CM_AwaitFlow(pathAccelParams_t const *params) {
+    uint8_t const blocked_flags = normalize_blocked_flags(params->blocked_flags);
+    point2_t target;
+    int radius_cells;
+    bool beside = false;
+
+    if (!resolve_heatmap_request(params->target, params->radius, blocked_flags, &target, &radius_cells)) return;
+    FOR_LOOP(i, heatmap_pending_count) {
+        heatmapRequest_t *pending = heatmap_pending + i;
+        if (pending->radius_cells != radius_cells || pending->blocked_flags != blocked_flags) continue;
+        if ((pending->target.x != target.x || pending->target.y != target.y) &&
+            (beside || cell_price_to(target.x, target.y, pending->target) > HEATMAP_NEAR * gv[0])) continue;
+        pending->asked = pending->stood = path_tick, beside = true;
+    }
 }
 
 /* Where that field ends: at the point itself, or in the middle of the cell nearest to it that terrain and buildings leave
@@ -2458,6 +2564,7 @@ uint32_t CM_RequestHeatmapForRadius(edict_t *goalentity, float radius) {
 }
 
 void CM_ProcessPathJobs(uint32_t work_budget) {
+    path_tick++;
     if (!heatmap_job.active || !work_budget || !pathmap.width || !pathmap.height)
         return;
 
@@ -2467,7 +2574,7 @@ void CM_ProcessPathJobs(uint32_t work_budget) {
     if (!step_heatmap_build(&heatmap_job, work_budget))
         return;
 
-    commit_heatmap(heatmap_job.target, heatmap_job.radius_cells, heatmap_job.blocked_flags);
+    commit_heatmap(&heatmap_job);
     heatmap_job_cancel();
     (void)heatmap_job_start_next();
 }

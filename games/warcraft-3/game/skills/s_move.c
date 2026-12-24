@@ -1725,19 +1725,30 @@ static void move_local_route_clear(edict_t *self) {
     self->movement->path.valid = false;
 }
 
+/* Whether the rest of the way is as open as when it was found. Fix (#3397): any change of the obstacles dropped it, so each
+ * tree that fell sent every walker who had found a way himself to the queue for a route field. */
+static bool move_local_route_open(edict_t const *self, wc3LocalRoute_t *route) {
+    vec2_t const *from = &self->s.origin2;
+    if (route->map_revision == CM_GetPathRevision()) return true;
+    for (uint32_t i = route->cursor; i < route->count; from = &route->points[i++])
+        if (!CM_LineIsPathableForRadiusFlags(from, &route->points[i], route->radius, route->blocked_flags)) return false;
+    route->map_revision = CM_GetPathRevision();
+    return true;
+}
+
 static bool move_local_route_matches(edict_t *self, vec2_t const *target,
                                       float radius, uint8_t flags) {
-    wc3LocalRoute_t const *route = &self->movement->local_route;
+    wc3LocalRoute_t *route = &self->movement->local_route;
     edict_t const *goal = self->goalentity;
     return route->valid && route->goal == goal &&
         route->goal_spawn_time == (goal ? goal->spawn_time : 0) &&
-        route->map_revision == CM_GetPathRevision() &&
         route->blocked_flags == flags &&
         fabsf(route->radius - radius) < 0.01f &&
         /* Moving targets need a new path after changing grid neighbourhood;
          * sub-cell movement should not rebuild A* every frame. */
         Vector2_distance(&route->requested_goal, target) <
-            MAX(1.0f, CM_PathCellWorldSize() * 0.5f);
+            MAX(1.0f, CM_PathCellWorldSize() * 0.5f) &&
+        move_local_route_open(self, route);
 }
 
 static bool move_local_route_direction(edict_t *self, vec2_t const *target,
@@ -2485,6 +2496,43 @@ static bool move_pocket_steer(edict_t *self, float radius, uint8_t flags, moveAv
     return true;
 }
 
+/* Where the field leads from here, no way at all as a zero direction. #1430. Cell walkers keep their columns on long point
+ * orders. Applying this to body routes lengthened the Lost Temple approaches. */
+static vec2_t move_field_direction(edict_t *self, uint32_t field) {
+    vec2_t dir;
+    if (move_on_group_leg(self) && self->goalentity->route && move_cell_walker(self) &&
+        CM_FlowStraightStep(field, &self->s.origin2, &dir)) return dir;
+    return get_flow_direction(field, self->s.origin.x, self->s.origin.y);
+}
+
+/* The way to go while there is no field that knows the obstacles as they are now, false to wait for one. A search round the
+ * walker knows them, but it does not look far. Beyond it the field from before the last change leads on, and without one
+ * another that ends beside the goal.
+ * Fix (#3397): all fields were thrown away, so every fallen tree and every new building stopped all units on a long way
+ * until theirs were built again. 1.29.2's never stop for that (route-trees.j). */
+static bool move_way_meanwhile(edict_t *self, uint32_t field, float radius, vec2_t *dir) {
+    wc3LocalRoute_t const *local = &self->movement->local_route;
+    pathAccelParams_t const way = { &self->s.origin2, &self->goalentity->s.origin2, radius, M_UnitStaticPathingFlags(self) };
+    bool const found = unit_accel_direction(self, radius, dir);
+    if (found) {
+        if (local->status != CM_ROUTE_PARTIAL || !unit_routes_to_location(self) ||
+            Vector2_distance(&local->navigation_goal, &local->requested_goal) <= 0.01f) return true;
+        /* The search ran out before finding the goal. Keep its result for a disconnected
+         * field, but don't start toward a possible dead end while the field builds (#1119). */
+        self->movement->path.valid = false;
+        self->movement->nav_state = MOVE_NAV_WAITING;
+    }
+    if (field || (field = CM_FlowBeside(&way))) {
+        self->movement->flow_generation = field;
+        *dir = move_field_direction(self, field);
+        if (Vector2_len(dir) > 0.001f) return true;
+    } else if (!found && move_route_resume(self, self->goalentity, radius, way.blocked_flags, dir))
+        return self->movement->route_resume_active = true;
+    CM_AwaitFlow(&way);
+    self->movement->flow_generation = 0; /* the route wait of unit_moveindirection stands it, with its order kept */
+    return false;
+}
+
 static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec2_t const *look) {
     if (!self) return;
     if (self->aiflags & AI_IMMOBILE) { unit_facegoal(self); return; }
@@ -2586,19 +2634,8 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
         if (!local->valid) self->movement->path.valid = false; /* a blocked column needs a new turn */
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
         self->movement->flow_generation = heatmap;
-        if (!heatmap) {
-            if (!unit_accel_direction(self, radius, &dir)) {
-                if (!move_route_resume(self, self->goalentity, radius, blocked_flags, &dir))
-                    return; /* long incremental route is still building; keep the order */
-                self->movement->route_resume_active = true;
-            } else if (local->status == CM_ROUTE_PARTIAL && unit_routes_to_location(self) &&
-                       Vector2_distance(&local->navigation_goal, &local->requested_goal) > 0.01f) {
-                /* The search ran out before finding the goal. Keep its result for a disconnected
-                 * field, but don't start toward a possible dead end while the field builds (#1119). */
-                self->movement->path.valid = false;
-                self->movement->nav_state = MOVE_NAV_WAITING;
-                return;
-            }
+        if (!CM_FlowIsCurrent(heatmap)) {
+            if (!move_way_meanwhile(self, heatmap, radius, &dir)) return;
             /* path_valid resolves the heading while the shared field builds;
              * this is not a direct line to the requested destination. */
             unit_apply_heading(self, &dir, policy);
@@ -2629,11 +2666,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
             self->movement->nav_state = MOVE_NAV_APPROACH_REACHED;
             dir = to_goal;
         } else {
-            /* #1430. Cell walkers keep their columns on long point orders.
-             * Applying this to body routes lengthened the Lost Temple approaches. */
-            if (!move_on_group_leg(self) || !self->goalentity->route || !move_cell_walker(self) ||
-                !CM_FlowStraightStep(heatmap, &self->s.origin2, &dir))
-                dir = get_flow_direction(heatmap, self->s.origin.x, self->s.origin.y);
+            dir = move_field_direction(self, heatmap);
             if (Vector2_len(&dir) <= 0.001f) {
                 self->movement->flow_unreachable = !CM_FlowCanReach(heatmap, self->s.origin.x, self->s.origin.y);
                 self->movement->nav_state = self->movement->flow_unreachable ?
@@ -2746,12 +2779,8 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
         if (building && move_pocket_steer(self, radius, blocked_flags, policy)) return;
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
         self->movement->flow_generation = heatmap;
-        if (!heatmap) {
-            if (!unit_accel_direction(self, radius, &dir)) {
-                if (!move_route_resume(self, self->goalentity, radius, blocked_flags, &dir))
-                    return; /* long incremental route is still building */
-                self->movement->route_resume_active = true;
-            }
+        if (!CM_FlowIsCurrent(heatmap)) {
+            if (!move_way_meanwhile(self, heatmap, radius, &dir)) return;
             unit_apply_heading(self, &dir, policy);
             if (!self->movement->route_resume_active)
                 move_route_resume_save(self, self->goalentity, radius, blocked_flags, &dir);
@@ -2885,10 +2914,12 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
                                                self->collision, &dir)) {
         /* The accelerator only sees 48 cells; beyond that the approach needs a field of its own. Waiting here used
          * to be for good: a Peasant clicked onto an enclosed Tranquil Paths ramp never left its base. */
-        uint32_t const field = CM_RequestHeatmapForPointFlags(self, &self->movement->flow_fallback_approach, self->collision, flags);
-        if (field)
+        pathAccelParams_t const way = { &self->s.origin2, &self->movement->flow_fallback_approach, self->collision, flags };
+        uint32_t field = CM_RequestHeatmapForPointFlags(self, way.target, way.radius, flags);
+        if (field || (field = CM_FlowBeside(&way)))
             dir = get_flow_direction(field, self->s.origin.x, self->s.origin.y);
         if (!field || Vector2_len(&dir) <= 0.001f) {
+            CM_AwaitFlow(&way);
             self->movement->nav_state = MOVE_NAV_WAITING;
             return true;
         }
@@ -4193,11 +4224,15 @@ static void ai_move_walk(edict_t *ent) {
         bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && (move_goal_is_waypoint(ent->goalentity) || onto) &&
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
             move_at_goal_crowd(ent, distance, move_distance);
+        uint32_t const stalled = ent->movement->blocked_frames;
         blocked = move_count_blocked(ent, distance, move_distance, crowd);
-        /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
-         * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
+        /* Another walker is stepping round this one (move_step_round), or it waits for a straggler (move_regroup): stand
+         * and keep the order. The stand counts as a stalled step does, so one standing at the crowd on its goal settles
+         * there as a blocked one would. Fix (#3397): only there. One that waited for its group a step or two short of its
+         * place counted as stuck beside its goal, so its order ended where it stood. */
         if (S_MoveYieldStand(ent)) {
             if (blocked && crowd) move_finish_arrival(ent);
+            else if (!crowd) ent->movement->blocked_frames = MIN(ent->movement->blocked_frames, stalled);
             return;
         }
 

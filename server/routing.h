@@ -48,6 +48,7 @@ typedef struct routePerfStats_s {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
     uint32_t region_labels; /* floods of label_static_components */
     uint32_t unit_stamps; /* copies of the whole path map with every unit stamped into them */
+    uint32_t fields_held; /* route fields that are kept now, whenever the last reset was */
 } routePerfStats_t;
 void CM_ResetTestPathPerfStats(void);
 routePerfStats_t CM_GetTestPathPerfStats(void);
