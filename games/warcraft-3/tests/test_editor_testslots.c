@@ -43,13 +43,13 @@ static void TS_StepPlain(void) {
         T_ASSERT(TE_Click("Normal (KI)-R"));
         te.stage++;
         break;
-    case 5: /* a level of our own, which World Editor has no word for, comes before Insane (#2139) */
-        T_ASSERT(TE_Find("Hard") != NULL);
+    case 5: /* a level of our own comes before Insane, with World Editor's word for a hard game (#2139) */
+        T_ASSERT(TE_Find("Schwer-R") != NULL);
         T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\P.w3m", &args, &count));
         T_EQ(count, 14u); /* the program's three, +map and the map, the players', the difficulty's and the log's */
         T_STREQ(args[6], W3_TEST_PLAYERS);
         T_STREQ(args[7], "u0:1:0:100:1,c0:1:2:50:3");
-        T_ASSERT(TE_Click("Hard"));
+        T_ASSERT(TE_Click("Schwer-R"));
         te.stage++;
         break;
     case 6:
@@ -59,7 +59,7 @@ static void TS_StepPlain(void) {
         T_ASSERT(TE_Click("Wahnsinnig-R"));
         te.stage++;
         break;
-    case 7: /* and the other one after it */
+    case 7: /* and the other one after it, which World Editor has no word for */
         T_ASSERT(TE_Find("Master") != NULL);
         T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\P.w3m", &args, &count));
         T_STREQ(args[7], "u0:1:0:100:1,c0:1:2:50:4");

@@ -5567,17 +5567,17 @@ static void test_pick_slot_popup_row(cstring_t row_name, cstring_t popup_name, c
 /* Custom Game's name popup offers retail's Open, Closed and a computer per AI level (GlobalStrings COMPUTER_NEWBIE,
  * _NORMAL, _INSANE), and the handicap popup PlayerSlot.fdf's PERCENT_100 ... PERCENT_50 rows; it used to offer only
  * Computer (Normal) and no handicap at all. Picking Computer (Insane) and 70% reaches Start's lobby_slot line, which
- * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. Our own Computer
- * (Hard) and Computer (Master) stand among retail's where their strength puts them (#2139). */
+ * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. Our own two, a Hard
+ * one with retail's word for it and a Master, stand among retail's where their strength puts them (#2139). */
 TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
     menuImport_t saved = mi;
     cstring_t const names[] = {
         "Fixture Open", "Fixture Closed", "Fixture Computer (Easy)", "Fixture Computer (Normal)",
-        "Computer (Hard)", "Fixture Computer (Insane)", "Computer (Master)",
+        "Fixture Computer (Fixture Hard)", "Fixture Computer (Insane)", "Fixture Computer (Master)",
     };
     static struct { uint32_t row, level; cstring_t name; } const ours[] = {
-        { 4, WC3_AI_DIFFICULTY_HARD, "Computer (Hard)" },
-        { 6, WC3_AI_DIFFICULTY_MASTER, "Computer (Master)" },
+        { 4, WC3_AI_DIFFICULTY_HARD, "Fixture Computer (Fixture Hard)" },
+        { 6, WC3_AI_DIFFICULTY_MASTER, "Fixture Computer (Master)" },
     };
     unsigned f[9];
 

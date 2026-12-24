@@ -319,7 +319,7 @@ narrower-looking buttons are the transparent margins of `GlueScreen-Button1-Bord
 
 | Part | Source |
 |---|---|
-| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order. [Our own computers](../master-computer.md) (#2139) stand among them by their strength, "Computer (Hard)" before Insane and "Computer (Master)" after it. They are no retail strings, so they read the same in every language; the row indexes `slot_rows` (type and AI level) |
+| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order. [Our own computers](../master-computer.md) (#2139) stand among them by their strength, a Hard one before Insane and a Master after it. `UI_ComputerName` makes their names from `COMPUTER_NORMAL`'s up to its bracket: "Computer (Schwer)" with `HARD` in German, "Computer (Master)" everywhere, and the whole English name where a language has no such bracket. The row indexes `slot_rows` (type and AI level) |
 | Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
 | Team title | `TEAM_FORMAT` (`Team %d`) |
 | Handicap rows and title | the FDF's own `HandicapPopupMenuMenu` rows (`PERCENT_100` ... `PERCENT_50`); the percentage is read from the row's text and sent as `lobbySlot_t.handicap` |

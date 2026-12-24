@@ -42,7 +42,7 @@ typedef enum {
     TM_OPTIONS, TM_SHOWMAP, TM_NOVICDEF,
     TM_TEAM, TM_COLOR, TM_HANDICAP, TM_AIDIFF, TM_TEAMNUM,
     TM_EASY, TM_AINORMAL, TM_INSANE,                /* by wc3AiDifficulty_t */
-    TM_HARD, TM_MASTER,                             /* and our own levels, which World Editor has no strings for */
+    TM_HARD, TM_MASTER,                             /* and our own levels, the last one without a World Editor string */
     TM_COLOR_00,                                   /* WESTRING_UNITCOLOR_00 on, a player colour each */
     TM_COUNT = TM_COLOR_00 + W3_TEST_SLOTS
 } edTmText_t;
@@ -76,6 +76,7 @@ static cstring_t const ed_tm_keys[TM_COUNT] = {
     [TM_EASY] = "WESTRING_AIE_AIDIFF_EASY",
     [TM_AINORMAL] = "WESTRING_AIE_AIDIFF_NORMAL",
     [TM_INSANE] = "WESTRING_AIE_AIDIFF_HARD",
+    [TM_HARD] = "WESTRING_GAMEDIFFICULTY_HARD", /* a campaign's; the AI's Hard one is called Insane */
 };
 
 /* The steppers' value widths, by column after the name: Control, Race, Team, Color, Handicap, AI Difficulty. */
@@ -109,8 +110,7 @@ static struct {
 void Ed_LoadTestMap(stbIniCache_t const *strings) {
     memset(&edtm, 0, sizeof(edtm));
     edtm.speed = ED_TM_SPEED_DEF;
-    FOR_LOOP(i, TM_HARD) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
-    snprintf(edtm.text[TM_HARD], sizeof(edtm.text[TM_HARD]), "Hard");
+    FOR_LOOP(i, TM_MASTER) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
     snprintf(edtm.text[TM_MASTER], sizeof(edtm.text[TM_MASTER]), "Master");
     FOR_LOOP(c, W3_TEST_SLOTS) {
         char key[ED_MAX_STRING];

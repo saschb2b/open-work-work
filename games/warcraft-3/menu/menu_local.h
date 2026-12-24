@@ -16,6 +16,7 @@
 #include "common/stb_fdf.h"
 #include "client/menu.h"
 #include "common/mapinfo.h"
+#include "common/difficulty.h"
 
 /* Forward declarations */
 typedef struct uiScreen_s uiScreen_t;  /* Defined in menu_screen.h */
@@ -149,6 +150,7 @@ texture_t const *UI_GetTexture(uint32_t index);
 model_t const *UI_GetModel(uint32_t index);
 uint32_t UI_LoadModel(cstring_t file, bool decorate);
 cstring_t UI_GetString(cstring_t);
+cstring_t UI_ComputerName(wc3AiDifficulty_t level); /* menu_computer_name.c */
 frameDef_t *UI_Spawn(FRAMETYPE, frameDef_t *);
 frameDef_t *UI_CloneFrameTree(frameDef_t const *source, frameDef_t *parent);
 

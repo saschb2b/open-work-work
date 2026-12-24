@@ -23,6 +23,7 @@ StringList {
     COMPUTER_NEWBIE "Fixture Computer (Easy)",
     COMPUTER_NORMAL "Fixture Computer (Normal)",
     COMPUTER_INSANE "Fixture Computer (Insane)",
+    HARD "Fixture Hard",
     RANDOM "Fixture Random",
     HUMAN "Fixture Human",
     ORC "Fixture Orc",

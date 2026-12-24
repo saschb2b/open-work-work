@@ -26,7 +26,9 @@ before.
 - **No income setting per slot.** That would be another column in the lobby for a question the two levels answer, and the
   one thing we cannot say of it is how strong it makes a computer.
 
-Both names are ours and English in every language, as 1.29.2 has no word for them.
+Both are named in the shape of 1.29.2's "Computer (Normal)" in the player's language (`UI_ComputerName`,
+`menu/menu_computer_name.c`). Hard has 1.29.2's own word for a hard game, `HARD`, so a German lobby lists "Computer
+(Schwer)". For Master it has none, so that word is English everywhere.
 
 ## How it plays
 

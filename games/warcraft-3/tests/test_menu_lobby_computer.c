@@ -4,6 +4,7 @@
 #include "test.h"
 #include "../menu/menu_local.h"
 #include "../menu/menu_screen.h"
+#include "../common/difficulty.h"
 
 void test_glue_setup(void);
 void test_glue_tick(uint32_t msec);
@@ -60,6 +61,33 @@ TEST(menu_lobby_computer, fixed_user_slot_keeps_its_name_popup) {
     T_STREQ(captured_command, "");
     Cmd_ExecuteString("menu_game_setup_slot_type 0 2");
     T_ASSERT(!row->disabled && !UI_FindChildFrame(row, row->Popup.ArrowFrame)->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A language that writes "Computer (Normal)" without the brackets. */
+static cstring_t mlc_no_brackets(cstring_t key) { return strcmp(key, "COMPUTER_NORMAL") ? NULL : "Fixture average computer"; }
+
+/* Our own levels are named in the shape of 1.29.2's Normal, a Hard one with its word for it, HARD (#2139). They used to be
+ * English in every language, so a German lobby had a Computer (Hard) beside its Computer (Irrsinnig). Without brackets to
+ * put the word in they still are: the whole name, not half of one. */
+TEST(menu_lobby_computer, our_levels_have_names_like_retails) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    Cmd_ExecuteString("menu_host_lobby");
+    test_glue_tick(1000);
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_NEWBIE), "Fixture Computer (Easy)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_NORMAL), "Fixture Computer (Normal)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_HARD), "Fixture Computer (Fixture Hard)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_INSANE), "Fixture Computer (Insane)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_MASTER), "Fixture Computer (Master)");
+    UI_SetStringOverride(mlc_no_brackets);
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_HARD), "Computer (Hard)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_MASTER), "Computer (Master)");
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_INSANE), "Fixture Computer (Insane)");
+    UI_SetStringOverride(NULL);
+    T_STREQ(UI_ComputerName(WC3_AI_DIFFICULTY_HARD), "Fixture Computer (Fixture Hard)");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

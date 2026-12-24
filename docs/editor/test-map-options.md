@@ -23,7 +23,7 @@ is open, with its strings:
 | A slot's Team | `_TC_P_TEAM`, `WESTRING_AIE_TEAM` ("Team %d") | the team, its teammates allied, as a lobby's teams |
 | A slot's Color | `_TC_P_COLOR`, `WESTRING_UNITCOLOR_00` to `_23` | the player colour |
 | A slot's Handicap: 50% to 100% | `_TC_P_HANDICAP` | its units' hit points, `GetPlayerHandicap` |
-| A slot's AI Difficulty: Easy, Normal, Hard, Insane, Master | `_TC_P_AIDIFF`, `WESTRING_AIE_AIDIFF_EASY`, `_NORMAL` and, for Insane, `_HARD`; Hard and Master are ours | `GetAIDifficulty`, a computer's only; [our own computer](../games/warcraft-3/master-computer.md) plays Hard and Master |
+| A slot's AI Difficulty: Easy, Normal, Hard, Insane, Master | `_TC_P_AIDIFF`, `WESTRING_AIE_AIDIFF_EASY`, `_NORMAL` and, for Insane, `_HARD`; Hard and Master are ours, Hard with `WESTRING_GAMEDIFFICULTY_HARD` | `GetAIDifficulty`, a computer's only; [our own computer](../games/warcraft-3/master-computer.md) plays Hard and Master |
 | Game Speed: Slow, Normal, Fast | `WESTRING_AIE_TC_GAMESPEED`, `WESTRING_GAMESPEED_SLOW`, `_NORMAL`, `_FAST` | `sv_game_speed` 0 to 2 (`g_game_speed.c`) |
 | Disable Fog of War | `WESTRING_AIE_TC_SHOWMAP` | the user's `iseedeadpeople`, after `main()` |
 | Disable Victory/Defeat Conditions | `WESTRING_AIE_TC_NOVICDEF` | the user's `itvexesme` and `strengthandhonor` |
