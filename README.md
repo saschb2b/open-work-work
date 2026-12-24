@@ -49,7 +49,7 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
    Throne, then **Play**.
 
 <p align="center">
-  <img src="docs/images/v0.23.0/launcher-tft.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, the Editor and Change Folder buttons, and the news of version 0.23.0" />
+  <img src="web/assets/launcher-tft.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, the Editor and Change Folder buttons, and the news of version 0.23.0" />
 </p>
 
 To try it without installing anything, the experimental [browser build](https://saschb2b.github.io/open-work-work/play/)
