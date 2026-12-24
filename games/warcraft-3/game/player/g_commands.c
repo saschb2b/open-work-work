@@ -18,6 +18,7 @@
 #include "player/selectable.h"
 #include "player/selection_focus.h"
 #include "player/selection_prefs.h"
+#include "player/shortcuts.h"
 #include "skills/rally_click.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
@@ -783,7 +784,7 @@ CLIENTCOMMAND(HeroButton) {
 }
 
 CLIENTCOMMAND(HeroKey) {
-    if (argc < 2) return;
+    if (argc < 2 || G_HeroKeyZooms(clent, argc, argv)) return;
     G_PrepareUnitShortcut(clent);
     G_ActivateHeroKey(clent, (uint32_t)atoi(argv[1]));
 }
