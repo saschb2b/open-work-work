@@ -8,7 +8,7 @@ TEST(wc3_bot_items_combat, healthy_staff_carrier_returns_to_defend_a_guard) {
     T_NOT_NULL(ic_give(hero, &ic_staff));
     T_ASSERT(ic_run(1));
     level.bots[IC_BOT].flags &= ~BOT_HEROES_FLEE;
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, 0, 0);
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     S_ResolveAttackHit(foe, guard, 1);
     T_ASSERT(!G_BotReadingPortal(hero));
     guard->s.origin2.x = -1076;

@@ -3105,7 +3105,6 @@ typedef struct {
     bool repair_policy_dirty;
     uint32_t item_policy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero item policy */
     uint32_t hero_buy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero shop purchases */
-    uint32_t flee_policy_last_scan; /* BZ_COMPAT_GUESS cadence for individual flee evaluation */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
@@ -3516,8 +3515,6 @@ uint32_t G_BotCaptainGroupSize(player_t *);
 bool G_BotCaptainIsFull(player_t *);
 bool G_BotCaptainRetreating(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
-void G_BotUpdateIndividualFlee(player_t *);
-void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
 void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */

@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #define ORDER_ID_NAMELESS 851974 // order id; nameless in 1.29.2's order table (OrderId2String gives ""), issued and ended at once by a unit taking up a guard or going home (ai/g_bot_home.c) and by a Peon out of its finished Burrow before harvest (#2123)
+#define ORDER_ID_BRING_LUMBER 852660 // order id, nameless too; to a Ghoul that carries lumber as AddAssault asks for it: it brings that home and stands (ai/g_bot_assault.c, 0xabb008)
 
 void G_RaiseQueuedEvents(uint32_t mark, uint32_t from);
 

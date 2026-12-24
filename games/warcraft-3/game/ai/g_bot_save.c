@@ -160,7 +160,6 @@ static bool bot_policy(botSave_t *io, bot_t *bot) {
     BOT_FIELD(bot->repair_policy_dirty);
     BOT_FIELD(bot->item_policy_last_scan);
     BOT_FIELD(bot->hero_buy_last_scan);
-    BOT_FIELD(bot->flee_policy_last_scan);
     if (!bot_ref(io, &bot->threat.unit)) return false;
     BOT_FIELD(bot->threat.born);
     BOT_FIELD(bot->threat.beat);

@@ -1,0 +1,82 @@
+// Imported by ai-wood-threat.j. A melee script's settings (common.ai's StandardAI) and a wood pass every two seconds. The
+// answers go out as gold: a bit for CaptainInCombat(false), one for TownThreatened, and four times the attack group's size.
+globals
+    real wt_x = 0.0
+    real wt_y = 0.0
+    boolean wt_forms = false
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 4 * CaptainGroupSize()
+        if CaptainInCombat(false) then
+            set n = n + 1
+        endif
+        if TownThreatened() then
+            set n = n + 2
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function wood takes nothing returns nothing
+    loop
+        call ClearHarvestAI()
+        call HarvestWood(0, 20)
+        call Sleep(2.0)
+    endloop
+endfunction
+
+function form takes nothing returns nothing
+    loop
+        if wt_forms then
+            call InitAssault()
+            call AddAssault(3, 'ugho')
+            call Sleep(0.9)
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    call InitAI()
+    call SetMeleeAI()
+    call SetDefendPlayer(true)
+    call SetGroupsFlee(true)
+    call SetHeroesFlee(true)
+    call SetIgnoreInjured(true)
+    call SetTargetHeroes(true)
+    call SetUnitsFlee(true)
+    call CreateCaptains()
+    set wt_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set wt_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(1, wt_x - 500.0, wt_y + 250.0)
+    call StartThread(function answers)
+    call StartThread(function wood)
+    call StartThread(function form)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call SetSlowChopping(true)
+                call InitAssault()
+                call AddAssault(2, 'ugho')
+            elseif c == 2 then
+                call SetSlowChopping(true)
+                set wt_forms = true
+            elseif c == 3 then
+                call SetSlowChopping(false)
+                call InitAssault()
+                call CaptainGoHome()
+            elseif c == 4 then
+                call SetSlowChopping(false)
+                set wt_forms = false
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

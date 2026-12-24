@@ -389,7 +389,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Which creep camp a computer's script is sent at by `GetCreepCamp`: how a camp's strength and its way are counted, who leads it, measured | [docs/games/warcraft-3/player-ai-creep-camps.md](games/warcraft-3/player-ai-creep-camps.md) |
 | Where a computer builds: rings round the point between hall and mine, the clearances, the measured runs | [docs/games/warcraft-3/ai-build-site.md](games/warcraft-3/ai-build-site.md) |
 | Where a computer's expansion hall goes, and how close to a Gold Mine a Town Hall may stand (768), measured | [docs/games/warcraft-3/ai-expansion-site.md](games/warcraft-3/ai-expansion-site.md) |
-| When a computer's unit steps back from a fight: under 150 life on each hit, a Hero under a third, what its captain has it do next, the open cases | [docs/games/warcraft-3/ai-unit-flee.md](games/warcraft-3/ai-unit-flee.md) |
+| When a computer's unit or Hero steps back from a hit and how far: its life, its range and its attacker's, what its captain has it do next, measured | [docs/games/warcraft-3/ai-unit-flee.md](games/warcraft-3/ai-unit-flee.md) |
 | When a computer Hero drinks its healing potion: as an enemy's weapon hit lands, before its damage, measured | [docs/games/warcraft-3/ai-hero-potion-hit.md](games/warcraft-3/ai-hero-potion-hit.md) |
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |
 | WC3 main-menu transparent layers, MenuZFog, #620/#621 regression history and visual checks | [docs/games/warcraft-3/main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md) |

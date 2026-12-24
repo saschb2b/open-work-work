@@ -8,7 +8,11 @@ bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
 bool S_AttackHeldShort(edict_t const *ent, edict_t const *target); /* s_attack.c: held where it is, out of reach */
 void S_AttackNetEnds(edict_t *unit);
-bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point); /* s_attack_flee.c; `point` is where it goes */
+/* s_attack_flee.c: where a hit sends a unit; `point` is where it goes */
+bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point);
+bool S_HitMovesUnit(edict_t const *unit, edict_t const *attacker);
+bool S_HeroRunsFar(edict_t const *unit);
+float S_AttackRangeOn(edict_t const *unit, edict_t const *target);
 void S_SpellHitAnswer(edict_t *target, edict_t *caster);
 /* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
 cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
@@ -367,6 +371,7 @@ bool S_ItemSpeedActive(edict_t const *unit);
 float S_ItemSpeedBonus(edict_t const *unit);
 float S_WindWalkMoveBonus(edict_t *unit);
 float S_WindWalkProgress(edict_t *unit); /* 0 without one, then to 1 over its fade */
+bool S_WindWalkBlowLands(edict_t *unit); /* his next blow cannot miss */
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
@@ -985,7 +990,7 @@ bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target);
 edict_t *S_UnitAttackTarget(edict_t const *unit);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
-void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit);
+bool S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker); /* s_ai_cast.c: the spell of its own it answers a hit with, before the hit hurts it */
 bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 bool S_AIChannelSpent(edict_t *unit); /* s_ai_cast.c: a computer's or creep's area channel has no enemy left in it */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);

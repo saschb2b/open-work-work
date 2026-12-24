@@ -15,6 +15,13 @@
 #define BOT_INJURED_HEALTH_FRACTION 0.5f // of a unit's life; below it a wave leaves the unit at home (AI Editor's help, 0xabb029)
 #define BOT_SIEGE_RANGE 600.0f // world units; RemoveSiege takes siege weapons that reach farther (0x112d82c)
 
+/* What one of AddAssault's passes takes (captain_recruit). */
+typedef struct {
+    uint32_t class_id;
+    int32_t qty; /* units still missing */
+    bool hurt; /* the wounded as well: the second pass */
+} captainWant_t;
+
 /* CreateCaptains and the end of the script: both captains lead nobody and go nowhere. */
 void G_BotClearCaptains(bot_t *bot) {
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
@@ -68,6 +75,11 @@ static bool captain_unit_injured(edict_t const *unit) {
     return unit->health.max_value > 0.0f && unit->health.value < unit->health.max_value * BOT_INJURED_HEALTH_FRACTION;
 }
 
+/* A Ghoul that has gathered lumber, however little (0xabf730). */
+static bool captain_unit_laden(edict_t const *unit) {
+    return unit->harvest && unit->harvest->lumber > 0 && G_ActorHasSkill(unit, "Ahrl");
+}
+
 /* Whether this captain may take a unit of the type: a finished one that no captain leads and no script has taken, and for
  * the attack captain one of those at home (0xabaeb0). None on an "attack": who fights for the town is not taken for a wave. */
 static bool captain_may_take(bot_t const *bot, botCaptainType_t type, edict_t *unit, uint32_t class_id) {
@@ -80,7 +92,7 @@ static bool captain_may_take(bot_t const *bot, botCaptainType_t type, edict_t *u
 }
 
 /* Persistent defender requests are totals by type: repeated AddDefenders calls reconcile
- * the same desired count instead of consuming additional units. */
+ * the same desired count instead of consuming additional units. A Ghoul with lumber stays at its work (0xabafef). */
 bool G_BotAddDefenders(player_t *player, int32_t qty, uint32_t class_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     botCaptain_t *captain = bot ? &bot->captains[BOT_CAPTAIN_DEFENSE] : NULL;
@@ -88,7 +100,8 @@ bool G_BotAddDefenders(player_t *player, int32_t qty, uint32_t class_id) {
     if (!bot || qty <= 0 || !class_id) return qty <= 0;
     FOR_EACH_ARRAY(edict_t *, unit, captain->units)
         if (G_BotUnitAlive(*unit) && (*unit)->class_id == class_id) have++;
-    FILTER_EDICTS(unit, have < qty && captain_may_take(bot, BOT_CAPTAIN_DEFENSE, unit, class_id)) G_BotArmyBack(unit), have++;
+    FILTER_EDICTS(unit, have < qty && captain_may_take(bot, BOT_CAPTAIN_DEFENSE, unit, class_id) && !captain_unit_laden(unit))
+        G_BotArmyBack(unit), have++;
     return have >= qty;
 }
 
@@ -112,11 +125,12 @@ static void captain_claim(botCaptain_t *captain, uint32_t index) {
     captain->units[captain->claimed++] = unit;
 }
 
-/* The next unit AddAssault takes, of the wounded or of the others: 1.29.2 took the newest three of six Ghouls, from the
+/* The next unit AddAssault looks at, from the newest to the oldest: 1.29.2 took the newest three of six Ghouls, from the
  * trees too. */
-static edict_t *captain_newest(bot_t const *bot, uint32_t class_id, bool hurt) {
+static edict_t *captain_next(bot_t const *bot, captainWant_t const *want, uint32_t below) {
     edict_t *best = NULL;
-    FILTER_EDICTS(unit, captain_may_take(bot, BOT_CAPTAIN_ATTACK, unit, class_id) && captain_unit_injured(unit) == hurt)
+    FILTER_EDICTS(unit, captain_may_take(bot, BOT_CAPTAIN_ATTACK, unit, want->class_id) && unit->serial < below &&
+        (want->hurt || !captain_unit_injured(unit)))
         if (!best || unit->serial > best->serial) best = unit;
     return best;
 }
@@ -129,16 +143,26 @@ static void captain_enlist(botCaptain_t *captain, edict_t *unit) {
     G_BotCaptainCall(captain, unit);
 }
 
+/* One of AddAssault's passes; how many units it took. A Ghoul that carries lumber is not among them. It brings that home first,
+ * is told so by every call, and the next one after that takes it (0xabafe3, ai-wood-threat.j, scene 6). Ours came along with
+ * the lumber, which the town then never got. */
+static int32_t captain_recruit(bot_t *bot, captainWant_t const *want) {
+    int32_t got = 0;
+    uint32_t below = UINT32_MAX;
+    for (edict_t *unit; got < want->qty && (unit = captain_next(bot, want, below)); below = unit->serial) {
+        if (captain_unit_laden(unit)) G_BotBringLumber(unit);
+        else captain_enlist(bot->captains + BOT_CAPTAIN_ATTACK, unit), got++;
+    }
+    return got;
+}
+
 /* The wounded come last, and with SetIgnoreInjured they only count: 1.29.2 leaves them at home and the script does not wait
- * for others in their place (0xabb029). Ours took those along again that RemoveInjuries had just sent home. */
+ * for others in their place (0xabb029). Ours took those along again that RemoveInjuries had just sent home. Without it that
+ * pass looks at everybody again, and a Ghoul with lumber is told a second time (ai-captain-wood.j, scene 1). */
 static int32_t captain_add_hurt(bot_t *bot, int32_t qty, uint32_t class_id) {
     int32_t got = 0;
-    if (bot->flags & BOT_IGNORE_INJURED) {
-        FILTER_EDICTS(unit, got < qty && captain_may_take(bot, BOT_CAPTAIN_ATTACK, unit, class_id) && captain_unit_injured(unit)) got++;
-        return got;
-    }
-    for (edict_t *unit; got < qty && (unit = captain_newest(bot, class_id, true)); got++)
-        captain_enlist(bot->captains + BOT_CAPTAIN_ATTACK, unit);
+    if (!(bot->flags & BOT_IGNORE_INJURED)) return captain_recruit(bot, &MAKE(captainWant_t, class_id, qty, .hurt = true));
+    FILTER_EDICTS(unit, got < qty && captain_may_take(bot, BOT_CAPTAIN_ATTACK, unit, class_id) && captain_unit_injured(unit)) got++;
     return got;
 }
 
@@ -153,7 +177,7 @@ bool G_BotAddAssault(player_t *player, int32_t qty, uint32_t class_id) {
     captain->desired += qty;
     for (uint32_t i = captain->claimed; i < ARRAY_COUNT(captain->units) && got < qty; i++)
         if (G_BotUnitAlive(captain->units[i]) && captain->units[i]->class_id == class_id) captain_claim(captain, i), got++;
-    for (edict_t *unit; got < qty && (unit = captain_newest(bot, class_id, false)); got++) captain_enlist(captain, unit);
+    if (got < qty) got += captain_recruit(bot, &MAKE(captainWant_t, class_id, qty - got));
     if (got < qty) got += captain_add_hurt(bot, qty - got, class_id);
     captain->full &= got >= qty;
 #ifdef WC3_DEBUG_AI

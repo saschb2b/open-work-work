@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "s_ai_cast.h"
 #include "s_disease_cloud.h"
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
@@ -74,7 +75,6 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
-#define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j, 300 in flee-distance.j; how far a held or unarmed unit's hit attack-moves it (S_AttackHitBack)
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
  * retail Iob5 on AIfb/AIcb/AIll/AIob/AIpb/AIzb/AIsb/AIdf) or legacy oven/oslo
@@ -1040,7 +1040,7 @@ static bool t_damage_dispatch_hook(jassDamageEvent_t *ev, edict_t **attacker, fl
 }
 
 /* Only a survivor reacts to the hit. A killing blow goes straight to die(), otherwise Awan could
- * start a flee Move that death tears down. AI reactions use the life just before the damage. */
+ * start a flee Move that death tears down. The Town Portal goes by the life just before the damage. */
 static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage) {
     float const life_before_hit = target->health.value;
     abilityCall_t call = MAKE(abilityCall_t, .entity = attacker);
@@ -1049,20 +1049,9 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage
     G_ConstructionDamaged(target, damage);
     G_CreepGuardDamaged(target);
     S_UnitAbilityEventWithCall(target, A_DAMAGED, &call);
-    S_TryUnitAIHitCast(target, attacker, life_before_hit);
+    /* A hit has had its spell from the call for help already. A buff's tick calls nobody, but its victim answers it. */
+    if (attacker && S_SpellIsEnemy(target, attacker)) S_TryCreepOpener(target, attacker);
     G_BotTeleportHit(target, attacker, life_before_hit);
-}
-
-/* The order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away from its
- * attacker, "attack" (a held unit, attack_answer_hit; one that cannot fight back, S_AttackFleeHit) or a worker's
- * "move". An attacker on the unit's own spot leaves no direction: the point is where it stands (not measured). True
- * when the order is taken. */
-bool S_AttackHitBack(edict_t *target, edict_t const *attacker, cstring_t order) {
-    vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
-    float const len = Vector2_len(&away);
-    vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
-                                    : target->s.origin2;
-    return unit_issueorder(target, order, &point);
 }
 
 /* A unit that can fight back answers a hit: retaliation, or an issued "attack" while an instant cast holds it. TURN is
@@ -1072,8 +1061,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     /* Fix (#1521): a unit an instant cast holds answers its first hit with an attack-move to the point 300 behind it,
      * away from its attacker: 1.29.2's Demon Hunter fired the ISSUED point event with no target unit and read
      * GetUnitCurrentOrder = attack (imr3.j, tsc5.j); attackers east, north, west 400 and north 900 gave points 300
-     * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. An
-     * attacker on the unit's own spot leaves no direction: it attack-moves where it stands (not measured). */
+     * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. */
     if (held && target->orders->acquire_held) {
         S_AttackHitBack(target, attacker, "attack");
         return;
@@ -1086,9 +1074,12 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
-/* A damage trigger can replace an early order. Never issue it again after the callback. HIT_QUIET is a buff's tick. */
-typedef enum { HIT_PENDING, HIT_FLED, HIT_QUIET } hitResponse_t;
-static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
+/* What a hit's victim has done before the damage event, for its answer after it. A damage trigger can replace an early
+ * order: never issue it again after the callback. */
+#define HIT_FLED (1u << 0) // it ran or stepped back
+#define HIT_HOLDS (1u << 1) // its own cast at this hit holds it from now on (S_TryUnitAIHitCast)
+#define HIT_QUIET (1u << 2) // a buff's tick: it calls nobody and sends nobody away
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, uint32_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
 /* Whether the unit walks to an ordered job or works at one. 1.29.2 answered no hit then: not on the way to a building
@@ -1126,6 +1117,20 @@ static bool damage_target_closed(edict_t *target) {
  * and again after the damage event, where a script can change the outcome. */
 static bool damage_is_lethal(edict_t const *target, float damage) {
     return damage > 0.0f && target->health.value - damage < UNIT_MIN_LIFE;
+}
+
+/* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim or a worker flees before
+ * the damage callback. The caller dispatches the orders together, then rechecks both units after triggers.
+ * Fix (#3395): so does a computer's unit that steps back, from a spell's damage as from a blow, after its own spell. */
+static uint32_t attack_hit_early(edict_t *target, edict_t *attacker, float damage, damageHit_t hit) {
+    uint32_t const holds = S_TryUnitAIHitCast(target, attacker) ? HIT_HOLDS : 0;
+    if (hit == HIT_PRIMARY && G_UnitIsStructure(target)) {
+        if (G_UnitCallsForHelp(target, attacker)) G_BotTownHit(target, attacker);
+        return holds;
+    }
+    return holds | (hit != HIT_TICK && damage > 0 && (G_BotFleeHit(target, attacker) ||
+        (hit == HIT_PRIMARY && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
+         attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker))) ? HIT_FLED : 0);
 }
 
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
@@ -1201,17 +1206,10 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
         if (S_UnitInvulnerable(target)) damage = 0.0f;
     }
-    /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim or a worker flees before
-     * the damage callback. Dispatch the orders together, then recheck both units after triggers. */
-    hitResponse_t response = hit == HIT_TICK ? HIT_QUIET : HIT_PENDING;
-    if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
+    uint32_t response = hit == HIT_TICK ? HIT_QUIET : 0;
+    if (attacker && !damage_is_lethal(target, damage)) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
-        if (G_UnitIsStructure(target)) {
-            if (G_UnitCallsForHelp(target, attacker)) G_BotTownHit(target, attacker);
-        } else if (damage > 0 && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
-                   attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker)) {
-            response = HIT_FLED;
-        }
+        response |= attack_hit_early(target, attacker, damage, hit);
         if (level.events.write != from) {
             G_RunEventsNow();
             if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return false;
@@ -1253,7 +1251,7 @@ static void attack_call_side(edict_t *target, edict_t *attacker) {
 }
 
 /* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
-static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response) {
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, uint32_t response) {
     edict_t *target = hit->target;
     float const damage = hit->damage;
     bool const lethal = damage_is_lethal(target, damage);
@@ -1264,7 +1262,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
      * alert surviving allies too (#2908). This is a single non-recursive fan-out.
      * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
      * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
-    if (response != HIT_QUIET) {
+    if (!(response & HIT_QUIET)) {
         G_CreepGuardCallForHelp(target, attacker, lethal);
         if (lethal) attack_call_side(target, attacker);
     }
@@ -1278,26 +1276,24 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
             attack_finish_after_combat(attacker, target, "target_killed");
         return;
     }
-    /* Read before the hit's own reactions: a hold that a cast answering this hit sets (an AI's Mana Shield, through
-     * S_TryUnitAIHitCast in attack_survived_hit) is for the next hit, not this one (#1521). Read after it, the AI's
-     * own hit cast turned this hit into an issued "attack" (wc3_ai_cast_forms.mana_shield_checks_life_before_the_hit). */
-    bool const held = target->orders && target->orders->acquire_held;
+    /* A hold that a cast answering this hit has set (an AI's Mana Shield) is for the next hit, not this one (#1521): the
+     * AI's own hit cast turned this hit into an issued "attack" (wc3_ai_cast_forms.mana_shield_checks_life_before_the_hit). */
+    bool const held = !(response & HIT_HOLDS) && target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    /* The orders of a computer's in 1.29.2's sequence: the unit's own step back (#868), its town's, its captain's (#1372).
-     * The last one counts, before anybody has moved. */
-    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage);
-    if (response != HIT_QUIET) attack_call_side(target, attacker);
+    /* The orders of a computer's in 1.29.2's sequence: the unit's own step back (T_DamageInternal), its town's, its
+     * captain's (#1372). The last one counts, before anybody has moved. */
+    if (!(response & HIT_QUIET)) attack_call_side(target, attacker);
     if (hit->is_attack) G_BotCaptainHit(target, attacker);
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
-    if (response == HIT_FLED) return;
+    if (response & HIT_FLED) return;
     bool const idle = turn || attack_idle_on_hit(target);
     /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
      * (S_AttackFleeHit); it stood and took the hits. Not from a tick: 1.29.2's Footman stood under Envenomed Spears and
      * Phoenix Fire (tick-reaction.j). */
-    if (idle && response != HIT_QUIET && attack_flee_on_hit(target, attacker)) return;
+    if (idle && !(response & HIT_QUIET) && attack_flee_on_hit(target, attacker)) return;
     if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker) && !S_WorkerYields(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
@@ -1315,6 +1311,11 @@ static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float d
                             arrow_code, arrow_level, atk, dtype, 0u);
 }
 
+/* What follows a hit for nothing, which costs no life and sends nobody back a step: the victim's own spell all the same. */
+static void attack_empty_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker) {
+    attack_hit_reacts(hit, attacker, S_TryUnitAIHitCast(hit->target, attacker) ? HIT_HOLDS : 0);
+}
+
 /* Fix (#1763): a hit Defend deflects lands for nothing. 1.29.2 fires the damage event with 0 from the attacker and
  * the victim answers it as any hit (tools/parity/probes/defend-deflect.j: 64 of 122 arrows on Footmen with Defend
  * read 0, and a Footman that had only deflected walked up to its Archer and struck it). T_DamageInternal ends at no
@@ -1330,7 +1331,7 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
     if (attacker && !attacker->inuse) attacker = NULL;
     if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
     ev.damage = 0.0f; /* Deflection has no pending damage, even if a listener wrote a value. */
-    attack_hit_reacts(&ev, attacker, HIT_PENDING);
+    attack_empty_hit_reacts(&ev, attacker);
 }
 
 /* #1652: UnitDamageTarget used to lose its source in T_DamageTyped. Both attack flags trigger healing
@@ -1364,20 +1365,20 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
     if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return;
     if (source && !attack_hit_same_unit(source, from)) source = NULL;
     ev.damage = amount;
-    attack_hit_reacts(&ev, source, HIT_PENDING);
+    attack_empty_hit_reacts(&ev, source);
 }
 
 /* Fix (#2953): a negative UnitDamagePoint gives the whole amount, whatever its types, without a damage event, and the
  * units there and their friends still go for the source; 0 does nothing at all (1.29.2, zero-damage.j). */
 static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg) {
     jassDamageEvent_t const ev = { .target = target, .source = dmg->source, .damage = dmg->amount };
-    attack_hit_reacts(&ev, dmg->source, HIT_PENDING);
+    attack_empty_hit_reacts(&ev, dmg->source);
 }
 
 /* The answer to a spell's hit for nothing, whose event S_SpellHoldTouch raised before. */
 void S_SpellHitAnswer(edict_t *target, edict_t *caster) {
     jassDamageEvent_t const ev = { .target = target, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
-    attack_hit_reacts(&ev, caster, HIT_PENDING);
+    attack_empty_hit_reacts(&ev, caster);
 }
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
@@ -1463,10 +1464,11 @@ static bool attack_misses(edict_t const *attacker, edict_t const *target, unitAt
  * whose attack lands anyway (Blizzard's combat guide: splash units that miss through Curse, Evasion or Drunken Haze
  * deal 1/2 damage). `area` is the splash resolver's, which rolls once for the aimed unit and its rings; a direct hit
  * asks the weapon. Before, Evasion, Drunken Haze and Curse cancelled an area weapon's hit outright, and only the high
- * ground kept the factor, on the aimed unit alone. */
+ * ground kept the factor, on the aimed unit alone. A blow out of Wind Walk asks none of them. */
 static float attack_hit_share(edict_t *attacker, edict_t *target, bool area) {
     unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
-    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, atk))
+    if (S_WindWalkBlowLands(attacker) ||
+        (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, atk)))
         return 1.0f;
     G_AttackMissEvent(attacker);
     area = area || (atk && (atk->weapon == WPN_ARTILLERY || atk->weapon == WPN_ALINE || atk->weapon == WPN_MSPLASH));

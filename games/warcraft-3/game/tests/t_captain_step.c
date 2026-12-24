@@ -9,10 +9,8 @@
 #include "test.h"
 #include "t_home_army_fixture.h"
 
-void SP_monster_tree(edict_t *self);
-
 #define CSB_LIFE 100.0f // hit points; under the 150 from which on a blow steps nobody back
-#define CSB_STEP 189.0f // world units; the length of the step
+#define CSB_STEP 190.0f // world units; the length of the step, 100 beyond the enemy's reach
 #define CSB_NEAR 150.0f // world units west of the home, where an enemy stands beside those there
 
 /* A blow, and the points its orders are told apart by. */
@@ -78,6 +76,7 @@ static edict_t *csb_reload(edict_t const *unit) {
     T_ASSERT(WriteGame(file));
     T_ASSERT(ReadGame(file));
     remove(file);
+    FILTER_EDICTS(footman, footman->class_id == CAPT_FOOT) capt_rows(footman);
     return g_edicts + number;
 }
 
@@ -231,40 +230,24 @@ TEST(wc3_captain_step, who_met_him_first_decides_where_they_go) {
     }
 }
 
-/* The columns of 1.29.2's Ahrl that a Ghoul gathers wood with. */
-static char const csb_wood_slk[] =
-    "ID;PWXL;N;E\n"
-    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Rng1\"\nC;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataB1\"\nC;Y1;X6;K\"Dur1\"\n"
-    "C;Y2;X1;K\"Ahrl\"\nC;Y2;X2;K\"Ahrl\"\nC;Y2;X3;K128\nC;Y2;X4;K3\nC;Y2;X5;K20\nC;Y2;X6;K1\nE\n";
-
 #define CSB_HALL (CAPT_BASE + 2 * HOM_FAR) // world x; the hall of a town that hears nothing of a blow at the army's home
 
-/* A tree this far from that hall. */
-static edict_t *csb_tree(float off) {
-    edict_t *tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), CSB_HALL, off);
-    SP_monster_tree(tree);
-    G_AddDestructable(tree);
-    G_GetDestructable(tree)->item_table = (uint32_t)-1;
-    tree->targtype = TARG_TREE;
-    tree->health.value = tree->health.max_value = 100;
-    return tree;
-}
-
 /* Whatever takes one out of its captain's group in the middle of a step, the step ends as any walk does: a wood pass at a town
- * whose own trees are gone, a second CreateCaptains, or RemoveInjuries by a script without an army at home. It was then read as
- * the step of a unit that answers a hit on its walk home, there was no attacker to look for, and the game crashed (a Ghoul on
- * Lost Temple, minute 31). With a tree left the pass sends it there out of the step. */
+ * whose own trees are gone, a second CreateCaptains by a computer without a town, whose new captain has no home to call anybody
+ * to, or RemoveInjuries by a script without an army at home. It was then read as the step of a unit that answers a hit on its
+ * walk home, there was no attacker to look for, and the game crashed (a Ghoul on Lost Temple, minute 31). With a tree left the
+ * pass sends it there out of the step. */
 TEST(wc3_captain_step, one_that_loses_its_captain_ends_its_step_alone) {
     enum { WOOD, BARE, RECREATED, INJURED, WAYS };
     static UnitAbilities_t const gathers = { .abilList = "Ahrl" };
-    slkTestData_t *rows = parse_slk_string(csb_wood_slk), *old = G_SetSLKRows("AbilityData", rows);
+    slkTestData_t *rows = parse_slk_string(hom_wood_slk), *old = G_SetSLKRows("AbilityData", rows);
     player_t *player = &game.clients[CAPT_BOT].ps;
     FOR_LOOP(way, WAYS) {
-        edict_t *foe = way == INJURED ? csb_wave(false) : csb_home(false), *tree = csb_tree(way == BARE ? 1300 : 500);
+        edict_t *foe = way == INJURED ? csb_wave(false) : csb_home(false), *tree = hom_tree(CSB_HALL, way == BARE ? 1300 : 500);
         edict_t *hurt = (way == INJURED ? capt_captain() : hom_guards())->units[0];
-        if (way != INJURED) {
+        if (way != INJURED) capt_put(hom_hall(), CSB_HALL, 0);
+        if (way == WOOD || way == BARE) {
             hom_hall()->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
-            capt_put(hom_hall(), CSB_HALL, 0);
             T_EQ(G_BotTown(player, 0), hom_hall());
         }
         hurt->data.UnitAbilities = &gathers;

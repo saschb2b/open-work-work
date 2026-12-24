@@ -91,6 +91,26 @@ static inline edict_t *hom_creep(float x, float y) {
     return creep;
 }
 
+/* What a Ghoul and a Peasant gather wood with, as 1.29.2 has it. */
+static char const hom_wood_slk[] =
+    "ID;PWXL;N;E\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Rng1\"\nC;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataB1\"\nC;Y1;X6;K\"Dur1\"\n"
+    "C;Y2;X1;K\"Ahrl\"\nC;Y2;X2;K\"Ahrl\"\nC;Y2;X3;K116\nC;Y2;X4;K2\nC;Y2;X5;K20\nC;Y2;X6;K1.35\n"
+    "C;Y3;X1;K\"Ahar\"\nC;Y3;X2;K\"Ahar\"\nC;Y3;X3;K116\nC;Y3;X4;K1\nC;Y3;X5;K10\nC;Y3;X6;K1.1\nE\n";
+
+void SP_monster_tree(edict_t *self);
+
+/* A tree for the town to gather at, if it is not over 1200 from its hall. */
+static inline edict_t *hom_tree(float x, float y) {
+    edict_t *tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), x, y);
+    SP_monster_tree(tree);
+    G_AddDestructable(tree);
+    G_GetDestructable(tree)->item_table = (uint32_t)-1;
+    tree->targtype = TARG_TREE;
+    tree->health.value = tree->health.max_value = 100;
+    return tree;
+}
+
 static inline void hom_done(void) {
     hom_ally(false);
     G_BotStop(CAPT_BOT);

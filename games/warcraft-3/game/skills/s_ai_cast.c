@@ -15,6 +15,9 @@
  * procedure does. Each class is one row of ai_cast_classes. docs/games/warcraft-3/ai-spell-casting.md has
  * the rules and what is left out. */
 
+/* Why a unit looks through its spells (ai_cast_any): its turn in a fight, its turn at rest, or a hit it answers. */
+typedef enum { AI_TURN_FIGHT, AI_TURN_IDLE, AI_TURN_HIT } aiTurn_t;
+
 /* One class of spell the policy knows how to use, owned by this file and tried in table order by S_TryUnitAICast
  * for every spell the caster could pay for now. `cast` decides whether the spell is of the class, picks a target
  * and casts through the ordinary cast path; true when a cast was made. */
@@ -782,8 +785,9 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
 }
 
 /* A hit gives Cannibalize the same threshold as an idle turn, even during a fight. */
-static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
+static bool ai_cast_hit(edict_t *unit, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
+    float const life = unit->health.value;
     if (!item.ability) return false;
     if (item.ability->proc == CAbilityCannibalize)
         return life <= unit->health.max_value * AI_EAT_LIFE && S_AICastUsable(unit, &item, G_UnitAbilityLevel(unit, code)) &&
@@ -798,15 +802,16 @@ static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
 }
 
 /* The unit's spells in the order it carries them: the unit type's list, abilities added at run time, then a
- * hero's learned skills. A positive hit_life selects damage reactions instead of the ordinary cast turn. */
-static bool ai_cast_any(edict_t *unit, bool idle, float hit_life) {
+ * hero's learned skills. */
+static bool ai_cast_any(edict_t *unit, aiTurn_t turn) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES];
     uint32_t const count = S_EngineeringCollectUnitAbilities(unit, codes, sizeof(codes) / sizeof(*codes));
     bool cast = false;
 
     S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
-        if ((cast = hit_life > 0 ? ai_cast_hit(unit, codes[i], hit_life) : ai_cast_code(unit, codes[i], idle))) break;
+        if ((cast = turn == AI_TURN_HIT ? ai_cast_hit(unit, codes[i]) : ai_cast_code(unit, codes[i], turn == AI_TURN_IDLE)))
+            break;
     S_SpellIssues(NULL);
     return cast;
 }
@@ -838,19 +843,23 @@ void S_AIAncestralSpirit(edict_t *unit) {
 }
 
 /* #581, #1109. Mana Shield and Ethereal Form react to life before the blow, so crossing 100
- * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
-void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
-    if (!S_AICastUnit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
-    /* A hit has had its spell from the call for help already. A buff's tick calls nobody, but its victim answers it. */
-    S_TryCreepOpener(unit, attacker);
+ * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. The hit has not hurt the unit
+ * yet: its own spell comes before its step back (G_BotFleeHit), whose order then ends a meal as it begins, and it walks
+ * under its shield. Ours cast after the hit, and the spell's order took the step's place (#3395, 0x6678c0). True when that
+ * spell holds the unit from now on, which is for the next hit to answer and not for this one (#1521). */
+bool S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker) {
+    float const life = unit->health.value;
+    bool const held = unit->orders && unit->orders->acquire_held;
+    if (!S_AICastUnit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return false;
     /* A Footman dealing scripted magic damage still provoked the change. A Sorceress dealing
      * the same damage never did. The attacker matters, even when the hit is not a weapon strike. */
-    if (life_before_hit <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&
+    bool const fades = life <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&
         attacker->unit_state && S_UnitAttackSlotEnabled(attacker, 0) &&
         attacker->unit_state->attack1.type != ATK_MAGIC && G_UnitAbilityLevel(unit, MAKEFOURCC('A','e','t','f')) &&
-        unit_issueimmediateorder(unit, "uncorporealform")) return;
-    if (life_before_hit <= AI_DEFENSIVE_LIFE || life_before_hit <= unit->health.max_value * AI_EAT_LIFE)
-        ai_cast_any(unit, false, life_before_hit);
+        unit_issueimmediateorder(unit, "uncorporealform");
+    if (!fades && (life <= AI_DEFENSIVE_LIFE || life <= unit->health.max_value * AI_EAT_LIFE))
+        ai_cast_any(unit, AI_TURN_HIT);
+    return !held && unit->orders && unit->orders->acquire_held;
 }
 
 /* The idle turn of such a unit: the rules in ai_cast_idle only, so after a fight its healers top
@@ -858,7 +867,7 @@ void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit)
  * at its acquisition cadence when there is no enemy to engage, so only a unit that stands idle gets it: one under an
  * order, on a script's move, on Hold Position, asleep or walking back to its camp does not. Fix: healing ran only
  * in a fight, and a computer's Paladin stood beside wounded allies once it was over. True when a cast was made. */
-bool S_TryUnitAIIdleCast(edict_t *unit) { return S_AICastUnit(unit) && ai_cast_any(unit, true, 0); }
+bool S_TryUnitAIIdleCast(edict_t *unit) { return S_AICastUnit(unit) && ai_cast_any(unit, AI_TURN_IDLE); }
 
 /* The cast turn of a fighting unit that no player micro-manages (S_AICastUnit). Called from
  * G_TryUnitCombatAutocast, so at the autocast cadence, between two swings or shots of an attack. True when a cast
@@ -871,7 +880,7 @@ bool S_TryUnitAICast(edict_t *unit) {
 
     if (!S_AICastUnit(unit) || !S_UnitAttackTarget(unit)) return false;
     S_SpellInterrupt(unit);
-    cast = ai_cast_any(unit, false, 0);
+    cast = ai_cast_any(unit, AI_TURN_FIGHT);
     S_SpellInterrupt(NULL);
     return cast;
 }

@@ -67,14 +67,19 @@ TEST(wc3_captain_home, the_attack_captain_stands_behind_the_hall) {
     }
 }
 
-/* No hall, or none with a mine in reach: the Gold Mine nearest the player's start, and the start without one. */
+/* No hall: the Gold Mine by the player's start, also once it has a hall out of reach of any mine (ai-captain-homeless.j,
+ * scenes 1 and 2), and the start itself without one in reach. */
 TEST(wc3_captain_home, without_a_town_it_is_at_the_starts_mine) {
     botCaptain_t const *captain = chm_town(NULL, &MAKE(vec2_t, 1412, 1476));
     T_ASSERT(chm_at(&captain[BOT_CAPTAIN_ATTACK], 1412, 1476));
     T_STREQ(capt_answers(), "HG-");
-    captain = chm_town(&MAKE(vec2_t, -1900, -1900), &MAKE(vec2_t, 1412, 1476));
+    chm_hall(-1900, -1900)->spawn_time = level.time += 1000;
+    G_BotCreateCaptains(&game.clients[CAPT_BOT].ps);
     T_ASSERT(chm_at(&captain[BOT_CAPTAIN_ATTACK], 1412, 1476));
+    T_ASSERT(chm_at(&captain[BOT_CAPTAIN_DEFENSE], 1412, 1476));
     captain = chm_town(NULL, NULL);
+    T_ASSERT(chm_at(&captain[BOT_CAPTAIN_ATTACK], 900, 900));
+    captain = chm_town(NULL, &MAKE(vec2_t, -1900, -1900));
     T_ASSERT(chm_at(&captain[BOT_CAPTAIN_ATTACK], 900, 900));
 }
 
@@ -120,6 +125,18 @@ TEST(wc3_captain_home, reset_captain_locs_gives_the_towns_home_back) {
 static bool chm_both_at(botCaptain_t const *captain, edict_t const *hall) {
     return chm_at(&captain[BOT_CAPTAIN_ATTACK], hall->s.origin2.x, hall->s.origin2.y) &&
         chm_at(&captain[BOT_CAPTAIN_DEFENSE], hall->s.origin2.x, hall->s.origin2.y);
+}
+
+/* #3395: a hall that has no mine in its reach as the AI starts, a campaign's say, is a town by itself in 1.29.2, and both
+ * captains are at the hall (0xac7e90, 0xac822a). Ours held the nearest mine of the map for its own: new units walked halfway
+ * there, and the attack captain stood at the start's mine. */
+TEST(wc3_captain_home, a_hall_without_a_mine_is_their_home) {
+    player_t *player = &game.clients[CAPT_BOT].ps;
+    botCaptain_t const *captain = chm_town(&MAKE(vec2_t, -1900, -1900), &MAKE(vec2_t, 1412, 1476));
+    T_ASSERT(chm_both_at(captain, G_BotMainHall(player)));
+    T_STREQ(capt_answers(), "HG-");
+    captain = chm_town(&MAKE(vec2_t, -300, -300), NULL);
+    T_ASSERT(chm_both_at(captain, G_BotMainHall(player)));
 }
 
 /* Once the hall by its home is gone, 1.29.2's computer is at home at the newest of its others (ai-captain-second-home.j,
