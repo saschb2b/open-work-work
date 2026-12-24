@@ -887,7 +887,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     if (!bot || peons <= 0) return;
     if (!gold && !town_id) G_BotCallGhouls(bot);
     if (!(target = G_BotHarvestTarget(player, town_id, resource))) return;
-    if (!gold) G_BotPrepareTrees(&bot->towns[town_id]);
+    if (!gold) G_BotPrepareTrees(bot, town_id);
     town = G_BotTown(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
      * Wisp gathers at no other mine: the town's Tree of Life entangles a free mine first. Nothing did, so a Night

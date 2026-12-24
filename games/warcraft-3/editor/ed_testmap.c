@@ -43,7 +43,7 @@ typedef enum {
     TM_TEAM, TM_COLOR, TM_HANDICAP, TM_AIDIFF, TM_TEAMNUM,
     TM_EASY, TM_AINORMAL, TM_INSANE,                /* by wc3AiDifficulty_t */
     TM_HARD, TM_MASTER,                             /* and our own levels, the last one without a World Editor string */
-    TM_COLOR_00,                                   /* WESTRING_UNITCOLOR_00 on, a player colour each */
+    TM_COLOR_00,                                    /* WESTRING_UNITCOLOR_00 on, a player colour each */
     TM_COUNT = TM_COLOR_00 + W3_TEST_SLOTS
 } edTmText_t;
 

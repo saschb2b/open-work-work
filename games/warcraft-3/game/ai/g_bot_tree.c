@@ -1,7 +1,9 @@
 #include "ai/bot_tree.h"
+#include "ai/bot_master.h"
 #include "ai/bot_route.h"
 
 #define BOT_TREE_RANGE 1200.0f // world units from town to tree; retail lists 1195.6 but skips 1202.5 (#1296)
+#define BOT_TREE_FAR 2000.0f // world units, the same for Hard and Master (#3397); the town's route grid reaches 2048 at least
 #define BOT_TREE_CELL 256.0f // world units per enumeration cell, measured with tied trees across row boundaries
 
 static bool G_BotTreeLive(botTree_t const *slot) {
@@ -33,11 +35,11 @@ static int tree_order(void const *pa, void const *pb) {
  * #2725: a refill is the same fill begun on the standing list. Ranking the survivors anew took the
  * trips of a stand already cut open and moved them. 1.29.2 keeps each listed tree's trip, gives the
  * gone ones' slots to the newcomers in order, and sorts a slot left over by the trip of the tree it held. */
-static void G_BotListTrees(botTown_t *town) {
+static void G_BotListTrees(botTown_t *town, float range) {
     edict_t **nearby = gi.MemAlloc(globals.num_edicts * sizeof(*nearby));
     uint32_t count = 0;
     FILTER_EDICTS(ent, ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent) && !G_BotTreeListed(town, ent))
-        if (Vector2_distance(&town->origin, &ent->s.origin2) <= BOT_TREE_RANGE) nearby[count++] = ent;
+        if (Vector2_distance(&town->origin, &ent->s.origin2) <= range) nearby[count++] = ent;
     if (!count) {
         gi.MemFree(nearby);
         return;
@@ -71,12 +73,19 @@ static void G_BotListTrees(botTown_t *town) {
     }
 }
 
+static bool G_BotTreesMissing(botTown_t const *town) {
+    FOR_LOOP(i, BOT_TOWN_TREES) if (!G_BotTreeLive(town->trees + i)) return true;
+    return false;
+}
+
 /* #1296. Waiting for the first free worker used the later route grid if the first pass
- * had no workers. A dead slot with no replacement is skipped in place across passes. */
-void G_BotPrepareTrees(botTown_t *town) {
-    uint32_t live = 0;
-    FOR_LOOP(i, BOT_TOWN_TREES) live += G_BotTreeLive(town->trees + i);
-    if (live < BOT_TOWN_TREES) G_BotListTrees(town);
+ * had no workers. A dead slot with no replacement is skipped in place across passes.
+ * 1.29.2 lists no tree outside its circle and leaves the crew idle once that is bare. Hard's and Master's go on to the
+ * next trees (#3397): on Twisted Meadows an Undead's circle was bare from minute 19 on, with 152 trees up to 600 behind it. */
+void G_BotPrepareTrees(bot_t *bot, int32_t id) {
+    botTown_t *town = bot->towns + id;
+    if (G_BotTreesMissing(town)) G_BotListTrees(town, BOT_TREE_RANGE);
+    if (G_BotPlaysOurScript(bot) && G_BotTreesMissing(town)) G_BotListTrees(town, BOT_TREE_FAR);
 }
 
 /* Keep the cursor across passes and refills. Five workers took slots 1-5, then the

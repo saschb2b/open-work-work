@@ -5,6 +5,8 @@
 #include "ai/bot_master.h"
 #include "games/warcraft-3/common/difficulty.h"
 
+static char const bot_our_script[] = "OpenWorkWork.ai";
+
 static bool map_has(cstring_t path) {
     uint32_t bytes;
     handle_t const own = Game_ReadMapFile(path, &bytes);
@@ -22,8 +24,11 @@ cstring_t G_BotMeleeScript(player_t const *player, cstring_t script) {
         char path[MAX_PATHLEN];
         if (!script || strcasecmp(script, races[i])) continue;
         snprintf(path, sizeof(path), "Scripts\\%s", races[i]);
-        if (!map_has(path) && !map_has("Scripts\\common.ai")) return "OpenWorkWork.ai";
+        if (!map_has(path) && !map_has("Scripts\\common.ai")) return bot_our_script;
         fprintf(stderr, "WC3 AI: player %u, a Hard or a Master, plays the map's own computer\n", (unsigned)PLAYER_NUM(player));
     }
     return script;
 }
+
+/* Whether the computer plays our script. A Hard or a Master on a map with a computer of its own does not. */
+bool G_BotPlaysOurScript(bot_t const *bot) { return strstr(bot->script, bot_our_script) != NULL; }
