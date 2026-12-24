@@ -70,7 +70,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Computer players,Creep Heal after creephealoff,I939,939,2026-12-13,2026-12-13,970,2026-12-13,970
 2026-12-13,Rendering,Wisp core,I940,940,2026-12-13,2026-12-13,996,2026-12-13,996
 2026-12-13,Computer players,Idle Holy Light beat,I946,946,2026-12-13,2026-12-13,1001,2026-12-13,1001
-2026-12-13,Multiplayer,Replays on a LAN guest,I948,948,2026-12-13,,,,
+2026-12-13,Multiplayer,Replays on a LAN guest,I948,948,2026-12-13,2026-12-13,1107,2026-12-24,3437
 2026-12-13,Rendering,Cine filter above the console,I949,949,2026-12-13,2026-12-13,1013,2026-12-13,1013
 2026-12-13,Interface,Borders in Save Game and Save Replay,I952,952,2026-12-13,2026-12-13,1009,2026-12-13,1009
 2026-12-13,Interface,Glyph spacing by ink box and kerning,I953,953,2026-12-13,2026-12-13,1018,,

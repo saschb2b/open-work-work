@@ -10,7 +10,8 @@ behave differently.
 - Both campaigns, The Founding of Durotar, and the Exodus of the Horde prologue (Tutorial, in the Reign of Chaos
   edition); an automated run has played every mission to its end, see [campaign status](#campaign-status).
 - Custom campaigns (`.w3n`) from your Campaigns folder, through Single Player's Custom Campaign.
-- Skirmish against computer players, with all four races.
+- Skirmish against computer players, with all four races: Warcraft III's own Easy, Normal and Insane, and
+  [Hard and Master](master-computer.md), which play a script of ours.
 - Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
   ([Reforged maps](reforged-maps.md)). Custom maps can opt into [up to twelve inventory slots](inventory-size.md).
 - LAN games between Linux, Windows, macOS, the Steam Deck, Android and PortMaster handhelds, with map download in the lobby, observers and

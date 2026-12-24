@@ -98,6 +98,15 @@ Keep the whole JPEG including the status bar. The PR media tool reduces images t
 so copy product images directly from the capture. Both pages use `lightbox.css` and `site.js`.
 Check Open original, Escape and focus return on desktop and phone.
 
+**The launcher's two pictures** (`launcher-tft.jpg`, `launcher-roc.jpg`, the README has the first) come from a build of the
+release, made after its notes page is written (`python3 tools/oww.py build build OWW_VERSION=X.Y.Z`), so they show its
+version and its news. The launcher writes the Warcraft III folder as it was given to it, so give it a path that says
+nothing about the computer: start it in a scratch folder with a link `Warcraft III` to the game files and a user folder
+of its own, and send `launcher_pick Warcraft III` and `screenshot` as in
+[first-run setup](first-run-setup.md#testing-it). `+set cl_launcher_expansion 0` is Reign of Chaos,
+`+set cl_launcher_scale 1` the layout of a 1280 × 720 window. `OWW_UPDATE_FEED` with an `update.json` of that version
+makes the footer say Up to date.
+
 ## The computer opponents section
 
 The homepage's `#opponents`, the feature tab Computer opponents and the row of that name in the comparison say how the

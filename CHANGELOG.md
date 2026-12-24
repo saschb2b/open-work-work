@@ -7,6 +7,106 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.23.0 (2026-12-24)
+
+Two new computer opponents wait in the lobby: Hard, who gathers what you gather, and Master, who beats Insane. Armies set out together and file through narrow gaps, the View Replay screen finds a game by its map, its players or the day, and you choose whose chat you see. On a weak Wi-Fi link a LAN guest's orders no longer get lost. Saved games from older versions no longer load.
+
+### Highlights
+
+- **Two new computer opponents, Hard and Master.** Choose them in the list of a lobby slot. A script of our own plays both,
+  with all four races. Hard gathers what you gather and won 13 of 16 test games against Normal. Master has Insane's double
+  income and won all 16 against Insane, so it is for players who beat Insane.
+- **An army sets out together, files through a narrow gap and walks on when a tree falls.** On an attack-move or a move
+  behind Shift the units of a group started one after the other, on big maps the last of twelve five to ten seconds late.
+  In a narrow way out of a base they waited for the ones behind, who could not get past them, so half of an army stayed at
+  home. And each tree that fell and each building that went up anywhere stopped every unit on a long way until its route
+  was worked out anew. Computer players' armies did the same and took minutes to leave their own base. A unit whose place
+  in the group lies behind a wall now walks there too, and a second click a little beside the first stops nobody.
+- **Find a replay by its map, its players, a race or the day.** The View Replay screen has a search box that looks
+  through every folder and forgives small typos: `tempel cora` finds the game against Cora on Lost Temple, `14.12.` every
+  game of that day. Each replay says its map, players and length beside its name, and the list sorts by date, map or
+  length ([the replay list](docs/replay-list.md)).
+- **Choose whose chat you see, and mute a player for good.** Options, Multiplayer has "Chat From:" with everyone, allies
+  only or nobody. `/mute NAME` in a game or a lobby hides that player's lines and minimap signals now and in every later
+  game, until `/unmute NAME` or a click in the main menu's list of muted players. The mute goes by the name, since a LAN
+  game knows players by nothing else, and the list stays on your computer. The game's own messages and a map's chat
+  commands work as before ([how it works](docs/games/warcraft-3/chat.md#whose-chat-is-shown)).
+- **An undead computer's Ghouls defend their town.** They leave their trees for whoever attacks it and go back to work once
+  he is gone, as in 1.29.2. Ours went on chopping while the town burned. A Ghoul called to an attack brings its lumber home
+  first.
+- **A building site waits when its first builder leaves.** Peasants who help him look for him once a second. Until one of
+  them takes his place the building stands still and costs nothing, and then it goes up at the speed of one worker until
+  another helper comes or goes, as in Warcraft III. A builder who was stunned comes back as a helper.
+- **Scoreboards have the size and the place of 1.29.2.** A multiboard is as wide as its columns need, and the last letter
+  that fits a cell is drawn whole. A leaderboard is as tall as the map made it and stands in line with the multiboard
+  above it. The rows of both have their shadow, which was missing.
+- **Everybody in a LAN or internet game sees the map's closing scene.** A map can leave a movie or a model scene for
+  the end of its game. Only the host saw it, and a model scene cut into the running game. Now it comes on every
+  player's machine when that player's game is over, before the score screen's buttons, as in 1.29.2.
+
+### LAN, internet and replays
+
+- **A lost packet no longer costs a LAN guest an order.** Orders, selections and chat lines were sent once, so on a weak
+  Wi-Fi link a unit now and then ignored a click, and nothing said why. They are repeated now until the host has them, in
+  the order you gave them. The same goes for what the host answers: the command card and the info panel no longer stay on
+  the unit you had selected before, and no chat line gets lost
+  ([how it works](docs/architecture/lossy-start.md#in-the-game)).
+- **Saved replays can carry their map and players in the name.** On the View Replay screen, Automatically Save Replays
+  has a third choice that names a file `2026-12-14 Twisted Meadows, Anna and Ben vs Cora`. The original's name by date and
+  time stays the default. A second game saved within the same minute no longer replaces the first.
+
+### Interface, options and minimap
+
+- **The game timer no longer stands in the middle of "No Upkeep".** When your food crosses an upkeep limit, the elapsed
+  time moves down a line, below the message under the clock, and goes back when the message has faded.
+- **Buttons, titles and their shadows stand where 1.29.2 has them.** Texts in the middle of a box moved up a pixel or two:
+  the buttons at the top, gold and lumber, the titles of boards and dialogs. A title no longer has a ghost of itself beside
+  it. The label over the unit under the cursor is a tenth larger.
+
+### Computer players and creeps
+
+- **A computer whose Gold Mine is empty looks for a new place to expand.** Ours took the next mine on the map for its
+  town's, however far away, and could stay without gold for the rest of the game. As in 1.29.2, a town now only has a
+  mine its workers can walk to.
+- **A computer's wounded units step back as in 1.29.2.** One that a Rifleman or a tower hits walks out of his reach, where
+  it only went a short step. A badly hurt Hero runs from the enemy who hits him, no longer from anybody who stands near.
+
+### Units, combat and sight
+
+- **A Wisp no longer stands in front of a tree it cannot get to.** Sent into the middle of a wood it now takes a tree at the
+  edge, and when its tree falls it goes to the next one it can walk to, not to one behind a cliff. As in 1.29.2 it stops
+  when there is none. A Night Elf computer's lumber came in too slowly because of this.
+- **The strike out of Wind Walk always hits.** Evasion, Curse and Drunken Haze could make a Blademaster miss with it, and
+  he then stayed invisible beside his target.
+
+### Custom maps and scripts
+
+- **Buildings that a map moves stand on the building grid.** A map that moves a building with SetUnitPosition now gets it
+  where Warcraft III puts it, beside another building or a unit in the way and never across them.
+- **Custom maps hear when a repair is interrupted.** A repair that a stun or a pause cuts now ends and begins again with
+  its spell events, and a Peasant who takes over a building site gives himself the repair order.
+- **A computer script that asks for a building it cannot pay is answered as in 1.29.2.** `SetProduce` returns true and the
+  worker gets the order, which comes to nothing. Ours returned false, so a script could stop at that step for good.
+
+### Looks and sound
+
+- **An Earthquake in the fog no longer shakes the ground on your screen.** Only players who see the spot see it move, as
+  in 1.29.2, so a modified game cannot read where it was cast either.
+- **A map's lasting craters stay.** A script that stopped its other ground effects took them away too.
+
+### Launcher and website
+
+- **The homepage shows how the computers play.** A new section lists the levels with the script and the income of each,
+  follows one test game in pictures and counts how many of our test games end with a winner
+  ([docs/website.md](docs/website.md#the-computer-opponents-section)).
+- **The release notes on the website show their pictures.** Every page of them had only the descriptions where the
+  pictures belong. On the parity page the first days of the chart are lightly shaded instead of black.
+
+### Fixes
+
+- **39 maps of the German game have their names back.** Twisted Meadows (Wiesenwogen), Garden of War and others stood in
+  the map list as `TRIGSTR_001`, because their string files begin with a mark that Blizzard saved in the wrong encoding.
+
 ## 0.22.0 (2026-12-24)
 
 Computers fight as one army, defend their town and finish their games, and in a team game you see what your allies are planning. Health bars can show whose unit it is, a drag box can leave your workers out, and your Hero's items take the keys you choose. Auras, nets, transports and dying mines follow Warcraft III 1.29.2, and more custom maps run to the end, Random Farm TD among them. Everyone in a LAN or Internet game needs this version, and saved games and replays from older versions no longer open.
