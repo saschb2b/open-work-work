@@ -1,6 +1,7 @@
 #include "common/common.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
+#include "games/warcraft-3/common/w3_blight.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
 #include "games/warcraft-3/common/w3_flyer_height.h"
 #include "war3map_vertices.h"
@@ -612,9 +613,29 @@ uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point) {
         ? world.map->grounds[corner->ground] : 0;
 }
 
+/* The map's ground tiles, in the order its corners number them. */
+uint32_t CM_W3GroundTypes(uint32_t const **ids) {
+    *ids = world.map ? world.map->grounds : NULL;
+    return *ids ? world.map->num_grounds : 0;
+}
+
 uint8_t CM_W3GroundVariationAtPoint(vec2_t const *point) {
     war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
     return corner ? corner->groundVariation : 0;
+}
+
+static war3mapVertex_t CM_W3Vertex(void const *vertices, uint32_t x, uint32_t y) {
+    return ((war3mapVertex_t const *)vertices)[(size_t)y * world.map->width + x];
+}
+
+/* Whether the corner nearest a point can show Blight, its ground tile aside (w3_blight.h). */
+bool CM_W3CornerTakesBlight(vec2_t const *point) {
+    war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
+    if (!corner) return true;
+    w3eGrid_t const grid = { world.map->vertices, world.map->width, world.map->height, CM_W3Vertex };
+    size_t const at = (size_t)(corner - (war3mapVertex_t const *)world.map->vertices);
+    int const x = (int)(at % grid.width), y = (int)(at / grid.width);
+    return !W3_CliffCorner(&grid, x, y) && !W3_DrownedCorner(&grid, cm_w3_water_height, x, y);
 }
 
 float CM_GetWaterHeightAtPoint(float sx, float sy) {

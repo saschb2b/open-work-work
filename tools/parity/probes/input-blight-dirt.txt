@@ -1,0 +1,6 @@
+# The ground before Blight, under it, and after it has gone.
+wait 2
+move 1000 40
+console s1; wait 2; shot 1-before
+console s2; wait 2; shot 2-blight
+console s3; wait 2; shot 3-after

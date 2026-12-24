@@ -2,6 +2,7 @@
 #include "../mdx/r_mdx.h"
 #include "renderer/r_game.h"
 #include "renderer/r_shader.h"
+#include "games/warcraft-3/common/w3_blight.h"
 
 typedef struct { spriteState_t base; vec2_t textureSize; } w3ShadowState_t;
 typedef struct { shaderProg_t prog; w3ShadowState_t state; } w3ShadowShader_t;
@@ -1406,14 +1407,16 @@ static bool R_BlightTileCacheUpdate(viewDef_t const *view) {
     BLIGHT_LOG("cache generation=%u tiles=%ux%u\n",
             (unsigned)view->terrain_mask.generation,
             (unsigned)blight_tiles.width, (unsigned)blight_tiles.height);
+    w3eGrid_t const grid = { tr.world, tr.world->width, tr.world->height, R_VertexAt };
     FOR_LOOP(cy, blight_tiles.height + 1) FOR_LOOP(cx, blight_tiles.width + 1) {
         int x = (int)lroundf((blight_tiles.origin.x - tr.world->center.x) / TILE_SIZE) + cx;
         int y = (int)lroundf((blight_tiles.origin.y - tr.world->center.y) / TILE_SIZE) + cy;
-        /* Blight changes eligible ground corners, never the terrain type owned by a cliff mesh. The mask is asked
-         * first: classifying the tiles around every corner of a map without blight took 80 ms on 256 by 256. */
+        /* No Blight at a cliff, as in the game's own corners (W3_CliffCorner): the map editor paints a mask of its own.
+         * The mask is asked first: looking at the cells round every corner of a map without Blight took 80 ms on 256 by
+         * 256. */
         blight_tiles.corners[cx + cy * (blight_tiles.width + 1)] =
             TerrainMask_CornerValue(view->terrain_mask.cells, view->terrain_mask.width,
-                view->terrain_mask.height, cells_per_tile, cx, cy) && !R_CliffOwnsCorner(tr.world, x, y);
+                view->terrain_mask.height, cells_per_tile, cx, cy) && !W3_CliffCorner(&grid, x, y);
     }
     FOR_LOOP(ty, blight_tiles.height) FOR_LOOP(tx, blight_tiles.width) {
         uint8_t const *corners = &blight_tiles.corners[tx + ty * (blight_tiles.width + 1)];

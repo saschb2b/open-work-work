@@ -351,6 +351,15 @@ typedef struct {
 } WaterData_t;
 
 /* =========================================================================
+ * TerrainArt\Terrain.slk (only the gameplay fields; the renderer reads its own art columns)
+ * =========================================================================*/
+typedef struct {
+    uint32_t id;
+    bool buildable; /* Blight shows only on such a tile (G_CornerTakesBlight); placement reads the map's pathing */
+    int32_t blightPri; /* the lowest of a map's ground tiles is the dirt Blight leaves (WC3_BlightDirt) */
+} TerrainData_t;
+
+/* =========================================================================
  * UnitAckSounds.slk
  * =========================================================================*/
 typedef struct {
@@ -523,6 +532,7 @@ Doodads_t const *G_Doodad(uint32_t id);
 Doodads_t const *G_StandardDoodad(uint32_t id);
 UberSplatData_t const *G_UberSplat(uint32_t id);
 WaterData_t const *G_WaterData(uint32_t id);
+TerrainData_t const *G_TerrainData(uint32_t id);
 UnitAckSounds_t const *G_UnitAckSound(cstring_t name);
 UnitAckSounds_t const *G_UnitCombatSound(cstring_t name);
 UnitAckSounds_t const *G_UISound(cstring_t name);

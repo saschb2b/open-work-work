@@ -466,6 +466,26 @@ TEST(wc3_custom_maps, terrain_pathable_edits_the_cell_and_answers_true_where_blo
     setup_test_world();
 }
 
+/* 961 points of Lost Temple in 1.29.2 (blight-refused): a harvesting worker's pathing is closed exactly where walking
+ * is, the amphibious one only where neither feet nor a hull pass. Both read open everywhere here. */
+TEST(wc3_custom_maps, harvest_pathing_reads_as_walking_and_amphibious_as_walking_or_floating) {
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_PEONHARVESTPATHING), \"open to a worker\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(48, 48, PATHING_TYPE_PEONHARVESTPATHING), \"closed to a worker\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_FLOATABILITY, true)\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_AMPHIBIOUSPATHING), \"it swims here\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_FLOATABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(48, 48, PATHING_TYPE_AMPHIBIOUSPATHING), \"neither walks nor swims\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_AMPHIBIOUSPATHING), \"it walks here\")\n"
+        "endfunction\n"));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    setup_test_world();
+}
+
 /* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
 bool check_jass(cstring_t func) {
     jass_callbyname(level.vm, func, false);

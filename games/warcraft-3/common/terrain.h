@@ -25,20 +25,47 @@
 #endif
 
 /* Whether a point reads blighted in a Blight raster of 32-unit cells, four to a tile side. 1.29.2 keeps Blight per
- * cell and changes it a terrain corner at a time: blighting a corner blights the four tiles round it and removing it
- * clears them, even where a corner of them stays blighted, while the terrain texture follows the corners
- * (tools/parity/probes/blight-grid.j and create-dispel-grid.j, #932, #1029). So the raster holds each tile's read in
- * its cells but the one on its south-west corner, which holds that corner, where the renderer reads it
- * (TerrainMask_CornerValue); a point in that cell reads the cell east of it, in the same tile. The server's
- * IsPointBlighted and the client's placement preview share it. */
+ * cell and changes it a tile at a time (tools/parity/probes/blight-grid.j and create-dispel-grid.j, #932, #1029), while
+ * the terrain texture shows a corner blighted by a rule of its own (G_DrawBlight, #3092). So the raster holds each
+ * tile's read in its cells but the one on its south-west corner, which tells whether that corner shows Blight, where
+ * the renderer reads it (TerrainMask_CornerValue); a point in that cell reads the cell east of it, in the same tile.
+ * The cell on the tile's north-east corner tells whether Blight has turned the ground of the south-west one to dirt
+ * (WC3_IsDirtCorner); a point there reads the cell west of it. The server's IsPointBlighted and the client's placement
+ * preview share it. */
+static inline uint32_t WC3_MaskCellsPerTile(terrainMask_t const *mask) {
+    return mask->cells ? (uint32_t)(TILE_SIZE / mask->cell_size + 0.5f) : 0;
+}
+
 static inline bool WC3_IsBlightedAt(terrainMask_t const *mask, vec2_t const *point) {
-    uint32_t const per = (uint32_t)(TILE_SIZE / mask->cell_size + 0.5f);
+    uint32_t const per = WC3_MaskCellsPerTile(mask);
     uint32_t x, y;
-    if (!mask->cells || !per) return false;
+    if (!per) return false;
     if (!TerrainMask_CellForPoint(mask->origin, mask->cell_size, mask->width, mask->height, point, &x, &y))
         return false;
     if (!(x % per) && !(y % per)) x = MIN(x + 1, mask->width - 1);
+    else if (x % per == per - 1 && y % per == per - 1) x--;
     return mask->cells[x + y * mask->width] != 0;
+}
+
+/* Whether corner cx, cy of the raster has dirt for ground: 1.29.2 turns the ground under Blight, and some corners
+ * beside it, to dirt for good (tools/parity/probes/blight-ground.j, #3092). The bit has no cell of its own past the last
+ * tile, nor in the map editor's mask of one cell a tile, whose Blight turns nothing. */
+static inline bool WC3_IsDirtCorner(terrainMask_t const *mask, uint32_t cx, uint32_t cy) {
+    uint32_t const per = WC3_MaskCellsPerTile(mask), x = cx * per + per - 1, y = cy * per + per - 1;
+    return per > 1 && x < mask->width && y < mask->height && mask->cells[x + y * mask->width] != 0;
+}
+
+/* Which of a map's ground tiles that dirt is: the one with the lowest blightPri in TerrainArt\Terrain.slk (Ldro on Lost
+ * Temple, Bdrh on Drywater Gulch, Ndrd on Plains Of Snow, Adrt on Forestwalk). priority answers INT32_MAX for a tile the
+ * table does not know. Returns count when the map has none. The game and the renderer read their own tables. */
+static inline uint32_t WC3_BlightDirt(uint32_t const *grounds, uint32_t count, int32_t (*priority)(uint32_t id)) {
+    uint32_t dirt = count;
+    int32_t lowest = INT32_MAX;
+    FOR_LOOP(i, count) {
+        int32_t const value = priority(grounds[i]);
+        if (value < lowest) lowest = value, dirt = i;
+    }
+    return dirt;
 }
 
 /* Water surface Z: the W3E water level plus the tileset's TerrainArt\Water.slk "<tileset>Sha" height, in tiles
@@ -55,7 +82,9 @@ float CM_W3LocationHeight(vec2_t const *point);
 float CM_W3FlyerHeight(vec2_t const *point);
 
 uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point);
+uint32_t CM_W3GroundTypes(uint32_t const **ids);
 uint8_t CM_W3GroundVariationAtPoint(vec2_t const *point);
+bool CM_W3CornerTakesBlight(vec2_t const *point);
 
 static inline bool WC3_ParseBlightTilesetLine(cstring_t line, char *key_out, string_t path_out) {
     char key = 0;

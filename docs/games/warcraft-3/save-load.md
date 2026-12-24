@@ -254,6 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 351 (browser 211) has the [ground that Blight turned to dirt](blight.md#the-ground-under-blight-turns-to-dirt)
+(#3092): the cell on each tile's north-east corner of the saved Blight plane, which told the tile's Blight before. The
+cell on its south-west corner also says whether the ground there has turned since the Blight came and whether the tile
+counts for the [corners that show Blight](blight.md#which-corners-show-blight). The layout is as before. Regression:
+`wc3_blight_ground.a_save_keeps_the_dirt`.
+
 Version 350 (browser 210) has `unitOrders_t.target_look`, when a unit in a fight of its own next
 [looks for a better target](target-choice.md#when-a-unit-looks) (#1834). Regression:
 `wc3_target_choice.a_save_keeps_the_time_of_the_next_look`.

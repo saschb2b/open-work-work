@@ -3013,9 +3013,13 @@ typedef struct {
     uint32_t width, height;
     box2_t bounds;
     uint8_t *cells; /* mutable current Blight, one byte per 32-unit pathing cell: its tile's read, but the cell on a
-                     * tile's south-west corner holds that corner for the texture (WC3_IsBlightedAt) */
+                     * tile's south-west corner tells whether that corner shows Blight and the one on its north-east
+                     * corner whether that corner's ground is dirt (WC3_IsBlightedAt, WC3_IsDirtCorner); its bits are
+                     * g_blight.c's */
     uint32_t *dirty_rows; /* one client bit per row; changed rows are sent once per client */
     uint32_t sweep_row[MAX_PLAYERS]; /* per-client background resync cursor; next row to sweep */
+    uint32_t turn_from, turn_to, turn_time; /* tile rows changed since the ground last turned, none at from == to, and
+                                             * the moment of the change (G_TurnBlightedGround) */
 } blightGrid_t;
 
 /* A fog modifier continuously applies one of the three JASS fog states while started. */
@@ -3570,6 +3574,7 @@ bool G_BotConvertUnits(player_t *, int32_t, uint32_t);
 void G_BlightInit(void);
 void G_BlightShutdown(void);
 bool G_IsPointBlighted(vec2_t const *point);
+uint32_t G_GroundTypeAtPoint(vec2_t const *point);
 void G_SetBlightPoint(vec2_t const *point, bool add);
 void G_SetBlightRadius(vec2_t const *point, float radius, bool add);
 void G_DispelBlightRadius(vec2_t const *point, float radius);

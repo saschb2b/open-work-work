@@ -2,9 +2,9 @@
 /*
  * t_blight_remove_tiles.c — removing Blight from a corner clears the four tiles round it, as 1.29.2 does (#1029,
  * tools/parity/probes/create-dispel-grid.j): SetBlight false, SetBlightPoint false and a Blight Dispel step inside a
- * disc leave a 256 by 256 hole round each corner they take, though the corners round it stay blighted, and the terrain
- * texture still follows the corners. The raster read a point blighted while any corner of its tile was, so a removed
- * corner inside a disc left no hole. A dispel keeps the tiles round the corners a living Blight Growth source paints.
+ * disc leave a 256 by 256 hole round each corner they take, and the terrain texture hides the corners beside it
+ * (t_blight_ground.c). The raster read a point blighted while any corner of its tile was, so a removed corner inside a
+ * disc left no hole. A dispel keeps the tiles round the corners a living Blight Growth source paints.
  */
 #include "../g_local.h"
 #include "shared/test.h"
@@ -126,20 +126,20 @@ TEST(wc3_blight_remove_tiles, removing_a_corner_clears_the_four_tiles_round_it) 
     brt_end(&d);
 }
 
-/* The texture follows the corners: SetBlightPoint false inside a disc clears its corner alone, and the eight round it
- * stay as the renderer reads them (TerrainMask_CornerValue over the 32-unit raster, four cells to a tile). */
-TEST(wc3_blight_remove_tiles, the_texture_keeps_the_corners_round_the_hole) {
+/* The hole SetBlightPoint false cuts at 0, 0 reads clear in the four tiles round it and hides sixteen corners, one west
+ * and south of it to two east and north, as 1.29.2 draws it. The corners beside it kept their Blight here (#1029), so
+ * it lay over ground that read clear. The client's bit of each corner's cell is the first. */
+TEST(wc3_blight_remove_tiles, the_texture_hides_the_corners_round_the_hole) {
     vec2_t const at = { 0.0f, 0.0f };
-    uint32_t ci, cj;
     setup_test_world();
-    ci = (uint32_t)((at.x - level.blight.bounds.min.x) / 128.0f);
-    cj = (uint32_t)((at.y - level.blight.bounds.min.y) / 128.0f);
     G_SetBlightRadius(&at, 640.0f, true);
     G_SetBlightPoint(&at, false);
-    FOR_LOOP(k, 9) {
-        uint32_t const i = ci - 1 + k % 3, j = cj - 1 + k / 3;
-        T_EQ(TerrainMask_CornerValue(level.blight.cells, level.blight.width, level.blight.height, 4, i, j), k != 4);
-    }
+    for (int32_t j = -3; j <= 3; j++)
+        for (int32_t i = -3; i <= 3; i++) {
+            uint32_t const x = (uint32_t)((i * 128.0f - level.blight.bounds.min.x) / 32.0f);
+            uint32_t const y = (uint32_t)((j * 128.0f - level.blight.bounds.min.y) / 32.0f);
+            T_EQ(level.blight.cells[x + y * level.blight.width] & 1, i < -1 || i > 2 || j < -1 || j > 2);
+        }
     T_ASSERT(!G_IsPointBlighted(&MAKE(vec2_t, 120.0f, -120.0f)));
     T_ASSERT(G_IsPointBlighted(&MAKE(vec2_t, 136.0f, 0.0f)));
 }

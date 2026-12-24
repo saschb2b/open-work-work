@@ -98,6 +98,11 @@ bool R_ShadeTakes(renderEntity_t const *entity);
 void R_UpdateBlightLayer(void);
 void R_InvalidateBlightLayer(void);
 void R_DrawBlightLayer(void);
+/* The ground that Blight turned to dirt (r_war3map_dirt.c). */
+typedef void (*w3VertexChanged_t)(war3map_t const *map, uint32_t x, uint32_t y);
+bool R_W3TurnDirt(war3map_t const *map, terrainMask_t const *mask, w3VertexChanged_t changed);
+uint8_t R_W3DirtGround(uint32_t vertex, uint8_t authored);
+void R_W3ClearDirt(void);
 void _W3M_ClearMap(void);
 float R_W3CameraHeightAtPoint(float x, float y);
 float R_W3TerrainHeightAtPoint(float x, float y);
@@ -156,15 +161,6 @@ static inline w3eCell_t R_ClassifyCell(war3map_t const *map, int x, int y) {
  * them (Warcraft III.exe 0x782bc0, read by its ground mesh count at 0x743cc0). */
 static inline bool R_TileHasGround(war3map_t const *map, int x, int y) {
     return R_ClassifyCell(map, x, y).kind == W3E_CELL_GROUND;
-}
-
-/* Preserve every corner of a cliff/transition footprint, including the low ramp neighbour. */
-static inline bool R_CliffOwnsCorner(war3map_t const *map, int x, int y) {
-    for (int cy = MAX(0, y-1); cy <= y && cy + 1 < map->height; cy++)
-        for (int cx = MAX(0, x-1); cx <= x && cx + 1 < map->width; cx++) {
-            if (!R_TileHasGround(map, cx, cy)) return true;
-        }
-    return false;
 }
 
 vec2_t GetWar3MapSize(war3map_t const *war3Map);

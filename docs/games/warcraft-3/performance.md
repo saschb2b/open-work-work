@@ -2401,7 +2401,7 @@ scenes and symbolised inclusive call paths before claiming an FPS gain.
 ### Blight destructable update on changed cells only (patch twenty, ARM64)
 
 `G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` now use the
-changed-cell count already produced by `G_SetBlightCorner`. On additive
+changed-cell count already produced by `G_PaintBlight`. On additive
 Blight calls that paint no new cells, skip the expensive full-edict
 `G_BlightUpdateDestructables` scan while preserving authored rasterization,
 network dirty-row accounting, explicit removal, and one-way destructable tint.
