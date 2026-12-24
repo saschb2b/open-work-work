@@ -15,7 +15,6 @@ edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after);
 int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 /* Fills the places from the top; NULL is an empty one, as between a lone own Hero and an ally's. */
 void G_HeroShortcutRoster(gameClient_t *client, edict_t *places[WC3_HERO_BUTTONS]);
-bool G_HeroKeyZooms(edict_t *clent, uint32_t argc, cstring_t argv[]); /* F5 without a fifth Hero: the key is spent */
 /* A Hero's number and place, saved with him: when he is made, only ordered at an altar, and given to another player. */
 void G_HeroShortcutJoins(edict_t *hero);
 void G_HeroShortcutWaits(edict_t *hero);

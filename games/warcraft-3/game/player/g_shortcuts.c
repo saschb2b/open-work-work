@@ -9,7 +9,6 @@
 #include "g_local.h"
 #include "g_tournament.h"
 #include "core/machine.h"
-#include "player/camera_prefs.h"
 #include "player/player_state.h"
 #include "player/selection_focus.h"
 #include "player/shortcuts.h"
@@ -341,19 +340,6 @@ void G_ActivateHeroKey(edict_t *clent, uint32_t slot) {
     if (!clent || !clent->client || slot >= WC3_HERO_BUTTONS) return;
     G_HeroShortcutRoster(clent->client, places);
     G_ActivateHeroShortcut(clent, places[slot]); /* an empty place (NULL) does nothing */
-}
-
-/* "herokey 4 zoom", F5: the fifth Hero's key as in 1.29.2. It reset the zoom here and nothing else (#3146), which it
- * still does while that place is empty. */
-bool G_HeroKeyZooms(edict_t *clent, uint32_t argc, cstring_t argv[]) {
-    edict_t *places[WC3_HERO_BUTTONS];
-    uint32_t const slot = (uint32_t)atoi(argv[1]);
-
-    if (!clent || !clent->client || argc < 3 || strcmp(argv[2], "zoom") || slot >= WC3_HERO_BUTTONS) return false;
-    G_HeroShortcutRoster(clent->client, places);
-    if (places[slot]) return false;
-    G_ResetCameraZoom(clent);
-    return true;
 }
 
 /* F8 and the HUD button share one 1000 ms cycle window in 1.29.2 (#2762): activating again within

@@ -32,12 +32,6 @@ float G_MachineCameraDistance(uint32_t machine) {
 
 float G_ClientCameraDefaultDistance(gameClient_t const *client) { return G_MachineCameraDistance(G_ClientMachine(client)); }
 
-/* What the client's zoomdefault asks for, by the same way, for a key the game decides about (F5, G_HeroKeyZooms). */
-void G_ResetCameraZoom(edict_t *ent) {
-    globals.ClientInput(ent, &(inputCmd_t){ .action = BZ_INPUT_VIEW,
-        .view = { ent->client->camera.state.viewangles, G_ClientCameraDefaultDistance(ent->client) } });
-}
-
 /* main() ran while the map loaded, before this: a distance it gave the camera stays, as in 1.29.2, where the player's
  * default used to replace it, and a timed change it began keeps running, where this used to end it (#3006). */
 void G_ApplyClientCameraPreference(gameClient_t *client) {

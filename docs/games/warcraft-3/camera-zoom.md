@@ -32,9 +32,7 @@ The WC3 default config binds:
 
 - mouse wheel up/down to interactive zoom;
 - Page Up/Page Down to the same zoom policy through the keyboard path;
-- F5 to `cmd herokey 4 zoom`. It selects the fifth Hero, as in 1.29.2, and returns to the effective player/default
-  distance for a player without one (`G_HeroKeyZooms`, `G_ResetCameraZoom`). It only did the latter before (#3146).
-  `zoomdefault` does that alone, for a key or a gamepad button of its own;
+- F5 to `zoomdefault`, which returns to the effective player/default distance;
 - touchscreens: deliberate two-finger opposing pinch (outward to zoom in,
   inward to zoom out), using the same player-controlled camera distance limits.
   `cl_touch_pinch_sensitivity` defaults to `0.3`; moving both contacts together
@@ -55,7 +53,7 @@ mouse wheel / Page Up / Page Down / touchscreen pinch
     -> CL_GameCameraZoomPolicy
     -> clamp to effective min/max
 
-F5 of a player without a fifth Hero (G_HeroKeyZooms)
+F5
     -> effective default
 
 JASS camera fields
