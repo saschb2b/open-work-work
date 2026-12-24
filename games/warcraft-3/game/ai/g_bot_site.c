@@ -1,5 +1,7 @@
 #include "ai/bot_site.h"
+#include "ai/bot_captain.h"
 #include "ai/bot_route.h"
+#include "units/script_order.h"
 
 #define BOT_SITE_RADIUS 50 // path cells, the town's 1600-unit search radius on each axis
 #define BOT_SITE_SIDE (2 * BOT_SITE_RADIUS + 1) // cells along the search square, including the centre
@@ -118,6 +120,18 @@ static bool bsite_clear(botSiteSearch_t *s, vec2_t p, vec2_t center) {
     return true;
 }
 
+/* The worker's order for a site. Fix (#2983): 1.29.2 never asks what the building costs (0xac2b00). Without the money its
+ * worker hears the order, which comes to nothing, and looks for work again, and the request counts as started. Ours
+ * answered false and no order went out. */
+bool G_BotSendBuilder(edict_t *worker, uint32_t id, vec2_t const *at) {
+    if (G_IssueBuildOrder(worker, id, at)) return true;
+    gameClient_t *client = G_GetPlayerClientByNumber(worker->s.player);
+    if (G_GetBuildCommandState(client, worker, id, NULL, 0) != BUILD_COMMAND_UNAFFORDABLE) return false;
+    G_PublishPointOrderEvents(worker, id, at);
+    G_BotWorkAgain(worker);
+    return true;
+}
+
 /* Test the actual worker from its own position after the town has picked a candidate. */
 static botBuild_t bsite_try(botSiteSearch_t const *s, uint32_t id, vec2_t const *at) {
     float size = -1.0f; /* of the workers `region` is the site's for */
@@ -127,7 +141,7 @@ static botBuild_t bsite_try(botSiteSearch_t const *s, uint32_t id, vec2_t const 
         if (worker->collision != size) size = worker->collision, region = CM_StaticRegionForRadius(at, size);
         if (region != hand->region) continue;
         if (G_EvaluateBotSitePlacement(worker, id, at) != PLACE_OK) break;
-        if (G_IssueBuildOrder(worker, id, at)) return BOT_BUILD_STARTED;
+        if (G_BotSendBuilder(worker, id, at)) return BOT_BUILD_STARTED;
         /* #1512, #1522. Own units that cannot be shoved hold the site. Retail reports each
          * refused AI order there, and the next request asks for that same site again. */
         if (G_EvaluateBuildPlacement(worker, id, at, NULL) == PLACE_UNIT_BLOCKED) {

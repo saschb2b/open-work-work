@@ -7,6 +7,7 @@
 #include "ai/bot_captain.h"
 #include "ai/bot_release.h"
 #include "ai/bot_spawn_guard.h"
+#include "ai/bot_tree.h"
 #include "core/g_event_order.h"
 
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
@@ -388,6 +389,29 @@ static edict_t *G_BotWorkerMine(edict_t *unit) {
     player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
     int32_t town = G_BotTownWithMine(player);
     return town >= 0 ? G_BotTownMine(player, town) : NULL;
+}
+
+/* At work on the resource now. For gold that is also an Acolyte at its Haunted Mine and a Wisp inside its Entangled
+ * Mine or walking to board it; for lumber also a Wisp at its tree. Only Harvest's own two moves counted before. */
+bool G_BotHarvesting(edict_t *unit, returnResource_t resource) {
+    abilityProc_t proc = unit->currentmove ? unit->currentmove->proc : NULL;
+    edict_t *mine;
+    if (resource != RETURN_RESOURCE_GOLD) return proc == CAbilityHarvest || proc == CAbilityWispHarvest;
+    if (proc == CAbilityGoldMine || proc == CAbilityAcolyteHarvest) return true;
+    if (proc == CAbilityBattlestations) mine = unit->orders ? unit->orders->resource_goal : NULL;
+    else mine = unit->s.renderfx & RF_HIDDEN ? S_CargoTransportForUnit(unit) : NULL; /* cargo is hidden: scan then */
+    return mine && S_GoldMineIsOverlay(mine);
+}
+
+/* A worker whose order came to nothing asks its computer for work at once (0xac0dd0): one with cargo brings that home and
+ * stands there, a woodcutter takes the next listed tree, any other the Gold Mine (produce-unpaid.j). */
+void G_BotWorkAgain(edict_t *unit) {
+    bool const laden = unit->harvest && (unit->harvest->gold || unit->harvest->lumber);
+    edict_t *job = laden ? NULL : G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER) ? G_BotWorkerTree(unit) : G_BotWorkerMine(unit);
+    if (job && (G_BotGatherer(unit, job) || S_HarvestGather(unit, job))) return;
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    if (laden) G_BotBringLumber(unit);
 }
 
 /* A new worker's job, as measured on a Human base with and without the melee script: a Peasant or Peon harvests the
