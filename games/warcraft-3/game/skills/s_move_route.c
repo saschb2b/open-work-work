@@ -58,24 +58,25 @@ static int move_harvest_path_debug_level(void) {
     return value ? atoi(value) : 0;
 }
 
-/* The field to `route` for a mover, 0 while it is being built. */
+/* The field to `route` for a mover, 0 while the first one is being built. One from before the last change of the obstacles
+ * (CM_FlowIsCurrent) leads on until its successor is there, which this asks for. */
 static uint32_t route_field(edict_t const *mover, edict_t *route, float radius) {
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(mover);
     bool radius_matches;
-    bool cached = false;
+    bool cached = false, current;
     uint32_t generation;
 
     if (!route->route) route->route = G_AllocRoute();
     radius_matches = fabsf(route->route->radius - radius) < 0.01f;
     if (radius_matches && route->route->field)
         cached = CM_ActivateCachedFlowForFlags(route->route->field, blocked_flags);
+    current = cached && CM_FlowIsCurrent(route->route->field);
 
-    /* Fixed waypoints never move, so a still-cached field remains valid until
-     * static pathing invalidates the routing cache. */
-    if (cached && !(route->svflags & SVF_MONSTER))
+    /* Fixed waypoints never move, so their field remains valid until the obstacles change. */
+    if (current && !(route->svflags & SVF_MONSTER))
         return route->route->field;
 
-    if (cached && (route->svflags & SVF_MONSTER)) {
+    if (current) {
         float const target_movement = Vector2_distance(&route->s.origin2, &route->route->origin);
         float const refresh_distance = mover
             ? Vector2_distance(&mover->s.origin2, &route->s.origin2) * 0.1f
@@ -120,7 +121,8 @@ uint32_t M_RefreshHeatmapForMover(edict_t const *mover, edict_t *self, float rad
     if (self->route && self->route->shared_goal) {
         edict_t *route = route_end(self);
         uint32_t const field = route ? route_field(mover, route, radius) : 0;
-        if (route && (!field || route_serves(mover, self, field))) return field;
+        /* A field from before the last change does not settle that the slot lies off the way: it may do so no longer. */
+        if (route && (!CM_FlowIsCurrent(field) || route_serves(mover, self, field))) return field;
         self->route->shared_goal = NULL;
     }
     return route_field(mover, self, radius);

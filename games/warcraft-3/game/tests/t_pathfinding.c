@@ -688,14 +688,16 @@ TEST(wc3_pathfinding, incremental_heatmap_serializes_cache_misses_without_losing
     CM_GetPathJobStatus(&job);
     T_EQ(job.pending_jobs, 1);
 
-    for (int i = 0; i < 200; i++)
+    /* Both ask on, as those who wait for a route do: one that nobody asks for any more is not built (#3397). */
+    for (int i = 0; i < 200; i++) {
+        CM_RequestHeatmapForRadius(first, 0.0f), CM_RequestHeatmapForRadius(second, 0.0f);
         CM_ProcessPathJobs(4);
+    }
 
     uint32_t first_gen = CM_RequestHeatmapForRadius(first, 0.0f);
     T_ASSERT(first_gen != 0);
 
-    /* FIFO service completes the queued destination without requiring a
-     * fresh miss from its caller. */
+    /* The queued destination is served once the first field is done. */
     uint32_t second_gen = CM_RequestHeatmapForRadius(second, 0.0f);
     T_ASSERT(second_gen != 0);
     T_ASSERT(second_gen != first_gen);
@@ -2004,11 +2006,14 @@ TEST(wc3_pathfinding, overlapping_static_frees_keep_remaining_and_terrain_obstac
     T_NE(generation, 0);
     revision = CM_GetPathRevision();
 
+    /* The other one still shuts the cell, so nothing has changed for a route (#3397). */
     G_FreeEdict(one);
-    T_NE(CM_GetPathRevision(), revision);
-    T_ASSERT(!CM_ActivateCachedFlow(generation));
+    T_EQ(CM_GetPathRevision(), revision);
+    T_ASSERT(CM_FlowIsCurrent(generation));
     T_ASSERT(!CM_PointIsPathableForRadius(&overlap, 0));
     G_FreeEdict(two);
+    T_NE(CM_GetPathRevision(), revision);
+    T_ASSERT(!CM_FlowIsCurrent(generation));
     T_ASSERT(CM_PointIsPathableForRadius(&overlap, 0));
     T_ASSERT(!CM_PointIsPathableForRadius(&terrain, 0));
     gi.MemFree(first);

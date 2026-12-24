@@ -34,6 +34,7 @@ void setup_test_world(void);
 #define RG_STOOD_MIN 3 // Footmen that stand RG_STOOD or more in q4
 #define RG_GAP 592.0f // world units; the four's centre ahead of the fifth once they walked on, q4, 6.0 to 9.0 s
 #define RG_GAP_BOUND 60.0f // world units; the issue's tolerance on that gap
+#define RG_THERE 5.0f // world units from its place at which a Footman has got there; it steps onto a free one exactly
 
 static uint8_t rg_cells[RG_CELLS * RG_CELLS];
 
@@ -50,8 +51,8 @@ static void rg_frame(void) {
 }
 
 /* Four Footmen at the front and one 'behind' units behind them on y 0 (units[RG_FRONT]), one GroupPointOrder to
- * (3000, 0). */
-static bool rg_setup(float behind, edict_t **units) {
+ * (to, 0). */
+static bool rg_setup(float behind, float to, edict_t **units) {
     char src[1024];
     uint32_t n = 0;
 
@@ -82,11 +83,12 @@ static bool rg_setup(float behind, edict_t **units) {
     T_EQ(n, (uint32_t)RG_FRONT + 1);
     if (n != RG_FRONT + 1)
         return false;
-    T_ASSERT(run_test_jass("function main takes nothing returns nothing\n"
-                           "  local group g = CreateGroup()\n"
-                           "  call GroupEnumUnitsOfPlayer(g, Player(0), null)\n"
-                           "  call BJassAssert(GroupPointOrder(g, \"move\", 3000.0, 0.0), \"ordered\")\n"
-                           "endfunction\n"));
+    snprintf(src, sizeof(src), "function main takes nothing returns nothing\n"
+             "  local group g = CreateGroup()\n"
+             "  call GroupEnumUnitsOfPlayer(g, Player(0), null)\n"
+             "  call BJassAssert(GroupPointOrder(g, \"move\", %.1f, 0.0), \"ordered\")\n"
+             "endfunction\n", to);
+    T_ASSERT(run_test_jass(src));
     return true;
 }
 
@@ -97,7 +99,7 @@ static rgResult_t rg_run(float behind) {
     int run[RG_FRONT] = { 0 };
     rgResult_t r = { 0 };
 
-    if (!rg_setup(behind, units))
+    if (!rg_setup(behind, 3000.0f, units))
         return r;
     FOR_LOOP(i, RG_FRONT) last[i] = units[i]->s.origin2;
     for (int tick = 1; tick <= RG_TICKS + 1; tick++) {
@@ -130,6 +132,23 @@ TEST(wc3_group_regroup, the_front_does_not_wait_for_a_member_1500_behind) {
     T_EQ(r.first, 0); /* 1.29.2's never waited */
 }
 
+/* The wait may catch the front a step or two short of its places. Everyone gets there once the last one has come up.
+ * Fix (#3397): the wait counted as being stuck beside the goal, so their orders ended where they stood. */
+TEST(wc3_group_regroup, who_waits_beside_its_place_takes_it_afterwards) {
+    for (float to = -580.0f; to <= -420.0f; to += 20.0f) {
+        edict_t *units[RG_FRONT + 1];
+        vec2_t place[RG_FRONT + 1];
+        uint32_t there = 0;
+        if (!rg_setup(1000.0f, to, units))
+            return;
+        FOR_LOOP(i, RG_FRONT + 1) place[i] = units[i]->goalentity->s.origin2;
+        FOR_LOOP(tick, 2 * RG_TICKS) rg_frame();
+        FOR_LOOP(i, RG_FRONT + 1) there += Vector2_distance(&units[i]->s.origin2, &place[i]) < RG_THERE;
+        fprintf(stderr, "wc3_group_regroup to %.0f: %u of %u there\n", to, there, RG_FRONT + 1);
+        T_EQ(there, (uint32_t)RG_FRONT + 1);
+    }
+}
+
 /* A save taken before the wait keeps when the leg began (movement_t.leg_started, save version 202), so the loaded
  * front still waits 3.5 s after the order, not 3.5 s after the load. */
 TEST(wc3_group_regroup, the_leg_start_survives_save_and_load) {
@@ -138,7 +157,7 @@ TEST(wc3_group_regroup, the_leg_start_survives_save_and_load) {
     uint32_t started;
     int tick, stood = 0;
 
-    if (!rg_setup(1000.0f, units))
+    if (!rg_setup(1000.0f, 3000.0f, units))
         return;
     for (tick = 1; tick <= RG_GRACE - 10; tick++)
         rg_frame();

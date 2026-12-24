@@ -52,16 +52,21 @@ static bool captain_before_end(botCaptain_t const *captain, vec2_t const *to, fl
 }
 
 /* One frame's walk toward `to`; true once the captain stands within `stop` of it. Straight over open ground, else along
- * the flow field its units walk by, which takes a few frames to build. From the field's end, or off the field, 1.29.2's
- * captain walks on through the trees: it reached a goal inside a wood that its Footmen could not. */
+ * the flow field its units walk by, which takes a few frames to build; meanwhile one that ends beside its goal leads it on.
+ * From the field's end, or off the field, 1.29.2's captain walks on through the trees: it reached a goal inside a wood that
+ * its Footmen could not. */
 static bool captain_step(botCaptain_t *captain, vec2_t const *to, float stop) {
     edict_t const *lead = G_BotCaptainLead(captain);
     float const size = lead ? lead->collision : BOT_CAPTAIN_SIZE;
     uint8_t const flags = lead ? M_UnitStaticPathingFlags(lead) : CM_PATHING_UNWALKABLE;
+    pathAccelParams_t const route = { &captain->at, to, size, flags };
     uint32_t field = 0;
     if (!CM_LineIsPathableForRadiusFlags(&captain->at, to, size, flags) &&
         captain_before_end(captain, to, size, flags) &&
-        !(field = CM_RequestHeatmapForPointFlags(NULL, to, size, flags))) return false;
+        !(field = CM_RequestHeatmapForPointFlags(NULL, to, size, flags)) && !(field = CM_FlowBeside(&route))) {
+        CM_AwaitFlow(&route);
+        return false;
+    }
     for (float left = captain->pace * FRAMETIME / 1000.0f; left > 0; left -= BOT_CAPTAIN_STEP) {
         float const off = Vector2_distance(&captain->at, to) - stop;
         if (off <= 0) return true;

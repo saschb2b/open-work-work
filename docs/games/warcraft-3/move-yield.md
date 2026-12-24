@@ -44,8 +44,10 @@ tie. A unit that is not walking is not made to stand aside (w9).
   walker boxed in behind it cannot hold it for good.
 - **Passing it.** While it stands, the one stepping round passes it as a standing unit. The narrow speed-priority
   search, which keeps a faster walker behind a slower one, skips a walker that is standing aside.
-- **At its goal.** A walker standing aside counts the stand as a stalled step, so one standing at the crowd on its
-  goal settles there as a blocked one would ([arriving at a crowd](move-crowd-arrival.md)).
+- **At its goal.** A walker standing aside at the crowd on its goal counts the stand as a stalled step, so it settles
+  there as a blocked one would ([arriving at a crowd](move-crowd-arrival.md)). Anywhere else the stand does not count:
+  one that stood a step or two short of a free place had its order ended there
+  ([#3397](https://github.com/saschb2b/open-work-work/issues/3397)).
 - **What it replaced.** Both walkers steered round each other and neither ever stood, so a block sent to one point
   reached it early.
 
