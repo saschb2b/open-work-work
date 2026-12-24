@@ -39,6 +39,8 @@ layout follows Cyberworld Endless's release notes.
   tag: the alt text says what is really in it, counters included.
 - Pictures live in `docs/images/<tag>/` and are named by paths relative to the page (`../images/vX.Y.Z/...`).
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
+  On the site a page is one folder deeper than its source, and MkDocs leaves the paths of raw HTML as they are, so
+  `tools/mkdocs_raw_paths.py` corrects them. The strict docs build fails on a picture that is missing.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.
 - Write the title and each highlight heading to stand alone. Older launchers read just those lines from

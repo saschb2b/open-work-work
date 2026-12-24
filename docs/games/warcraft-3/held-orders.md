@@ -53,7 +53,8 @@ A stun is an order of its own, 851973, that takes the place of the unit's order 
 - The unit reads 851973 in the event and as long as the stun lasts. An idle one has the event as well.
 - It stands upright and does not turn, also one stopped in a swing, at a tree or at a repair (`input-held-poses.j`).
 - Afterwards its order comes again with its event: `p move`, `t attack`, `t harvest`. A walk goes on. A fight, a chop or a
-  repair begins with a new swing. A patrol goes on without an event.
+  repair begins with a new swing. A patrol goes on without an event. A repair's
+  [spell events](work-spell-events.md#repair) end and begin again too, also under `PauseUnit`.
 - A unit that had no order has none afterwards and reads 0. It alone gets the
   [closing zero](status-effects.md#removal-lifecycle), a hit for nothing by the unit that stunned it.
 - A `move` it was told meanwhile comes instead.
@@ -85,7 +86,8 @@ last one. A net, Entangling Roots and Purge do not stun: [units held where they 
   a `stop` waits.
 - `GetUnitCurrentOrder` reads 851973 for a stunned or sleeping unit, as for a paused one (also part of
   [#3179](https://github.com/saschb2b/open-work-work/issues/3179)), and until the end of the frame that lets a paused one
-  go. The events of the unpause read their own order, `undefend` and `move`.
+  go. The events of the unpause read their own order, `undefend` and `move`. So do a repair's ENDCAST as the hold begins
+  and the events of its new begin.
 - The record is saved with the other component pools ([version 344](save-load.md)).
 
 ## Replay

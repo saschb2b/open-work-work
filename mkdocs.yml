@@ -9,6 +9,7 @@ docs_dir: docs
 
 hooks:
   - tools/mkdocs_editor_nav.py
+  - tools/mkdocs_raw_paths.py
 
 validation:
   links:

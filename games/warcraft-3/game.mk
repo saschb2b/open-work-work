@@ -417,10 +417,12 @@ test-oww-test:
 test-oww-ccache:
 	python3 tests/test_oww_ccache.py
 
-# The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
+# The docs site's hooks: its editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py), and
+# the pictures in raw HTML (tools/mkdocs_raw_paths.py).
 .PHONY: test-mkdocs-editor-nav
 test-mkdocs-editor-nav:
 	python3 tests/test_mkdocs_editor_nav.py
+	python3 tests/test_mkdocs_raw_paths.py
 
 # The design system's checks (tools/design_system.py, `oww.py design`): on a small bundle, then on docs/design itself.
 .PHONY: test-design-system

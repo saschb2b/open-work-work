@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,6 +116,33 @@ class SiteTest(unittest.TestCase):
                     if url.fragment and target.suffix == ".html":
                         html = target.read_text(encoding="utf-8")
                         self.assertTrue(re.search(f'(?:id|data-os)="{re.escape(url.fragment)}"', html), url)
+
+    def test_every_css_variable_is_set(self):
+        """An SVG shape whose fill names no value is black: --accent-wash went and left the parity chart's early days so."""
+        files = [path for path in self.site.rglob("*") if path.suffix in (".html", ".css", ".js")]
+        files += (ROOT / "tools").glob("site_*.py")  # what this build without the issues leaves out
+        sources = [path.read_text(encoding="utf-8") for path in files]
+        used = {name for text in sources for name in re.findall(r"var\(\s*(--[\w-]+)\s*\)", text)}
+        given = {name for text in sources for name in re.findall(r"(?<!\()(--[\w-]+)['\"]?\s*[:,]", text)}
+        self.assertIn("--border-subtle", used)
+        self.assertEqual(used - given, set())
+
+    @unittest.skipUnless("SITE_DOCS" in os.environ, "needs the built wiki")
+    def test_wiki_pictures(self):
+        """Each picture of a wiki page is on the site: those in raw HTML were not (tools/mkdocs_raw_paths.py)."""
+        docs, missing, seen = Path(os.environ["SITE_DOCS"]), [], 0
+        for path in docs.rglob("*.html"):
+            name = "docs/" + path.relative_to(docs).as_posix()
+            for tag, attrs in Page(path).tags:
+                url = urlsplit(urljoin(BASE + name, attrs.get("src") or ""))
+                if tag not in ("img", "source", "video") or not attrs.get("src") or url.scheme != "https" \
+                        or url.hostname != urlsplit(BASE).hostname:
+                    continue
+                seen += 1
+                if not (docs / unquote(url.path).removeprefix(urlsplit(BASE).path + "docs/")).is_file():
+                    missing.append((name, attrs["src"]))
+        self.assertGreater(seen, 0)
+        self.assertEqual(missing, [], f"{len(missing)} of {seen} pictures are missing")
 
     def test_downloads(self):
         page = self.pages["download/index.html"]

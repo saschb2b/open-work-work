@@ -254,10 +254,14 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 347 (browser 207) no longer has `bot_t.flee_policy_last_scan`. A computer's Heroes [run from a hit](ai-unit-flee.md)
+Version 348 (browser 208) no longer has `bot_t.flee_policy_last_scan`. A computer's Heroes [run from a hit](ai-unit-flee.md)
 and not on a look every quarter second (#3395). Regressions for the rest of that record:
 `wc3_bot_save.a_computers_next_mine_and_home_stand_after_a_load` and
 `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
+
+Version 347 (browser 207) has `construction_t.speed`, how fast a Human building site goes up, and `buildwork_t.look`,
+when a helper there next [looks for its first builder](building-construction/human-power-building.md#who-raises-the-building)
+(#3355). Regression: `wc3_repair_cost.a_save_keeps_a_sites_speed_and_its_helpers_next_look`.
 
 Version 346 (browser 206) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
 knows `BOT_HOMING_LED`, a walk that several were sent on together. `botCaptain_t` has whether its script has sent the captain

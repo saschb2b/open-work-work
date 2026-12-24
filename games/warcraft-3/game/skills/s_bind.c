@@ -15,6 +15,7 @@
  * nobody.
  */
 #include "s_skills.h"
+#include "s_repair_site.h"
 #include "core/g_event_order.h"
 #include "units/leave_orders.h"
 #include "units/script_order.h"
@@ -164,6 +165,14 @@ void S_BindLosesOrder(edict_t *unit) {
     unit->facestep = unit->unitinfo.TurnSpeed, unit->facefrom = level.time;
 }
 
+/* 1.29.2 cuts a repair with ENDCAST before the event of the stun or the pause, `repair` still the order, and the work
+ * begins anew afterwards, its price included (work-held-events.j). Fix (#3355): ours cut it in the unit's next think. */
+void S_HoldEndsRepair(edict_t *unit) {
+    umove_t const *const move = unit->currentmove;
+    if (!move || move->travel) return;
+    if (move->proc == CAbilityRepair || move->proc == CAbilityRepairGeneric) S_RepairStartsOver(unit);
+}
+
 /* A stun or a pause ends the swing, the chop or the hammering a unit is at, and it stands. The work starts over once the
  * unit is free: 1.29.2 issues its order again (hold-keeps-order.j, input-held-poses.j). Fix (#2139): it froze in its pose
  * and went on with what was left of the swing. The approach of each work starts it, or goes after a target that left. */
@@ -172,5 +181,5 @@ void S_WorkStartsOver(edict_t *unit) {
     if (!move || move->travel) return;
     if (move->proc == CAbilityAttack || move->proc == CAbilityAttackGround) S_AttackStartsOver(unit);
     else if (move->proc == CAbilityHarvest) harvest_walk(unit);
-    else if (move->proc == CAbilityRepair || move->proc == CAbilityRepairGeneric) S_RepairStartsOver(unit);
+    else S_HoldEndsRepair(unit);
 }

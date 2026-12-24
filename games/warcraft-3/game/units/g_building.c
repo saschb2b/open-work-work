@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "skills/s_form_autocast.h"
+#include "skills/s_repair_site.h"
 #include "script/construction_events.h"
 #include "units/ability_requires.h"
 #include "units/building_upgrade.h"
@@ -1911,6 +1912,7 @@ static bool G_StartConstruction(edict_t *builder, edict_t *building, constructio
     G_GetConstruction(building)->paused = paused;
     G_GetConstruction(building)->type = type;
     G_GetConstruction(building)->primary_builder = NULL;
+    G_GetConstruction(building)->speed = 0.0f;
     G_GetConstruction(building)->worker = NULL;
     G_GetConstruction(building)->worker_spawn_time = 0;
     G_GetConstruction(building)->worker_inside = false;
@@ -2116,30 +2118,19 @@ static void G_FinishScriptConstruction(constructionFinish_t *finish, constructio
 }
 
 /* The Peasant's work move owns Human construction, not the building's timer.
- * Publish whether any worker is *actually working* so render particles cannot
- * continue on a held Birth frame after the final Peasant moves away. */
+ * Publish whether its first builder is *actually working* so render particles
+ * cannot continue on a held Birth frame after he moves away. */
 static void G_UpdateHumanConstructionEmitterState(edict_t *building) {
     construction_t *site = G_GetConstruction(building);
-    bool working = false;
     bool const was_paused = (building->s.flags & EF_MDX_EMISSION_PAUSED) != 0;
+    bool const stopped = G_UnitHasFlag(building, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(building);
+    edict_t const *worker = stopped ? NULL : S_SiteBuilder(building);
+    bool const working = worker != NULL;
 #ifdef WC3_DEBUG_BUILD
     static uint32_t last_status_log[MAX_ENTITIES];
-    edict_t const *working_worker = NULL;
 #endif
 
     if (site->type != CONSTRUCTION_HUMAN) return;
-    if (!G_UnitHasFlag(building, UNIT_FLAG_PAUSED) && !S_UnitIsFreezingBreathFrozen(building)) {
-        FOR_LOOP(i, globals.num_edicts) {
-            edict_t const *worker = &g_edicts[i];
-            if (S_RepairWorkerAdvancingHumanConstruction(worker, building)) {
-                working = true;
-#ifdef WC3_DEBUG_BUILD
-                working_worker = worker;
-#endif
-                break;
-            }
-        }
-    }
     if (working) building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
     else building->s.flags |= EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED;
 #ifdef WC3_DEBUG_BUILD
@@ -2147,7 +2138,7 @@ static void G_UpdateHumanConstructionEmitterState(edict_t *building) {
         fprintf(stderr, "WC3_BUILD emitter building=%ld id=%.4s paused=%u->%u worker=%ld progress=%.1f health=%.1f/%.1f frame=%u build=%ld\n",
                 (long)(building - g_edicts), (cstring_t)&building->class_id,
                 was_paused, !working,
-                working_worker ? (long)(working_worker - g_edicts) : -1L,
+                worker ? (long)(worker - g_edicts) : -1L,
                 site->progress, building->health.value,
                 building->health.max_value, building->s.frame,
                 building->build ? (long)(building->build - g_edicts) : -1L);
