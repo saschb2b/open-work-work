@@ -7,7 +7,6 @@
  */
 #include "../g_local.h"
 #include "t_utils.h"
-#include "guard_terrain.h"
 #include "../ai/bot_units.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
