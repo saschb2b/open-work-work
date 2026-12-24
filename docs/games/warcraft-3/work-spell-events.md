@@ -18,10 +18,17 @@ Measured with `tools/parity/probes/work-spell-events.j` on Lost Temple, for the 
 | Another order, the worker's death or `RemoveUnit` | `SPELL_ENDCAST` alone, before the new order's or the death's event, the repair still the current order |
 | An order that ends the walk to the building | none |
 | The same repair order again, at work | none, not even the order's event, and the order answers true |
+| `PauseUnit` or a stun at work | `SPELL_ENDCAST` alone, the repair still the current order, then the hold's own order 851973 |
+| The pause or the stun is over | the repair order's event, then the three of a new begin, with a new first payment |
+| A helper [takes over a building site](building-construction/human-power-building.md#who-raises-the-building) | `SPELL_FINISH`, `SPELL_ENDCAST`, the repair order's event, then the three of a new begin |
+
+The last three rows are from `work-held-events.j` (a Peasant who mends a Farm and one who helps at a site, each under
+`PauseUnit` and a Storm Bolt) and `repair-takeover-events.j`, both for
+[#3355](https://github.com/saschb2b/open-work-work/issues/3355).
 
 - CHANNEL, CAST, EFFECT and a lone ENDCAST name the building. FINISH and the ENDCAST after it name nothing.
-- An ordered repair or `smart` also gives the building's place. A repair the worker took up itself, by autocast or as the
-  builder of a Human building, reads (0, 0).
+- An ordered repair or `smart` also gives the building's place. A repair the worker took up itself, by autocast, as the
+  builder of a Human building or as the one who takes it over, reads (0, 0).
 - A `stop` in the EFFECT trigger keeps the repair from happening. The order native still answers true.
 - A script orders an Acolyte's repair as `restoration` (852202) and a Wisp's as `renew` (852161). Ours refused both.
 - A Peasant raises the events at its own site, and so does each helper. A building Peon, Acolyte or Wisp, and gold and
@@ -75,6 +82,8 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
   on the path a cut channel uses. Any other way off the work goes through `S_WorkCastCut`.
 - `S_WorkStartNow` begins the work of a unit already in reach once its order's event is published.
 - `S_RepairGoesOn` answers a script's repeated repair order.
+- `S_HoldEndsRepair` ends the work as a pause or a stun begins, ahead of the hold's own event. The worker walks up again
+  behind it, so its next think after the hold begins anew.
 - `G_StopConstruction` leaves a builder at work to its next think, which finds the site gone and ends the repair.
 
 ## Not matched yet
@@ -91,4 +100,4 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
 ## Not measured
 
 - A player's repeated click on the building under repair. Ours begins the repair anew.
-- A repeated `load`, and work cut by a stun or by `PauseUnit`.
+- A repeated `load`, and loading or unloading cut by a stun or by `PauseUnit`.

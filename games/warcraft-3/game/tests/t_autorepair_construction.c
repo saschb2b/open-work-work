@@ -35,6 +35,12 @@ TEST(wc3_autorepair_construction, auto_repair_leaves_a_construction_its_builder_
     T_ASSERT(S_SetRepairAutocast(helper, true));
     G_TryUnitAutocast(helper);
     T_ASSERT(helper->build != building);
+    /* A worker still on its way there has the site as well (#3355 made only one at work its first builder). */
+    S_CancelRepair(builder);
+    builder->s.origin2.x = -800.0f, gi.LinkEntity(builder);
+    T_ASSERT(S_OrderRepair(builder, building, MAKEFOURCC('A','h','r','p')));
+    G_TryUnitAutocast(helper);
+    T_ASSERT(helper->build != building);
     /* An explicit Repair order still power-builds, as the player's own command does in 1.29.2. */
     T_ASSERT(S_OrderRepair(helper, building, MAKEFOURCC('A','h','r','p')));
     T_ASSERT(helper->build == building);

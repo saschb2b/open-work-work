@@ -176,6 +176,25 @@ static cstring_t const wse_script =
     "function ws_site_begun takes nothing returns nothing\n"
     "  call ws_check(\"t852024 cb0/852024 sb0/852024 eb0/852024 \", 852024)\n"
     "endfunction\n"
+    "function ws_forget takes nothing returns nothing\n"
+    "  set seen = \"\"\n"
+    "endfunction\n"
+    "function ws_taken_over takes nothing returns nothing\n" /* it names no place, as the worker gives itself the order */
+    "  call ws_check(\"f-0/852024 n-0/852024 t852024 cb0/852024 sb0/852024 eb0/852024 \", 852024)\n"
+    "endfunction\n"
+    "function ws_pause takes nothing returns nothing\n"
+    "  call PauseUnit(a, true)\n"
+    "  call ws_check(\"nb64/852024 p851973 \", 851973)\n"
+    "endfunction\n"
+    "function ws_unpause takes nothing returns nothing\n"
+    "  call PauseUnit(a, false)\n"
+    "endfunction\n"
+    "function ws_stunned takes nothing returns nothing\n"
+    "  call ws_check(\"nb64/852024 t851973 \", 851973)\n"
+    "endfunction\n"
+    "function ws_begun_anew takes nothing returns nothing\n"
+    "  call ws_check(\"t852024 cb64/852024 sb64/852024 eb64/852024 \", 852024)\n"
+    "endfunction\n"
     "function ws_cancel takes nothing returns nothing\n"
     "  call BJassAssert(IssueImmediateOrderById(b, 851976), \"cancel taken\")\n"
     "  call ws_check(\"o851976 d \", 852024)\n"
@@ -430,6 +449,53 @@ static void wse_site_case(cstring_t act) {
 TEST(wc3_work_spell_events, a_razed_site_finishes_its_builders_repair) { wse_site_case("ws_raze"); }
 
 TEST(wc3_work_spell_events, a_cancelled_site_finishes_its_builders_repair) { wse_site_case("ws_cancel"); }
+
+/* #3355: a helper who finds the site without its first builder ends his work and gives himself the order again
+ * (repair-takeover-events.j). Ours took over without a word. */
+TEST(wc3_work_spell_events, a_helper_takes_a_site_over_with_a_new_order) {
+    static UnitAbilities_t const repair = { .abilList = "Ahrp" };
+    wseFix_t fix;
+    wse_repair(&fix, 64.0f, 1350.0f);
+    fix.b->s.flags |= EF_BUILDING;
+    fix.balance.buildTime = 60;
+    edict_t *builder = wse_unit(MAKEFOURCC('h','p','e','a'), 128.0f, &repair, 16.0f);
+    T_ASSERT(G_StartHumanConstruction(builder, fix.b));
+    T_ASSERT(repair_build_primary(builder, fix.b));
+    wse_call("ws_repair_near");
+    wse_frames(5);
+    T_ASSERT(unit_issueimmediateorder(builder, "stop"));
+    wse_frames(4);
+    wse_call("ws_forget");
+    wse_frames(1);
+    wse_call("ws_taken_over");
+    T_ASSERT(G_GetConstruction(fix.b) && G_GetConstruction(fix.b)->primary_builder == fix.a);
+    wse_end(&fix);
+}
+
+/* #3355: a pause or a stun ends the work ahead of its own event, and the work begins anew after it (work-held-events.j).
+ * Ours went on with the old one and raised nothing. */
+static void wse_held(bool stun) {
+    wseFix_t fix;
+    wse_repair(&fix, 64.0f, 300.0f);
+    edict_t *foe = wse_unit(MAKEFOURCC('h','f','o','o'), -300.0f, NULL, 16.0f);
+    foe->s.player = 1;
+    wse_call("ws_repair_near");
+    wse_frames(2);
+    if (stun) S_SpellApplyStun(fix.a, foe, 0, 0.5f), wse_call("ws_stunned");
+    else wse_call("ws_pause");
+    float const life = fix.b->health.value;
+    wse_frames(4);
+    T_FEQ(fix.b->health.value, life, 0.01f);
+    if (!stun) level.time += FRAMETIME, wse_call("ws_unpause"), globals.RunFrame(); /* in its frame, as a timer's call */
+    wse_frames(2);
+    wse_call("ws_begun_anew");
+    T_ASSERT(fix.b->health.value > life);
+    wse_end(&fix);
+}
+
+TEST(wc3_work_spell_events, a_paused_worker_begins_its_work_anew) { wse_held(false); }
+
+TEST(wc3_work_spell_events, a_stunned_worker_begins_its_work_anew) { wse_held(true); }
 
 TEST(wc3_work_spell_events, a_stop_in_the_effect_trigger_keeps_the_building_damaged) {
     wseFix_t fix;

@@ -596,7 +596,8 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 free-spot search: the requested point when it is free, else up to 31 rings of 32-unit pathing cells walked
 counter-clockwise from each ring's south-west corner, the unit on the first free cell's center; with none free the
 requested point stays. The retail addresses and the walk are in
-[custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
+[custom map compatibility](custom-map-compatibility.md#footmen-frenzy). A building goes by the
+[rule for a new one](create-structure-snap.md#a-building-that-a-script-moves) instead.
 
 The position natives keep each axis between the world minimum and the world maximum minus one 32-unit pathing
 cell. On Lost Temple, retail accepted `(-9984, -10496)` through `(10464, 9952)`. It kept a point one unit above

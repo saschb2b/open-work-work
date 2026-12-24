@@ -4,9 +4,11 @@
  * (both call WC3_SnapBuildPoint, build_grid.h) but does not walk the rings; this is the script path.
  */
 #include "g_local.h"
+#include "units/create_structure.h"
 #include "units/moving_building.h"
 
-#define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, the ring walk's step
+#define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, the ring walk's step, how
+                                   // far inside the upper world bound 1.29.2 puts a unit
 #define CREATE_BLOCKERS 4 // entities; bounded broad-phase results, any hit rejects the spot
 #define CREATE_RINGS 31 // cell steps, as the unit walk's; 992 then snapped toward zero, why 1.29.2 reached a site 1056
                         // away from 32 but not from 2080 (#1077); struct-reach.j fits 30 to 32 (#2125)
@@ -92,4 +94,28 @@ void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
         fprintf(stderr, "WC3 CreateUnit: no clear place for structure %.4s near (%.1f, %.1f); placed overlapping, later "
                 "ones on this map are not logged\n", (cstring_t)&building_id, point->x, point->y);
     gi.MemFree(pt);
+}
+
+/* 1.29.2 makes a unit that is wanted outside the map at its edge: on the lower bound, or one pathing cell inside the
+ * upper one (create-corpse.j, #3074). Ours left it out there, where nothing walks or is seen. */
+vec2_t G_InsideWorld(vec2_t at) {
+    box2_t const world = CM_GetWorldBounds();
+    at.x = MAX(world.min.x, MIN(at.x, world.max.x - CREATE_CELL));
+    at.y = MAX(world.min.y, MIN(at.y, world.max.y - CREATE_CELL));
+    return at;
+}
+
+/* Fix (#3143): SetUnitPosition put a standing building on the exact point, over whatever stood there. 1.29.2 takes
+ * CreateUnit's rule, for an uprooted Ancient and a paused or hidden building too, and the place the building leaves is
+ * free for it (building-set-position.j). Hidden, it holds neither cells nor its circle during the search. */
+bool G_PlaceMovedStructure(edict_t *unit, vec2_t *point) {
+    uint32_t const hidden = unit->s.renderfx & RF_HIDDEN;
+    if (!W3_AssetPath(G_UnitData(unit->class_id)->pathingTexture)) return false;
+    G_CarryFootprint(unit);
+    unit->s.renderfx |= RF_HIDDEN;
+    CM_BakeStaticObstacles();
+    *point = G_InsideWorld(*point);
+    G_PlaceCreatedStructure(unit->class_id, point);
+    if (!hidden) unit->s.renderfx &= ~RF_HIDDEN;
+    return true;
 }

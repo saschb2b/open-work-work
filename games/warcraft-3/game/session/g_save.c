@@ -348,7 +348,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 204 has the order that a stunned unit goes on with afterwards (native 344). */
 /* Browser version 205 has whose chat and minimap signals a player hides and the Heroes' numbers (native 345). */
 /* Browser version 206 has where a computer's captain is called to and when a unit last called for help (native 346). */
-static uint32_t const save_version = 206;
+/* Browser version 207 has the speed of a Human building site and when its helpers look for the builder (native 347). */
+static uint32_t const save_version = 207;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -634,7 +635,9 @@ static uint32_t const save_version = 206;
 /* Version 345 adds gameClient_t.chat's squelched and hides_signals: whom a player does not hear (#2969), and has
  * unitState_t.hero_row and level.heroes_made in place of hero_order: the numbers Hero buttons are placed by (#3147). */
 /* Version 346 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
-static uint32_t const save_version = 346;
+/* Version 347 adds construction_t.speed and buildwork_t.look: how fast a Human site goes up and when a helper next looks
+ * for its first builder (#3355). */
+static uint32_t const save_version = 347;
 
 #endif
 

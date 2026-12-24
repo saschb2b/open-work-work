@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_repair_cost.h"
+#include "s_repair_site.h"
 #include "units/construction_finish.h"
 #include <float.h>
 
@@ -154,29 +155,6 @@ static bool repair_target_is_float(edict_t const *target) {
     return movetp && !strcasecmp(movetp, "float");
 }
 
-static bool repair_primary_active(edict_t *building) {
-    construction_t *site = G_GetConstruction(building);
-    edict_t *worker;
-    if (!building || !site) return false;
-    worker = site->primary_builder;
-    return worker && worker->inuse && !(worker->svflags & SVF_DEADMONSTER) && worker->build == building &&
-           worker->currentmove && worker->currentmove->proc == CAbilityRepair;
-}
-
-static void repair_promote_primary(edict_t *building, edict_t const *exclude) {
-    construction_t *site = G_GetConstruction(building);
-    if (!building || !site || !site->paused) return;
-    FILTER_EDICTS(other, other != exclude && other->inuse && !(other->svflags & SVF_DEADMONSTER) &&
-                  other->build == building && other->currentmove && other->currentmove->proc == CAbilityRepair) {
-        buildwork_t *other_work = G_GetBuildwork(other);
-        if (!other_work) continue;
-        other_work->primary = true;
-        site->primary_builder = other;
-        S_RepairBuilderChanged(building);
-        return;
-    }
-}
-
 /* The repair ability's Effectsoundlooped (Renew's WispRenewLoop, Restore's AcolyteRestoreLoop) sounds from the
  * worker while it works on the building, as 1.29.2 plays it; it was silent (#756). Like the movement loop it never
  * takes or clears a slot another loop holds. */
@@ -191,22 +169,13 @@ static void repair_loop_sound(edict_t *ent, bool on) {
 /* `building` is named by the caller: a unit told to stand has cleared its build by now, and the other workers there must
  * still hear that it left. */
 static void repair_release(edict_t *ent, edict_t *building) {
-    bool was_primary;
     buildwork_t *work = G_GetBuildwork(ent);
     if (!work) return;
     S_WorkCastCut(ent); /* a repair that had not finished */
     repair_loop_sound(ent, false);
-    was_primary = work->primary;
-    construction_t *site = G_GetConstruction(building);
-    bool const helped = site && !was_primary && ent->currentmove == &repair_move_work;
-    if (was_primary && building && site && site->primary_builder == ent) {
-        site->primary_builder = NULL;
-    }
+    S_SiteLeave(ent, building);
     if (ent->build == building) ent->build = NULL;
     *work = (buildwork_t){ .component = work->component };
-    if (was_primary && building && site && !site->primary_builder)
-        repair_promote_primary(building, ent);
-    if (helped) S_RepairHelperLeft(building);
 }
 
 void S_CancelRepair(edict_t *ent) {
@@ -293,7 +262,7 @@ static void repair_stop_reason(edict_t *ent, cstring_t reason) {
     if (ent && ent->stand) ent->stand(ent);
 }
 
-static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bool primary) {
+static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code) {
     construction_t *site = G_GetConstruction(target);
     abilityProc_t handler = repair_handler(code);
     AbilityData_t const *data = G_AbilityData(code);
@@ -317,8 +286,9 @@ static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bo
         /* DataD is the extra-worker power-build ratio. The primary Human
          * builder always contributes at 1.0 and must not be rejected merely
          * because DataD is zero/missing for additional workers. */
+        edict_t const *builder = S_SiteBuilder(target);
         return handler == CAbilityRepair && data && site->paused &&
-               (primary || data->level[0].data[3].number > 0.0f);
+               (!builder || builder == ent || data->level[0].data[3].number > 0.0f);
     }
     /* A target that turned whole at the worker's hands or by a script keeps it at work until it next looks (#3274). */
     workCast_t const *cast = G_GetWorkCast(ent);
@@ -369,6 +339,7 @@ static void repair_set_work(edict_t *ent) {
         unit_setmove(ent, &repair_generic_move_work);
     else
         unit_setmove(ent, &repair_move_work);
+    S_SiteJoin(ent, building);
     repair_loop_sound(ent, true); /* after the move, whose pose ends the walk's movement loop */
 }
 
@@ -385,6 +356,23 @@ static bool repair_cast_begin(edict_t *ent) {
     /* The player spent the money while the worker walked (#3322). */
     repair_stop_reason(ent, "unaffordable");
     return false;
+}
+
+/* A helper takes the site over (S_SiteTakesOver): his work ends, and he gives himself the order again, its event and the
+ * three of a new begin included (repair-takeover-events.j, #3355). Ours changed hands without a word. */
+static void repair_take_over(edict_t *ent) {
+    edict_t *building = ent->build;
+    heldOrder_t const own = G_OwnOrder(ent);
+    uint32_t const serial = ent->serial;
+    umove_t const *move = ent->currentmove;
+    if (!S_WorkCastFinish(ent)) return;
+    G_PublishOrderEvents(ent, &own);
+    G_RunEventsNow();
+    /* One of the triggers may have sent him elsewhere. */
+    if (!G_ConstructionUnitCurrent(ent, serial) || ent->currentmove != move || ent->build != building) return;
+    G_GetBuildwork(ent)->self_given = true;
+    repair_set_work(ent);
+    repair_cast_begin(ent);
 }
 
 /* 1.29.2 answers true to a script's second repair order at the building under repair and goes on without an event. */
@@ -516,7 +504,8 @@ static bool repair_set_walk(edict_t *ent) {
         repair_stop_reason(ent, "no_approach");
         return false;
     }
-    repair_loop_sound(ent, false); /* walking back into range is not work */
+    S_SiteLeave(ent, ent->build); /* walking back into range is not work */
+    repair_loop_sound(ent, false);
     if (repair_handler(G_GetBuildwork(ent)->ability) == CAbilityRepairGeneric)
         unit_setmove(ent, &repair_generic_move_walk);
     else
@@ -529,7 +518,7 @@ static void ai_repair_walk(edict_t *ent) {
     float distance, step;
     buildwork_t const *work = G_GetBuildwork(ent);
 
-    if (!building || !repair_target_valid(ent, building, work->ability, work->primary)) {
+    if (!building || !repair_target_valid(ent, building, work->ability)) {
         repair_stop_reason(ent, "walk_target_invalid");
         return;
     }
@@ -559,6 +548,26 @@ static void ai_repair_walk(edict_t *ent) {
     unit_moveindirection(ent);
 }
 
+static void repair_site_done(edict_t *ent, edict_t *building) {
+    uint32_t const worker_serial = ent->serial, building_serial = building->serial;
+    umove_t const *work_move = ent->currentmove;
+    G_CompleteConstruction(building);
+    if (!G_ConstructionUnitCurrent(ent, worker_serial) || ent->currentmove != work_move || ent->build != building) return;
+    /* The same slot may now hold another unit. Release the old Repair without touching that unit. */
+    if (building->serial != building_serial) ent->build = NULL;
+    repair_stop_reason(ent, "construction_complete");
+}
+
+/* The first builder raises the site, a helper pays for his part of it. Without a first builder both wait. */
+static void repair_work_on_site(edict_t *ent, edict_t *building) {
+    if (S_SiteTakesOver(ent, building)) repair_take_over(ent);
+    else if (S_SiteBuilder(building) == ent) {
+        if (S_SiteAdvance(building)) repair_site_done(ent, building);
+    } else if (S_SiteBuilder(building) && S_RepairPay(ent, building, S_SiteSeconds(building)) == REPAIR_SHORT) {
+        FILTER_EDICTS(other, S_RepairHelps(other, building)) repair_stop_reason(other, "unaffordable");
+    }
+}
+
 static void ai_repair(edict_t *ent) {
     edict_t *building = ent ? ent->build : NULL;
     construction_t *site = G_GetConstruction(building);
@@ -566,7 +575,7 @@ static void ai_repair(edict_t *ent) {
     edictStat_s *hp;
 
     buildwork_t const *work = G_GetBuildwork(ent);
-    if (!building || !repair_target_valid(ent, building, work->ability, work->primary)) {
+    if (!building || !repair_target_valid(ent, building, work->ability)) {
         repair_stop_reason(ent, "work_target_invalid");
         return;
     }
@@ -586,59 +595,7 @@ static void ai_repair(edict_t *ent) {
     unit_facegoal(ent);
 
     if (site) {
-        float ratio;
-        float duration;
-        float hp_gain;
-        float start_hp;
-
-        if (!site->paused || !data) {
-            repair_stop_reason(ent, "construction_not_paused_or_no_data");
-            return;
-        }
-        if (!work->primary && !repair_primary_active(building)) {
-            G_GetBuildwork(ent)->primary = true;
-            site->primary_builder = ent;
-            S_RepairBuilderChanged(building);
-        }
-        if (G_GetBuildwork(ent)->primary) {
-            if (site->primary_builder != ent) {
-                repair_stop_reason(ent, "lost_primary_builder");
-                return;
-            }
-            ratio = 1.0f;
-        } else {
-            ratio = data->level[0].data[3].number;
-            if (ratio <= 0.0f) {
-                repair_stop_reason(ent, "invalid_power_build_ratio");
-                return;
-            }
-        }
-        duration = MAX(1.0f, (float)building->data.UnitBalance->buildTime * 1000.0f);
-        site->progress += (float)FRAMETIME * ratio;
-        G_UpdateConstructionAnimation(building);
-        start_hp = MAX(1.0f, hp->max_value * 0.10f);
-        hp_gain = (hp->max_value - start_hp) * ((float)FRAMETIME * ratio / duration);
-        G_AddHealth(building, hp_gain);
-#ifdef WC3_DEBUG_BUILD
-        fprintf(stderr, "WC3_BUILD repair-progress worker=%ld move=%s primary=%u ratio=%.3f building=%ld id=%.4s progress=%.1f/%.1f health=%.1f/%.1f frame=%u\n",
-                (long)(ent - g_edicts), ent->currentmove && ent->currentmove->animation ? ent->currentmove->animation : "<none>",
-                work->primary, ratio, (long)(building - g_edicts),
-                (cstring_t)&building->class_id, site->progress,
-                duration, hp->value, hp->max_value, building->s.frame);
-#endif
-        if (site->progress >= duration) {
-            uint32_t const worker_serial = ent->serial, building_serial = building->serial;
-            umove_t const *work_move = ent->currentmove;
-            G_CompleteConstruction(building);
-            if (G_ConstructionUnitCurrent(ent, worker_serial) &&
-                ent->currentmove == work_move && ent->build == building) {
-                /* The same slot may now hold another unit. Release the old Repair without touching that unit. */
-                if (building->serial != building_serial) ent->build = NULL;
-                repair_stop_reason(ent, "construction_complete");
-            }
-        } else if (S_RepairPay(ent, building, (float)FRAMETIME / 1000.0f) == REPAIR_SHORT) {
-            FILTER_EDICTS(other, S_RepairHelps(other, building)) repair_stop_reason(other, "unaffordable");
-        }
+        repair_work_on_site(ent, building);
         return;
     }
 
@@ -729,10 +686,13 @@ static umove_t repair_generic_move_walk = { "walk", ai_repair_walk, NULL, CAbili
 static umove_t repair_generic_move_work = { "stand work", ai_repair, NULL, CAbilityRepairGeneric };
 static umove_t repair_legacy_move_work = { "stand work", ai_repair_legacy, NULL, CAbilityRepair };
 
-/* A stun or a pause takes the hammer away (S_WorkStartsOver). The worker's walk finds it in reach and takes it up again. */
+/* A stun or a pause takes the hammer away (S_HoldEndsRepair). The worker's walk finds the building in reach and takes it
+ * up again, with the events and the price of a new begin (work-held-events.j, #3355). */
 void S_RepairStartsOver(edict_t *ent) {
     if (ent->currentmove == &repair_legacy_move_work) return; /* has no walk; its building goes on without a pose */
+    S_WorkCastCut(ent);
     repair_loop_sound(ent, false);
+    S_SiteLeave(ent, ent->build);
     unit_setmove(ent, ent->currentmove == &repair_generic_move_work ? &repair_generic_move_walk : &repair_move_walk);
 }
 
@@ -742,19 +702,19 @@ void S_RepairStartsOver(edict_t *ent) {
 bool S_RepairWorkerAdvancingHumanConstruction(edict_t const *worker, edict_t const *building) {
     buildwork_t *work = G_GetBuildwork(worker);
     return worker && building && worker->inuse && !G_UnitHasFlag(worker, UNIT_FLAG_PAUSED) &&
-           G_UnitIsWorldActive(worker) && !(worker->svflags & SVF_DEADMONSTER) &&
-           worker->health.value > 0.0f && worker->build == building &&
+           G_UnitIsWorldActive(worker) && !G_IsDeferredFree(worker) && /* one RemoveUnit takes is gone at once */
+           !(worker->svflags & SVF_DEADMONSTER) && worker->health.value > 0.0f && worker->build == building &&
            work && work->ability &&
            worker->currentmove == &repair_move_work;
 }
 
-static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool primary) {
+static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code) {
     bool const self_given = repair_self_given;
     repair_self_given = false;
-    if (!ent || !building || !code || !repair_target_valid(ent, building, code, primary)) return false;
+    if (!ent || !building || !code || !repair_target_valid(ent, building, code)) return false;
 #ifdef WC3_DEBUG_BUILD
-    fprintf(stderr, "WC3_BUILD repair-begin worker=%ld building=%ld id=%.4s primary=%d origin=(%.1f,%.1f)\n",
-            (long)(ent - g_edicts), (long)(building - g_edicts), (cstring_t)&building->class_id, primary,
+    fprintf(stderr, "WC3_BUILD repair-begin worker=%ld building=%ld id=%.4s origin=(%.1f,%.1f)\n",
+            (long)(ent - g_edicts), (long)(building - g_edicts), (cstring_t)&building->class_id,
             ent->s.origin2.x, ent->s.origin2.y);
 #endif
     S_CancelRepair(ent);
@@ -768,34 +728,29 @@ static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool pr
                 building->health.value, building->health.max_value);
     }
     buildwork_t *work = G_AddBuildwork(ent);
-    *work = (buildwork_t){ .component = work->component, .ability = code, .primary = primary, .self_given = self_given };
+    *work = (buildwork_t){ .component = work->component, .ability = code, .self_given = self_given };
     move_reset_progress(ent);
 #ifdef WC3_DEBUG_AUTOCAST
     if (G_AutocastDebugLevel() >= 1) {
         char rawcode[5];
         repair_code_string(code, rawcode);
         fprintf(stderr,
-                "WC3_AUTOREPAIR begin worker=%ld target=%ld code=%s primary=%d in_range=%d autocast=%d\n",
+                "WC3_AUTOREPAIR begin worker=%ld target=%ld code=%s in_range=%d autocast=%d\n",
                 g_edicts ? (long)(ent - g_edicts) : -1L,
                 g_edicts ? (long)(building - g_edicts) : -1L,
-                rawcode, primary ? 1 : 0,
-                repair_in_range(ent, building) ? 1 : 0,
+                rawcode, repair_in_range(ent, building) ? 1 : 0,
                 repair_autocast_is_on(ent) ? 1 : 0);
     }
 #endif
 
-    if (primary) {
-        /* The primary builder stays exactly where the accepted build order
-         * ended.  It may legally stand inside the freshly baked site: Repair
-         * range is measured against the authored footprint, so the worker is
-         * already in range and starts hammering.  Earlier builds relocated the
-         * worker to the first ring exit via SP_FindUnitExitPosition(), which
-         * produced a visible horizontal jump at construction start.  Steps out
-         * of the worker's own site are handled by the generic footprint egress
-         * in s_move.c. */
-        G_GetConstruction(building)->primary_builder = ent;
-    }
-
+    /* The builder of a new site stays exactly where the accepted build order
+     * ended.  It may legally stand inside the freshly baked site: Repair
+     * range is measured against the authored footprint, so the worker is
+     * already in range and starts hammering.  Earlier builds relocated the
+     * worker to the first ring exit via SP_FindUnitExitPosition(), which
+     * produced a visible horizontal jump at construction start.  Steps out
+     * of the worker's own site are handled by the generic footprint egress
+     * in s_move.c. */
     if (repair_in_range(ent, building)) repair_set_work(ent);
     else if (!repair_set_walk(ent)) return false;
     return true;
@@ -806,7 +761,7 @@ bool repair_build_primary(edict_t *ent, edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     uint32_t code = repair_find_code(ent, CAbilityRepair, 0);
     repair_self_given = code != 0;
-    if (code && repair_begin(ent, building, code, true)) return true;
+    if (code && repair_begin(ent, building, code)) return true;
     /* A builder without Repair places the foundation and stands idle beside
      * it (order 0 in retail); the site waits for a Repair worker. */
     if (building && site && site->primary_builder == ent)
@@ -834,16 +789,9 @@ bool G_UnitHasHumanRepair(edict_t *ent) {
     return repair_find_code(ent, CAbilityRepair, 0) != 0;
 }
 
-/* The message for a player who cannot begin the repair, NULL for one who can. */
-static cstring_t repair_order_short(edict_t const *ent, edict_t *target, uint32_t code) {
-    return S_RepairShort(ent, target, code, G_GetConstruction(target) && !repair_primary_active(target));
-}
-
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred) {
-    construction_t *site = G_GetConstruction(target);
     abilityProc_t wanted = NULL;
     uint32_t code;
-    bool primary = false;
 
     if (!ent || !target) return false;
     if (preferred) {
@@ -853,23 +801,12 @@ bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred) {
     code = repair_find_code(ent, wanted, preferred);
     if (!code) return false;
 
-    if (site) {
-        /* Friend permits ordinary allied Repair, not construction ownership.
-         * Reject before touching primary_builder so an allied Repair click can
-         * never detach the owning player's Human builder. */
-        if (target->s.player != ent->s.player) return false;
-        if (repair_handler(code) != CAbilityRepair) return false;
-        if (!repair_primary_active(target)) {
-            site->primary_builder = NULL;
-            primary = true;
-        }
-    }
-    if (!repair_target_valid(ent, target, code, primary) || repair_held_back(ent, target, code)) return false;
+    if (!repair_target_valid(ent, target, code) || repair_held_back(ent, target, code)) return false;
     /* Fix (#3322): ours answered true to a player without money, sent the worker and stopped it later. 1.29.2 answers
      * false without an event, and the order before it goes on. */
-    if (repair_order_short(ent, target, code)) return false;
+    if (S_RepairShort(ent, target, code)) return false;
 
-    return repair_begin(ent, target, code, primary);
+    return repair_begin(ent, target, code);
 }
 
 bool S_RepairSmart(edict_t *ent, edict_t *target) {
@@ -901,11 +838,18 @@ static void repair_autocast_set(edict_t *ent, bool enabled) {
     else ent->aiflags &= ~AI_AUTOCAST_REPAIR;
 }
 
+/* Whether a worker has the site as its work, also one still on its way. TODO: whether 1.29.2's Auto Repair waits for a
+ * worker who walks there was not measured. */
+static bool repair_site_taken(edict_t const *building) {
+    FILTER_EDICTS(other, other->build == building && other->currentmove && other->currentmove->proc == CAbilityRepair)
+        return true;
+    return false;
+}
+
 static cstring_t repair_autocast_reject_reason(edict_t *ent, edict_t *target, uint32_t code) {
     construction_t *site = G_GetConstruction(target);
     abilityProc_t handler;
     AbilityData_t const *data;
-    bool primary = false;
 
     if (!ent) return "no_worker";
     if (!target) return "no_target";
@@ -921,16 +865,15 @@ static cstring_t repair_autocast_reject_reason(edict_t *ent, edict_t *target, ui
     if (site) {
         if (handler != CAbilityRepair) return "construction_requires_human_repair";
         if (!site->paused) return "construction_not_paused";
-        if (!repair_primary_active(target)) primary = true;
         /* Fix (#1606): Auto Repair joined a construction its builder worked on as a Power Build helper (Warsmash's
          * rule), so the computer's Barracks took 55.7 s. 1.29.2's idle autocast Peasant beside it got no order for
          * the whole 60 s (buildlogrep); power building is the player's own Repair order only. */
-        if (!primary) return "construction_has_builder";
+        if (repair_site_taken(target)) return "construction_has_builder";
     } else if (target->health.value >= target->health.max_value) {
         return "full_health";
     }
-    if (!repair_target_valid(ent, target, code, primary)) return "repair_target_rules";
-    return repair_order_short(ent, target, code); /* 1.29.2's worker gives itself no order either (#3322) */
+    if (!repair_target_valid(ent, target, code)) return "repair_target_rules";
+    return S_RepairShort(ent, target, code); /* 1.29.2's worker gives itself no order either (#3322) */
 }
 
 /* Warsmash CUnit.distance() compares unit edges by subtracting both collision
@@ -1118,7 +1061,7 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
                                    clent->client->ps.number)) {
             issued = true;
         } else if (!missing && (code = repair_find_code(ent, NULL, 0)) != 0) {
-            missing = repair_order_short(ent, target, code);
+            missing = S_RepairShort(ent, target, code);
             if (!missing && repair_held_back(ent, target, code)) missing = "Notinrange";
         }
     }
