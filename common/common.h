@@ -473,6 +473,7 @@ bool  CM_ActivateCachedFlow(uint32_t generation);
 bool  CM_ActivateCachedFlowForFlags(uint32_t generation, uint8_t blocked_flags);
 bool  CM_FlowReachedGoal(uint32_t generation, float x, float y);
 bool  CM_FlowCanReach(uint32_t generation, float x, float y);
+float CM_FlowDistance(uint32_t generation, vec2_t const *at);
 vec2_t get_flow_direction(uint32_t heatmapindex, float fnx, float fny);
 bool CM_FlowStraightStep(uint32_t generation, vec2_t const *from, vec2_t *dir);
 void CM_BakeStaticObstacles(void);

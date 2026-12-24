@@ -1171,9 +1171,8 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         M_MoveStandPoint(self, point, &target);
-    waypoint = params->shared_route ? Waypoint_add(&target) : Waypoint_addShared(&target);
+    waypoint = Waypoint_addRouted(&target, params->shared_route);
     if (!waypoint) return false;
-    if (params->shared_route) waypoint->route->shared_goal = params->shared_route;
     if (!strcmp(order, "patrol")) {
         order_patrol(self, waypoint);
         return true;
@@ -1434,8 +1433,9 @@ static bool unit_start_next_queued_order(edict_t *self) {
     if (!self || M_IsDead(self) || !S_AncientCanReceiveOrder(self)) return false;
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
+            vec2_t const *click = queued.group_move_id || Vector2_len(&queued.group_goal) > 0 ? &queued.group_goal : NULL;
             if (unit_issueorder_now(self, queued.order, &MAKE(pointOrderParams_t, .point = &queued.point,
-                                                              .group_speed = queued.group_speed))) {
+                                    .group_speed = queued.group_speed, .shared_route = click ? S_GroupRoute(self, click) : NULL))) {
                 if (strcmp(queued.order, "patrol") && strcmp(queued.order, "attackground") && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
@@ -1446,8 +1446,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
                                       queued.target_type == UNIT_ORDER_TARGET_ENTITY ? globals.edicts + queued.target_number : NULL,
                                       queued.issuer_player, queued.group_speed);
                 G_PublishIssuedPointOrder(self, unit_order_event_id(queued.order),
-                                          queued.group_move_id || Vector2_len(&queued.group_goal) > 0 ?
-                                          &queued.group_goal : &queued.point, /* the click, not where it can stand */
+                                          click ? click : &queued.point, /* the click, not where it can stand */
                                           queued.issuer_player, queued.order);
                 return true;
             }

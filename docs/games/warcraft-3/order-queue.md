@@ -132,7 +132,7 @@ See [Issued Target and Point Order Events](issued-target-order-events.md).
 
 The existing `move_selectlocation()` formation allocator remains authoritative for a command-card or SmartPoint Move click. It resolves the per-unit slot and group speed at issue time.
 
-For a non-queued Move it retains the shared route-waypoint optimization and starts the existing Move behavior immediately. For a queued Move it stores each unit's resolved slot and group-speed cap in that unit's FIFO. When the leg begins later, Open Work Work creates the normal private waypoint and reuses the existing `order_move()` behavior.
+For a non-queued Move it starts the existing Move behavior immediately. For a queued Move it stores each unit's resolved slot and group-speed cap in that unit's FIFO. When the leg begins later, Open Work Work creates the slot's waypoint and reuses the existing `order_move()` behavior. Either way the group goes by [one route field](formation-movement.md#setting-out).
 
 This preserves two important properties:
 
