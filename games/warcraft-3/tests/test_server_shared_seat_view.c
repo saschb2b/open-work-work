@@ -178,17 +178,18 @@ TEST(server_shared_seat_view, each_machine_tells_its_own_pointer) {
  * messages still reach both. */
 TEST(server_shared_seat_view, a_unicast_in_one_view_reaches_only_its_machine) {
     ssv_game();
+    sizeBuf_t *const guest = Netchan_Reliable(&svs.clients[1].netchan); /* a HUD layer is resent until the guest has it */
     sv.defer_unicast = true;
     PF_UnicastView(&ssv.edicts[0], 1);
     MSG_WriteByte(&sv.multicast, svc_layout);
     PF_Unicast(&ssv.edicts[0]);
     T_EQ(svs.clients[0].netchan.message.cursize, 0);
-    T_EQ(svs.clients[1].netchan.message.cursize, 1);
+    T_EQ(guest->cursize, 1);
     PF_UnicastView(&ssv.edicts[0], -1);
     MSG_WriteByte(&sv.multicast, svc_layout);
     PF_Unicast(&ssv.edicts[0]);
     T_EQ(svs.clients[0].netchan.message.cursize, 1);
-    T_EQ(svs.clients[1].netchan.message.cursize, 2);
+    T_EQ(guest->cursize, 2); T_EQ(svs.clients[1].netchan.message.cursize, 0);
 }
 
 /* The guest leaving gives up its view only: the game keeps the player and the host's view. */

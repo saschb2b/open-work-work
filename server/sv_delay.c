@@ -18,7 +18,9 @@
  * Configstrings set during the game are delayed too, in a part of the record of their own that comes out onto the
  * reliable stream, ahead of the messages and snapshot of their frame, which may name them: sent live, a model, icon or
  * hero name registered now told the observer a delay early what a player had just queued (#2210,
- * docs/architecture/fog-leaks.md). A multiplayer save, the world as it is now, is not offered to it (sv_savexfer.c).
+ * docs/architecture/fog-leaks.md). What the game says once and the observer sees until the next of its kind, such as a
+ * HUD layer, is in that part as well, in the order it was said (SV_GameStream). A multiplayer save, the world as it is
+ * now, is not offered to it (sv_savexfer.c).
  *
  * Not delayed: the rejoin token, and the observer's own camera: its view origin, angles and distance come from its
  * live player state, or its client's camera prediction would jump back by the delay each time it lapsed. Where it
@@ -29,8 +31,9 @@
 #define SV_DELAY_MAX_BYTES (256u * 1024u * 1024u) // bytes; a line past this drops the observer rather than the host's
                                                    // memory; a busy 12-player game's 5 minutes take tens of MiB
 
-/* One frame of what the observer would have been sent, in the order it would have gone: the configstrings set, the
- * game's messages, then the snapshot (game datagram, player state, entities). MemAlloc'd with its data. */
+/* One frame of what the observer would have been sent, in the order it would have gone: the configstrings set and the
+ * messages that last, the game's other messages, then the snapshot (game datagram, player state, entities). MemAlloc'd
+ * with its data. */
 typedef struct svDelayRecord_s {
     struct svDelayRecord_s *next;
     uint32_t realtime;                    /* svs.realtime it was taken at */
@@ -55,7 +58,7 @@ typedef struct {
     uint8_t *in;                          /* whether each is in it */
     sizeBuf_t stream;                     /* what the game sent the observer since the newest record */
     uint8_t stream_buf[MAX_MSGLEN];
-    sizeBuf_t strings;                    /* the configstrings set since the newest record (svc_configstring) */
+    sizeBuf_t strings;                    /* what goes onto the reliable stream, since the newest record */
     uint8_t strings_buf[NETCHAN_RELIABLE_MAX];
 } svDelay_t;
 
@@ -84,8 +87,9 @@ sizeBuf_t *SV_ClientMessage(client_t *cl, uint32_t size) {
     return d ? &d->stream : SV_GameMessage(cl, size);
 }
 
-/* Where a configstring set during the game goes for this client: its delay line's, or NULL for its reliable stream. */
-sizeBuf_t *SV_DelayConfigStrings(client_t *cl) {
+/* Where a configstring set during the game, or a message that lasts, goes for this client: the part of its delay line
+ * that comes out onto the reliable stream, or NULL for the stream itself. */
+sizeBuf_t *SV_DelayReliable(client_t *cl) {
     svDelay_t *d = SV_DelayOf(cl);
     return d ? &d->strings : NULL;
 }
@@ -167,7 +171,7 @@ static bool SV_DelayCapture(client_t *cl, svDelay_t *d) {
         .baseline = SV_DelayBaseline, .frame = sv.framenum, .tag = "SV_Delay" });
     if (msg.overflowed || d->stream.overflowed || d->strings.overflowed)
         fprintf(stderr, "SV_Delay: %s's frame %u overflowed (%s)\n", cl->name, (unsigned)sv.framenum,
-                msg.overflowed ? "snapshot" : d->stream.overflowed ? "messages" : "configstrings");
+                msg.overflowed ? "snapshot" : d->stream.overflowed ? "messages" : "reliable messages");
     d->last = frame->ps;
     rec = MemAlloc((long)(sizeof(*rec) + d->strings.cursize + d->stream.cursize + size + msg.cursize));
     *rec = (svDelayRecord_t){ .realtime = svs.realtime, .framenum = sv.framenum, .time = sv.time,
@@ -235,22 +239,17 @@ static void SV_DelayReadEntities(svDelay_t *d, sizeBuf_t *msg, bool full) {
     }
 }
 
-/* The oldest record comes out: its configstrings go onto the client's reliable stream and its messages onto its
- * netchan, and with `snapshot` its frame goes into the client's frame ring and is queued, under the frame number and
- * time it was built for. */
+/* The oldest record comes out: its first part goes onto the client's reliable stream, which has room for it, and its
+ * other messages onto its netchan, and with `snapshot` its frame goes into the client's frame ring and is queued, under
+ * the frame number and time it was built for. */
 static void SV_DelayRelease(client_t *cl, svDelay_t *d, bool snapshot) {
     svDelayRecord_t *rec = d->head;
     uint8_t const *stream = rec->data + rec->strings, *dgram = stream + rec->stream;
     sizeBuf_t msg = { .data = (uint8_t *)dgram + rec->dgram, .maxsize = rec->ps + rec->ents,
                       .cursize = rec->ps + rec->ents };
-    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
     player_t const *live = &cl->edict->client->ps;
 
-    if (reliable->cursize + rec->strings > reliable->maxsize) Netchan_Transmit(NS_SERVER, &cl->netchan);
-    if (reliable->cursize + rec->strings > reliable->maxsize)
-        fprintf(stderr, "SV_Delay: %s's reliable stream has no room for %u bytes of configstrings\n", cl->name,
-                (unsigned)rec->strings);
-    SZ_Write(reliable, rec->data, rec->strings);
+    SZ_Write(Netchan_Reliable(&cl->netchan), rec->data, rec->strings);
     SZ_Write(SV_GameMessage(cl, rec->stream), stream, rec->stream);
     if (!d->begun) d->begun = true, SV_StartBurst(cl); /* the first record holds the HUD of its begin */
     SV_DelayReadState(d, &msg);
@@ -273,11 +272,13 @@ static void SV_DelayRelease(client_t *cl, svDelay_t *d, bool snapshot) {
 
 /* A delayed observer's turn in SV_SendClientMessages: a record goes in, and the oldest comes out once it is old enough
  * (a modem still draining the last snapshot gets its messages without the snapshot, as SV_SendClientDatagram does).
- * Until then, a keepalive. Returns the bytes sent. */
+ * Until then, a keepalive. A reliable stream without room, one the observer has not answered for long, keeps the record
+ * in the line: it used to overflow, which drops all it holds. Returns the bytes sent. */
 uint32_t SV_DelaySend(client_t *cl) {
     svDelay_t *d = SV_DelayOf(cl);
+    sizeBuf_t const *reliable = Netchan_Reliable(&cl->netchan);
     if (!SV_DelayCapture(cl, d)) return 0;
-    if (svs.realtime - d->head->realtime >= d->msec) {
+    if (svs.realtime - d->head->realtime >= d->msec && d->head->strings <= reliable->maxsize - reliable->cursize) {
         bool const busy = SV_ClientLinkBusy(cl);
         uint32_t const sequence = cl->netchan.outgoing_sequence + 1;
         SV_DelayRelease(cl, d, !busy);

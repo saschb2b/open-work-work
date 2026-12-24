@@ -1,6 +1,6 @@
-/* test_server_lossy_start.c - what a map change and a begin keep of a UDP guest that loses packets (#2997,
- * docs/architecture/lossy-start.md). The whole start, with each packet lost in turn, runs in
- * test_map_launch_lan_loss.c; these are the rules it rests on. */
+/* test_server_lossy_start.c - what a map change, a begin (#2997) and the running game (#3057) keep of a UDP guest that
+ * loses packets (docs/architecture/lossy-start.md). The whole start and the clicks of a game, with each packet lost in
+ * turn, run in test_map_launch_lan_loss.c; these are the rules they rest on. */
 #include <string.h>
 
 #include "test.h"
@@ -130,6 +130,59 @@ TEST(server_lossy_start, a_newer_hud_waits_behind_the_one_of_the_begin) {
     test_guest_packet(cl, NULL);
     MSG_WriteByte(&sv.multicast, 'C'), PF_Unicast(cl->edict); /* the burst is in: as any frame's message again */
     T_EQ(chan->message.cursize, 1); T_EQ(reliable->cursize, 0); T_ASSERT(!cl->start_burst);
+    sls_end();
+}
+
+/* What the guest shows until the next of its kind is resent: with its packet lost it kept the command card of the unit
+ * before (#3057). An effect or a sound is over by then, and the fog and the Hero buttons' bars are told again anyway. */
+TEST(server_lossy_start, what_lasts_is_resent_and_what_passes_is_not) {
+    static uint8_t const lasting[] = { svc_layout, svc_window, svc_set_selection, svc_cursor, svc_cursor_splat,
+                                       svc_console_print, svc_music, svc_sound_bus_gain };
+    static uint8_t const passing[] = { svc_sound, svc_sound_control, svc_minimap_ping, svc_fogofwar, svc_ui_entity_stats };
+    client_t *cl = sls_game();
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan), *message = &cl->netchan.message;
+    sv.defer_unicast = true;
+    FOR_LOOP(i, sizeof(lasting)) {
+        MSG_WriteByte(&sv.multicast, lasting[i]), PF_Unicast(cl->edict);
+        T_EQ(reliable->cursize, i + 1); T_EQ(message->cursize, 0);
+    }
+    SZ_Clear(reliable);
+    FOR_LOOP(i, sizeof(passing)) {
+        MSG_WriteByte(&sv.multicast, passing[i]), PF_Unicast(cl->edict);
+        T_EQ(reliable->cursize, 0); T_EQ(message->cursize, i + 1);
+    }
+    SZ_Clear(message);
+    T_EQ(sv.answers, 1); /* the first client is owed the packet */
+    /* To everyone alike, and a floating text hangs over the map for as long as the script leaves it there. */
+    MSG_WriteByte(&sv.multicast, svc_temp_entity), MSG_WriteByte(&sv.multicast, TE_TEXT_TAG), SV_Multicast(NULL, MULTICAST_ALL);
+    T_EQ(reliable->cursize, 2); T_EQ(message->cursize, 0);
+    MSG_WriteByte(&sv.multicast, svc_temp_entity), MSG_WriteByte(&sv.multicast, TE_MISSILE), SV_Multicast(NULL, MULTICAST_ALL);
+    T_EQ(reliable->cursize, 2); T_EQ(message->cursize, 2);
+    SZ_Clear(reliable), SZ_Clear(message);
+    cl->state = cs_connected; /* its map is loading: the stream is for its pages, and the begin writes the whole HUD */
+    MSG_WriteByte(&sv.multicast, svc_layout), SV_Multicast(NULL, MULTICAST_ALL);
+    T_EQ(reliable->cursize, 0); T_EQ(message->cursize, 1);
+    cl->state = cs_spawned, cl->netchan.remote_address.type = NA_EOS; /* loses nothing */
+    MSG_WriteByte(&sv.multicast, svc_layout), PF_Unicast(cl->edict);
+    T_EQ(reliable->cursize, 0); T_EQ(message->cursize, 2);
+    sls_end();
+}
+
+/* A layer names its images by number, so a name set just before goes in front of it, also behind more HUD than a datagram
+ * holds. It was left for the next frame then, and the guest drew the layer without its image until something changed it. */
+TEST(server_lossy_start, a_name_goes_in_front_of_the_layer_that_shows_it) {
+    client_t *cl = sls_game();
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
+    sv.defer_unicast = true;
+    cl->netchan.inflight_length = 1; /* the batch before is on its way, so all of this waits */
+    FOR_LOOP(i, NETCHAN_DATAGRAM_SIZE) MSG_WriteByte(&sv.multicast, svc_layout);
+    PF_Unicast(cl->edict);
+    strlcpy(sv.configstrings[CS_IMAGES + 1], "Icon.blp", sizeof(sv.configstrings[0])), sv.strings_synced = false;
+    MSG_WriteByte(&sv.multicast, svc_layout), PF_Unicast(cl->edict);
+    T_EQ(reliable->cursize, NETCHAN_DATAGRAM_SIZE + SV_ConfigStringWireSize(CS_IMAGES + 1) + 1);
+    T_EQ(reliable->data[NETCHAN_DATAGRAM_SIZE], svc_configstring);
+    T_EQ(reliable->data[reliable->cursize - 1], svc_layout);
+    T_ASSERT(sv.syncstrings[CS_IMAGES + 1]);
     sls_end();
 }
 

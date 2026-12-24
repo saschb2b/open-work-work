@@ -267,11 +267,12 @@ it overflowed). The rest of this section applies to `NA_IP`.
   the map yet"). `CL_MapTransferSession` forgets the confirmation, the setup that answers the new `new` confirms again,
   and the host announces it once (`client_session.a_repeated_connection_reply_confirms_the_lobby_map_again`,
   `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`).
-- **Two streams.** `netchan.message` is unreliable: snapshots, sounds, layouts are sent once. `netchan.reliable` is resent
-  whenever a later packet is acknowledged without it. Live configstrings (`SV_QueuePendingConfigStrings`) use it, so a lost
-  datagram can no longer lose a unit name or image; the client uses it for `nodelta`, and a join, a game's start, its
-  windows and what a player answers them go through it ([over a lossy link](lossy-start.md)). One reliable batch is in flight at a
-  time; a configstring that does not fit is retried next frame. The message is never dropped to make room: a reliable
+- **Two streams.** `netchan.message` is unreliable: snapshots, sounds, effects, a client's pointer and camera are sent once.
+  `netchan.reliable` is resent whenever a later packet is acknowledged without it. All that is said once goes through it:
+  live configstrings (`SV_QueuePendingConfigStrings`), a join, a game's start, every command of a client, and the HUD layers,
+  windows and other messages a client keeps until the next one ([over a lossy link](lossy-start.md)). One reliable batch is
+  in flight at a time, so the server collects what a click makes the game tell a client
+  ([one message in flight](lossy-start.md#one-message-in-flight)). The message is never dropped to make room: a reliable
   message that does not fit beside it waits, and `Netchan_Transmit` sends it in a second packet straight after. A message
   that overflowed (truncated) is dropped with a log, as Quake 2 does, and `netchan.unreliable_sequence` then does not name
   that packet.
@@ -281,12 +282,13 @@ it overflowed). The rest of this section applies to `NA_IP`.
   independent of reliable delivery and acknowledgements.
 - **Datagram budget.** A startup reply plus whatever reliable message the same packet may carry (a new batch, or a resend of
   the one in flight) plus the 8-byte header stays within `BZ_SIGNON_SIZE`: `SV_SignonLimit` subtracts the pending reliable
-  bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a batch by `SV_DatagramLimit`
+  bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a loading client's batch by `SV_DatagramLimit`
   (`server_net.udp_signon_reply_and_reliable_stream_fit_one_datagram`). `BZ_SIGNON_SIZE` is `NETCHAN_DATAGRAM_SIZE`, so a
-  startup page is one unfragmented datagram and a lost one costs one page. In-game snapshots are not bounded by it: one
-  that is larger goes as fragments.
+  startup page is one unfragmented datagram and a lost one costs one page. Snapshots and the reliable stream of a client in
+  the game are not bounded by it: a packet that is larger goes as fragments.
 - **Acknowledgements.** A peer that received data answers with at least a bare header-only packet. A bare acknowledge is never
-  acknowledged back.
+  acknowledged back. The server answers a reliable message in the frame it reads it (`SV_SendAnswers`), other data with its
+  next snapshot.
 - **Deltas against what the client holds.** After sending, the server records which snapshot the packet carried, only if
   the netchan really put the message in it (`unreliable_sequence`); when the client acknowledges the packet, that snapshot
   becomes the delta base (`client->lastframe`), instead of "the last one sent". The `svc_frame`

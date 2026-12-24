@@ -58,20 +58,21 @@ TEST(server_shared_seat, the_players_unicast_reaches_both_machines) {
     MSG_WriteByte(&sv.multicast, svc_layout);
     MSG_WriteByte(&sv.multicast, LAYER_INFOPANEL);
     PF_Unicast(&sss.edicts[0]);
+    /* The guest's HUD is resent until it has it; the host's own machine loses nothing. */
+    sizeBuf_t *const to[2] = { &svs.clients[0].netchan.message, Netchan_Reliable(&svs.clients[1].netchan) };
     FOR_LOOP(i, 2) {
-        sizeBuf_t *msg = &svs.clients[i].netchan.message;
-        T_EQ(msg->cursize, 2);
-        msg->readcount = 0;
-        T_EQ(MSG_ReadByte(msg), svc_layout);
-        T_EQ(MSG_ReadByte(msg), LAYER_INFOPANEL);
+        T_EQ(to[i]->cursize, 2);
+        to[i]->readcount = 0;
+        T_EQ(MSG_ReadByte(to[i]), svc_layout);
+        T_EQ(MSG_ReadByte(to[i]), LAYER_INFOPANEL);
     }
     T_EQ(sv.multicast.cursize, 0);
     svs.clients[1].edict = &sss.edicts[1]; /* another player's machine gets nothing of player 0's */
-    SZ_Clear(&svs.clients[0].netchan.message), SZ_Clear(&svs.clients[1].netchan.message);
+    SZ_Clear(to[0]), SZ_Clear(to[1]);
     MSG_WriteByte(&sv.multicast, svc_layout);
     PF_Unicast(&sss.edicts[0]);
-    T_EQ(svs.clients[0].netchan.message.cursize, 1);
-    T_EQ(svs.clients[1].netchan.message.cursize, 0);
+    T_EQ(to[0]->cursize, 1);
+    T_EQ(to[1]->cursize, 0); T_EQ(svs.clients[1].netchan.message.cursize, 0);
 }
 
 TEST(server_shared_seat, the_players_own_sounds_reach_both_machines) {
