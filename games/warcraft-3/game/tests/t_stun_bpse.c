@@ -59,7 +59,7 @@ static void sbp_call(cstring_t name) {
 TEST(wc3_stun_bpse, a_stunned_unit_carries_bpse_and_is_not_unit_type_stunned) {
     edict_t *unit = sbp_begin();
     if (!unit) return;
-    S_SpellApplyStun(unit, SBP_STUN);
+    S_SpellApplyStun(unit, NULL, 0, SBP_STUN);
     T_ASSERT(unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED));
     sbp_call("stunned");
     FOR_LOOP(i, (uint32_t)(SBP_STUN * 1000.0f / FRAMETIME) + 2) level.time += FRAMETIME, level.framenum++, G_RunEntities();
@@ -71,7 +71,7 @@ TEST(wc3_stun_bpse, a_stunned_unit_carries_bpse_and_is_not_unit_type_stunned) {
 TEST(wc3_stun_bpse, removing_bpse_ends_the_stun) {
     edict_t *unit = sbp_begin();
     if (!unit) return;
-    S_SpellApplyStun(unit, SBP_STUN);
+    S_SpellApplyStun(unit, NULL, 0, SBP_STUN);
     sbp_call("unstun");
     T_ASSERT(!unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED));
 }

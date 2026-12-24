@@ -38,7 +38,7 @@ static void thunderbolt_projectile_hit(edict_t *missile) {
             /* Retail exposes BPSE at the damaging hit, after the initial zero: every bolt with a stun, where only the
              * stock Storm Bolt did here (#3103, a Warlock's Fire Bolt in buff-events.j). */
             if (!S_UnitSpellImmune(target) && !S_UnitInvulnerable(target) && S_SpellTouch(target, caster)) {
-                S_DisableSource(S_SpellApplyStun(target, missile->wait), caster, missile->class_id);
+                S_SpellApplyStun(target, caster, missile->class_id, missile->wait);
                 S_SpellDamage(target, caster, damage);
             }
         } else if (S_SpellTouch(target, caster)) {

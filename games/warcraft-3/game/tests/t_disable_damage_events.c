@@ -15,7 +15,13 @@ static char const dde_rows[] =
     "C;X8;K\"BOhx\"\nC;X9;K\"hfoo\"\nC;X10;K1\nE\n";
 
 static char const dde_script[] =
-    "globals\n unit caster\n unit victim\n integer hits = 0\n integer zeros = 0\n boolean valid = true\nendglobals\n"
+    "globals\n unit caster\n unit victim\n integer hits = 0\n integer zeros = 0\n integer stuns = 0\n boolean valid = true\n"
+    "endglobals\n"
+    /* #3368 (stun-events.j): a stun's order 851973 at its caster, before a Storm Bolt's damage and after a War Stomp's */
+    "function RecordStun takes nothing returns nothing\n"
+    " set valid = valid and GetTriggerUnit() == victim and GetOrderTargetUnit() == caster and hits == 1\n"
+    " set valid = valid and GetIssuedOrderId() == 851973 and GetUnitCurrentOrder(victim) == 851973\n"
+    " set stuns = stuns + 1\nendfunction\n"
     "function RecordDisable takes nothing returns nothing\n"
     " set valid = valid and GetEventDamageSource() == caster and GetTriggerUnit() == victim\n"
     " if GetEventDamage() == 0.0 then\n"
@@ -29,19 +35,28 @@ static char const dde_script[] =
     " endif\n set hits = hits + 1\nendfunction\n"
     "function main takes nothing returns nothing\n"
     " local trigger t = CreateTrigger()\n"
+    " local trigger o = CreateTrigger()\n"
+    " call TriggerRegisterPlayerUnitEvent(o, Player(1), EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, null)\n"
+    " call TriggerAddAction(o, function RecordStun)\n"
     " set caster = CreateUnit(Player(0), 'hfoo', 0, 0, 0)\n"
     " set victim = CreateUnit(Player(1), 'hfoo', 100, 0, 0)\n"
     " call SetUnitUserData(caster, 11)\n call SetUnitUserData(victim, 12)\n"
     " call TriggerRegisterUnitEvent(t, victim, EVENT_UNIT_DAMAGED)\n"
     " call TriggerAddAction(t, function RecordDisable)\nendfunction\n"
-    "function Bolt takes nothing returns nothing\n call BJassAssert(valid and hits == 2 and zeros == 1, \"bolt\")\nendfunction\n"
-    "function Stomp takes nothing returns nothing\n call BJassAssert(valid and hits == 1 and zeros == 0, \"stomp\")\nendfunction\n"
+    "function Bolt takes nothing returns nothing\n"
+    " call BJassAssert(valid and hits == 2 and zeros == 1 and stuns == 1, \"bolt\")\nendfunction\n"
+    "function Stomp takes nothing returns nothing\n"
+    " call BJassAssert(valid and hits == 1 and zeros == 0 and stuns == 1, \"stomp\")\nendfunction\n"
     "function Disable takes nothing returns nothing\n call BJassAssert(valid and hits == 1 and zeros == 1, \"disable\")\nendfunction\n"
     "function Expired takes nothing returns nothing\n call BJassAssert(valid and zeros == 2, \"expiry\")\nendfunction\n"
-    "function StompEnd takes nothing returns nothing\n call BJassAssert(valid and zeros == 1, \"stomp expiry\")\nendfunction\n";
+    "function OneZero takes nothing returns nothing\n call BJassAssert(valid and zeros == 1, \"one zero\")\nendfunction\n";
 
-static void dde_cast(cstring_t name, cstring_t buff, cstring_t check) {
+/* An enemy's spell on the Footman: its buff, the check once it has hit, and whether he was on a walk. */
+typedef struct { cstring_t name, buff, check; bool walks; } ddeCast_t;
+
+static void dde_cast(ddeCast_t cast) {
     static UnitAbilities_t const abilities = { .abilList = "AHtb,AOws,AHbn,AOhx" };
+    cstring_t const name = cast.name, buff = cast.buff, check = cast.check;
     edict_t *caster = NULL, *target = NULL;
     reset_entities();
     setup_test_world();
@@ -58,7 +73,10 @@ static void dde_cast(cstring_t name, cstring_t buff, cstring_t check) {
         target->targtype = TARG_GROUND;
         target->unit_state->defense_type = 0;
         target->health.value = target->health.max_value = 500;
+        if (cast.walks) T_ASSERT(G_IssuePointOrderById(target, G_OrderId("move"), &MAKE(vec2_t, 500.0f, 0.0f)));
         bool const stomp = !strcmp(name, "AOws");
+        /* Only a unit that is left without an order has the closing zero (stun-events.j, #3368). */
+        cstring_t const end = stomp || cast.walks ? "OneZero" : "Expired";
         T_ASSERT(stomp ? S_CastNoTargetSpell(caster, FS_SLKKey(name)) :
                          S_CastUnitTargetSpell(caster, FS_SLKKey(name), target));
         FILTER_EDICTS(ent, ent->inuse && ent->owner == caster && ent->movetype == MOVETYPE_FLYMISSILE)
@@ -68,19 +86,34 @@ static void dde_cast(cstring_t name, cstring_t buff, cstring_t check) {
         level.time += 1000;
         unit_updatestatuses(target);
         T_ASSERT(!S_UnitHasStatus(target, FS_SLKKey(buff)));
-        T_ASSERT(check_jass(stomp ? "StompEnd" : "Expired"));
+        T_ASSERT(check_jass(end));
         unit_updatestatuses(target);
-        T_ASSERT(check_jass(stomp ? "StompEnd" : "Expired"));
+        T_ASSERT(check_jass(end));
     }
     reset_entities();
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }
 
-TEST(wc3_disable_events, storm_bolt) { dde_cast("AHtb", "Bstu", "Bolt"); }
-TEST(wc3_disable_events, war_stomp) { dde_cast("AOws", "Bstu", "Stomp"); }
-TEST(wc3_disable_events, banish) { dde_cast("AHbn", "BHbn", "Disable"); }
-TEST(wc3_disable_events, hex) { dde_cast("AOhx", "BOhx", "Disable"); }
+TEST(wc3_disable_events, storm_bolt) { dde_cast(MAKE(ddeCast_t, "AHtb", "Bstu", "Bolt")); }
+TEST(wc3_disable_events, storm_bolt_at_a_walker) { dde_cast(MAKE(ddeCast_t, "AHtb", "Bstu", "Bolt", .walks = true)); }
+TEST(wc3_disable_events, war_stomp) { dde_cast(MAKE(ddeCast_t, "AOws", "Bstu", "Stomp")); }
+TEST(wc3_disable_events, banish) { dde_cast(MAKE(ddeCast_t, "AHbn", "BHbn", "Disable")); }
+TEST(wc3_disable_events, hex) { dde_cast(MAKE(ddeCast_t, "AOhx", "BOhx", "Disable")); }
+
+/* The stuns of Cluster Rockets and Inferno close with a zero as well (stun-events.j, scenes 17 and 18). */
+TEST(wc3_disable_events, rockets_and_inferno_close_their_stun) {
+    static cstring_t const codes[] = { "ANcs", "AUin", "ANin" };
+    reset_entities();
+    setup_test_world();
+    edict_t *caster = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) {
+        heroabilitystatus_t stun = { .level = 1 };
+        S_DisableSource(&stun, caster, FS_SLKKey(codes[i]));
+        T_ASSERT(S_StatusExpirySource(&stun) == caster);
+    }
+    reset_entities();
+}
 
 TEST(wc3_disable_events, script_removal_and_recycled_source_do_not_notify) {
     reset_entities();
@@ -92,12 +125,11 @@ TEST(wc3_disable_events, script_removal_and_recycled_source_do_not_notify) {
     T_ASSERT(caster && target);
     if (caster && target) {
         T_ASSERT(S_DisableEvent(target, caster));
-        heroabilitystatus_t *stun = S_SpellApplyStun(target, 1);
+        heroabilitystatus_t *stun = S_SpellApplyStun(target, caster, FS_SLKKey("AHtb"), 1);
         T_NOT_NULL(stun);
-        S_DisableSource(stun, caster, FS_SLKKey("AHtb"));
         unit_removestatus(target, stun, STATUS_REMOVE_SCRIPT);
         T_ASSERT(check_jass("Disable"));
-        S_DisableSource(S_SpellApplyStun(target, 1), caster, FS_SLKKey("AHtb"));
+        T_NOT_NULL(S_SpellApplyStun(target, caster, FS_SLKKey("AHtb"), 1));
         caster->spawn_time++;
         level.time += 1000;
         unit_updatestatuses(target);

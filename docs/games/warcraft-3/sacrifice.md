@@ -33,6 +33,10 @@ structure with `Asac` and a unit with `Alam` that is no Hero, both alive and of 
 
 Food: the Acolyte keeps its place until it dies, then the Shade takes it. Nobody pays for both.
 
+The Acolyte's button is dark until its player has a finished Pit, by `[Alam] Requires=usap`
+([ability research gates](research-and-upgrades.md#ability-research-gates), `input-held-cards.j`,
+[#3368](https://github.com/saschb2b/open-work-work/issues/3368)).
+
 ## The engine
 
 `skills/s_sacrifice.c` owns both ends. `spell_cast_begin` hands the Pit's order to `S_SacrificeCall`, which ends it and

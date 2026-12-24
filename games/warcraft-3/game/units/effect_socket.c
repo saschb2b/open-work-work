@@ -30,15 +30,20 @@ static void socket_add(char out[SOCKET_NAME], cstring_t name, cstring_t ends, cs
 }
 
 /* Fix (#3134): "origin" named no point, so art there stood at the unit's own place. Flyers and many buildings have their
- * Origin Ref elsewhere: a Zeppelin's is 73 below, a Lumber Mill's 45 above. */
+ * Origin Ref elsewhere: a Zeppelin's is 73 below, a Lumber Mill's 45 above.
+ * Fix (#3368): so did art whose data names no point, such as a net and the glow of a healed unit. 1.29.2 has it on the
+ * first point of the model's file: the left foot of a Footman, the Origin Ref of a Knight. */
 void G_HangEffect(edict_t *effect, cstring_t name, effectSocket_t kind) {
     char words[SOCKET_NAME] = "", exact[SOCKET_NAME + 1];
     edict_t const *unit = effect->goalentity;
     UnitProfile_t const *profile = unit->data.UnitProfile;
     if (!name || !(unit->svflags & SVF_MONSTER)) return;
     socket_add(words, name, kind == SOCKET_SCRIPT ? " " : ", ", kind == SOCKET_SCRIPT ? WC3_ATTACH_UNKNOWN : "origin");
-    if (!*words) return;
-    if (profile && profile->attachmentLinkProps) socket_add(words, profile->attachmentLinkProps, ", ", WC3_ATTACH_UNKNOWN);
+    if (!*words && kind == SOCKET_SCRIPT) return;
+    if (!*words)
+        words[0] = WC3_ATTACH_FIRST;
+    else if (profile && profile->attachmentLinkProps)
+        socket_add(words, profile->attachmentLinkProps, ", ", WC3_ATTACH_UNKNOWN);
     snprintf(exact, sizeof(exact), "%c%s", WC3_ATTACH_EXACT, words);
     effect->s.flags |= EF_NAMED_ATTACHMENT;
     effect->s.hover_value = unit->s.number + 1;

@@ -18,13 +18,13 @@ static char const tp_abilities_slk[] =
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\n"
     "C;X5;K\"Cast1\"\nC;X6;K\"Dur1\"\nC;X7;K\"Cool1\"\nC;X8;K\"Cost1\"\n"
     "C;X9;K\"Area1\"\nC;X10;K\"Rng1\"\nC;X11;K\"DataA1\"\nC;X12;K\"DataB1\"\n"
-    "C;X13;K\"DataC1\"\nC;X14;K\"DataD1\"\nC;X15;K\"DataE1\"\nC;X16;K\"BuffID1\"\n"
+    "C;X13;K\"DataC1\"\nC;X14;K\"DataD1\"\nC;X15;K\"DataE1\"\nC;X16;K\"BuffID1\"\nC;X17;K\"item\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K1\nC;X4;K\"\"\nC;X5;K0\nC;X6;K0\nC;X7;K0\nC;X8;K0\nC;X9;K0\nC;X10;K0\nC;X11;K6\nC;X12;K1\nC;X13;K1\nC;X14;K1\nC;X15;K1\nC;X16;K\"\"\n"
     "C;X1;Y3;K\"AItp\"\nC;X2;K\"AItp\"\nC;X3;K1\nC;X4;K\"structure,vuln,invu\"\nC;X5;K5\nC;X6;K0\nC;X7;K0\nC;X8;K0\nC;X9;K1100\nC;X10;K99999\nC;X11;K90\nC;X12;K1\nC;X13;K0\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
     "C;X1;Y4;K\"A0tp\"\nC;X2;K\"AItp\"\nC;X3;K1\nC;X4;K\"ground,vuln,invu,player\"\nC;X5;K2\nC;X6;K0\nC;X7;K0\nC;X8;K0\nC;X9;K1100\nC;X10;K99999\nC;X11;K90\nC;X12;K1\nC;X13;K0\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
     "C;X1;Y5;K\"AHmt\"\nC;X2;K\"AHmt\"\nC;X3;K1\nC;X4;K\"ground,structure,vuln,invu,player,neutral,ally\"\nC;X5;K0\nC;X6;K0\nC;X7;K20\nC;X8;K100\nC;X9;K700\nC;X10;K99999\nC;X11;K24\nC;X12;K3\nC;X13;K1\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
-    "C;X1;Y6;K\"AImt\"\nC;X2;K\"AHmt\"\nC;X3;K1\nC;X4;K\"ground,structure,vuln,invu,player,neutral,ally\"\nC;X5;K0\nC;X6;K0\nC;X7;K90\nC;X8;K0\nC;X9;K50\nC;X10;K99999\nC;X11;K1\nC;X12;K3\nC;X13;K1\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
-    "C;X1;Y7;K\"A0mt\"\nC;X2;K\"AHmt\"\nC;X3;K1\nC;X4;K\"air,vuln,invu,player\"\nC;X5;K0\nC;X6;K0\nC;X7;K0\nC;X8;K0\nC;X9;K50\nC;X10;K99999\nC;X11;K1\nC;X12;K3\nC;X13;K1\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
+    "C;X1;Y6;K\"AImt\"\nC;X2;K\"AHmt\"\nC;X3;K1\nC;X4;K\"ground,structure,vuln,invu,player,neutral,ally\"\nC;X5;K0\nC;X6;K0\nC;X7;K90\nC;X8;K0\nC;X9;K50\nC;X10;K99999\nC;X11;K1\nC;X12;K3\nC;X13;K1\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\nC;X17;K1\n"
+    "C;X1;Y7;K\"A0mt\"\nC;X2;K\"AHmt\"\nC;X3;K1\nC;X4;K\"air,vuln,invu,player\"\nC;X5;K0\nC;X6;K0\nC;X7;K0\nC;X8;K0\nC;X9;K50\nC;X10;K99999\nC;X11;K1\nC;X12;K3\nC;X13;K1\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\nC;X17;K1\n"
     "C;X1;Y8;K\"ANpr\"\nC;X2;K\"ANpr\"\nC;X3;K1\nC;X4;K\"ground,air,vuln,invu,player,neutral\"\nC;X5;K0\nC;X6;K0\nC;X7;K30\nC;X8;K0\nC;X9;K0\nC;X10;K700\nC;X11;K15\nC;X12;K0\nC;X13;K0\nC;X14;K0\nC;X15;K0\nC;X16;K\"\"\n"
     "C;X1;Y9;K\"ANsa\"\nC;X2;K\"ANsa\"\nC;X3;K1\nC;X4;K\"ground,air,vuln,invu,player,neutral\"\nC;X5;K0\nC;X6;K0\nC;X7;K45\nC;X8;K0\nC;X9;K0\nC;X10;K700\nC;X11;K15\nC;X12;K1\nC;X13;K0\nC;X14;K0\nC;X15;K0\nC;X16;K\"BNsa\"\n"
     "C;X1;Y10;K\"A0sa\"\nC;X2;K\"ANsa\"\nC;X3;K1\nC;X4;K\"ground,air,vuln,invu,player,neutral\"\nC;X5;K0\nC;X6;K0\nC;X7;K45\nC;X8;K0\nC;X9;K0\nC;X10;K700\nC;X11;K15\nC;X12;K1\nC;X13;K0\nC;X14;K0\nC;X15;K0\nC;X16;K\"BNsa\"\n"
@@ -313,6 +313,10 @@ TEST(wc3_teleport_targeting, ahmt_and_aimt_point_snap_self_snap_air_reject_and_c
     G_RunEntities();
     T_ASSERT(Vector2_distance(&pal->s.origin2, &ally->s.origin2) < 200.0f);
     T_EQ(G_ItemCharges(staff), 1u);
+
+    /* #3063: the staff on its own user goes nowhere, where the Archmage's spell on himself snaps to the unit nearby. */
+    level.time = 240000;
+    T_ASSERT(!G_OrderUseItem(pal, staff, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = pal)));
 
     /* Custom AImt with air targs still rejects flying targets (retail 1.29.2). */
     edict_t *air_staff = tp_give(pal, MAKEFOURCC('I','0','m','t'));

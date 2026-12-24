@@ -7,6 +7,9 @@
   stock `Asal` cannot Pillage before the owning player completes this tech.
   Existing and later units consult player research state when their attacks land;
   disabling/removing the researched tech stops subsequent Pillage rewards.
+- The button of a Grunt, Raider or Peon is dark before the research and names it on
+  hover, as other passives' buttons do (`input-held-cards.j`, #3368). Ours left it out
+  until the research was done.
 - Runtime additions and custom aliases with `code=Asal` use the existing owned
   ability resolver. Authored data selects **DataA/Sal1** (total fraction of
   construction costs available from full eligible HP damage) and **DataB/Sal2**

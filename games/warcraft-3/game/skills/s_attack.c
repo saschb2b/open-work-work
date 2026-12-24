@@ -699,7 +699,7 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     }
 }
 
-static bool attack_is_computers(edict_t const *unit) {
+bool S_UnitIsComputers(edict_t const *unit) {
     gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
     /* MAP_CONTROL_COMPUTER */
     return client && client->ps.number == unit->s.player && client->jass.controller == 1;
@@ -712,7 +712,7 @@ static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target
         attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
         !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
         G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
-    return attack_is_computers(attacker) && !G_BotGuardRemoved(attacker);
+    return S_UnitIsComputers(attacker) && !G_BotGuardRemoved(attacker);
 }
 
 static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
@@ -1651,7 +1651,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
                                            .atk = 0 /* ATTACK_TYPE_NORMAL */, .dtype = 14 /* DAMAGE_TYPE_MAGIC */ };
             T_DamageTyped(target, attacker, G_ScriptDamageAmount(target, &bonus), false, bonus.atk, bonus.dtype, 0);
             if (!target->inuse || M_IsDead(target) || !attacker->inuse) return;
-            S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
+            S_SpellApplyStun(target, attacker, 0, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, non_struct_enemy ? &MAKE(abilityCall_t, .entity = target) : NULL);
@@ -2746,7 +2746,7 @@ static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAtt
  * camp's creep takes its next target by its own rule (creep_guard_retarget). */
 void S_AttackNetEnds(edict_t *unit) {
     if ((unit->currentmove != &attack_move_walk && unit->currentmove != &attack_move_react) || !unit->goalentity ||
-        unit->orders->creep_guard_enabled || attack_is_computers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;
+        unit->orders->creep_guard_enabled || S_UnitIsComputers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;
     attack_finish_after_combat(unit, unit->goalentity, "netted");
 }
 

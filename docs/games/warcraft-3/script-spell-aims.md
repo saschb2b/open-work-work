@@ -34,7 +34,7 @@ for each unit.
 | Dark Ritual (`AUdr`) | Only an own unit classified undead |
 | Devour | Level 5 (`DataA`) is the limit for creeps, naga and demons of every owner, not for a unit of the four playable races. Takes Neutral Passive. Needs the cargo hold `Advc` |
 | Doom | An own and a neutral unit too |
-| The creeps' Lightning Shield | Not the caster itself; the Wand of Lightning Shield (`AIls`) does take its Hero |
+| The creeps' Lightning Shield | Not the caster itself, nor [the wand's user](stock-item-spells.md#uses-taken-and-refused) |
 | Frenzy, Replenish Life and Mana (`Arpb`) | No target: they work on the caster, or around it |
 | The Acolyte's Sacrifice (`Alam`), Spirit of Vengeance (`Avng`) | No script order at all, as [Raise Dead](raise-dead.md#script-orders) |
 | Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile. A cone like Breath of Fire's: `DataA1` at once, `DataE1` each second from its buff, own units spared; at a unit it breathes at the unit's place ([#3095](https://github.com/saschb2b/open-work-work/issues/3095), `s_breath_of_frost.c`) |

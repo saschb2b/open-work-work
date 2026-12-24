@@ -732,22 +732,24 @@ uint32_t GetUnitLevel(jass_t *j) {
         return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
     return jass_pushinteger(j, G_UnitLevel(whichUnit));
 }
-#define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
 /* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
  * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
  * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause.
  * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
- * (held-orders.j, buff-events.j). It read its old order or 0. */
+ * (held-orders.j, buff-events.j). It read its old order or 0.
+ * Fix (#3368): the events that the unpause raises, "undefend" and the order that goes on, read their own order
+ * (stun-events.j). They read 851973 here, as they come in the same frame. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
+    jassContext_t const *event = jass_getcontext(j);
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
     bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed || stunned))
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
+    if (freed) return jass_pushinteger(j, event->unit == whichUnit && G_IsOrderEvent(event->eventType) ? event->eventValue : ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
-    jassContext_t const *event = jass_getcontext(j);
     uint32_t const current = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
     uint32_t const order = current ? current : G_EndedOrderInItsEvent(whichUnit);
     bool const issuing = event->unit == whichUnit && (event->eventType == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER ||
@@ -993,7 +995,8 @@ uint32_t PauseUnit(jass_t *j) {
      * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
      * pause took the off order's place at the unpause (#3218, held-orders.j case 0). */
     if (flag) G_PublishPointOrderEvents(whichUnit, ORDER_ID_PAUSED, &(vec2_t){ 0.0f, 0.0f });
-    if (flag || !G_GetHeldOrder(whichUnit)) G_PublishLeaveOrders(whichUnit);
+    heldOrder_t const *held = G_GetHeldOrder(whichUnit);
+    if (flag || !held || held->own) G_PublishLeaveOrders(whichUnit);
     if (flag) return G_RunEventsNow(), 0;
     G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
     S_RelightFire(whichUnit); /* a permanent Immolation that a script had put out (#3216, fire-return.j) */
@@ -1116,8 +1119,8 @@ uint32_t UnitItemInSlot(jass_t *j) {
     return jass_pushlighthandle(j, item, "item");
 }
 /* The three use natives order the unit to use an item it carries as a click on that item's slot does
- * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
- * stubs that returned false, so Monolith's computer ally never used its shard. */
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken. Fix (#3064):
+ * its event ran after the call when the Hero had to turn or walk first; 1.29.2 runs it inside (item-aims.j). */
 uint32_t UnitUseItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     return api_item_done(j, G_ScriptUseItem(whichUnit, whichItem));
@@ -1129,12 +1132,12 @@ uint32_t UnitUseItemPoint(jass_t *j) {
      * a Flare Gun at a point off the map and a potion did not (#1525, tools/parity/probes/unit-use-item-more.j). This
      * answered whether the use was taken. */
     G_OrderUseItem(whichUnit, whichItem, &aim);
-    return jass_pushboolean(j, false);
+    return api_item_done(j, false);
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     edict_t *target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
+    return api_item_done(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

@@ -150,7 +150,7 @@ static void dcl_state(edict_t *unit, dclState_t state) {
     } else if (state == DCL_HEXED) G_AddPolymorph(unit)->form_type = unit->class_id;
     else if (state == DCL_INVISIBLE) unit->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
     else if (state == DCL_ILLUSION) unit->aiflags |= AI_ILLUSION;
-    else if (state == DCL_STUNNED) T_NOT_NULL(S_SpellApplyStun(unit, 60));
+    else if (state == DCL_STUNNED) T_NOT_NULL(S_SpellApplyStun(unit, NULL, 0, 60));
 }
 
 /* The models of a Disease Cloud on `unit`, and the last one's. */
