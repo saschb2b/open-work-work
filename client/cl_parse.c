@@ -1446,6 +1446,11 @@ static void CL_ParseMusic(sizeBuf_t *msg) {
     }
 }
 
+static void CL_ParseSoundBusGain(sizeBuf_t *msg) {
+    int const bus = MSG_ReadByte(msg), gain = MSG_ReadByte(msg);
+    if (bus >= 0 && bus < S_GAIN_COUNT && gain >= 0) CL_SetSoundBusGain(bus, gain);
+}
+
 static void CL_ParseUIWindow(sizeBuf_t *msg) {
     char window_id[64];
     MSG_ReadStringN(msg, window_id, sizeof(window_id));
@@ -1503,12 +1508,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_sound_control:
                 CL_ParseSoundControl(msg);
                 break;
-            case svc_sound_bus_gain: {
-                int const bus = MSG_ReadByte(msg);
-                int const gain = MSG_ReadByte(msg);
-                if (bus >= 0 && bus < S_GAIN_COUNT && gain >= 0) CL_SetSoundBusGain(bus, gain);
+            case svc_sound_bus_gain:
+                CL_ParseSoundBusGain(msg);
                 break;
-            }
             case svc_music:
                 CL_ParseMusic(msg);
                 break;
@@ -1578,7 +1580,6 @@ done:
     CL_RecordMessageEnd();
     SCR_RefreshLayoutHover();
     cl_frame_discard = false; /* a discarded frame never reaches into the next message */
-    return;
 }
 
 #if defined(BZ_TESTS) && defined(BZ_CLIENT_WORLD)
