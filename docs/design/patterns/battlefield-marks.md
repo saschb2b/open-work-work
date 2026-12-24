@@ -7,7 +7,7 @@ applies_to: [game]
 symbols:
   games/warcraft-3/game/hud/hud_mine_workers.c: [MINE_LABEL_HEIGHT]
   games/warcraft-3/game/hud/hud_deny_text.c: [G_DenyEvent]
-  games/warcraft-3/game/hud/hud_game_timer.c: [UI_HudBlocked]
+  games/warcraft-3/game/hud/hud_game_timer.c: [UI_HudBlocked, UI_UpkeepNoticeBottom]
   client/cl_peers.c: [CL_ReportPointer]
   client/tr_marks.h: [renderMark_t]
 examples: [battlefield-marks.example.html]
@@ -40,7 +40,8 @@ that, so it has to tell something the player would otherwise look for.
 3. **Quiet.** Nothing blinks and nothing sounds. What rests fades by itself: an ally's pointer after four seconds, a
    word after one and a half.
 4. **Under the HUD.** Buttons, menus and dialogs cover every mark.
-5. **One thing at one place.** A mark gives way to what is retail's, such as a health bar or a hero's level.
+5. **One thing at one place.** A mark gives way to what is retail's, such as a health bar or a hero's level. The game
+   timer goes down a line while a new upkeep tier is named under the clock.
 6. **It can be turned off,** with a setting on Interface, or on Multiplayer if it is about other players.
 
 ## Do
