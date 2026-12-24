@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open Work Work · An open-source Warcraft III engine</title>
-  <meta name="description" content="Open-source reimplementation of the Warcraft III engine in C for Windows, Linux, Steam Deck, and macOS. Built for offline play, cross-OS LAN parties, 2,000-unit performance, and AI-collaborative mapmaking.">
+  <meta name="description" content="Open-source reimplementation of the Warcraft III engine in C for Windows, Linux, Steam Deck, and macOS. Built for offline play, computer opponents up to a level above Insane, cross-OS LAN parties, 2,000-unit performance, and AI-collaborative mapmaking.">
   <link rel="canonical" href="https://saschb2b.github.io/open-work-work/">
   <meta property="og:site_name" content="Open Work Work">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://saschb2b.github.io/open-work-work/">
   <meta property="og:title" content="Open Work Work · Classic Warcraft III, Rebuilt for Modern Machines">
-  <meta property="og:description" content="Play Warcraft III offline, host cross-platform LAN parties and build maps with an AI assistant. Bring your own 1.29.2 Legacy game files.">
+  <meta property="og:description" content="Play Warcraft III offline, face a computer a level above Insane, host cross-platform LAN parties and build maps with an AI assistant. Bring your own 1.29.2 Legacy game files.">
   <meta property="og:image" content="https://saschb2b.github.io/open-work-work/images/launcher-tft.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0b0d11">
@@ -39,7 +39,7 @@
       "price": "0",
       "priceCurrency": "USD"
     },
-    "description": "Open-source reimplementation of the Warcraft III engine in C for offline play, cross-OS LAN parties, extreme performance, and AI-collaborative map editing."
+    "description": "Open-source reimplementation of the Warcraft III engine in C for offline play, computer opponents up to a level above Insane, cross-OS LAN parties, extreme performance, and AI-collaborative map editing."
   }
   </script>
   <script defer async src="https://umami.saschb2b.com/script.js" data-website-id="36f41165-fdc5-492d-8d50-a4403efc5134"
@@ -60,6 +60,7 @@
         <summary>Explore</summary>
         <div>
           <a href="#features">Features</a>
+          <a href="#opponents">Computer opponents</a>
           <a href="#performance">Performance</a>
           <a href="#compare">Compare</a>
           <a href="#gallery">Gallery</a>
@@ -101,7 +102,7 @@
         <div class="hero-kicker">Open-source Warcraft III engine</div>
         <h1>Open Work Work</h1>
         <p class="hero-lead">
-          Play Warcraft III offline, share a campaign with a friend over LAN,
+          Play Warcraft III offline, take on a computer above Insane, share a campaign with a friend over LAN,
           or build your next map in the included editor.
         </p>
 
@@ -131,6 +132,10 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 7v9q-1 8-12 14Q5 24 4 16V7Z"/><path d="m10 15 4 4 8-8"/></svg>
         <span>Offline play<small>No account required</small></span>
       </button>
+      <button type="button" class="stage-tab" role="tab" id="tab-levels" aria-controls="levels" aria-selected="false">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M27 4 12 19M27 4l-1 6-11 11M27 4l-6 1-10 10M8 17l7 7M10 21l-6 6"/><path d="m5 4 7 7M5 4l1 6 4 4M5 4l6 1 3 3M24 17l-5 5M22 21l6 6"/></svg>
+        <span>Computer opponents<small>A level above Insane</small></span>
+      </button>
       <button type="button" class="stage-tab" role="tab" id="tab-lan" aria-controls="lan" aria-selected="false">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="10" y="3" width="12" height="9" rx="1"/><path d="M16 12v5M7 21v-4h18v4"/><rect x="2" y="21" width="10" height="8" rx="1"/><rect x="20" y="21" width="10" height="8" rx="1"/></svg>
         <span>LAN parties<small>Cross-platform lobbies</small></span>
@@ -157,6 +162,17 @@
           <img src="images/launcher-tft.jpg" data-tft-src="images/launcher-tft.jpg" data-roc-src="images/launcher-roc.jpg"
             data-tft-alt="The Frozen Throne launcher" data-roc-alt="Reign of Chaos launcher" alt="The Frozen Throne launcher">
         </a>
+      </article>
+      <article class="stage-panel" id="levels" role="tabpanel" aria-labelledby="tab-levels" hidden>
+        <div>
+          <div class="section-kicker">Skirmish</div>
+          <h2 class="section-title">Pick your opponent</h2>
+          <p>Give every computer slot in the lobby its own level, race and team. Two are new: Computer (Hard) below Insane
+            and Computer (Master) above it.</p>
+          <p>Easy, Normal and Insane still play Blizzard’s own scripts.</p>
+          <a href="#opponents">See how the computers fight →</a>
+        </div>
+        <a href="images/computers-lobby.jpg" data-lightbox><img src="images/computers-lobby.jpg" width="1280" height="720" loading="lazy" alt="The list of a computer slot in the lobby with Computer (Hard) above and Computer (Master) below Computer (Insane)"></a>
       </article>
       <article class="stage-panel" id="lan" role="tabpanel" aria-labelledby="tab-lan" hidden>
         <div>
@@ -186,6 +202,127 @@
         </div>
         <a href="images/editor-agent.jpg" data-lightbox><img src="images/editor-agent.jpg" width="1920" height="1080" loading="lazy" alt="Five units highlighted for review in the Agent panel on Echo Isles"></a>
       </article>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- COMPUTER OPPONENTS: docs/website.md says where every number and picture comes from. The squares are drawn from
+       won and of, so change those with the number beside them. -->
+  <section class="section" id="opponents">
+    <div class="wrap">
+      <div class="opponents-head">
+        <div class="section-head">
+          <div class="section-kicker">Computer opponents</div>
+          <h2 class="section-title">A level above Insane</h2>
+          <p class="section-lead">Computer (Master) is for players who beat Insane. It plays all four races with a script
+            of our own. Choose it for any computer slot in the lobby.</p>
+        </div>
+        <p class="score">
+          <strong>16 of 16</strong>
+          <span class="games" style="--won: 16; --of: 16" aria-hidden="true"></span>
+          test games won one on one against Insane. Every race played every race, on four maps.
+        </p>
+      </div>
+
+      <div class="glass-card battle">
+        <a href="images/computers-attack.jpg" data-lightbox>
+          <img src="images/computers-attack.jpg" width="1920" height="800"
+            alt="Three Heroes, Knights and Gryphon Riders in red fight an Orc army in blue in the rain">
+        </a>
+        <ol class="levels" aria-label="Computer levels, the easiest first">
+          <li><h3>Easy</h3><p>Blizzard’s script</p><p>No income bonus</p></li>
+          <li><h3>Normal</h3><p>Blizzard’s script</p><p>No income bonus</p></li>
+          <li><h3>Hard <span class="tag-badge">New</span></h3><p>Our script</p><p>No income bonus</p></li>
+          <li><h3>Insane</h3><p>Blizzard’s script</p><p>Double gold and lumber</p></li>
+          <li><h3>Master <span class="tag-badge">New</span></h3><p>Our script</p><p>Double gold and lumber</p></li>
+        </ol>
+        <p class="levels-note">
+          Hard plays Master’s script without the double income and won 13 of 16 test games against Normal.
+          All levels know where your army and bases are without scouting, as in the original game.
+        </p>
+      </div>
+
+      <div class="section-head">
+        <h3 class="opponents-title">What you will notice in a game</h3>
+        <p>Every level moves, fights and expands this way. The pictures and times are from one test game, Master as Human
+          in red against Insane as Orc in blue.</p>
+      </div>
+      <ol class="moments">
+        <li class="glass-card">
+          <a href="images/computers-creeps.jpg" data-lightbox><img src="images/computers-creeps.jpg" width="1280" height="800" loading="lazy" alt="An Archmage, his Water Elemental and Footmen fight a Sasquatch and Forest Trolls"></a>
+          <div>
+            <time datetime="PT3M">3:00</time>
+            <h4>It creeps and expands</h4>
+            <p>The army clears creep camps it can walk to. For its next base it takes the nearest gold mine it can walk to,
+              and the ones you hold come last.</p>
+          </div>
+        </li>
+        <li class="glass-card">
+          <a href="images/computers-march.jpg" data-lightbox><img src="images/computers-march.jpg" width="1280" height="800" loading="lazy" alt="Footmen lead, an Archmage and a Mountain King walk in the middle and Riflemen follow"></a>
+          <div>
+            <time datetime="PT9M5S">9:05</time>
+            <h4>It arrives as one army</h4>
+            <p>When a unit falls behind, the others wait for it. Then the whole group attacks together, in formation.</p>
+          </div>
+        </li>
+        <li class="glass-card">
+          <a href="images/computers-retreat.jpg" data-lightbox><img src="images/computers-retreat.jpg" width="1280" height="800" loading="lazy" alt="An Archmage, a Mountain King and a Footman run along a river on their way home"></a>
+          <div>
+            <time datetime="PT10M36S">10:36</time>
+            <h4>It retreats and comes back</h4>
+            <p>It weighs the levels and the life of both sides before it runs. The army gathers at home and attacks again.
+              Chase it there and it turns on you.</p>
+          </div>
+        </li>
+        <li class="glass-card">
+          <a href="images/computers-end.jpg" data-lightbox><img src="images/computers-end.jpg" width="1280" height="800" loading="lazy" alt="Knights, Riflemen and Gryphon Riders burn down an Orc base whose main hall is already rubble"></a>
+          <div>
+            <time datetime="PT17M44S">17:44</time>
+            <h4>It plays to the end</h4>
+            <p>With your town hall gone, the army goes for whatever you have left, the nearest first. In this game the last
+              building fell at 21:58.</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="glass-card series">
+        <div>
+          <h3 class="opponents-title">Games now end with a winner</h3>
+          <p>Insane played Easy of the same race on Echo Isles, eight games per race, stopped after 45 minutes. Before
+            their armies stayed together, 27 of the 32 games had no winner. Now it is one.</p>
+          <p>Both columns are Open Work Work. How many of these games the original finishes has not been measured.</p>
+          <a href="docs/games/warcraft-3/match-runner/">How we run test games →</a>
+        </div>
+        <table>
+          <caption>Games won by Insane. Each square is one game.</caption>
+          <thead>
+            <tr><th scope="col">Race</th><th scope="col">Before</th><th scope="col">Now</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Human</th>
+              <td><span class="games" style="--won: 1; --of: 8" aria-hidden="true"></span> 1 of 8</td>
+              <td><span class="games" style="--won: 8; --of: 8" aria-hidden="true"></span> 8 of 8</td>
+            </tr>
+            <tr>
+              <th scope="row">Orc</th>
+              <td><span class="games" style="--won: 0; --of: 8" aria-hidden="true"></span> 0 of 8</td>
+              <td><span class="games" style="--won: 8; --of: 8" aria-hidden="true"></span> 8 of 8</td>
+            </tr>
+            <tr>
+              <th scope="row">Undead</th>
+              <td><span class="games" style="--won: 2; --of: 8" aria-hidden="true"></span> 2 of 8</td>
+              <td><span class="games" style="--won: 8; --of: 8" aria-hidden="true"></span> 8 of 8</td>
+            </tr>
+            <tr>
+              <th scope="row">Night Elf</th>
+              <td><span class="games" style="--won: 1; --of: 8" aria-hidden="true"></span> 1 of 8</td>
+              <td><span class="games" style="--won: 7; --of: 8" aria-hidden="true"></span> 7 of 8</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -285,6 +422,7 @@
             <tbody>
               <tr><td>Platform</td><td class="col-oww">Windows, Linux, Steam Deck and Apple Silicon Macs</td><td class="col-legacy">Windows and older Macs</td></tr>
               <tr><td>Offline play</td><td class="col-oww">No login. The launcher finds your Legacy files.</td><td class="col-legacy">Offline single player and LAN</td></tr>
+              <tr><td>Computer opponents</td><td class="col-oww">Easy, Normal and Insane with Blizzard’s scripts, Hard and Master with our own</td><td class="col-legacy">Easy, Normal and Insane</td></tr>
               <tr><td>LAN parties</td><td class="col-oww">Up to 24 players, automatic map transfers and a ten-minute guest rejoin window</td><td class="col-legacy">Up to 24 players. A dropped guest loses their seat.</td></tr>
               <tr><td>Large battles</td><td class="col-oww">Instanced rendering and a separate simulation thread</td><td class="col-legacy">Original 1.29.2 renderer and simulation</td></tr>
               <tr><td>Custom maps</td><td class="col-oww">Also runs older scripts such as DotA 6.61c and many maps saved in newer editors</td><td class="col-legacy">1.29.2 formats and script rules</td></tr>

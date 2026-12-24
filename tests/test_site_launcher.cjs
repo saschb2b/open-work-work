@@ -9,7 +9,7 @@ for (const page of ['index.html', 'download/index.html', 'editor/index.html', 'p
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)[1];
     assert.doesNotMatch(header, /data-set-edition/);
     const sections = header.match(/<summary>Explore<\/summary>([\s\S]*?)<\/details>/)[1];
-    for (const id of ['features', 'performance', 'compare', 'gallery']) {
+    for (const id of ['features', 'opponents', 'performance', 'compare', 'gallery']) {
       assert.ok(sections.includes('#' + id));
     }
     for (const folder of ['editor', 'design']) {

@@ -42,7 +42,8 @@ other, because an SVG shape whose fill names no value is black.
 On the download page, `download.js` copies the selected platform into `#best`. When that panel is visible,
 the platform list uses secondary buttons. Check both the recommended and unrecognized platform layouts.
 On the homepage, inspect the performance cards at four, two and one column. Keep padding on every side
-and room between the number, label and supporting text.
+and room between the number, label and supporting text. The five feature tabs stand in one row, three above two
+up to 960 pixels and one above two pairs up to 640. Without the script the bar is gone and all five panels show.
 
 The homepage pairs the direct download with the README's
 [dark RecompLauncher badge](https://recomplauncher.com/assets/press/launcher/badge-dark.svg).
@@ -96,6 +97,61 @@ Set the editor scale explicitly so the capturing desktop's scale doesn't crowd o
 Keep the whole JPEG including the status bar. The PR media tool reduces images to 1280 pixels wide,
 so copy product images directly from the capture. Both pages use `lightbox.css` and `site.js`.
 Check Open original, Escape and focus return on desktop and phone.
+
+## The computer opponents section
+
+The homepage's `#opponents`, the feature tab Computer opponents and the row of that name in the comparison say how the
+computers play. Each claim has a source. When a source changes, change the page with it.
+
+| On the page | Source |
+| --- | --- |
+| 16 of 16, and Hard's 13 of 16 | [Measured](games/warcraft-3/master-computer.md#measured): one game for each pairing of two races, on Echo Isles, Terenas Stand, Twisted Meadows and Lost Temple. A change to the script or to how every computer's army fights needs the series again. |
+| Before and Now per race | [First series](games/warcraft-3/match-runner.md#first-series): "once the captain fights as one" is Before, "once its group stays together" is Now. They count the games our computers finish. How many the original finishes is not measured, and the page says so. |
+| Double gold and lumber | [What Upkeep takes](games/warcraft-3/food-and-upkeep.md#what-upkeep-takes) |
+| The four cards | [Creep camps](games/warcraft-3/player-ai-creep-camps.md#the-rules), [gold mines](games/warcraft-3/player-ai-expansion.md#which-mine-it-takes), [the group](games/warcraft-3/player-ai-captain-group.md#the-rules), [the end of a fight](games/warcraft-3/player-ai-captain-fight.md#how-it-ends) and [an enemy without a town hall](games/warcraft-3/player-ai-enemy-targets.md#the-rules) |
+| Without scouting | [What a computer is told of its enemies](games/warcraft-3/player-ai-enemy-targets.md). Its army still fights only what it sees. |
+
+Say nothing about AMAI without a measured series against it. The squares are drawn from `--won` and `--of` in the
+markup, and `tests/test_site.py` compares them with the number beside them.
+
+The pictures are in `docs/images/computers/`. `lobby.jpg` is a piece of 1280 × 720 pixels from the lobby at 2560 × 1440,
+not scaled. The other five show one game on Terenas Stand, Master as Human in red against Insane as Orc in blue, on
+1bf8e5b49 with Master's branch merged in. The cards name the game time. The wide picture is from 15:28, and this goes
+back to it:
+
+```sh
+python3 tools/oww.py shot menu --home build/opponents/home --size 2560x1440 --do-file build/opponents/moment.txt -- \
+  +set sv_cheats 1 +set wc3_seed 41 +set wc3_test_fixedseed 0
+```
+
+```text
+# build/opponents/moment.txt, with the full path of lobby.cfg
+wait 1; mark; cmd exec /.../build/opponents/lobby.cfg; waitlog 120 first snapshot; wait 2f
+cmd jass Pic_Hide; move 1280 1428
+cmd set com_maxfps 1000; cmd set com_fast_forward 1; wait 9267f
+cmd set com_fast_forward 0; cmd set com_maxfps 60
+cmd jass Pic_View; cmd camera move -2690 -1160; wait 0.4; cmd status; shot attack
+
+# build/opponents/lobby.cfg
+lobby_start_local "Maps/pic-(2)TerenasStand.w3x"
+lobby_config 2 3 "Match"
+lobby_options 0x678
+lobby_slot 0 1 0 2 1 0 0 3 100 Computer (Master)
+lobby_slot 1 1 1 2 2 1 1 2 100 Computer (Insane)
+lobby_slot 2 1 2 1 1 255 2 1 100 Observer
+map "Maps/pic-(2)TerenasStand.w3x"
+```
+
+The map in `build/opponents/home/warcraft-3/Maps/` is a copy with two more functions, which `prepare` in
+`tools/oww_parity.py` adds with `melee=True`. `Pic_Hide` calls `ShowInterface(false, 0)`. `Pic_View` sets the camera's
+target distance to 1150, its angle of attack to 320 and its field of view to 70. Without the interface the world fills
+the rows 62 to 1107 of the frame, and the pointer rests in the black below. `cmd status; cmd units` writes the time and
+every unit to the log, which is how to find a fight. Two runs to the same moment show the same fight, with some units a
+step further on, so take several shots in a row and pick one.
+
+A seed plays the same game only on the same build. After a change to the game or to a script, look for new moments and
+write their times on the cards. Night is too dark for the page. It is day until 3:20, from 7:20 to 11:20 and from 15:20
+to 19:20.
 
 ## Animated homepage backgrounds
 
