@@ -525,7 +525,9 @@ void G_BotGatherHome(bot_t *bot) {
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit) || unit->s.player != bot - level.bots) continue;
         botCaptain_t *leader = G_BotCaptainOf(unit);
         bool const led = leader == captain;
-        if (leader && it->state == BOT_HOMING_STEP) G_BotStepEnded(leader, it);
+        /* A step without an attacker to answer is one that a captain's unit took. A wood pass had a Ghoul leave the army at home
+         * in the middle of it, and G_BotHomeFight then looked for that attacker: the game crashed. */
+        if (it->state == BOT_HOMING_STEP && (leader || !it->foe)) G_BotStepEnded(leader, it);
         else if (led) G_BotArmyArrive(captain, it);
         else if (it->state == BOT_HOMING_FIGHT || it->state == BOT_HOMING_STEP) G_BotHomeFight(it, captain);
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);

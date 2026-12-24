@@ -143,6 +143,8 @@ Tests: `t_home_army.c`, `t_home_army_gather.c`, `t_home_army_alarm.c`, `t_home_a
 - 1.29.2's captain is a mover with a size of its own, and its units hold it up on the way and at the enemy as well: it came
   1.7 s after a straight walk in scene 7 of `ai-home-army.j`. Ours only sets out late, and all of them get the `attack` about
   a second earlier.
+- While its town has an attacker, `HarvestWood` at town 0 sends every Ghoul without a captain to the one at home and none to
+  the trees (0xabf1f0, 0xabf606). Ours leaves an undead's Ghouls at the trees while the town burns.
 - It orders its group newest first. Ours goes by the places in the formation.
 - The last unit to come home gives 851974 twice at the first gathering of most scenes, once later. Ours gives it once.
 - A main hall of the computer's that comes into the captain's sight, half as far as its group may spread, while it is over

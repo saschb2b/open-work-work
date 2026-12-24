@@ -153,6 +153,7 @@ uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
 #define PATH_ACCEL_MAX_EXPANSIONS 4096 // nodes/request; bounds immediate point-route work before shared-field fallback. Was 2048: a route round a band 2560 wide ran out, so 100 walkers to points of their own waited for one flow field each, the last at 5.0 s (1.29.2: 0.76 s, path-cost.j, #1455). 3072 still left some waiting; at 6144 the #1119 dead-end search (t_move_partial_turn.c) no longer runs out
 #define PATH_ACCEL_MAX_DISTANCE 48 // cells per axis beyond which only a scheduled static detour can run
+#define FLOW_FAINT 0.001f // length; a mover waits on a direction up to this, so get_flow_direction never leaves it with one
 
 static uint8_t normalize_blocked_flags(uint8_t blocked_flags) {
     return blocked_flags ? blocked_flags : CM_PATHING_UNWALKABLE;
@@ -2057,7 +2058,10 @@ vec2_t get_flow_direction(uint32_t heatmapindex, float fnx, float fny) {
     d = compute_flow_at(active_heatmap->prices, cx,  cy1, active_heatmap->radius_cells, active_heatmap->blocked_flags);
     ab = Vector2_lerp(&a, &b, tx);
     cd = Vector2_lerp(&d, &c, tx);
-    return Vector2_lerp(&ab, &cd, ty);
+    vec2_t const way = Vector2_lerp(&ab, &cd, ty);
+    /* Fix (#3391): a cell too narrow for the mover has no flow. A hair before one the mover's own cell counted for next to
+     * nothing, the mover took that for no direction and stood there for good (t_flow_cell_edge.c). */
+    return Vector2_len(&way) > FLOW_FAINT ? way : a;
 }
 
 static point2_t LocationToPathMap(vec2_t const *location) {
