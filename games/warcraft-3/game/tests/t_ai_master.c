@@ -3,6 +3,7 @@
  * the other scripts see of them, and Open Work Work's own script at play (docs/games/warcraft-3/master-computer.md). */
 #include "t_captain_fixture.h"
 #include "ai/bot_master.h"
+#include "ai/bot_release.h"
 #include "common/mpq.h"
 #include "core/map_control.h"
 #include "games/warcraft-3/common/difficulty.h"
