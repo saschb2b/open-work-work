@@ -144,11 +144,13 @@ void earthquake_think(edict_t *ent) {
     float damage = S_SpellData(ent->class_id, level, 2);
     if (now >= ent->spawn_time) { S_SpellEndAreaPresentation(ent); S_SpellEndChannel(ent); return; }
     if (ent->freetime && now < ent->freetime) return;
+    /* Only who sees the spot: 1.29.2 leaves the ground under an enemy's quake in fog as it is (input-fog-quake.j). It
+     * shook there and gave the cast away (#2206). */
     G_SendTerrainDeformation(&(terrainDeform_t){ .type = TERRAIN_DEFORM_RANDOM,
         .random = { .origin = ent->s.origin2, .radius = radius,
                     .min_delta = EARTHQUAKE_DEFORM_MIN_DELTA, .max_delta = EARTHQUAKE_DEFORM_MAX_DELTA },
         .duration_ms = EARTHQUAKE_DEFORM_DURATION_MS,
-        .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS });
+        .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS }, MULTICAST_PVS);
     /* Fix (#1790): the patched side rule spares the caster's buildings only; the slow takes every ground unit the
      * mask allows. 1.29.2 put BOeq on the Far Seer and his own Footman as on the enemies; only enemies were slowed. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&

@@ -23,7 +23,7 @@ typedef struct {
     entityState_t ent[SRC_EDICTS], base[SRC_EDICTS];
     bool live[SRC_EDICTS];
     player_t ps;
-    uint32_t bad, frames, fog, consoles, panels;
+    uint32_t bad, frames, fog, consoles, panels, west, east;
     char print[64], late[64];   /* the last console line; the configstring registered mid-game */
 } srcWorld_t;
 
@@ -54,6 +54,7 @@ static void src_parse(srcWorld_t *w, uint8_t const *data, uint32_t size) {
         case svc_console_print:
             snprintf(w->print, sizeof(w->print), "%s", MSG_ReadString2(&msg));
             w->fog += !strncmp(w->print, "fog", 3);
+            w->west += !strcmp(w->print, "west"), w->east += !strcmp(w->print, "east");
             break;
         case svc_spawnbaseline:
             n = MSG_ReadEntityBits(&msg, &bits), MSG_ReadDeltaEntity(&msg, &w->base[n], n, bits);
@@ -94,6 +95,10 @@ static void src_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to
 static bool src_can_see(uint32_t player, edict_t const *ent) {
     return player >= MAX_PLAYERS || ((ent->s.number != 3 || player == 1) && (ent->s.number != 4 || player == 0));
 }
+/* The client sees the west, the computer the east; observers see both. */
+static bool src_can_see_point(uint32_t player, vec3_t const *point) {
+    return player >= MAX_PLAYERS || (player == 0) == (point->x < 0);
+}
 static void src_customize(uint32_t player, edict_t const *ent, entityState_t *state) {
     (void)player, (void)ent, (void)state;
 }
@@ -124,11 +129,19 @@ static void src_record_player(edict_t *ent, bool recorded) {
     PF_Unicast(ent);
 }
 
+/* Something at a spot that only who sees it is told of, as an Earthquake's pulse (#2206). */
+static void src_happen(cstring_t what, float x) {
+    MSG_WriteByte(&sv.multicast, svc_console_print);
+    MSG_WriteString(&sv.multicast, what);
+    SV_Multicast(&MAKE(vec3_t, x, 0, 0), MULTICAST_PVS);
+}
+
 /* Every frame the walker walks, the client is told the frame, and the computer's fog changes (when it is watched);
  * the game also refreshes a HUD panel of the computer's, as it does its selection panels. */
 static void src_run_frame(void) {
     char line[32];
     src_edicts[5].s.origin.x += SRC_WALK;
+    src_happen("west", -900), src_happen("east", 900);
     snprintf(line, sizeof(line), "frame %u", sv.framenum);
     src_print(&src_edicts[1], line);
     snprintf(line, sizeof(line), "fog %u", sv.framenum);
@@ -146,7 +159,8 @@ static void src_setup(void) {
     SZ_Init(&sv.multicast, sv.multicast_buf, sizeof(sv.multicast_buf));
     src_ge = (struct game_export){ .max_clients = 2, .max_edicts = SRC_EDICTS, .edict_size = sizeof(edict_t),
                                    .edicts = src_edicts, .num_edicts = 6, .RunFrame = src_run_frame,
-                                   .CanSeeEntity = src_can_see, .CustomizeEntity = src_customize,
+                                   .CanSeeEntity = src_can_see, .CanSeePoint = src_can_see_point,
+                                   .CustomizeEntity = src_customize,
                                    .WriteClientDatagram = src_datagram, .GetThemeValue = src_theme,
                                    .ClientEntity = src_client_entity, .RecordPlayer = src_record_player,
                                    .WritePlayerState = src_write_state };
@@ -227,11 +241,13 @@ TEST(server_replay_computer, a_computers_perspective_shows_what_it_saw_and_hides
     T_ASSERT(w.fog > 1);                   /* the whole plane and what changed since: what the game sent the computer */
     T_ASSERT(!strncmp(w.print, "fog", 3)); /* never the client's messages */
     T_STREQ(w.late, "units\\late.mdx");    /* a model registered after the computer began */
+    T_ASSERT(w.east > 1 && !w.west);       /* and what happened where it had sight, nowhere else */
 
     memset(&w, 0, sizeof(w));
     Replay_Seek(&rp, 0, REPLAY_VIEW_FOG, late, src_visit, &w);
     T_EQ(w.bad, 0u);
     T_ASSERT(w.live[4] && !w.live[3]); /* the client's perspective keeps its own fog */
+    T_ASSERT(w.west > 1 && !w.east);
     T_EQ(w.fog, 0u);
     T_EQ(w.consoles, 0u);
     T_EQ(w.panels, 0u);

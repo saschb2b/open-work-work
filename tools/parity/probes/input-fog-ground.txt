@@ -1,0 +1,14 @@
+# What a player sees of Blight and of a deformed ground in fog and on ground never seen.
+wait 2
+move 1000 40
+console s1; wait 2; shot 1-ground
+console s2; wait 1.5; shot 2-blight
+console s3; wait 1.5; shot 3-seen
+console s4; wait 1.5; shot 4-fog
+console s5; wait 1.5; shot 5-cleared
+console s6; wait 1.5; shot 6-seen
+console s7; wait 3; shot 7-crater
+console s8; wait 1.5; shot 8-seen
+console s9; wait 2; shot 9-quake-a; wait 1; shot 9-quake-b; wait 1; shot 9-quake-c
+console s10; wait 1; shot 10-seen-a; wait 1; shot 10-seen-b
+console s11; wait 2; shot 11-quake-a; wait 1; shot 11-quake-b; wait 1; shot 11-quake-c

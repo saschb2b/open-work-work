@@ -155,6 +155,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 aura target masks, when an aura starts and stops to help and who gets it, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
 | WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), the dirt it leaves, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
+| WC3 craters, ripples, waves and shaking ground: who sees a deformation in fog, what a script's stop ends, the renderer's registry | [docs/games/warcraft-3/terrain-deformation.md](games/warcraft-3/terrain-deformation.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
 | WC3 camera viewport/bounds, cinematic camera state, cinematic bars, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
@@ -190,7 +191,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
 | WC3 info panel's line under a unit's name: a creep's level, the class (Mechanical, Undead, Tauren, Giant), measured 1.29.2 | [docs/games/warcraft-3/unit-class-line.md](games/warcraft-3/unit-class-line.md) |
-| WC3 info panel of an ally's building (the ally's gold, lumber and food) and of another player's Hero (no experience bar), measured 1.29.2 | [docs/games/warcraft-3/ally-panel.md](games/warcraft-3/ally-panel.md) |
+| WC3 info panel of an ally's building (the ally's gold, lumber and food), of another player's Hero (no experience bar) and what an enemy's unit shows (ranks, buffs, items), measured 1.29.2 | [docs/games/warcraft-3/ally-panel.md](games/warcraft-3/ally-panel.md) |
 | WC3 info panel of a holder with units aboard (Burrow, Zeppelin, ship, Meat Wagon, Entangled Gold Mine), seats per unit (`cargoSize`), who sees the passengers, measured 1.29.2 | [docs/games/warcraft-3/hold-panel.md](games/warcraft-3/hold-panel.md) |
 | WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin, Transport Ship), a unit's own `smart` or `board` at one that then comes for it, `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
 | WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |

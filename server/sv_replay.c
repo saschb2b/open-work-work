@@ -180,17 +180,19 @@ static void SV_ReplayBeginComputers(void) {
 static void SV_ReplayKeepMessage(svReplayHud_t *hud, uint32_t player, uint8_t const *data, uint32_t size);
 
 /* What the server sends every client (multicasts, configstrings once all clients have them) or the entity of a
- * computer player (ent; NULL for every computer) is that computer's perspective's events. False when no recorded
- * computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). */
-bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size) {
+ * computer player (ent; NULL for every computer) is that computer's perspective's events. A multicast for who sees a
+ * spot (seen, else NULL) is the events of the computers that see it, as a client's (SV_Multicast). False when no
+ * recorded computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). */
+bool SV_ReplayComputerEvents(edict_t const *ent, sizeBuf_t const *msg, vec3_t const *seen) {
     bool taken = false;
     if (!sv_replay.active || !sv_replay.computers) return false;
     FOR_LOOP(p, sv_replay.rec.header.num_perspectives) {
         if (!sv_replay.persp[p].computer || (ent && sv_replay.persp[p].computer != ent)) continue;
         svReplayPerspective_t *persp = &sv_replay.persp[p];
-        SV_ReplayKeepMessage(&persp->computer_hud, persp->player, data, size);
+        if (seen && !ge->CanSeePoint(persp->player, seen)) continue;
+        SV_ReplayKeepMessage(&persp->computer_hud, persp->player, msg->data, msg->cursize);
         if (!taken) SV_ReplayTick();
-        Replay_Write(&sv_replay.rec.writer, REPLAY_REC_EVENTS, p, 0, data, size);
+        Replay_Write(&sv_replay.rec.writer, REPLAY_REC_EVENTS, p, 0, msg->data, msg->cursize);
         taken = true;
     }
     return taken;
@@ -205,7 +207,7 @@ void SV_ReplayConfigString(uint32_t index) {
     if (!sv_replay.active || !sv_replay.computers) return;
     SZ_Init(&msg, buf, sizeof(buf));
     SV_AppendConfigString(&msg, index);
-    SV_ReplayComputerEvents(NULL, msg.data, msg.cursize);
+    SV_ReplayComputerEvents(NULL, &msg, NULL);
 }
 
 /* The client state a unicast replaces until the next of its key: one HUD layer (svc_layout, one per unicast:

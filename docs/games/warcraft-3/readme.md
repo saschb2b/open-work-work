@@ -105,7 +105,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Game module layout](game-module-layout.md): the domain folders of `games/warcraft-3/game/` and where a source goes.
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
-- [Terrain Deformation](terrain-deformation.md)
+- [Terrain Deformation](terrain-deformation.md): craters, ripples and an Earthquake's ground, who sees them and what ends them
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
 - [The Label Over A Unit Under The Cursor](hover-label.md): who reads an owner, a name, a level or nothing.
 - [Harvest timing](harvest-timing.md)
@@ -137,7 +137,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
 - [Order of region events](region-event-order.md): which enter and leave filters and actions come first where regions overlap and when several units cross
 - [Keys of the main menu](menu-keys.md): letters, Tab, Enter and Escape on each page, and long texts in edit boxes
-- [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar
+- [An ally's building and another player's Hero in the panel](ally-panel.md): the ally's resources, no experience bar, what an enemy's unit shows
 - [The panel of a hold](hold-panel.md): passengers' seats, icons and life bars, measured in 1.29.2
 - [The level and class under a unit's name](unit-class-line.md): who shows `Level 3` or `Mechanical` in the info panel
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, and how one comes for a unit that is sent aboard, measured in 1.29.2

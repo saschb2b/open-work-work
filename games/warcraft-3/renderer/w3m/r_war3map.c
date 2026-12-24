@@ -36,7 +36,6 @@ static int w3_deform_x0, w3_deform_y0, w3_deform_x1, w3_deform_y1;
 static bool w3_deform_bounds_valid;
 bool w3_terrain_offsets_active;
 static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool;
-static void R_W3ResetTerrainDeformations(void);
 static void R_W3KeepAuthoredGround(war3map_t const *map);
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy);
 static vec3_t R_GetMapVertexPoint(war3map_t const *map, uint32_t x, uint32_t y);
@@ -246,30 +245,29 @@ void R_W3StopTerrainDeformation(uint32_t id, uint32_t fade_ms) {
     FOR_LOOP(i, WC3_TERRAIN_DEFORM_MAX) {
         wc3TerrainDeformation_t *deform = &w3_deformations[i];
         if (!deform->active || deform->params.id != id) continue;
+        /* A lasting crater is the ground from then on: neither stop of 1.29.2 takes one back (input-fog-quake.j). Both
+         * flattened it here. */
+        if (deform->params.flags & TERRAIN_DEFORM_PERMANENT) return;
         if (!fade_ms) {
             deform->active = false;
             R_W3MarkDeformationBounds(deform);
-            w3_terrain_rebuild_pending = true;
-        }
-        else {
+        } else {
+            uint32_t const elapsed = tr.viewDef.time - deform->start_time;
             deform->stopping = true;
             deform->stop_time = tr.viewDef.time;
             deform->stop_fade_ms = fade_ms;
-            if (deform->params.flags & TERRAIN_DEFORM_PERMANENT) deform->stop_base_fade = 1.0f;
-            else {
-                uint32_t elapsed = tr.viewDef.time - deform->start_time;
-                deform->stop_base_fade = deform->params.duration_ms
-                    ? sinf((float)M_PI * MIN(1.0f, (float)elapsed / deform->params.duration_ms)) : 0.0f;
-            }
-            w3_terrain_rebuild_pending = true;
+            deform->stop_base_fade = deform->params.duration_ms
+                ? sinf((float)M_PI * MIN(1.0f, (float)elapsed / deform->params.duration_ms)) : 0.0f;
         }
+        w3_terrain_rebuild_pending = true;
         w3_deform_last_update = 0;
         return;
     }
 }
 
 void R_W3StopAllTerrainDeformations(void) {
-    R_W3ResetTerrainDeformations();
+    FOR_LOOP(i, WC3_TERRAIN_DEFORM_MAX)
+        if (w3_deformations[i].active) R_W3StopTerrainDeformation(w3_deformations[i].params.id, 0);
 }
 
 float R_W3TerrainOffsetAtPoint(float x, float y) {
@@ -333,17 +331,6 @@ static void R_W3ClearTerrainDeformations(void) {
     w3_deform_bounds_valid = false;
     w3_terrain_offsets_active = false;
     memset(w3_deformations, 0, sizeof(w3_deformations));
-}
-
-static void R_W3ResetTerrainDeformations(void) {
-    R_InvalidateSplatGeometryCache();
-    memset(w3_deformations, 0, sizeof(w3_deformations));
-    if (w3_terrain_offsets) memset(w3_terrain_offsets, 0, (size_t)w3_terrain_offset_count * sizeof(float));
-    if (w3_terrain_dirty_segments) memset(w3_terrain_dirty_segments, 1, w3_terrain_segment_count);
-    w3_deform_last_update = 0;
-    w3_deform_bounds_valid = false;
-    w3_terrain_offsets_active = false;
-    w3_terrain_rebuild_pending = true;
 }
 
 static void R_W3SetMapTerrainOffsets(war3map_t *map) {

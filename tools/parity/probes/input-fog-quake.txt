@@ -1,0 +1,10 @@
+# Earthquake in fog, seen and in fog again, then what a script's stop takes back.
+wait 2
+move 1000 40; shot 0-ground
+console s1; wait 2.5; shot 1-fog-a; wait 0.7; shot 1-fog-b; wait 0.7; shot 1-fog-c
+console s2; wait 1.5; shot 2-seen-a; wait 0.7; shot 2-seen-b
+console s3; wait 1.5; shot 3-fog-a; wait 0.7; shot 3-fog-b
+console s4; wait 3; shot 4-over
+console s5; wait 2; shot 5-three-a; wait 0.5; shot 5-three-b
+console s6; wait 2; shot 6-all
+console s7; wait 2; shot 7-each
