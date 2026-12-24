@@ -158,6 +158,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   selections, and hide your own from them
 - [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
+- [Waiting for a route field](route-fields.md): what leads a unit until its route is built, whose is built next, and what
+  a fallen tree or a new building changes.
 - [A unit on ground it cannot stand on](blocked-ground.md): what `SetUnitX/Y` leaves there, and the order that moves it out
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)

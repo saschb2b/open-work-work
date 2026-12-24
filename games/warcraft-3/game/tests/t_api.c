@@ -7519,6 +7519,7 @@ TEST(wc3_api, show_unit_visibility_transition_invalidates_hero_shortcuts) {
 
 
 TEST(wc3_api, structure_show_unit_republishes_static_routing) {
+    static struct { uint16_t width, height; color32_t map[1]; } footprint = { 1, 1, { { .b = 255 } } };
     edict_t *structure = NULL;
     uint32_t revision;
 
@@ -7545,6 +7546,8 @@ TEST(wc3_api, structure_show_unit_republishes_static_routing) {
     }
     T_NOT_NULL(structure);
     T_ASSERT(G_UnitIsStructure(structure));
+    structure->pathtex = (pathTex_t *)&footprint;
+    CM_BakeStaticObstacles();
     revision = CM_GetPathRevision();
     jass_callbyname(level.vm, "hideStructure", true);
     jass_runevents(level.vm);
@@ -7558,6 +7561,7 @@ TEST(wc3_api, structure_show_unit_republishes_static_routing) {
     jass_runevents(level.vm);
     T_ASSERT(!(structure->s.renderfx & RF_HIDDEN));
     T_NE(CM_GetPathRevision(), revision);
+    structure->pathtex = NULL;
 }
 
 /* =========================================================================
