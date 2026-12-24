@@ -393,19 +393,19 @@ returns it as an `aidifficulty` handle; AI-script `MeleeDifficulty()` returns it
 `common.ai` integer scale. Do not return the handle payload from `MeleeDifficulty`: the enum values are
 `AI_DIFFICULTY_NEWBIE/NORMAL/INSANE = 0/1/2`, while `common.ai` uses `MELEE_NEWBIE/NORMAL/INSANE = 1/2/3`. The
 difficulty-dependent behaviour is Blizzard's own: `common.ai` and the race scripts branch on `MeleeDifficulty()`
-(`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches). The engine adds one
-thing, as 1.29.2's does: an Insane computer's workers bring
-[twice the gold and lumber](food-and-upkeep.md#what-upkeep-takes) (#2139). AI difficulty is
+(`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches). The engine adds two
+things, as 1.29.2's does: an Insane computer's workers bring
+[twice the gold and lumber](food-and-upkeep.md#what-upkeep-takes) (#2139), and an Easy one's units
+[choose their targets](target-choice.md#the-weight) as in an easy game. AI difficulty is
 independent from map difficulty; do not derive the former from the latter, nor from race or team.
 `aidifficulty` is a value-like JASS enum handle and must remain in the VM's payload-comparison type table.
 `wc3_bot.melee_difficulty_uses_common_ai_integer_scale`, `wc3_api.ai_difficulty_answers_each_players_lobby_level` and
 `process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai` cover the chain.
 
-AI policy setters are state-only unless a concrete runtime consumer is documented. `SetTargetHeroes` now affects
-ordinary automatic acquisition for units owned by a running AI: legal enemy Heroes are a higher-priority category, with
-nearest-target selection preserved inside that category. Explicit attack orders are unchanged. `SetSmartArtillery` uses the
-same bounded policy hook for siege-capable AI units, prioritizing legal structures before ordinary targets; it does not
-change attack masks, ranges, or explicit orders. `SetPeonsRepair` drives the existing data-defined Repair/Repair Generic
+AI policy setters are state-only unless a concrete runtime consumer is documented. `SetTargetHeroes` is one bit of the
+[target choice](target-choice.md#the-weight): from a Normal game on a computer's unit takes an enemy Hero near its reach
+before anybody else. `SetSmartArtillery` is [only stored](target-choice.md#in-the-engine), since 1.29.2 does not ask it
+there. `SetPeonsRepair` drives the existing data-defined Repair/Repair Generic
 autocast path, so authored target categories, alliances, acquisition range, resource costs, and construction-assistance
 rules remain authoritative. Existing dirty-policy reconciliation applies changes to current units, and unit-ready handling
 applies the policy to newly trained or created workers.

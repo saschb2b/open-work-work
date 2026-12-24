@@ -84,7 +84,7 @@ At the 2.0 s scan the tower target is at (−2599, −269) here and (−2504, �
 inside and outside the 916 boundary respectively. Log the Witch Doctor's x alongside the
 attacked events. Both engines begin a second shot at the fleeing 400 Shade around 3.2 s.
 Cancelling that shot at base range sent the Doctor walking at 3.6 s. With the
-[windup buffer](crowd-melee.md#choosing-the-first-target) the Doctor stays at −3200 until
+[windup buffer](target-choice.md#checked-against-the-game) the Doctor stays at −3200 until
 4.7 s here and 4.6 s in retail. The first switch to the 700 Shade is still early, at 5.7 s
 versus 10.8 s. The later attacks now send it out of sight again without changing detection.
 The native enter trigger misses the ward creation in this probe, so a null ward handle

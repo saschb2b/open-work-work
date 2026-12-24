@@ -10,8 +10,9 @@ static void bis_edge(float radius, bool peasant) {
     T_ASSERT(G_BotStart(&game.clients[BIS_BOT].ps, "test_idle.ai", BOT_MELEE));
     edict_t *hero = bis_carrier(BIS_BOT), *foe = bis_unit(BIS_ENEMY, 90);
     if (peasant) {
+        static UnitBalance_t const balance = { .speed = 190 };
         hero->class_id = MAKEFOURCC('h','p','e','a');
-        hero->data.UnitBalance = NULL;
+        hero->data.UnitBalance = &balance;
     }
     T_EQ(G_UnitIsHero(hero), !peasant);
     hero->collision = peasant ? 16 : 32;

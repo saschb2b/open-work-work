@@ -5421,11 +5421,13 @@ TEST(wc3_combat, attack_ground_issued_order_holds_while_ensnared) {
     T_FEQ(unit->s.origin2.y, 0, 0.001f);
 }
 
+/* Only a computer asks for Heroes, and not in an easy game (target-choice.md). */
 TEST(wc3_bot, target_heroes_policy_prioritizes_farther_hero_for_ai_acquisition) {
     edict_t *attacker, *near_unit, *far_hero;
-    bot_t *bot;
+    uint32_t const controller = game.clients[0].jass.controller;
 
     setup_test_world(); reset_entities();
+    level.setup.difficulty = game.clients[0].jass.controller = 1;
     attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
     near_unit = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 40.0f, 0.0f);
     far_hero = make_combat_unit(MAKEFOURCC('H','p','a','l'), 1000.0f, 90.0f, 0.0f);
@@ -5439,19 +5441,21 @@ TEST(wc3_bot, target_heroes_policy_prioritizes_farther_hero_for_ai_acquisition) 
 
     T_ASSERT(G_FindNearestEnemy(attacker, 128.0f) == near_unit);
     T_ASSERT(G_BotStart(&game.clients[0].ps, "test_idle.ai", BOT_MELEE));
-    bot = level.bots + 0;
-    bot->flags |= BOT_TARGET_HEROES;
+    level.bots[0].flags |= BOT_TARGET_HEROES;
     T_ASSERT(G_FindNearestEnemy(attacker, 128.0f) == far_hero);
-    bot->flags &= ~BOT_TARGET_HEROES;
+    level.bots[0].flags &= ~BOT_TARGET_HEROES;
     T_ASSERT(G_FindNearestEnemy(attacker, 128.0f) == near_unit);
     G_BotStop(0);
+    game.clients[0].jass.controller = controller;
 }
 
-TEST(wc3_bot, smart_artillery_prioritizes_farther_structure_for_siege_ai) {
+/* 1.29.2 reads Smart Artillery only where an attack captain takes a foe (0xacd8d1). Ours sent siege units to buildings. */
+TEST(wc3_bot, smart_artillery_leaves_a_siege_unit_its_choice) {
     edict_t *siege, *near_unit, *far_building;
-    bot_t *bot;
+    uint32_t const controller = game.clients[0].jass.controller;
 
     setup_test_world(); reset_entities();
+    level.setup.difficulty = game.clients[0].jass.controller = 1;
     siege = make_combat_unit(MAKEFOURCC('h','m','t','m'), 360.0f, 0.0f, 0.0f);
     near_unit = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 40.0f, 0.0f);
     far_building = make_combat_unit(MAKEFOURCC('h','b','a','r'), 1500.0f, 90.0f, 0.0f);
@@ -5460,19 +5464,17 @@ TEST(wc3_bot, smart_artillery_prioritizes_farther_structure_for_siege_ai) {
     siege->unit_state->attack1.cooldown = 1.0f;
     siege->unit_state->attack1.damageBase = 10;
     siege->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_STRUCTURE;
+    near_unit->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
     near_unit->targtype = TARG_GROUND;
     far_building->targtype = TARG_STRUCTURE;
     far_building->runtime.flags |= UNIT_BALANCE_BUILDING;
     gi.LinkEntity(siege); gi.LinkEntity(near_unit); gi.LinkEntity(far_building);
 
-    T_ASSERT(G_FindNearestEnemy(siege, 128.0f) == near_unit);
     T_ASSERT(G_BotStart(&game.clients[0].ps, "test_idle.ai", BOT_MELEE));
-    bot = level.bots + 0;
-    bot->flags |= BOT_SMART_ARTILLERY;
-    T_ASSERT(G_FindNearestEnemy(siege, 128.0f) == far_building);
-    bot->flags &= ~BOT_SMART_ARTILLERY;
+    level.bots[0].flags |= BOT_SMART_ARTILLERY;
     T_ASSERT(G_FindNearestEnemy(siege, 128.0f) == near_unit);
     G_BotStop(0);
+    game.clients[0].jass.controller = controller;
 }
 
 #endif

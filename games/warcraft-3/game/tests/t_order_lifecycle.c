@@ -274,13 +274,16 @@ TEST(wc3_order_lifecycle, follow_reused_target_advances_queued_move) {
     T_FEQ(follower->goalentity->s.origin2.x, next.x, 0.01f);
 }
 
-TEST(wc3_order_lifecycle, hold_position_does_not_chase_acquired_enemy) {
+/* An enemy out of reach is not taken on, by its own look or after a hit (#1834), and nobody walks to one. */
+TEST(wc3_order_lifecycle, hold_position_does_not_chase_an_enemy_out_of_reach) {
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
     T_ASSERT(S_HoldPosition(unit));
     level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
-    T_ASSERT(unit->goalentity == enemy);
+    T_NULL(unit->goalentity);
+    T_Damage(unit, enemy, 1);
+    T_NULL(unit->goalentity);
     T_ASSERT(unit->orders->holding_position);
     unit->currentmove->think(unit);
     T_FEQ(unit->s.origin.x, 0, 0.001f);

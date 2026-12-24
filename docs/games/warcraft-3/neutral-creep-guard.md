@@ -35,8 +35,8 @@ because one target died. So `G_CreepGuardCombatEnd` (reached from the kill in `T
 target check when the target turns invisible or is loaded, and from the guard tick) first looks for the next
 target, in `creep_guard_reacquire`, and starts the return only when there is none:
 
-1. the nearest enemy the creep's own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`, 200 on a
-   melee map), excluding flying scouts and respecting the guard's attack target mask;
+1. the [best enemy](target-choice.md) the creep's own acquisition scan finds (`G_FindNearestEnemy` at
+   `G_AcquisitionRange`, 200 on a melee map), without flyers on their way and those its weapon does not hit;
 2. else the nearest enemy with a live Attack order on the creep or on one [whose hits call it](#who-answers)
    (`G_CreepsStandTogether`), at any distance.
 
@@ -54,28 +54,13 @@ Shift-queued order still outranks the next target. An immobile creep (`AI_IMMOBI
 idle scan: a target in acquisition range but out of weapon reach would otherwise restart its attack every tick.
 What a creep does once it is returning is in [When a returning creep is hit](#when-a-returning-creep-is-hit).
 
-### When the target runs out of reach
+### When another enemy is better
 
-Pulling a hurt unit back from a creep makes a retail creep take the next unit it can hit; the guard keys in
-`[Misc]` describe only when it gives up and goes home. The engine's creep used to chase its first target for as
-long as the leash allowed, because retaliation (`T_Damage`) never retargets a unit that is already attacking, so one
-unit running circles inside `MaxGuardDistance` held a melee creep while the rest of the army hit it.
-
-`G_CreepGuardTick` now calls `creep_guard_retarget` for a creep in `CREEP_GUARD_COMBAT`. On its acquisition interval
-(`G_ShouldAcquireThisFrame`, every 500 ms at the unit's own phase), while the creep is in the attack's chase move and its target is beyond its
-weapon's reach (`S_AttackTargetOutOfRange`, range buffer included), it takes a new target from the two groups of
-`creep_guard_reacquire`:
-
-1. the nearest enemy with a live Attack order on the creep or its camp;
-2. else the nearest enemy its own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`).
-
-Either must be at least `AI_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
-guess (`BZ_COMPAT_GUESS`): no data file states them, and the margin only keeps two enemies at about the same
-distance from swapping the chase every interval. A creep mid-swing, an immobile creep, one with a queued order and
-a lured creep keep their target. An explicit or scripted Attack puts the creep out of the combat phase, so it never
-switches; a player's unit never runs the creep guard. A player's chase takes a nearer enemy by a rule of its own
-with the same margin ([crowd melee](crowd-melee.md#the-front)), which leaves a camp's creeps to this one. The leash timers are not reset by the new target, so with
-nobody else to take the creep chases until the leash sends it home.
+A creep in a fight of its own [looks round again](target-choice.md#when-a-unit-looks) every second and turns to a better
+enemy, and [a hit](target-choice.md#when-a-unit-looks) turns it at once. So pulling a hurt unit back makes it take the
+next one that it can hit, and a creep at a Farm leaves it for a Footman (#2313). A lured creep keeps the ward, and an
+explicit or scripted `Attack` its target. The leash timers are not reset by the new target, so with nobody else to take
+the creep chases until the leash sends it home.
 
 ### When a returning creep is hit
 
@@ -362,7 +347,7 @@ back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 
 ### Structures in reach of a creep made later
 
 A Neutral Hostile unit made after `main()` with nobody in its acquisition range attack-moves at the nearest enemy
-structure within 1470, centre to centre, on its acquisition scan (`creep_structure_walk`, `CREEP_STRUCTURE_RANGE`).
+structure within 1470, centre to centre, on its acquisition scan (`G_CreepStructureWalk`, `CREEP_STRUCTURE_RANGE`).
 Once there, it takes the structure on. A camp creep, one standing when `main()` ended (`camp_tier` set by
 `G_StampInitialCreepCamps`), skips that long walk but can still acquire a structure in range.
 Measured on Plunder Isle with the homing kit (`build/probe/run.py`,
@@ -390,9 +375,9 @@ creep follows before its guard pulls it home is not measured.
 ## Acquisition timing
 
 An idle unit does not see an enemy the moment it comes into range: it scans once every `AI_ACQUIRE_INTERVAL`
-(500 ms), on a frame of the cycle that is its own for life. `G_ShouldAcquireThisFrame` (`g_ai.c`) gates every scan:
-`ai_stand`, Patrol, attack-move, Follow, Hold Position, the creep retarget and the combat and idle cast turns.
-`G_AcquirePhase` places the unit in the cycle by a hash of its entity number and `spawn_time`. All of that is
+(500 ms), on a frame of the cycle that is its own for life. `G_ShouldAcquireThisFrame` (`g_ai.c`) gates every such scan:
+`ai_stand`, Patrol, attack-move, Follow, Hold Position and the combat and idle cast turns. A unit in a fight of its own
+[looks on another clock](target-choice.md#when-a-unit-looks). `G_AcquirePhase` places the unit in the cycle by a hash of its entity number and `spawn_time`. All of that is
 server state, so the same game plays the same, a LAN guest's and a replay's view included, and no `G_Rand` draw is
 spent: phases drawn from the game's random stream would have shifted every later draw and needed a field in the
 save. Units made on one frame still land on different phases.

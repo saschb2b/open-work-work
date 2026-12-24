@@ -4560,7 +4560,8 @@ TEST(wc3_game, acquisition_range_uses_spawn_cache) {
     T_FEQ(G_AcquisitionRange(ent), 375.0f, 0.001f);
 }
 
-TEST(wc3_game, hold_position_acquires_within_uacq_not_attack_range) {
+/* It used to take any enemy within its acquisition range, which its hold then made it drop at once (#1834). */
+TEST(wc3_game, hold_position_takes_whom_its_weapon_reaches) {
     edict_t *guard, *enemy;
 
     reset_entities();
@@ -4577,9 +4578,13 @@ TEST(wc3_game, hold_position_acquires_within_uacq_not_attack_range) {
     guard->unit_state->attack1.cooldown = 1.0f; guard->unit_state->attack1.damageBase = 1;
     guard->unit_state->attack1.range = 64.0f; guard->runtime.acquisition_range = 300.0f;
     guard->currentmove = &holdpos_move_stand;
+    guard->orders->holding_position = true;
     gi.LinkEntity(guard); gi.LinkEntity(enemy);
     level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(guard);
 
+    guard->currentmove->think(guard);
+    T_NULL(guard->goalentity);
+    guard->unit_state->attack1.range = 200.0f;
     guard->currentmove->think(guard);
     T_ASSERT(guard->goalentity == enemy);
 }

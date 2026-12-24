@@ -3,7 +3,7 @@
 #include "t_utils.h"
 
 /* Lost Temple #1916. The southern Berserker is already pursuing the camp's Town Hall target
- * when it scans again. The Barracks is 655 from its centre, but within 500 of its edge. */
+ * when it looks round again (target-choice.md). The Barracks is 655 from its centre, but within 500 of its edge. */
 static void camp_split(float hall, float bar, bool change) {
     static UnitBalance_t const hrow = { .collision = 176 }, brow = { .collision = 144 };
     reset_entities();
@@ -30,8 +30,8 @@ static void camp_split(float hall, float bar, bool change) {
     order_attack(u, a);
     G_CreepGuardAutoCombat(u);
     T_ASSERT(u->goalentity == a);
-    while (!G_ShouldAcquireThisFrame(u)) level.time += FRAMETIME;
-    G_CreepGuardTick(u);
+    level.time = u->orders->target_look;
+    u->currentmove->think(u);
     T_ASSERT(u->goalentity == (change ? b : a));
 }
 

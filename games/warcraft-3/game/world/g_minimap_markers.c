@@ -318,7 +318,7 @@ static bool mm_remember(mmMarker_t *marker) {
  * returns, before the first timer: a 0 s timer's creeps are already later ones. */
 void G_StampInitialCreepCamps(void) {
     mm_want_camps(mm_load(), 0, true);
-    /* No creep standing now ever walks at a structure (creep_structure_walk, #1181): rank the ones mm_want_camps left
+    /* No creep standing now ever walks at a structure (G_CreepStructureWalk, #1181): rank the ones mm_want_camps left
      * out (wards and summoned units, no minimap camp data, a full table) weak. */
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = g_edicts + i;

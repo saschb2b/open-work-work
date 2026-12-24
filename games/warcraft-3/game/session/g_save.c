@@ -350,7 +350,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 206 has where a computer's captain is called to and when a unit last called for help (native 346). */
 /* Browser version 207 has the speed of a Human building site and when its helpers look for the builder (native 347). */
 /* Browser version 208 no longer has the clock of a computer's look for Heroes that should run (native 348). */
-static uint32_t const save_version = 208;
+/* Browser version 209 has when a unit in a fight of its own next looks for a better target (native 349). */
+static uint32_t const save_version = 209;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -639,7 +640,8 @@ static uint32_t const save_version = 208;
 /* Version 347 adds construction_t.speed and buildwork_t.look: how fast a Human site goes up and when a helper next looks
  * for its first builder (#3355). */
 /* Version 348 no longer has bot_t.flee_policy_last_scan: a computer's Hero runs from a hit, as its other units do (#3395). */
-static uint32_t const save_version = 348;
+/* Version 349 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
+static uint32_t const save_version = 349;
 
 #endif
 
@@ -1466,6 +1468,7 @@ static field_t const order_fields[] = {
     TF(unitOrders_t, failed_chase_target_spawn, F_INT),
     TF(unitOrders_t, failed_chase_retry_at, F_INT),
     TF(unitOrders_t, chase_unreachable_since, F_IGNORE, 0, FIELD_RUNTIME),
+    TF(unitOrders_t, target_look, F_INT),
 
     TF(unitOrders_t, wisp_egress_tree, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, wisp_egress_tree_spawn_time, F_INT),
