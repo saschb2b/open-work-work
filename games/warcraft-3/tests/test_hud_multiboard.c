@@ -16,9 +16,10 @@ typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FR
 #define MB_TOP 0.0233f        // FDF units; HUD_MULTIBOARD_TOP_Y, just below the 0.0218-tall resource bar
 #define MB_SQUARE 0.026f      // FDF units; the fixture's Multiboard/minimize button square (retail 0.024)
 #define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
-#define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
+#define MB_TITLE_PAD 0.015f   // FDF units; each side of a title that is wider than the cells (#2987)
 #define MB_CELL 0.05f         // FDF units; MultiboardSetItemWidth 0.05, which 1.29.2 draws as FDF units unscaled
-#define MB_INSET 0.012f       // FDF units per side; 1.29.2's mb1 has 9 px inside the border at 800x600 (#531)
+#define MB_COLUMN 0.052f      // FDF units; what the strip takes for such a cell of row 0
+#define MB_INSET 0.0125f      // FDF units; the first cell from the body's left edge (#531, #2987)
 #define MB_ROW 0.013f         // FDF units; a cell row, Warcraft III.exe 1.29.2's list (#515), whatever the title font
 #define MB_PITCH 0.014f       // FDF units; a row and the 0.001 gap below it
 #define MB_LIST_TOP 0.001f    // FDF units; the list's top inset inside MultiboardListContainer
@@ -84,7 +85,7 @@ TEST(wc3_multiboard_layout, board_hangs_under_the_resource_bar_in_classic_and_mo
     };
     FOR_LOOP(s, sizeof(screens) / sizeof(screens[0])) {
         rect_t r[MB_FRAMES];
-        float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
+        float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_TITLE_PAD;
         float const column = screens[s].modern ? screens[s].width : 0.8f;
         T_ASSERT(mb_layout(screens[s].size, 2, false, screens[s].modern, r));
         T_FEQ(SCR_UICanvasWidth(), screens[s].width, 0.0001f);
@@ -113,11 +114,13 @@ TEST(wc3_multiboard_layout, board_hangs_under_the_resource_bar_in_classic_and_mo
     }
 }
 
-/* Eight 0.05 cells outgrow the title: the strip widens until the backdrop holds the cells inside its border insets. */
+/* Eight 0.05 cells outgrow the title: the strip is as wide as they are and 0.002 a column, the backdrop below spans it
+ * and the rest of the button. */
 TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
     rect_t r[MB_FRAMES];
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, false, r));
-    T_FEQ(r[MB_BODY].w - 2.0f * MB_INSET, 8.0f * MB_CELL, MB_EPS);
+    T_FEQ(r[MB_STRIP].w, 8.0f * MB_COLUMN, MB_EPS);
+    T_FEQ(r[MB_BODY].w, 8.0f * MB_COLUMN + MB_SQUARE - MB_OVERLAP, MB_EPS);
     T_FEQ(mb_right(r[MB_ROOT]), (1.0666667f + 0.8f) / 2.0f, MB_EPS);
     T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
 }
@@ -168,7 +171,7 @@ TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
  * button but is as wide as the title, not the cells (1.29.2 probe mb.w3m: "AB" in a strip of its own size over
  * three 0.06 cells, the cells' width again once opened). Four 0.05 cells are wider than this title. */
 TEST(wc3_multiboard_layout, minimized_board_keeps_the_strip_in_the_corner) {
-    float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
+    float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_TITLE_PAD;
     rect_t open[MB_FRAMES], folded[MB_FRAMES];
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, false, false, open));
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, true, false, folded));

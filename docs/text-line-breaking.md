@@ -30,7 +30,7 @@ letters of a long word where 1.29.2 holds 13.
 
 With `DRAW_CUT_AT_WRAP` (a text frame whose `uiLabel_t.flags` has `UILABEL_CUT_AT_WRAP`) a line ends where it would
 wrap: the rest of it, up to its next `|n`, is not drawn or measured, while colour codes there still take effect. A
-`|n` still starts a line. A cut line keeps its first glyph only where it fits, so a label with no room draws nothing
+`|n` still starts a line. A cut line has its first glyph only where it fits, so a label with no room draws nothing
 (a leaderboard squeezed below a timer dialog shows its values alone, [#521](https://github.com/saschb2b/open-work-work/issues/521)),
 and a cut word ends before its first glyph that does not fit whole, where wrapping keeps the crossing glyph (a
 leaderboard cuts "WWWW..." at its first letter that does not fit); plain wrapping keeps a line's first glyph whatever
@@ -39,6 +39,33 @@ labels and title that way
 ([leaderboards](games/warcraft-3/leaderboards.md#hud), [#496](https://github.com/saschb2b/open-work-work/issues/496)).
 `process_text` sets its `cut` state at the wrap and clears it at the line break; `renderer_font_cut_at_wrap.*` tests
 it.
+
+With `DRAW_KEEP_CROSSING` too (`UILABEL_KEEP_CROSSING`) a cut line ends where a wrapped one would, after the glyph
+that crosses its end, and that glyph is drawn whole: 1.29.2 cuts the text of a multiboard's cell so
+([the cells](games/warcraft-3/multiboard-and-texttag.md#hud), [#2987](https://github.com/saschb2b/open-work-work/issues/2987)).
+`renderer_font_keep_crossing.*` tests it.
+
+## In the middle of a box
+
+A text with `FONT_JUSTIFYMIDDLE` stands where 1.29.2 puts it: a line takes one em, the whole pixels nearest to its font's
+height, around its middle, and its baseline lies on a whole pixel of that em, at the share the font's `hhea` ascent has
+of its ascent and descent. FRIZQT ascends 965 of 1000 units and descends 250, so that is 0.794: a line of 20 or 22 px has
+its baseline 6 px below the middle, one of 30 px 9. `R_MiddleBaseline` in `renderer/r_font.c` does it.
+
+Ours centred the font's line box, 1.215 em of FRIZQT, so such a text stood 1 px lower at 20 px and 2 px at 22 and 30.
+Measured at 1600x1200, 2000 px a UI unit, on the scenes of [#2987](https://github.com/saschb2b/open-work-work/issues/2987)
+(rows of light ink, from the screen's top):
+
+| Text | 1.29.2 | Ours before | Now |
+|---|---|---|---|
+| `Menü (F10)` | 14 to 27 | 15 to 28 | 14 to 27 |
+| The gold beside its icon | 15 to 28 | 16 to 29 | 15 to 28 |
+| A leaderboard's title | 106 to 116 | 108 to 118 | 106 to 116 |
+| A multiboard's cells | 128 to 141 | 129 to 143 | 128 to 141 |
+| A script dialog's title | 400 to 414 | 403 to 417 | 401 to 415 |
+
+`renderer_font_middle_line.*` holds the baseline. Texts at the top of their box follow another rule, which is not
+measured: chat lines stand 3 px lower here than in 1.29.2, the names in the info panel 4 to 6.
 
 ## At most n lines
 

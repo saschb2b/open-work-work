@@ -207,10 +207,10 @@ Protocol version 70 adds a float after a `TE_TEXT_TAG`'s font: the tag's exact e
 size and scales them to that em, as 1.29.2 spaces every text tag
 ([text glyph spacing](../text-glyph-spacing.md)). A v69 client would misread the message.
 
-Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
-edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
-multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
-letter whole.
+Protocol version 69 adds a bit to `uiLabel_t.flags`, now `UILABEL_KEEP_CROSSING`: a cut line (`UILABEL_CUT_AT_WRAP`)
+keeps the letter that crosses its end, as 1.29.2 cuts a multiboard cell
+([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that letter. Clients
+up to v0.22.0 cut it at the frame's edge; since #2987 it is drawn whole, a change of the drawing alone.
 
 Protocol version 81 adds `entityState_t.look_at`: what a part of the model points at, as an entity number or a packed
 ground point (`LookAtPackPoint`), 0 for nothing. The game fills it per viewer and leaves a target the viewer cannot see

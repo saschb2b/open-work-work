@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
-/* #531. At 800x600 the 160 px row of mb1 spans 178 px with its gold border, 184 with the outside art. */
+/* #531, and at twice the size #2987: a cell's text starts 0.0125 inside the body, an icon 0.0005 further left. The strip
+ * is as wide as row 0's cells and 0.002 a column; the button's 0.024 less the 0.0057 overlap comes on top of it. */
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
@@ -23,7 +24,7 @@ static void mbi_capture(pfWriteType_t type, void const *data) {
 
 static void mbi_discard(edict_t *ent) { (void)ent; }
 
-TEST(wc3_multiboard_insets, first_icon_and_plain_text_share_the_body_margin) {
+TEST(wc3_multiboard_insets, first_icon_and_plain_text_stand_in_the_body_margin) {
     void (*write)(pfWriteType_t, void const *) = gi.Write;
     void (*send)(edict_t *) = gi.unicast;
     multiboard_t *board;
@@ -48,9 +49,9 @@ TEST(wc3_multiboard_insets, first_icon_and_plain_text_share_the_body_margin) {
     UI_WriteMultiboard(&g_edicts[0]);
     gi.Write = write, gi.unicast = send;
     G_ClearMultiboardRegistry();
-    /* Fixture list starts 0.0015 inside the body. Button is 0.026 wide and overlaps the strip by 0.0061. */
-    T_FEQ(text_x + 0.0015f, 0.012f, 0.0001f);
+    /* Fixture list starts 0.0015 inside the body. */
+    T_FEQ(text_x + 0.0015f, 0.0125f, 0.0001f);
     T_FEQ(icon_x + 0.0015f, 0.012f, 0.0001f);
-    T_FEQ(strip + 0.026f - 0.0061f, 0.184f, 0.0001f);
+    T_FEQ(strip, 0.10f + 2 * 0.03f + 3 * 0.002f, 0.0001f);
 }
 #endif

@@ -31,6 +31,7 @@ enum {
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
     DRAW_REFERENCE_STEPS = 1 << 6, /* text: glyph steps scale from the game's reference size (SetTextStepReference) */
     DRAW_OWN_SPACING = 1 << 7, /* text: the font's own advances, bearings and kerns, not the game's ink-box steps */
+    DRAW_KEEP_CROSSING = 1 << 8, /* text, with DRAW_CUT_AT_WRAP: a glyph that begins on the line is drawn whole, past it */
 };
 
 /* Image drawing parameters */

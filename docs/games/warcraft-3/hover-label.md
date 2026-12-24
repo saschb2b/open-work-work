@@ -54,6 +54,7 @@ things) and `input-label-view.j` (camera distances, transports, hurt units, labe
 | Frame | opaque black, 0.001 around all bars together |
 | Width of a bar | selection radius times 0.001: `UnitUI.slk` `scale` times 36, or half of `selcircsize` |
 | Label | its lower edge on the point, 0.00225 higher over a life bar |
+| Its text | `MiscUI.txt`'s `[FontHeights]` `UnitTipUnitName`, 0.011, the lines 0.01575 apart in a box 0.023 tall for one (1600x1200, [#2987](https://github.com/saschb2b/open-work-work/issues/2987)); ours was 0.010 |
 
 Pixels of a bar's width: Footman 46, Paladin 58, Farm 115, Barracks 230, barrel 51, crates 38, igloo 164. The camera's
 distance changes none of it, nor does `SetUnitScale`.

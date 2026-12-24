@@ -436,7 +436,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Renderer backend: thin pipelines, root struct, GL state cache, MSAA/alpha-key, `r_stats` | [docs/renderer-backend.md](renderer-backend.md) |
 | Font fallback: Hangul and Han from MiscUI.txt `[ChatFonts]`, the per-run pick, shared font data | [docs/font-fallback.md](font-fallback.md) |
 | Text line breaks: `\n`, `\r`, `\r\n` and `\|n` as retail 1.29.2's text tokenizer reads them, CRLF in map strings | [docs/text-line-breaks.md](text-line-breaks.md) |
-| Word wrap: 1.29.2 breaks only at spaces and breaks an over-long word at its overflowing character, which wraps Chinese and Japanese; the retail probe | [docs/text-line-breaking.md](text-line-breaking.md) |
+| Word wrap: 1.29.2 breaks only at spaces and breaks an over-long word at its overflowing character, which wraps Chinese and Japanese; the retail probe; how a line is cut, and where one in the middle of its box stands | [docs/text-line-breaking.md](text-line-breaking.md) |
 | Glyph spacing: 1.29.2 steps a glyph by its ink box, a space by its advance, and kerns pairs; the launcher's own spacing; the retail probe | [docs/text-glyph-spacing.md](text-glyph-spacing.md) |
 | `<` and `>` in text: 1.29.2 draws them all, the renderer's one `<Icon,N>` tag, where tooltips' `<ABCD,Field>` references are resolved | [docs/text-angle-brackets.md](text-angle-brackets.md) |
 | `\|c` and `\|r` colour codes in text: what counts as a code, a short `\|c` drawn as text | [docs/text-colour-codes.md](text-colour-codes.md) |
