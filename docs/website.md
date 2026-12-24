@@ -103,16 +103,14 @@ computers play. Each claim has a source. When a source changes, change the page 
 
 | On the page | Source |
 | --- | --- |
-| 15 of 16 | [#3397](https://github.com/saschb2b/open-work-work/issues/3397): 7 won and 1 undecided on Terenas Stand (seeds 40 to 47), 8 won on Echo Isles (seed 11). Earlier versions of Master's script played them, before [#3407](https://github.com/saschb2b/open-work-work/pull/3407) changed how every computer's army fights. The final series replaces the number before Master is released. |
+| 16 of 16, and Hard's 13 of 16 | [Measured](games/warcraft-3/master-computer.md#measured): one game for each pairing of two races, on Echo Isles, Terenas Stand, Twisted Meadows and Lost Temple. A change to the script or to how every computer's army fights needs the series again. |
 | Before and Now per race | [First series](games/warcraft-3/match-runner.md#first-series): "once the captain fights as one" is Before, "once its group stays together" is Now. They count the games our computers finish. How many the original finishes is not measured, and the page says so. |
 | Double gold and lumber | [What Upkeep takes](games/warcraft-3/food-and-upkeep.md#what-upkeep-takes) |
 | The four cards | [Creep camps](games/warcraft-3/player-ai-creep-camps.md#the-rules), [gold mines](games/warcraft-3/player-ai-expansion.md#which-mine-it-takes), [the group](games/warcraft-3/player-ai-captain-group.md#the-rules), [the end of a fight](games/warcraft-3/player-ai-captain-fight.md#how-it-ends) and [an enemy without a town hall](games/warcraft-3/player-ai-enemy-targets.md#the-rules) |
 | Without scouting | [What a computer is told of its enemies](games/warcraft-3/player-ai-enemy-targets.md). Its army still fights only what it sees. |
 
-Say nothing about AMAI without a measured series against it. Hard is not in the game yet. If it stays out, delete its
-line in the strip of levels and its sentence below. If it comes, take `lobby.jpg` again, because the list in it lacks
-Hard. The squares are drawn from `--won` and `--of` in the markup, and `tests/test_site.py` compares them with the
-number beside them.
+Say nothing about AMAI without a measured series against it. The squares are drawn from `--won` and `--of` in the
+markup, and `tests/test_site.py` compares them with the number beside them.
 
 The pictures are in `docs/images/computers/`. `lobby.jpg` is a piece of 1280 × 720 pixels from the lobby at 2560 × 1440,
 not scaled. The other five show one game on Terenas Stand, Master as Human in red against Insane as Orc in blue, on
