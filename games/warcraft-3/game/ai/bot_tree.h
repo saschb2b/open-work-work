@@ -13,7 +13,7 @@ typedef struct {
 edict_t **G_TreesNear(treesNear_t const *query, uint32_t *count);
 
 /* One search per HarvestWood pass, even if it has no free workers to send. */
-void G_BotPrepareTrees(botTown_t *town);
+void G_BotPrepareTrees(bot_t *bot, int32_t id);
 /* Advance the cursor only for a worker actually sent to a tree. */
 edict_t *G_BotNextTree(botTown_t *town);
 edict_t *G_BotWorkerTree(edict_t *unit); // ai/g_bot.c

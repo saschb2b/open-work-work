@@ -64,10 +64,17 @@ TEST(wc3_test_map_slots, short_words_keep_the_games_own_teams) {
     T_EQ(game.clients[1].jass.ai_difficulty, (uint32_t)WC3_AI_DIFFICULTY_NORMAL);
 }
 
-/* A team, colour, handicap or difficulty out of range, or a long word cut short, refuses the switch (logged): Test
- * Map's own seating plays, the first User slot against one Normal computer. */
+/* Past 1.29.2's three levels stand our own two, Hard and Master. */
+TEST(wc3_test_map_slots, long_words_seat_our_own_levels) {
+    ts_launch("u0:0:0:100:1,c1:1:1:100:3,c2:2:2:100:4,n0");
+    T_EQ(game.clients[1].jass.ai_difficulty, (uint32_t)WC3_AI_DIFFICULTY_HARD);
+    T_EQ(game.clients[2].jass.ai_difficulty, (uint32_t)WC3_AI_DIFFICULTY_MASTER);
+}
+
+/* A team, colour, handicap or difficulty out of range (past 4, a Master), or a long word cut short, refuses the switch
+ * (logged): Test Map's own seating plays, the first User slot against one Normal computer. */
 TEST(wc3_test_map_slots, long_words_out_of_range_are_refused) {
-    static cstring_t const bad[] = { "u0:24:0:100:1", "u0:0:24:100:1", "u0:0:0:0:1", "u0:0:0:101:1", "u0:0:0:100:3",
+    static cstring_t const bad[] = { "u0:24:0:100:1", "u0:0:24:100:1", "u0:0:0:0:1", "u0:0:0:101:1", "u0:0:0:100:5",
                                      "u0:0:0:100", "u0:0:0:100:1x" };
     FOR_LOOP(i, sizeof(bad) / sizeof(*bad)) {
         mapInfo_t const *info = ts_launch(bad[i]);

@@ -1,8 +1,10 @@
 #include "ai/bot_tree.h"
+#include "ai/bot_master.h"
 #include "ai/bot_route.h"
 #include "skills/s_wisp_trees.h"
 
 #define BOT_TREE_RANGE 1200.0f // world units from town to tree; retail lists 1195.6 but skips 1202.5 (#1296)
+#define BOT_TREE_FAR 2000.0f // world units, the same for Hard and Master (#3397); the town's route grid reaches 2048 at least
 #define BOT_TREE_CELL 256.0f // world units per enumeration cell, measured with tied trees across row boundaries
 
 /* Newest first within one cell. CM_ReadDoodads prepends records, so the last placement
@@ -62,10 +64,10 @@ static botTree_t *G_BotFarthestTree(botTown_t *town) {
  * trips of a stand already cut open and moved them. 1.29.2 keeps each listed tree's trip, gives the
  * gone ones' slots to the newcomers in order, and sorts a slot left over by the trip of the tree it held.
  * Waiting for the first free worker used the later route grid if the first pass had no workers. */
-void G_BotPrepareTrees(botTown_t *town) {
+static void G_BotListTrees(botTown_t *town, float range) {
     uint32_t count;
     if (!G_BotTreeSlot(town, NULL)) return;
-    edict_t **trees = G_TreesNear(&MAKE(treesNear_t, .at = town->origin, .range = BOT_TREE_RANGE), &count);
+    edict_t **trees = G_TreesNear(&MAKE(treesNear_t, .at = town->origin, .range = range), &count);
     botRoutes_t *routes = NULL; /* the grid takes a while, and most passes with a free slot have nothing to put there */
     FOR_LOOP(i, count) {
         if (G_BotTreeSlot(town, trees[i])) continue;
@@ -86,6 +88,13 @@ void G_BotPrepareTrees(botTown_t *town) {
         town->trees[best] = town->trees[i];
         town->trees[i] = tree;
     }
+}
+
+/* 1.29.2 lists no tree outside its circle and leaves the crew idle once that is bare. Hard's and Master's go on to the
+ * next trees (#3397): on Twisted Meadows an Undead's circle was bare from minute 19 on, with 152 trees up to 600 behind it. */
+void G_BotPrepareTrees(bot_t *bot, int32_t id) {
+    G_BotListTrees(bot->towns + id, BOT_TREE_RANGE);
+    if (G_BotPlaysOurScript(bot)) G_BotListTrees(bot->towns + id, BOT_TREE_FAR);
 }
 
 /* Keep the cursor across passes and refills. Five workers took slots 1-5, then the

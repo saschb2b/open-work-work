@@ -150,7 +150,7 @@ one had walked 30, and how far the last one had come after 20 s:
   not waited for: not measured, a guard so a member that cannot get on does not hold the group for good. **Nobody waits
   with a walker close behind** (`move_followed`, within `MOVE_REGROUP_ROOM`, 64 between their edges, of the same player
   but of any group). The last members are looked at first, so a whole column moves on when its end does, and the front
-  of an open field still stands.
+  of an open field still stands. One caught by the wait a step or two short of its place takes the place afterwards.
 - **The Options row.** Enable Formation Movement toggle is live on both Options pages (`OPTC_FORMATION_TOGGLE`,
   [Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 

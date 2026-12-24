@@ -273,6 +273,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
+| What leads a unit until its route field is built, whose is built next, what a fallen tree or new building changes (1.29.2 measured) | [docs/games/warcraft-3/route-fields.md](games/warcraft-3/route-fields.md) |
 | A unit `SetUnitX/Y` put on closed ground, or whose ground a script closed: when and where it leaves (1.29.2 measured) | [docs/games/warcraft-3/blocked-ground.md](games/warcraft-3/blocked-ground.md) |
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
@@ -401,6 +402,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Long spawn games (Footmen Frenzy, Line Tower Wars): limits, area grid, `wc3_frame_profile`, stress map | [docs/games/warcraft-3/long-spawn-games.md](games/warcraft-3/long-spawn-games.md) |
 | Server tick budget: `tools/oww.py tick`, per-tick p95/p99 by part (JASS, AI, entities, fog, snapshots), heavy custom map measurements | [docs/games/warcraft-3/server-tick.md](games/warcraft-3/server-tick.md) |
 | Computer against computer without a window: `tools/oww.py match`, how often each side wins, playing one game again by its seed (`wc3_seed`) | [docs/games/warcraft-3/match-runner.md](games/warcraft-3/match-runner.md) |
+| Our own computers, "Computer (Hard)" and "Computer (Master)" (`OpenWorkWork.ai`): how they play, their income, maps with a computer of their own, measured games against Normal and Insane | [docs/games/warcraft-3/master-computer.md](games/warcraft-3/master-computer.md) |
 | Snapshot cost per player: per-edict cache misses, what scenery skips, measuring with a SIGPROF sampler and byte-identical seeded replays | [docs/games/warcraft-3/snapshot-cost.md](games/warcraft-3/snapshot-cost.md) |
 | ARM render-culling worker experiment and threading boundaries | [docs/games/warcraft-3/parallel-work-investigation.md](games/warcraft-3/parallel-work-investigation.md) |
 | WC3 RAM profiling: MDX buffer overhead, FDF pools, texture residency, loopback budgets | [docs/games/warcraft-3/memory.md](games/warcraft-3/memory.md) |

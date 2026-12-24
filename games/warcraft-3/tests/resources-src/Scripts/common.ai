@@ -94,6 +94,54 @@ native MissingAIAction takes nothing returns nothing
 native MissingAIValue takes nothing returns integer
 native StartCampaignAI takes player num, string script returns nothing
 
+// What Open Work Work's own computer player calls beyond those (share/Scripts/OpenWorkWork.ai, t_ai_master.c). The
+// second part is common.j's, whose fixture leaves them out.
+native AttackMoveKill takes unit target returns nothing
+native CaptainAttack takes real x, real y returns nothing
+native CaptainGoHome takes nothing returns nothing
+native CaptainIsHome takes nothing returns boolean
+native GetAllianceTarget takes nothing returns unit
+native GetTownUnitCount takes integer id, integer tn, boolean dn returns integer
+native SetAllianceTarget takes unit id returns nothing
+native TeleportCaptain takes real x, real y returns nothing
+
+native CreateGroup takes nothing returns group
+native CreateTimer takes nothing returns timer
+native FirstOfGroup takes group whichGroup returns unit
+native GetFoodMade takes integer unitId returns integer
+native GetFoodUsed takes integer unitId returns integer
+native GetItemTypeId takes item i returns integer
+native GetOwningPlayer takes unit whichUnit returns player
+native GetPlayerRace takes player whichPlayer returns race
+native GetPlayerStartLocation takes player whichPlayer returns integer
+native GetStartLocationX takes integer whichStartLocation returns real
+native GetStartLocationY takes integer whichStartLocation returns real
+native GetUnitFoodUsed takes unit whichUnit returns integer
+native GetUnitState takes unit whichUnit, unitstate whichUnitState returns real
+native GroupAddUnit takes group whichGroup, unit whichUnit returns nothing
+native GroupClear takes group whichGroup returns nothing
+native GroupEnumUnitsInRange takes group whichGroup, real x, real y, real radius, boolexpr filter returns nothing
+native GroupEnumUnitsOfPlayer takes group whichGroup, player whichPlayer, boolexpr filter returns nothing
+native GroupRemoveUnit takes group whichGroup, unit whichUnit returns nothing
+native HaveSavedReal takes hashtable table, integer parentKey, integer childKey returns boolean
+native InitHashtable takes nothing returns hashtable
+native IsPlayerAlly takes player whichPlayer, player otherPlayer returns boolean
+native IsPlayerEnemy takes player whichPlayer, player otherPlayer returns boolean
+native IsUnitIllusion takes unit whichUnit returns boolean
+native IsUnitInGroup takes unit whichUnit, group whichGroup returns boolean
+native IssueNeutralImmediateOrderById takes player forWhichPlayer, unit neutralStructure, integer unitId returns boolean
+native IssueTargetOrder takes unit whichUnit, string order, widget targetWidget returns boolean
+native LoadReal takes hashtable table, integer parentKey, integer childKey returns real
+native R2I takes real r returns integer
+native RemoveSavedReal takes hashtable table, integer parentKey, integer childKey returns nothing
+native SaveReal takes hashtable table, integer parentKey, integer childKey, real value returns nothing
+native SquareRoot takes real x returns real
+native TimerGetElapsed takes timer whichTimer returns real
+native TimerStart takes timer whichTimer, real timeout, boolean periodic, code handlerFunc returns nothing
+native UnitItemInSlot takes unit whichUnit, integer itemSlot returns item
+native UnitUseItem takes unit whichUnit, item whichItem returns boolean
+native UnitUseItemTarget takes unit whichUnit, item whichItem, widget target returns boolean
+
 // Stock assault-group bookkeeping subset used by player-AI integration tests.
 globals
     integer array harass_qty

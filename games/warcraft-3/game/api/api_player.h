@@ -1,3 +1,4 @@
+#include "ai/bot_master.h"
 #include "player/player_state.h"
 #include "player/script_selection.h"
 #include "session/tournament_score.h"
@@ -791,7 +792,7 @@ uint32_t StartMeleeAI(jass_t *j) {
     /* A user in EMPTY or PLAYING and a computer in EMPTY leave the AI slot alone. */
     if ((client->jass.controller == 0 && slot < 2) ||
         (client->jass.controller == 1 && slot == 0)) return 0;
-    cstring_t script = jass_checkstring(j, 2);
+    cstring_t script = G_BotMeleeScript(player, jass_checkstring(j, 2));
     if (G_BotStart(player, script, BOT_MELEE)) G_BotRunNow(player);
     return 0;
 }

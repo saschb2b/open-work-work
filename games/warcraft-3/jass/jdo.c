@@ -1378,12 +1378,17 @@ bool jass_calltrigger(jass_t *j,
  * Lookup helpers
  * ========================================================================= */
 
+/* What the parser named an operator by (jass_getoperator). No name of a script begins with an underscore. */
+static jassCFunction_t find_operator(cstring_t name) {
+    if (*name != '_') return NULL;
+    for (jassModule_t const *m = jass_operators; m->name; m++)
+        if (!strcmp(m->name, name)) return m->func;
+    return NULL;
+}
+
 static jassCFunction_t find_cfunction(jass_t const *j, cstring_t name) {
-    for (jassModule_t const *m = jass_operators; m->name; m++) {
-        if (!strcmp(m->name, name)) {
-            return m->func;
-        }
-    }
+    jassCFunction_t const op = find_operator(name);
+    if (op) return op;
     if (jass_host.natives) {
         for (jassModule_t const *m = jass_host.natives; m->name; m++) {
             if (!strcmp(m->name, name)) {

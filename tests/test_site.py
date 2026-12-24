@@ -83,12 +83,22 @@ class SiteTest(unittest.TestCase):
         self.assertIn('href="../play/"', self.pages["download/index.html"].html)
         tabs = [attrs for _, attrs in tags if attrs.get("role") == "tab"]
         panels = {attrs["id"]: attrs for _, attrs in tags if attrs.get("role") == "tabpanel"}
-        self.assertEqual(len(tabs), 4)
+        self.assertEqual(len(tabs), 5)
         self.assertEqual(sum(tab["aria-selected"] == "true" for tab in tabs), 1)
         for tab in tabs:
             panel = panels[tab["aria-controls"]]
             self.assertEqual(panel["aria-labelledby"], tab["id"])
             self.assertEqual(tab["aria-selected"] == "true", "hidden" not in panel)
+
+    def test_squares_match_their_numbers(self):
+        html = self.pages["index.html"].html
+        results = [part for part in re.findall(r"<(?:p|td)\b.*?</(?:p|td)>", html, re.S) if 'class="games"' in part]
+        self.assertGreater(len(results), 0)
+        self.assertEqual(len(results), html.count('class="games"'))
+        for result in results:
+            won, of = re.search(r'style="--won: (\d+); --of: (\d+)"', result).groups()
+            self.assertIn(f"{won} of {of}", re.sub(r"<[^>]*>", "", result))
+            self.assertLessEqual(int(won), int(of))
 
     def test_links(self):
         for name, page in self.pages.items():

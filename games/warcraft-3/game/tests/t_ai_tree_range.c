@@ -16,4 +16,14 @@ TEST(wc3_ai_tree_range, a_distant_forest_leaves_the_workers_idle) {
                                     {2048,256}, {2304,256}, {2560,256}, {2816,256}};
     test_tree_orders(far, NULL, 0);
 }
+
+/* Hard and Master play a script of ours (#3397), and their workers go on to the next trees: the one in the circle, then the two
+ * within 2000, and none of the five behind them. */
+TEST(wc3_ai_tree_range, our_own_computers_go_on_to_the_next_trees) {
+    static float const stand[8][2] = {{0,1152}, {0,-1408}, {-1600,0}, {2016,0}, {2016,256}, {2016,512}, {2016,-256}, {2016,-512}};
+    static uint32_t const want[] = {0,1,2,0,1,2,0,1,2,0};
+    bot_t *bot = level.bots + 2;
+    strlcpy(bot->script, "Scripts\\OpenWorkWork.ai", sizeof(bot->script));
+    test_tree_orders(stand, want, 10); /* its end stops the computer, which clears the name */
+}
 #endif

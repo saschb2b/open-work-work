@@ -350,8 +350,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 206 has where a computer's captain is called to and when a unit last called for help (native 346). */
 /* Browser version 207 has the speed of a Human building site and when its helpers look for the builder (native 347). */
 /* Browser version 208 no longer has the clock of a computer's look for Heroes that should run (native 348). */
-/* Browser version 209 has when a unit in a fight of its own next looks for a better target (native 349). */
-static uint32_t const save_version = 209;
+/* Browser version 209 has computers of the levels Hard and Master, which play a script of ours (native 349). */
+/* Browser version 210 has when a unit in a fight of its own next looks for a better target (native 350). */
+static uint32_t const save_version = 210;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -640,8 +641,10 @@ static uint32_t const save_version = 209;
 /* Version 347 adds construction_t.speed and buildwork_t.look: how fast a Human site goes up and when a helper next looks
  * for its first builder (#3355). */
 /* Version 348 no longer has bot_t.flee_policy_last_scan: a computer's Hero runs from a hit, as its other units do (#3395). */
-/* Version 349 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
-static uint32_t const save_version = 349;
+/* Version 349 has playerScript_t.ai_difficulty 3 and 4, Hard and Master: their bot_t.script is ours (ai/g_bot_master.c,
+ * #3397). */
+/* Version 350 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
+static uint32_t const save_version = 350;
 
 #endif
 

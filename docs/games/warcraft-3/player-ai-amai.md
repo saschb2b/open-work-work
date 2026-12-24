@@ -57,12 +57,12 @@ None of them points to a fault by itself. A fault shows in what stays away for m
 
 ## Measured
 
-Echo Isles, both sides with Insane's double income, 40 minutes, 2026-12-23. Echo Isles has four gold mines besides the
-two at the start.
+Echo Isles, both sides with Insane's double income, 40 minutes. Echo Isles has four gold mines besides the two at the
+start.
 
-**AMAI against AMAI**, Undead against Night Elf. Before #3393, with seed 2, the Undead had 58 food in minute 13 and 39 in
-minute 25, with 17887 gold they never spent, and none of six earlier games had a winner. After it, seeds 1 to 6, one was
-won (seed 2 by the Undead, 30:37):
+**AMAI against AMAI**, Undead against Night Elf, 2026-12-23. Before #3393, with seed 2, the Undead had 58 food in minute
+13 and 39 in minute 25, with 17887 gold they never spent, and none of six earlier games had a winner. After it, seeds 1
+to 6, one was won (seed 2 by the Undead, 30:37):
 
 | Minute | Food, Undead and Night Elf | Gold mined | Buildings |
 |---|---|---|---|
@@ -74,20 +74,26 @@ won (seed 2 by the Undead, 30:37):
 The Night Elf digs out two mines in every game and finds no other after minute 25, because the Undead hold or have
 emptied the rest.
 
-**AMAI against 1.29.2's Insane script**, seeds 1 to 8, four with AMAI as the Undead and four as the Night Elf. AMAI won
-seed 2 (38:22), the stock script seed 7 (29:30). Of the six undecided games the stock script led five by score.
+**AMAI against 1.29.2's Insane script**, seeds 1 to 8, four with AMAI as the Undead and four as the Night Elf:
 
-| Minute | Food, AMAI and stock | Gold mined | Gold in hand | Score |
-|---|---|---|---|---|
-| 5 | 40, 34 | 4910, 5440 | 496, 2172 | 16091, 14939 |
-| 10 | 72, 53 | 9564, 11085 | 438, 3194 | 37231, 36373 |
-| 20 | 77, 60 | 18188, 22190 | 977, 7102 | 73439, 78199 |
-| 30 | 65, 63 | 24168, 28278 | 473, 7021 | 106818, 114924 |
-| 40 | 41, 59 | 25999, 31784 | 506, 8871 | 124844, 139231 |
+| | AMAI won | Stock won | Undecided |
+|---|---|---|---|
+| 2026-12-23 | 1: seed 2 (38:22) | 1: seed 7 (29:30) | 6, the stock script ahead by score in five |
+| 2026-12-24, after changes to [routes](route-fields.md), [the home army](player-ai-home-army.md) and [gathering](player-ai-gathering.md) | 3: seeds 1 (32:42), 3 (19:33) and 8 (19:44) | 2: seeds 5 (37:40) and 7 (38:30) | 3, the stock script ahead in two |
 
-So AMAI turns its gold into an army a third larger than the stock script's by minute 10 and does not finish the game
-with it. It pays more upkeep, mines less and runs out first. A computer that is to beat Insane has to win with the lead
-it has around minute 10, or keep digging.
+The later series, averaged over the games still on at that minute:
+
+| Minute | Games | Food, AMAI and stock | Gold mined | Gold in hand | Score |
+|---|---|---|---|---|---|
+| 5 | 8 | 40, 33 | 4928, 5442 | 756, 2274 | 16814, 15127 |
+| 10 | 8 | 70, 49 | 9568, 11443 | 240, 3820 | 39950, 37550 |
+| 20 | 6 | 85, 52 | 19500, 23166 | 1117, 7494 | 84403, 72644 |
+| 30 | 6 | 69, 58 | 24865, 31114 | 730, 7189 | 124256, 107370 |
+| 40 | 3 | 33, 74 | 30137, 35281 | 47, 8841 | 136753, 151200 |
+
+So AMAI turns its gold into an army two fifths larger than the stock script's by minute 10. Two of its three wins in the
+later series came before minute 20. In a longer game it pays more upkeep, mines less and runs out first. A computer that
+is to beat Insane has to win with the lead it has around minute 10, or keep digging.
 
 ## Left open
 

@@ -187,6 +187,13 @@ TEST(server_session, multiplayer_save_writes_its_own_folder) {
     ge = old_game;
     sv.state = old_state;
 }
+/* The tests run in a dedicated server, which starts no client and so had no "quit": a script that wrote one into its
+ * com_cmdfile (tools/oww_match.py, once a game is decided) got an unknown command, and the server ran on. */
+TEST(server_session, a_dedicated_server_can_be_told_to_quit) {
+    T_EQ(Cvar_Integer("dedicated", 0), 1);
+    T_ASSERT(Cmd_Exists("quit"));
+}
+
 /* A console load clears the live groups before reloading this sidecar.
  * Exercise that sequence without starting a second world inside this fixture. */
 static void SV_TestReloadGroups_f(void) {
