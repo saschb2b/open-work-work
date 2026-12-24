@@ -19,13 +19,14 @@ void test_client_stubs_clear_cvars(void);
 #define SRP_WALK 10.0f    // world units the walker moves per server frame
 #define SRP_TICKS 260     // server frames run: keyframes at 0.3 s, 10.3 s and 20.3 s of game time
 #define SRP_MARKS 4       // ticks at which the live client's world is kept for comparison
+#define SRP_SOUND 25      // server frames between two sounds: some between any two marks
 
 /* What a client holds after parsing a stream: entities, player state and the last console line. */
 typedef struct {
     entityState_t ent[SRP_EDICTS], base[SRP_EDICTS];
     bool live[SRP_EDICTS];
     player_t ps;
-    uint32_t time, frames, prints, bad, loading; /* loading: bytes of the loading screen received */
+    uint32_t time, frames, prints, sounds, bad, loading; /* loading: bytes of the loading screen received */
     char print[64];
 } srpWorld_t;
 
@@ -57,6 +58,10 @@ static void srp_parse(srpWorld_t *w, uint8_t const *data, uint32_t size) {
         case svc_nop: break;
         case svc_configstring: MSG_ReadShort(&msg); MSG_ReadString2(&msg); break;
         case svc_console_print: snprintf(w->print, sizeof(w->print), "%s", MSG_ReadString2(&msg)); w->prints++; break;
+        case svc_sound:
+            if (MSG_ReadByte(&msg)) { w->bad = 4000; return; } /* the test game's have no field but their index */
+            MSG_ReadShort(&msg), w->sounds++;
+            break;
         case svc_loading_screen:
             MSG_ReadLong(&msg), MSG_ReadLong(&msg), n = MSG_ReadLong(&msg);
             if (n < 0 || msg.readcount + (uint32_t)n > msg.cursize) { w->bad = 3000; return; }
@@ -108,7 +113,8 @@ static void srp_customize(uint32_t player, edict_t const *ent, entityState_t *st
 static uint32_t srp_datagram(edict_t *ent, uint8_t *data, uint32_t size) { (void)ent; (void)size; data[0] = data[1] = 0; return 2; }
 static cstring_t srp_theme(cstring_t s) { return s; }
 static void srp_write_state(edict_t *ent) { (void)ent; } /* a STATE holds no state of the test game's own */
-/* Every frame the walker walks, and the player's client is told which frame it is: an event of the replay. */
+/* Every frame the walker walks, and the player's client is told which frame it is: an event of the replay. Every few
+ * seconds it hears a line of a campaign, which is sent at once, ahead of the frame's snapshot (CHAN_RELIABLE). */
 static void srp_run_frame(void) {
     char line[32];
     srp_edicts[2].s.origin.x += SRP_WALK;
@@ -117,6 +123,9 @@ static void srp_run_frame(void) {
     MSG_WriteByte(&sv.multicast, svc_console_print);
     MSG_WriteString(&sv.multicast, line);
     PF_Unicast(&srp_edicts[1]);
+    if (sv.framenum % SRP_SOUND) return;
+    SV_StartSound(NULL, &srp_edicts[1], CHAN_OWNER | CHAN_RELIABLE, 1, DEFAULT_SOUND_PACKET_VOLUME,
+                  DEFAULT_SOUND_PACKET_ATTENUATION, 0.0f);
 }
 
 static void srp_setup(void) {
@@ -228,9 +237,12 @@ TEST(server_replay, recorded_game_seeks_to_what_the_client_held) {
     T_ASSERT(w.frames > 0 && w.frames <= BZ_REPLAY_KEYFRAME_MSEC / FRAMETIME);
     /* Playing on from a seek reaches the same world as the client. */
     memset(&w, 0, sizeof(w));
-    uint32_t cursor = Replay_Seek(&rp, 0, REPLAY_VIEW_FOG, srp_marks[0].time, srp_visit, &w);
+    uint32_t cursor = Replay_Seek(&rp, 0, REPLAY_VIEW_FOG, srp_marks[0].time, srp_visit, &w), passed = w.sounds;
     Replay_Advance(&rp, cursor, 0, REPLAY_VIEW_FOG, srp_marks[2].time, srp_visit, &w);
     srp_expect_same(&w, &srp_marks[2]);
+    /* Each sound starts as often as the client started it, once (#2926). */
+    T_ASSERT(srp_marks[2].sounds > srp_marks[0].sounds);
+    T_EQ(w.sounds - passed, srp_marks[2].sounds - srp_marks[0].sounds);
     /* The full view shows what the fog hid, with the same events and player state. */
     memset(&w, 0, sizeof(w));
     Replay_Seek(&rp, 0, REPLAY_VIEW_FULL, srp_marks[1].time, srp_visit, &w);

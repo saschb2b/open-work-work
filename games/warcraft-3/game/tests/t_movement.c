@@ -522,11 +522,13 @@ static const char slk_racial_goldmine_test_data[] =
     "C;Y9;X2;K\"Aro1\"\n"
     "C;Y9;X16;K1\n"
     "C;Y9;X17;K1\n"
+    "C;Y10;X1;K\"Slo2\"\n"
+    "C;Y10;X2;K\"Aloa\"\n"
     "E\n";
 
 static UnitAbilities_t const test_haunted_mine = { .abilList = "Abgm" };
 static UnitAbilities_t const test_acolyte_harvest = { .abilList = "Aaha" };
-static UnitAbilities_t const test_entangled_mine = { .abilList = "Aegm,Aenc" };
+static UnitAbilities_t const test_entangled_mine = { .abilList = "Aenc,Slo2,Aegm" }; /* a Load too, as 1.29.2's */
 static UnitAbilities_t const test_entangle_caster = { .abilList = "Aent,Aro1" };
 
 static slkTestData_t *install_racial_goldmine_test_data(slkTestData_t **rows_out) {
@@ -2694,9 +2696,8 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
     vec2_t const target_origin = {432.0f, 272.0f};
     char target_number[16];
     cstring_t command[2] = { "smart", target_number };
-    bool reachable_advanced = false, blocked_unreachable = false;
+    bool reachable_advanced = false;
     bool reachable_jumped = false, blocked_jumped = false, target_jumped = false;
-    float blocked_start_x;
 
     reset_entities(); setup_test_world();
     clent = &g_edicts[0];
@@ -2731,7 +2732,6 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t,
         .min = {0.0f, 0.0f}, .max = {512.0f, 512.0f}));
-    blocked_start_x = blocked->s.origin2.x;
     snprintf(target_number, sizeof(target_number), "%u", (unsigned)target->s.number);
     G_ClientCommand(clent, 2, command);
     T_ASSERT(blocked->goalentity == target);
@@ -2741,11 +2741,11 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
         vec2_t const old_blocked = blocked->s.origin2;
         vec2_t const old_reachable = reachable->s.origin2;
         vec2_t const old_target = target->s.origin2;
+        level.time += FRAMETIME;
         CM_ProcessPathJobs(4096);
         if (blocked->currentmove && blocked->currentmove->think) blocked->currentmove->think(blocked);
         if (reachable->currentmove && reachable->currentmove->think) reachable->currentmove->think(reachable);
         reachable_advanced |= Vector2_distance(&old_reachable, &reachable->s.origin2) > 0.01f;
-        blocked_unreachable |= blocked->movement->flow_unreachable;
         blocked_jumped |= Vector2_distance(&old_blocked, &blocked->s.origin2) > unit_movedistance(blocked) + 1.0f;
         reachable_jumped |= Vector2_distance(&old_reachable, &reachable->s.origin2) >
             unit_movedistance(reachable) + 1.0f;
@@ -2754,15 +2754,16 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
 
     T_ASSERT(reachable_advanced);
     T_ASSERT(Vector2_distance(&reachable->s.origin2, &target->s.origin2) < 112.0f);
-    T_ASSERT(blocked_unreachable);
-    T_ASSERT(blocked->s.origin2.x < 224.0f - blocked->collision);
-    /* The blocked member may approach the impassable water edge via its
-     * partial local route, but it must stay on its original side. */
-    T_ASSERT(blocked->s.origin2.x >= blocked_start_x);
+    /* The blocked member walks to the water's edge nearest the target, on its own side, and its order ends there
+     * (#3160). It kept the order and stood where the field first answered. */
+    T_ASSERT(blocked->s.origin2.x <= 224.0f - blocked->collision);
+    T_FEQ(blocked->s.origin2.x, 208.0f, 16.0f);
+    T_FEQ(blocked->s.origin2.y, target_origin.y, 16.0f);
     T_ASSERT(!blocked_jumped);
     T_ASSERT(!reachable_jumped);
     T_ASSERT(!target_jumped);
-    T_ASSERT(blocked->goalentity == target);
+    T_ASSERT(blocked->goalentity != target);
+    T_ASSERT(blocked->currentmove->think == ai_stand);
     T_ASSERT(reachable->goalentity == target);
     T_FEQ(target->s.origin2.x, target_origin.x, 0.01f);
     T_FEQ(target->s.origin2.y, target_origin.y, 0.01f);
@@ -5977,10 +5978,11 @@ TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
         T_NOT_NULL(effect);
         T_FEQ(effect->facing, angle, 0.001f);
     }
-    T_EQ(parent->resources, 100);
+    T_EQ(haunted->resources, 100);
     level.time = 2500;
     blight_mine_think(haunted);
-    T_EQ(parent->resources, 90);
+    T_EQ(haunted->resources, 90);
+    T_EQ(parent->resources, 100); /* the mine under it gets the rest when it is free again */
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10);
 
     unit_stand(first);
@@ -6058,64 +6060,35 @@ TEST(wc3_movement, preplaced_haunted_mine_binds_to_neutral_parent) {
     free_slk_rows(rows);
 }
 
-/* Script-created Haunted Mines must return a live bound overlay and preserve parent gold. */
-TEST(wc3_movement, scripted_haunted_mine_creation_binds_parent) {
-    slkTestData_t *rows, *old_abilities;
-    edict_t *parent, *haunted;
-    vec2_t point = { 256.0f, 256.0f };
-
-    reset_entities();
-    setup_test_world();
-    old_abilities = install_racial_goldmine_test_data(&rows);
-    parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), point.x, point.y);
-    parent->s.player = PLAYER_NEUTRAL_PASSIVE;
-    setup_test_goldmine(parent, &test_goldmine_stock, 3200);
-
-    haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
-    T_NOT_NULL(haunted);
-    T_EQ(G_GetMineOverlay(haunted)->parent, parent);
-    T_FEQ(haunted->facing, 90.0f, 0.001f);
-    T_EQ(parent->resources, 3200);
-    T_ASSERT(parent->s.renderfx & RF_HIDDEN);
-    T_ASSERT(G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
-
-    G_SetSLKRows("AbilityData", old_abilities);
-    free_slk_rows(rows);
-}
-
 /* A mine in place of one that is being removed is a new one, also in the frame of the removal (#3306): the native gave a
- * script the old overlay, which was gone a tick later. */
+ * script the old overlay, which was gone a tick later. The covered mine of the removed one comes back at the frame's
+ * end, under the new one (mine-in-place.j). */
 TEST(wc3_movement, a_haunted_mine_never_is_the_overlay_being_removed_there) {
     slkTestData_t *rows, *old_abilities;
-    edict_t *parent, *removed, *haunted;
+    edict_t *freed, *removed, *haunted;
     vec2_t point = { 256.0f, 256.0f };
 
     reset_entities();
     setup_test_world();
     old_abilities = install_racial_goldmine_test_data(&rows);
-    parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), point.x, point.y);
-    parent->s.player = PLAYER_NEUTRAL_PASSIVE;
-    setup_test_goldmine(parent, &test_goldmine_stock, 3200);
     removed = S_CreateBlightedGoldmine(0, &point, 90.0f);
-    T_ASSERT(removed && S_CreateBlightedGoldmine(0, &point, 90.0f) == removed);
+    T_ASSERT(removed && G_GetMineOverlay(removed));
+    if (!removed || !G_GetMineOverlay(removed)) goto done;
+    freed = G_GetMineOverlay(removed)->parent;
+    removed->resources = 3200;
+    T_ASSERT(S_CreateBlightedGoldmine(0, &point, 90.0f) != removed);
 
-    /* Without the mine under it: the next takes that over, and the old one's end leaves it covered. */
     G_DeferFreeEdict(removed);
     haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
     T_ASSERT(haunted && haunted != removed);
+    T_ASSERT(freed->s.renderfx & RF_HIDDEN);
     G_RunDeferredFrees();
-    T_ASSERT(haunted && haunted->inuse && S_GoldMineReservoir(haunted) == parent);
-    T_EQ(parent->resources, 3200);
-    T_ASSERT((parent->s.renderfx & RF_HIDDEN) && G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
+    T_ASSERT(!removed->inuse && freed->inuse);
+    T_ASSERT(!(freed->s.renderfx & RF_HIDDEN) && !G_UnitHasFlag(freed, UNIT_FLAG_PAUSED));
+    T_EQ(freed->resources, 3200);
+    T_ASSERT(haunted && haunted->inuse && G_GetMineOverlay(haunted) && G_GetMineOverlay(haunted)->parent != freed);
 
-    removed = haunted;
-    G_DeferFreeEdict(parent);
-    G_DeferFreeEdict(removed);
-    haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
-    T_ASSERT(haunted && haunted != removed);
-    G_RunDeferredFrees();
-    T_ASSERT(haunted && haunted->inuse && S_GoldMineReservoir(haunted) != haunted);
-
+done:
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
 }
@@ -6148,8 +6121,7 @@ TEST(wc3_movement, replaced_goldmine_restores_after_haunted_mine_dies) {
     restored = G_GetMineOverlay(haunted)->parent;
     T_NOT_NULL(restored);
     T_ASSERT(restored != old_mine);
-    S_GoldMineReservoir(haunted)->resources = gold;
-    T_EQ(restored->resources, gold);
+    haunted->resources = gold;
     T_ASSERT(G_IsDeferredFree(old_mine));
     G_RunDeferredFrees();
     T_ASSERT(!old_mine->inuse);
@@ -6169,7 +6141,7 @@ TEST(wc3_movement, replaced_goldmine_restores_after_haunted_mine_dies) {
     T_ASSERT(S_AcolyteHarvestIsActive(acolyte));
     level.time = 5000;
     blight_mine_think(haunted);
-    T_EQ(restored->resources, gold - 10);
+    T_EQ(haunted->resources, gold - 10);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10);
 
     unit_die(haunted, NULL);
@@ -6199,8 +6171,8 @@ TEST(wc3_movement, no_birth_spawn_skips_birth_callback) {
 
 /* Entangled gold income reuses generic cargo occupancy. The periodic slot
  * cursor advances before testing occupancy, skips empty slots, and depletion
- * kills the overlay, unloads Wisps, and restores the original mine. */
-TEST(wc3_movement, entangled_mine_round_robin_income_depletes_parent_and_unloads_wisps) {
+ * kills the overlay with the mine under it, unloads Wisps, and that mine keeps its number (mine-last-gold.j). */
+TEST(wc3_movement, entangled_mine_round_robin_income_depletes_it_and_unloads_wisps) {
     slkTestData_t *rows, *old_abilities;
     gameClient_t *client;
     edict_t *parent, *mine, *first, *second;
@@ -6231,25 +6203,25 @@ TEST(wc3_movement, entangled_mine_round_robin_income_depletes_parent_and_unloads
 
     level.time = 0;
     G_RunEntity(mine); /* index 1: occupied */
-    T_EQ(parent->resources, 15);
+    T_EQ(mine->resources, 15);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10);
     T_EQ(G_GetMineOverlay(mine)->active_interval_index, 1);
     level.time = 1000; G_RunEntity(mine); /* index 2: empty */
     level.time = 2000; G_RunEntity(mine); /* index 3: empty */
     level.time = 3000; G_RunEntity(mine); /* index 4: empty */
-    T_EQ(parent->resources, 15);
+    T_EQ(mine->resources, 15);
     level.time = 4000; G_RunEntity(mine); /* index 0: occupied */
-    T_EQ(parent->resources, 5);
+    T_EQ(mine->resources, 5);
     level.time = 5000; G_RunEntity(mine); /* index 1: final 5 */
 
-    T_EQ(parent->resources, 0);
+    T_EQ(mine->resources, 0);
     T_ASSERT(M_IsDead(mine));
     T_ASSERT(!G_GetCargo(mine) || G_GetCargo(mine)->count == 0);
     T_ASSERT(!(first->s.renderfx & RF_HIDDEN));
     T_ASSERT(!(second->s.renderfx & RF_HIDDEN));
     T_ASSERT(!G_UnitHasFlag(first, UNIT_FLAG_PAUSED) && !G_UnitHasFlag(second, UNIT_FLAG_PAUSED));
-    T_ASSERT(!(parent->s.renderfx & RF_HIDDEN));
-    T_ASSERT(!G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
+    T_ASSERT(M_IsDead(parent) && (parent->s.renderfx & RF_HIDDEN));
+    T_EQ(parent->resources, 25);
 
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
@@ -6849,32 +6821,6 @@ TEST(wc3_movement, one_tree_cannot_entangle_multiple_gold_mines) {
 
     gi.Write = old_write;
     gi.unicast = old_unicast;
-    G_SetSLKRows("AbilityData", old_abilities);
-    free_slk_rows(rows);
-}
-
-/* Depletion must retire an Entangled Mine even when every Wisp has already left it. */
-TEST(wc3_movement, empty_entangled_mine_dies_when_parent_is_depleted) {
-    slkTestData_t *rows, *old_abilities;
-    edict_t *parent, *mine;
-
-    reset_entities();
-    setup_test_world();
-    old_abilities = install_racial_goldmine_test_data(&rows);
-    parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 0.0f, 0.0f);
-    mine = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0.0f, 0.0f);
-    setup_test_goldmine(parent, &test_goldmine_stock, 0);
-    mine->data.UnitAbilities = &test_entangled_mine;
-    mine->think = monster_think;
-    mine->health.value = mine->health.max_value = 1000.0f;
-    T_ASSERT(S_MineOverlayBind(mine, parent));
-
-    level.time = 0;
-    G_RunEntity(mine);
-    T_ASSERT(M_IsDead(mine));
-    T_ASSERT(!(parent->s.renderfx & RF_HIDDEN));
-    T_ASSERT(!G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
-
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
 }

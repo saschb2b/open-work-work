@@ -1,8 +1,11 @@
 #include "units/acquisition.h"
+#include "units/buff_filter.h"
 #include "units/construction_cancel.h"
 #include "units/corpse_decay.h"
 #include "units/hero_level.h"
 #include "skills/s_cargo_query.h"
+#include "skills/s_immolation.h"
+#include "skills/s_pulse_marks.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
@@ -260,6 +263,7 @@ uint32_t RemoveUnit(jass_t *j) {
          * or unload (#3201) and a begun cast (#3278) likewise; after the call the unit reads no order. */
         G_CutChannelForOrder(whichUnit);
         if (G_CancelSiteOfBuilder(whichUnit)) G_RunEventsNow(); /* within the call too (#3326) */
+        if (S_MirrorImagesGo(whichUnit)) G_RunEventsNow(); /* a Blademaster's images die with him (#3350) */
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
         G_DeferScriptUnitRemoval(whichUnit);
         G_EndCurrentOrder(whichUnit);
@@ -476,7 +480,7 @@ uint32_t QueueUnitAnimation(jass_t *j) {
 }
 uint32_t SetUnitAnimation(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), false);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), CLIP_ANY);
     return 0;
 }
 uint32_t SetUnitAnimationByIndex(jass_t *j) {
@@ -487,7 +491,7 @@ uint32_t SetUnitAnimationByIndex(jass_t *j) {
 uint32_t SetUnitAnimationWithRarity(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *rarity = jass_checkhandle(j, 3, "raritycontrol");
-    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1 ? CLIP_RARE : CLIP_FREQUENT);
     return 0;
 }
 uint32_t AddUnitAnimationProperties(jass_t *j) {
@@ -653,19 +657,6 @@ uint32_t SelectHeroSkill(jass_t *j) {
     }
     return 0;
 }
-/* The unit's status that 1.29.2 calls `buff`: one of that code, or one shown as it. The engine's stun is Bstu and
- * shows as BPSE; matching the code alone left GetUnitAbilityLevel(u, 'BPSE') at 0 on a stun and made
- * UnitRemoveAbility(u, 'BPSE') remove nothing, where 1.29.2 frees the unit (#1785, stun-bpse.j). */
-static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
-    /* #2453: the internal stun is neither readable nor removable as Bstu. */
-    if (buff == MAKEFOURCC('B','s','t','u')) return NULL;
-    heroabilitystatus_t *status = unit_findstatus(unit, buff);
-    /* Fix: rawcode 0 names no buff; a status that shows none (G_UnitStatusBuffCode 0) matched it, so
-     * GetUnitAbilityLevel(u, 0) read 1 and UnitRemoveAbility(u, 0) took that status off (hero-morphs.j). */
-    FOR_LOOP(i, !status && buff && unit->unit_state ? MAX_UNIT_STATUSES : 0)
-        if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
-    return status;
-}
 /* A timer can run before the status sweep. Sleep falls with SLEEPING (#2198)
  * and pulse markers end at their deadlines before same-time impacts (#1786). */
 static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
@@ -678,7 +669,7 @@ static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
     if (buff == MAKEFOURCC('B','U','s','l') || buff == MAKEFOURCC('B','H','b','z') ||
         buff == MAKEFOURCC('B','O','s','h') || buff == MAKEFOURCC('B','H','f','s'))
         return G_UnitStatusLevel(unit, buff) != 0;
-    return api_unit_buff(unit, buff) != NULL;
+    return G_UnitBuff(unit, buff) != NULL;
 }
 
 uint32_t GetUnitAbilityLevel(jass_t *j) {
@@ -741,22 +732,24 @@ uint32_t GetUnitLevel(jass_t *j) {
         return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
     return jass_pushinteger(j, G_UnitLevel(whichUnit));
 }
-#define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
 /* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
  * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
  * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause.
  * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
- * (held-orders.j, buff-events.j). It read its old order or 0. */
+ * (held-orders.j, buff-events.j). It read its old order or 0.
+ * Fix (#3368): the events that the unpause raises, "undefend" and the order that goes on, read their own order
+ * (stun-events.j). They read 851973 here, as they come in the same frame. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
+    jassContext_t const *event = jass_getcontext(j);
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
     bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed || stunned))
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
+    if (freed) return jass_pushinteger(j, event->unit == whichUnit && G_IsOrderEvent(event->eventType) ? event->eventValue : ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
-    jassContext_t const *event = jass_getcontext(j);
     uint32_t const current = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
     uint32_t const order = current ? current : G_EndedOrderInItsEvent(whichUnit);
     bool const issuing = event->unit == whichUnit && (event->eventType == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER ||
@@ -854,38 +847,22 @@ uint32_t UnitRemoveType(jass_t *j) {
     whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
-/* Positive aura grants are outside both spell kinds and auto dispel. */
-static bool api_unit_buff_filter_aura(bool aura, bool magic, bool physical, bool autoDispel) {
-    return aura && !magic && !physical && !autoDispel;
+/* The questions of the buff natives, arguments 2 to 8: positive, negative, magic, physical, timed life, aura, auto dispel. */
+static uint32_t api_buff_sides(jass_t *j) {
+    return (jass_checkboolean(j, 2) ? WC3_STATUS_BUFF_POSITIVE : 0) | (jass_checkboolean(j, 3) ? WC3_STATUS_BUFF_NEGATIVE : 0);
 }
-
+static buffFilter_t api_buff_filter(jass_t *j) {
+    return (buffFilter_t){
+        .sides = api_buff_sides(j),
+        .kinds = (jass_checkboolean(j, 4) ? WC3_STATUS_BUFF_MAGICAL : 0) | (jass_checkboolean(j, 5) ? WC3_STATUS_BUFF_PHYSICAL : 0),
+        .timed_life = jass_checkboolean(j, 6),
+        .aura = jass_checkboolean(j, 7),
+        .auto_dispel = jass_checkboolean(j, 8),
+    };
+}
 static int32_t api_unit_count_buffs(jass_t *j) {
-    edict_t *unit = jass_checkhandle(j, 1, "unit");
-    bool const positive = jass_checkboolean(j, 2), negative = jass_checkboolean(j, 3);
-    bool const magic = jass_checkboolean(j, 4), physical = jass_checkboolean(j, 5);
-    bool const timedLife = jass_checkboolean(j, 6), aura = jass_checkboolean(j, 7);
-    bool const autoDispel = jass_checkboolean(j, 8);
-    uint32_t const sides = (positive ? WC3_STATUS_BUFF_POSITIVE : 0) | (negative ? WC3_STATUS_BUFF_NEGATIVE : 0);
-    uint32_t const kinds = (magic ? WC3_STATUS_BUFF_MAGICAL : 0) | (physical ? WC3_STATUS_BUFF_PHYSICAL : 0);
-    int32_t count = 0;
-    if (!unit) return 0;
-    if ((positive || !negative) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
-        count = S_CountAuraBuffs(unit, true);
-    if ((negative || !positive) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
-        count += S_CountAuraBuffs(unit, false);
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        if (!status->level || (status->timestamp && status->timestamp <= G_Time())) continue;
-        if (timedLife && status->code != MAKEFOURCC('B', 'T', 'L', 'F')) continue;
-        uint32_t const side = unit_status_side(status);
-        uint32_t const kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
-        if (sides && side && !(sides & side)) continue;
-        /* UnitCountBuffsEx requires every requested kind. Selecting both magic and physical
-         * excluded even a visible Frost Attack or Poison Attack buff in 1.29.2. */
-        if ((kind & kinds) != kinds) continue;
-        count++;
-    }
-    return count;
+    buffFilter_t const filter = api_buff_filter(j);
+    return G_CountBuffs(jass_checkhandle(j, 1, "unit"), &filter);
 }
 uint32_t UnitCountBuffsEx(jass_t *j) {
     return jass_pushinteger(j, api_unit_count_buffs(j));
@@ -994,10 +971,15 @@ uint32_t SetUnitExploded(jass_t *j) {
     }
     return 0;
 }
+/* 1.29.2 gives the unit Invulnerable itself, or takes it: GetUnitAbilityLevel(u, 'Avul') reads 1, a change of type drops
+ * it and UnitMakeAbilityPermanent keeps it (morph-abilities2.j, #3267). Ours set the flag alone, which read 0 and stayed. */
 uint32_t SetUnitInvulnerable(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
+    if (!whichUnit) return 0;
+    if (flag) G_ActorAddSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    else G_ActorRemoveSkill(whichUnit, MAKEFOURCC('A','v','u','l'));
+    G_SetUnitFlag(whichUnit, UNIT_FLAG_INVULNERABLE, flag);
     return 0;
 }
 uint32_t PauseUnit(jass_t *j) {
@@ -1013,9 +995,11 @@ uint32_t PauseUnit(jass_t *j) {
      * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
      * pause took the off order's place at the unpause (#3218, held-orders.j case 0). */
     if (flag) G_PublishPointOrderEvents(whichUnit, ORDER_ID_PAUSED, &(vec2_t){ 0.0f, 0.0f });
-    if (flag || !G_GetHeldOrder(whichUnit)) G_PublishLeaveOrders(whichUnit);
-    if (flag) G_RunEventsNow();
-    else G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
+    heldOrder_t const *held = G_GetHeldOrder(whichUnit);
+    if (flag || !held || held->own) G_PublishLeaveOrders(whichUnit);
+    if (flag) return G_RunEventsNow(), 0;
+    G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
+    S_RelightFire(whichUnit); /* a permanent Immolation that a script had put out (#3216, fire-return.j) */
     return 0;
 }
 uint32_t IsUnitPaused(jass_t *j) {
@@ -1135,8 +1119,8 @@ uint32_t UnitItemInSlot(jass_t *j) {
     return jass_pushlighthandle(j, item, "item");
 }
 /* The three use natives order the unit to use an item it carries as a click on that item's slot does
- * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
- * stubs that returned false, so Monolith's computer ally never used its shard. */
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken. Fix (#3064):
+ * its event ran after the call when the Hero had to turn or walk first; 1.29.2 runs it inside (item-aims.j). */
 uint32_t UnitUseItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     return api_item_done(j, G_ScriptUseItem(whichUnit, whichItem));
@@ -1148,12 +1132,12 @@ uint32_t UnitUseItemPoint(jass_t *j) {
      * a Flare Gun at a point off the map and a potion did not (#1525, tools/parity/probes/unit-use-item-more.j). This
      * answered whether the use was taken. */
     G_OrderUseItem(whichUnit, whichItem, &aim);
-    return jass_pushboolean(j, false);
+    return api_item_done(j, false);
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     edict_t *target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
+    return api_item_done(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1420,7 +1404,7 @@ uint32_t IsUnitType(jass_t *j) {
     if (!whichUnit || !whichUnitType) return jass_pushboolean(j, 0);
     switch (*whichUnitType) {
     case 0: return jass_pushboolean(j, G_UnitIsHero(whichUnit)); /* UNIT_TYPE_HERO */
-    case 1: return jass_pushboolean(j, M_IsDead(whichUnit)); /* UNIT_TYPE_DEAD */
+    case 1: return jass_pushboolean(j, G_UnitDied(whichUnit)); /* UNIT_TYPE_DEAD */
     case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsStructure(whichUnit));
     case 3: return jass_pushboolean(j, (whichUnit->aiflags & AI_FLYING) != 0); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, api_unit_is_ground(whichUnit));
@@ -1544,14 +1528,11 @@ uint32_t UnitAddAbility(jass_t *j) {
 uint32_t UnitRemoveAbility(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t abilityId = jass_checkinteger(j, 2);
-    heroabilitystatus_t *status;
     /* Defend or Immolation issues its off order twice inside the call, the level reading 0 (#3199). */
     if (G_RemoveLeaveToggle(whichUnit, abilityId)) return G_RunEventsNow(), jass_pushboolean(j, true);
     if (G_DeleteHeroAbility(whichUnit, abilityId)) return jass_pushboolean(j, true);
     /* Retail also removes a buff by its rawcode. */
-    status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;
-    if (status) unit_removestatus(whichUnit, status, STATUS_REMOVE_SCRIPT);
-    return jass_pushboolean(j, status != NULL);
+    return jass_pushboolean(j, G_RemoveUnitBuff(whichUnit, abilityId));
 }
 uint32_t BlzDeleteHeroAbility(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
@@ -1564,29 +1545,15 @@ uint32_t UnitMakeAbilityPermanent(jass_t *j) {
     uint32_t abilityId = jass_checkinteger(j, 3);
     return jass_pushboolean(j, G_ActorSetSkillPermanent(whichUnit, abilityId, permanent));
 }
+/* The plain native asks for no kind, a timed life and auras: 1.29.2 answers both alike (life-removal.j). */
 uint32_t UnitRemoveBuffs(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool removePositive = jass_checkboolean(j, 2);
-    bool removeNegative = jass_checkboolean(j, 3);
-    unit_removebuffs(whichUnit, removePositive, removeNegative, true, true, false, false, false);
-    if (removePositive) S_RemoveAuraBuffs(whichUnit, true);
-    if (removeNegative) S_RemoveAuraBuffs(whichUnit, false);
+    buffFilter_t const filter = { .sides = api_buff_sides(j), .timed_life = true, .aura = true };
+    G_RemoveBuffs(jass_checkhandle(j, 1, "unit"), &filter);
     return 0;
 }
 uint32_t UnitRemoveBuffsEx(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool removePositive = jass_checkboolean(j, 2);
-    bool removeNegative = jass_checkboolean(j, 3);
-    bool magic = jass_checkboolean(j, 4);
-    bool physical = jass_checkboolean(j, 5);
-    bool timedLife = jass_checkboolean(j, 6);
-    bool aura = jass_checkboolean(j, 7);
-    bool autoDispel = jass_checkboolean(j, 8);
-    bool const untypedAura = api_unit_buff_filter_aura(aura, magic, physical, autoDispel);
-    unit_removebuffs(whichUnit, removePositive, removeNegative, magic || untypedAura, physical || untypedAura,
-                     timedLife, aura, autoDispel);
-    if (removePositive && untypedAura) S_RemoveAuraBuffs(whichUnit, true);
-    if (removeNegative && untypedAura) S_RemoveAuraBuffs(whichUnit, false);
+    buffFilter_t const filter = api_buff_filter(j);
+    G_RemoveBuffs(jass_checkhandle(j, 1, "unit"), &filter);
     return 0;
 }
 uint32_t UnitAddSleep(jass_t *j) {
@@ -1741,22 +1708,22 @@ uint32_t IssueBuildOrderById(jass_t *j) {
     accepted = G_IssueBuildOrder(whichPeon, unitId, &point);
     return api_order_result(j, accepted);
 }
-/* The three natives work on the Gold Mine under a Haunted or Entangled mine (#1679). Get read the overlay's own
- * resources, always 0, where 1.29.2 reads the mine's gold; Add added there, where nothing reads it (not measured). */
+/* The three natives work on the unit asked for: a Haunted or Entangled mine and the Gold Mine under it have a count each
+ * in 1.29.2 (covered-mine-gold.j, #3338). They worked on the covered mine for both (#1679). */
 uint32_t SetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     int32_t amount = jass_checkinteger(j, 2);
     if (whichUnit) whichUnit->resources = MAX(0, amount);
     return 0;
 }
 uint32_t AddResourceAmount(jass_t *j) {
-    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     int32_t amount = jass_checkinteger(j, 2);
     if (whichUnit) whichUnit->resources += amount;
     return 0;
 }
 uint32_t GetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushinteger(j, whichUnit ? whichUnit->resources : 0);
 }
 uint32_t WaygateGetDestinationX(jass_t *j) {

@@ -131,11 +131,25 @@ Every creep belongs to one camp from the moment it is made, or given to Neutral 
 `units/creep_camp.c`). The first creep of a camp leads it. A new creep joins the camp whose leader is nearest, nearer
 than `[Misc] CreepCampPathingCellDistance` (26 cells of 32 units, so 831 and not 832), however near the other
 members are. As near to two leaders it joins the camp made first. With no leader that near it leads a camp of its own.
-A camp keeps its creeps when its leader dies or is removed, and through a change of form. `edict_t.creep_camp` holds
-the leader's serial.
+A camp keeps its creeps through a change of form and when its leader dies or is removed. A creep given to a player is
+out of it.
+
+A building of the creeps is one of a camp like any creep, and leads it when it was made first. A ward is in none, nor is
+a unit that was a summoned one when it was given to the creeps. What a creep of a camp summons itself joins it
+([scenes 22 and 28 to 31](player-ai-creep-camps.md#measured-in-1292)). Until #2139 buildings were in none, so two creeps
+on either side of one did not help each other.
+
+A camp has 12 places. A creep takes the first free one, and the living creep in the first place leads. So the next one
+leads after the first is dead, and a new creep in the dead one's place leads before him. The thirteenth creep beside a
+full camp leads the next (`ai-creep-camps.j`, [scenes 16, 17, 23, 26 and
+27](player-ai-creep-camps.md#measured-in-1292)). `edict_t.creep_camp` holds the serial of the creep that began the camp,
+`edict_t.camp_slot` the place. Until [#2139](https://github.com/saschb2b/open-work-work/issues/2139) a camp had any
+number of places, and nobody joined it any more once the first creep was dead.
 
 A creep removed in the same instant still leads. Map scripts and probes that clear an area and fill it again at once
 therefore put the new creeps into the old one's camp. Wait a moment between the two to keep camps apart.
+
+A computer's script goes for [these camps](player-ai-creep-camps.md) as well.
 
 ### Who answers
 
@@ -166,6 +180,9 @@ agrees in both engines. Gnolls (radius 31) stand in a row, and the one at 0 sees
 | 0, -800, -1432 | the first two | |
 | 0, -800, the Footman 2060 from the second | | both |
 | 0, -800, the Footman 2070 from the second | | the first |
+| a Gnoll Hut at -800, 0, -1600 | both | both |
+| 0, -1600, a Gnoll Hut at -800 | | the first |
+| a Gnoll Hut at 0, which is hit, -800 | | nobody |
 
 The engine used to compare each creep's home with the caller's, within 832 on sight and 600 on a hit. Half of a wide
 camp stayed behind, and a High Priest at its far end never joined. Tests: `wc3_creep_camp.*`.

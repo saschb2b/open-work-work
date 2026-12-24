@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_health_bar.h"
 #include "cl_peers.h"
 #include "cl_replay.h"
 #include "menu_text_input.h"
@@ -96,23 +97,18 @@ static void SCR_UpdateSystemCursor(bool game_cursor_active) {
     }
 }
 
-static color32_t SCR_CursorTint(void) {
+/* What the pointer lies on, for the game's renderer, which picks its look and colour. The relation is the one the game
+ * published for this viewer; an owner check here made shared-control allies yellow. */
+static void SCR_CursorTarget(drawCursor_t *cursor) {
     uint32_t const entnum = cl.hover_entity;
+    entityState_t const *state = entnum && entnum < MAX_CLIENT_ENTITIES ? &cl.ents[entnum].current : NULL;
 
-    if (entnum && entnum < MAX_CLIENT_ENTITIES) {
-        entityState_t const *state = &cl.ents[entnum].current;
-        if (CL_EntityAllowsWorldHover(state)) {
-            if (state->flags & EF_HOSTILE) {
-                return MAKE(color32_t, 255, 0, 0, 255);
-            }
-            /* The game's relation decides; an owner check here made shared-control allies yellow. */
-            if (state->flags & EF_NEUTRAL) {
-                return MAKE(color32_t, 255, 255, 0, 255);
-            }
-            return MAKE(color32_t, 0, 255, 0, 255);
-        }
-    }
-    return COLOR32_WHITE;
+    if (!CL_EntityAllowsWorldHover(state)) return;
+    cursor->hover = true;
+    cursor->hostile = state->flags & EF_HOSTILE;
+    cursor->friendly = !(state->flags & (EF_HOSTILE | EF_NEUTRAL));
+    cursor->source = state->flags & EF_RESOURCE_SOURCE;
+    cursor->loose = !(state->flags & (EF_UNIT | EF_HOVER_HEALTH));
 }
 
 static void SCR_DrawCursor(void) {
@@ -133,11 +129,9 @@ static void SCR_DrawCursor(void) {
     }
 
     if (Cvar_Integer("r_cursor", 0) == 1) {
-        drawCursor_t cursor = { .origin = SCR_ScreenToUI(x, y), .scroll = CL_MouseScroll(), .tint = SCR_CursorTint(), .time = CL_RealTime() };
-        cursor.hover = cl.hover_entity && cl.hover_entity < MAX_CLIENT_ENTITIES &&
-            CL_EntityAllowsWorldHover(&cl.ents[cl.hover_entity].current);
-        cursor.hostile = cursor.hover && (cl.ents[cl.hover_entity].current.flags & EF_HOSTILE);
-        cursor.friendly = cursor.hover && !(cl.ents[cl.hover_entity].current.flags & (EF_HOSTILE | EF_NEUTRAL));
+        drawCursor_t cursor = { .origin = SCR_ScreenToUI(x, y), .scroll = CL_MouseScroll(), .time = CL_RealTime() };
+        SCR_CursorTarget(&cursor);
+        cursor.scenery = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_SCENERY;
         cursor.game = cls.state == ca_active;
         uint16_t const model = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL];
         uint16_t const image = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_IMAGE];
@@ -885,22 +879,14 @@ static bool SCR_LayoutStatusbarValue(uiFrame_t const *frame, float *value) {
     return true;
 }
 
-/* Common health tint used by Warcraft III's percentage-driven life displays.
- * 0% red, 50% yellow, 100% green; interpolate in both halves. */
-static color32_t SCR_HealthFractionColor(float fraction) {
-    float const ratio = MAX(0.0f, MIN(1.0f, fraction));
-    float const red = MIN(1.0f, (1.0f - ratio) * 2.0f);
-    float const green = MIN(1.0f, ratio * 2.0f);
-    return MAKE(color32_t, (uint8_t)(red * 255.0f + 0.5f),
-                (uint8_t)(green * 255.0f + 0.5f), 0, 255);
-}
 void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen) {
     rect_t const uv = { 0, 0, 255, 255 };
     rect_t screen2 = *screen, uv2 = uv;
     float value;
     if (!SCR_LayoutStatusbarValue(frame, &value)) return;
-    color32_t const tint = (frame->flagsvalue & UIFLAG_HEALTH_GRADIENT)
-        ? SCR_HealthFractionColor(value) : frame->color;
+    healthBar_t bar = { .fill = frame->color };
+    if (frame->flagsvalue & UIFLAG_HEALTH_GRADIENT)
+        bar = SCR_HealthBar(frame->stat == UI_STAT_CONTEXT_HEALTH ? SCR_LayoutContextEntity() : NULL, value);
     if (frame->stat == UI_STAT_SELECTION_TIMED_STATUS && Cvar_Integer("ui_layout_debug", 0) >= 3) {
         static int last_bucket = -1;
         int const bucket = (int)(MAX(0.0f, MIN(1.0f, value)) * 20.0f);
@@ -917,7 +903,8 @@ void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen) {
     screen2.w *= value;
     uv2.w    *= value;
     rect_t const suv2 = Rect_div(&uv2, 0xff);
-    re.DrawImage(CL_Pic(frame->tex.index), &screen2, &suv2, tint);
+    if (bar.track.a) re.DrawImage(CL_Pic(frame->tex.index), screen, &MAKE(rect_t, 0, 0, 1, 1), bar.track);
+    re.DrawImage(CL_Pic(frame->tex.index), &screen2, &suv2, bar.fill);
     if (frame->tex.index2 > 0) {
         rect_t const suv = Rect_div(&uv, 0xff);
         re.DrawImage(CL_Pic(frame->tex.index2), screen, &suv, COLOR32_WHITE);
@@ -956,12 +943,16 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
-static void SCR_LayoutDrawHighlightData(uiHighlight_t const *h, rect_t const *screen) {
+/* A window's payload lies wherever its message put it, so the highlight is copied out before it is read (UBSan:
+ * misaligned address). */
+static void SCR_LayoutDrawHighlightData(void const *data, rect_t const *screen) {
     texture_t const *texture;
-    if (!h || !screen || !(texture = CL_Pic(h->alphaFile))) return;
+    uiHighlight_t h = { 0 };
+    if (data) memcpy(&h, data, sizeof(h));
+    if (!data || !screen || !(texture = CL_Pic(h.alphaFile))) return;
     re.DrawImageEx(&MAKE(drawImage_t,
         .texture   = texture,
-        .alphamode = h->alphaMode,
+        .alphamode = h.alphaMode,
         .screen    = *screen,
         .uv        = MAKE(rect_t,0,0,1,1),
         .color     = COLOR32_WHITE,
@@ -1724,7 +1715,9 @@ static void SCR_DrawCommandButtonArt(uiFrame_t const *frame, rect_t const *scree
 void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
     /* The radial overlay replaces the square command-card grid while open. */
     if (gamepad_radial_open && !(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT)) return;
-    rect_t const scrn = scale_rect(screen, SCR_LayoutFrameIsHovered(frame) && layout_left_down ? 0.875f : 0.925f);
+    /* The picture fills its button and shrinks a little under the held mouse button, as measured in 1.29.2 (#3353). It
+     * filled 0.925 of the button and 0.875 under the mouse. */
+    rect_t const scrn = scale_rect(screen, SCR_LayoutFrameIsHovered(frame) && layout_left_down ? 0.96f : 1.0f);
     SCR_DrawCommandButtonArt(frame, &scrn, SCR_CommandButtonIsLit(frame));
     SCR_GamepadBadge(frame, screen);
 }
@@ -1843,100 +1836,87 @@ void SCR_LayoutDrawTextArea(uiFrame_t const *frame, rect_t const *screen) {
     re.DrawText(&dt);
 }
 
-/* Use the same font and inset as SCR_LayoutDrawEditBox for pointer selection. */
-uint32_t SCR_LayoutEditCaretAt(uiFrame_t const *frame, cstring_t value, float x) {
-    uiEditBox_t const *edit = frame && frame->buffer.size >= sizeof(uiEditBox_t) ? frame->buffer.data : NULL;
-    uiFrame_t const *text_frame = NULL;
-    uiLabel_t label = { 0 };
-    drawText_t dt;
-    rect_t inner, rect;
-    char prefix[256];
-    float previous = 0.0f, target;
-    size_t len;
-    if (!edit || !value) return 0;
+/* The text frame of an edit box, or NULL. */
+static uiFrame_t const *SCR_EditTextFrame(uiFrame_t const *frame) {
     FOR_LOOP(i, SCR_NumFrames()) {
         uiFrame_t const *child = SCR_Frame(i);
-        if (child && child->parent == frame->number &&
-            (child->flags.type == FT_STRING || child->flags.type == FT_TEXT)) {
-            text_frame = child;
-            break;
-        }
+        if (child && child->parent == frame->number && (child->flags.type == FT_STRING || child->flags.type == FT_TEXT))
+            return child;
     }
-    if (!text_frame) return 0;
-    inner = Rect_inset(SCR_LayoutRect(frame), MAX(edit->borderSize, 0.0f));
-    rect = MAKE(rect_t, .x = inner.x, .y = SCR_LayoutRect(text_frame)->y,
-                       .w = inner.w, .h = SCR_LayoutRect(text_frame)->h);
-    label = SCR_FrameLabel(text_frame);
+    return NULL;
+}
+
+static struct { uint32_t text_frame; float x; } edit_scroll; /* the box with the caret, and how far left its text stands */
+
+/* How an edit box draws its text, for the draw and for the pointer. .clip is the box, .rect the text's place: left of the
+ * box by M_TextInput_Scroll, so that a text wider than the box shows the part around its caret.
+ *
+ * The retail edit box text child is frequently authored as a narrow, centred STRING.  That is suitable when the native
+ * edit-box renderer owns clipping, but it is not the editable viewport itself.  Use the parent control's inner rectangle
+ * horizontally so rendered text, cursor, and clipping match the complete edit-box background.  Preserve the authored
+ * child Y/height for vertical placement. */
+static drawText_t SCR_EditText(uiFrame_t const *frame, uiFrame_t const *text_frame, rect_t const *screen, cstring_t value) {
+    uiEditBox_t const *edit = frame->buffer.data;
+    rect_t const inner = Rect_inset(screen, MAX(edit->borderSize, 0.0f)), authored = *SCR_LayoutRect(text_frame);
+    rect_t const box = { inner.x, authored.y, inner.w, authored.h > 0.0f ? authored.h : inner.h };
+    float const left = edit_scroll.text_frame == text_frame->number ? edit_scroll.x : 0.0f;
+    uiLabel_t label = SCR_FrameLabel(text_frame);
     if (edit->font) label.font = edit->font;
-    dt = SCR_GetDrawText(text_frame, rect.w, value, &label);
-    dt.rect = rect;
+    drawText_t dt = SCR_GetDrawText(text_frame, box.w + left, value, &label);
+    dt.rect = MAKE(rect_t, box.x - left, box.y, box.w + left, box.h);
     dt.font = edit->font ? CL_Font(edit->font) : dt.font;
+    dt.color = edit->textColor.a ? edit->textColor : COLOR32_WHITE;
     dt.halign = FONT_JUSTIFYLEFT;
-    target = MAX(0.0f, x - rect.x);
-    len = MIN(strlen(value), sizeof(prefix) - 1);
-    for (size_t n = 1; n <= len; n++) {
-        float width;
-        memcpy(prefix, value, n);
-        prefix[n] = '\0';
-        dt.text = prefix;
-        width = re.GetTextSize(&dt).x;
-        if (target < (previous + width) * 0.5f) return (uint32_t)(n - 1);
+    dt.flags = (dt.flags & ~(DRAW_WORD_WRAP | DRAW_CUT_AT_WRAP)) | DRAW_CLIP;
+    dt.clip = box;
+    return dt;
+}
+
+/* The letter boundary nearest to the pointer, in the text as SCR_LayoutDrawEditBox draws it. */
+uint32_t SCR_LayoutEditCaretAt(uiFrame_t const *frame, cstring_t value, float x) {
+    bool const edit = frame && frame->buffer.data && frame->buffer.size >= sizeof(uiEditBox_t);
+    uiFrame_t const *text_frame = edit && value ? SCR_EditTextFrame(frame) : NULL;
+    if (!text_frame) return 0;
+    drawText_t const dt = SCR_EditText(frame, text_frame, SCR_LayoutRect(frame), value);
+    uint32_t const len = (uint32_t)strlen(value);
+    float previous = 0.0f;
+    for (uint32_t n = 1; n <= len; n++) {
+        float const width = M_TextInput_Width(&re, &dt, value, n);
+        if (x - dt.rect.x < (previous + width) * 0.5f) return n - 1;
         previous = width;
     }
-    return (uint32_t)len;
+    return len;
 }
 
 void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
     uiEditBox_t const *edit = frame->buffer.data;
     uiFrame_t const *text_frame = NULL;
     cstring_t value = NULL;
-    uint32_t cursor = 0;
-    uiLabel_t label = { 0 };
+    uint32_t cursor = 0, start, end;
     drawText_t dt;
-    rect_t text_rect;
 
     if (!edit || frame->buffer.size < sizeof(*edit)) return;
     /* The edit's colour is its selection highlight. An unset highlight made the entire box transparent. */
     SCR_LayoutDrawBackdrop2(COLOR32_WHITE, screen, &edit->background);
 
-    FOR_LOOP(i, SCR_NumFrames()) {
-        uiFrame_t const *child = SCR_Frame(i);
-        if (!child || child->parent != frame->number) continue;
-        if (child->flags.type == FT_STRING || child->flags.type == FT_TEXT) {
-            text_frame = child;
-            break;
-        }
-    }
+    text_frame = SCR_EditTextFrame(frame);
     if (!text_frame) return;
 
     value = CL_WindowEditTextValue(text_frame->number);
     if (!value) value = SCR_GetStringValue(text_frame);
     if (!value) value = "";
 
-    label = SCR_FrameLabel(text_frame);
-    if (edit->font) label.font = edit->font;
-
-    /* The retail edit box text child is frequently authored as a narrow,
-     * centred STRING.  That is suitable when the native edit-box renderer
-     * owns clipping, but it is not the editable viewport itself.  Use the
-     * parent control's inner rectangle horizontally so rendered text, cursor,
-     * and clipping match the complete edit-box background.  Preserve the
-     * authored child Y/height for vertical placement. */
-    rect_t inner = Rect_inset(screen, MAX(edit->borderSize, 0.0f));
-    rect_t authored = *SCR_LayoutRect(text_frame);
-    text_rect = MAKE(rect_t,
-        .x = inner.x,
-        .y = authored.y,
-        .w = inner.w,
-        .h = authored.h > 0.0f ? authored.h : inner.h);
-
-    dt = SCR_GetDrawText(text_frame, text_rect.w, value, &label);
-    dt.rect = text_rect;
-    dt.font = edit->font ? CL_Font(edit->font) : dt.font;
-    dt.color = edit->textColor.a ? edit->textColor : COLOR32_WHITE;
-    dt.halign = FONT_JUSTIFYLEFT;
-    dt.flags |= DRAW_CLIP;
-    dt.clip = text_rect;
+    /* A box that gains or loses the caret shows its text from the start. Without the scroll a long name ran on out of
+     * sight at the right, and the caret with it. */
+    bool const focused = CL_WindowEditCursor(text_frame->number, &cursor);
+    if (focused != (edit_scroll.text_frame == text_frame->number))
+        edit_scroll.text_frame = focused ? text_frame->number : 0, edit_scroll.x = 0.0f;
+    dt = SCR_EditText(frame, text_frame, screen, value);
+    if (focused) {
+        edit_scroll.x = M_TextInput_Scroll(edit_scroll.x, M_TextInput_Width(&re, &dt, value, cursor),
+                                           dt.clip.w - M_TextInput_Width(&re, &dt, "|", 1));
+        dt = SCR_EditText(frame, text_frame, screen, value);
+    }
 
     if (Cvar_Integer("ui_window_debug", 0) >= 2)
         fprintf(stderr,
@@ -1944,40 +1924,23 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
                 "editRect=(%.4f,%.4f %.4fx%.4f) border=%.4f "
                 "font=%u color=(%u,%u,%u,%u) text=\"%s\"\n",
                 (unsigned)frame->number, (unsigned)text_frame->number,
-                text_rect.x, text_rect.y, text_rect.w, text_rect.h,
+                dt.rect.x, dt.rect.y, dt.rect.w, dt.rect.h,
                 screen->x, screen->y, screen->w, screen->h, edit->borderSize,
-                (unsigned)label.font, (unsigned)dt.color.r, (unsigned)dt.color.g,
+                (unsigned)edit->font, (unsigned)dt.color.r, (unsigned)dt.color.g,
                 (unsigned)dt.color.b, (unsigned)dt.color.a, value);
 
     /* Draw the selected default save name behind the glyphs. */
-    {
-        uint32_t start, end;
-        size_t len = strlen(value);
-        if (CL_WindowEditSelection(text_frame->number, &start, &end) &&
-            start < end && end <= len && len < 256) {
-            char before[256], selected[256];
-            drawText_t measure = dt;
-            vec2_t prefix_size, selected_size;
-            rect_t highlight = text_rect;
-            memcpy(before, value, start); before[start] = 0;
-            memcpy(selected, value + start, end - start); selected[end - start] = 0;
-            measure.text = before;
-            prefix_size = re.GetTextSize(&measure);
-            measure.text = selected;
-            selected_size = re.GetTextSize(&measure);
-            highlight.x += prefix_size.x;
-            highlight.w = MIN(selected_size.x, MAX(0.0f, text_rect.w - prefix_size.x));
-            if (highlight.w > 0.0f)
-                re.DrawImageEx(&MAKE(drawImage_t,
-                    .texture = NULL, .shader = SHADER_UI, .alphamode = BLEND_MODE_BLEND,
-                    .screen = highlight, .uv = MAKE(rect_t, 0, 0, 1, 1),
-                    .color = frame->color.a ? frame->color : MAKE(color32_t, 120, 120, 120, 255),
-                    .flags = DRAW_CLIP, .clip = text_rect));
-        }
+    if (CL_WindowEditSelection(text_frame->number, &start, &end)) {
+        float const before = M_TextInput_Width(&re, &dt, value, start);
+        rect_t const highlight = { dt.rect.x + before, dt.rect.y, M_TextInput_Width(&re, &dt, value, end) - before, dt.rect.h };
+        re.DrawImageEx(&MAKE(drawImage_t,
+            .texture = NULL, .shader = SHADER_UI, .alphamode = BLEND_MODE_BLEND,
+            .screen = highlight, .uv = MAKE(rect_t, 0, 0, 1, 1),
+            .color = frame->color.a ? frame->color : MAKE(color32_t, 120, 120, 120, 255),
+            .flags = DRAW_CLIP, .clip = dt.clip));
     }
     re.DrawText(&dt);
-    if (CL_WindowEditCursor(text_frame->number, &cursor))
-        M_DrawTextInputCursor(&re, &dt, value, cursor, COLOR32_WHITE);
+    if (focused) M_DrawTextInputCursor(&re, &dt, value, cursor, COLOR32_WHITE);
 }
 
 void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
@@ -3163,24 +3126,7 @@ void CL_ParseUnitUI(sizeBuf_t *msg) {
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "cl_tooltip_anchor_test.inc"
-
-TEST(client_layout, health_fraction_gradient_follows_portrait_colour) {
-    color32_t color;
-    color = SCR_HealthFractionColor(0.0f);
-    T_EQ(color.r, 255); T_EQ(color.g, 0); T_EQ(color.b, 0);
-    color = SCR_HealthFractionColor(0.25f);
-    T_EQ(color.r, 255); T_EQ(color.g, 128); T_EQ(color.b, 0);
-    color = SCR_HealthFractionColor(0.5f);
-    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0);
-    color = SCR_HealthFractionColor(0.75f);
-    T_EQ(color.r, 128); T_EQ(color.g, 255); T_EQ(color.b, 0);
-    color = SCR_HealthFractionColor(1.0f);
-    T_EQ(color.r, 0); T_EQ(color.g, 255); T_EQ(color.b, 0);
-    color = SCR_HealthFractionColor(-1.0f);
-    T_EQ(color.r, 255); T_EQ(color.g, 0);
-    color = SCR_HealthFractionColor(2.0f);
-    T_EQ(color.r, 0); T_EQ(color.g, 255);
-}
+#include "cl_health_bar_test.inc"
 
 /* Exercise transport decoding and actual renderer fraction binding together.
  * Deliberately leave the world snapshot missing: these are HUD-only values. */

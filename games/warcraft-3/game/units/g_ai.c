@@ -2,6 +2,7 @@
 #include "g_local.h"
 #include "ai/bot_captain.h"
 #include "units/acquisition.h"
+#include "units/call_for_help.h"
 #include "units/creep_camp.h"
 #include "units/script_clip.h"
 #include "skills/s_skills.h"
@@ -32,6 +33,7 @@ void unit_setmove(edict_t *self, umove_t *move) {
     G_InitUnitState(self);
     bool was_idle = G_UnitIsIdleWorker(self);
     bool const was_standing = self->currentmove && self->currentmove->think == ai_stand;
+    abilityProc_t const was_run = self->currentmove ? self->currentmove->proc : NULL;
     bool const keeps_clip = G_KeepsScriptClip(self, move);
 
     if (self->currentmove != move) move_cancel_displacement(self);
@@ -100,9 +102,10 @@ void unit_setmove(edict_t *self, umove_t *move) {
     if (was_idle != G_UnitIsIdleWorker(self)) {
         G_InvalidateUnitShortcutsForUnit(self);
     }
-    /* Stop's engaged glow is derived from the idle stand move; moves and
-     * auto-acquired combat change it without any command-card click. */
-    if (was_standing != (move->think == ai_stand)) G_InvalidateUnitCommands(self);
+    /* Stop's engaged glow is derived from the idle stand move, and that of Move, Attack, Patrol and Repair on the card of
+     * several units from each one's move (G_LightGroupButtons); moves and auto-acquired combat change them without any
+     * command-card click. */
+    if (was_standing != (move->think == ai_stand) || was_run != move->proc) G_InvalidateUnitCommands(self);
 }
 
 /* A wait in seconds one tick on: 0 once it runs out within the tick. Fix (#923): compared in whole milliseconds. The
@@ -453,16 +456,16 @@ float G_CreepGuardMisc(cstring_t key, float fallback) {
 
 void G_CreepGuardInit(edict_t *unit) {
     if (!unit) return;
+    bool const creep = unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE;
     G_InitUnitOrders(unit);
-    unit->orders->creep_guard_enabled = unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
-        !(unit->runtime.flags & UNIT_BALANCE_BUILDING);
+    unit->orders->creep_guard_enabled = creep && !(unit->runtime.flags & UNIT_BALANCE_BUILDING);
     unit->orders->creep_guard_origin = unit->s.origin2;
     unit->orders->creep_guard_last_hit_ms = level.time;
     unit->orders->creep_guard_outside_ms = 0;
     unit->orders->creep_guard_return_retries = 0;
     unit->orders->creep_guard_retry_at_ms = 0;
     unit->orders->creep_guard_phase = CREEP_GUARD_IDLE;
-    if (unit->orders->creep_guard_enabled) G_CreepCampJoin(unit);
+    if (creep) G_CreepCampJoin(unit);
 }
 
 /* Script controls the auto-guard policy, never the player's Stop anchor.
@@ -538,33 +541,47 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
         G_CreepGuardAutoCombat(creep);
 }
 
+#define CALL_FOR_HELP_PAUSE 3000 // ms of game time between two calls of one unit
+#define CALL_FOR_HELP_BOT 500 // the same for a unit of a computer whose script runs
+
 /* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
  * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
  * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
  * that player's idle units within the radius the attack their own idle scan would give them, the way back
  * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
- * gathering or building worker all have another move and are left alone. One fan-out per hit, never recursive.
+ * gathering or building worker all have another move and are left alone. One fan-out per call, never recursive.
  * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner
- * asks that ally for help and the ally answers it (call_for_help_answers); an idle worker (UNIT_TYPE_PEON) never
+ * asks that ally for help and the ally answers it (G_PlayerAnswersCall); an idle worker (UNIT_TYPE_PEON) never
  * answers; a unit whose acquisition range a script set to 0 answers. The engine had called the victim's own units
  * only, workers included, and none with acquisition range 0. A computer's attack captain answers for its whole group
  * (G_BotCaptainHit, #2139): nobody in the victim's does by itself. */
-static bool call_for_help_answers(uint32_t owner, uint32_t helper) {
+bool G_PlayerAnswersCall(uint32_t owner, uint32_t helper) {
     return helper == owner || (helper < MAX_PLAYERS && (level.alliances[owner][helper] & (1u << ALLIANCE_HELP_REQUEST)) && (level.alliances[helper][owner] & (1u << ALLIANCE_HELP_RESPONSE)));
 }
 
-void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
-    float radius;
+/* One unit does not call at every hit (0x67e330): 1.29.2's Farm called at 3.5 s and, hit once a second, not again before
+ * 6.9 s (ally-defend.j). A unit of a computer whose script runs calls twice a second. Ours called at each hit, so nobody's
+ * units ever missed one, and a computer that had gone back to its town turned round again at the next blow. The mark is set
+ * whoever hears the call, and two hits in one frame are one call. */
+bool G_UnitCallsForHelp(edict_t *victim, edict_t *attacker) {
     if (!victim || !attacker || !attacker->inuse || M_IsDead(attacker) || M_IsDead(victim) ||
         !(victim->svflags & SVF_MONSTER) || victim->s.player >= MAX_PLAYERS ||
         level.mapinfo->players[victim->s.player].playerType == kPlayerTypeNeutral ||
-        !S_SpellIsEnemy(victim, attacker)) return;
-    radius = G_CreepGuardMisc("CallForHelp", 600.0f);
+        !S_SpellIsEnemy(victim, attacker)) return false;
+    uint32_t const pause = level.bots[victim->s.player].vm ? CALL_FOR_HELP_BOT : CALL_FOR_HELP_PAUSE;
+    if (victim->call_time && level.time != victim->call_time && level.time - victim->call_time < pause) return false;
+    victim->call_time = level.time;
+    return true;
+}
+
+/* The answer to a call of the victim's (G_UnitCallsForHelp). */
+void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
+    float const radius = G_CreepGuardMisc("CallForHelp", 600.0f);
     if (radius <= 0.0f) return;
     botCaptain_t const *captain = G_BotCaptainOf(victim);
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
-        if (ally == victim || !ally->inuse || !call_for_help_answers(victim->s.player, ally->s.player) ||
+        if (ally == victim || !ally->inuse || !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
             !ally->currentmove || ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) ||
             M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
             G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
@@ -577,6 +594,9 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
         /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
         ai_current_entity = ally;
         if (!filter_sight(attacker)) continue;
+        /* And one its player sees (0xb1a100): 1.29.2's stood still while one struck beside them out of the fog, and ours went
+         * for him wherever he was (ai-home-army.j, scene 17). A shot shows where it came from before it lands (S_RevealShot). */
+        if (!G_FowPlayerCanHoverEntity(ally->s.player, attacker)) continue;
         S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
         order_attack(ally, attacker);
     }

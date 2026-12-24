@@ -57,8 +57,8 @@ Outside a mine 1.29.2 raises the event of a script's build order first and takes
 trigger, 920/980 as the native returns (`build-from-mine.j`, case `out`,
 [#3360](https://github.com/saschb2b/open-work-work/issues/3360)). Ours paid first. `build_order_issued`
 (`skills/s_build.c`) now publishes the event, runs its triggers and then pays, for a click too. An order the trigger
-replaced or stopped pays nothing, another site it ordered has paid for itself. Not measured: a trigger that empties the
-purse. The worker then sets off unpaid here and is refused at the site.
+replaced or stopped pays nothing, another site it ordered has paid for itself. A trigger that empties the purse leaves a
+worker that stands with no order and has paid nothing (`order-event-purse.j`, case `farmpoor`).
 
 ## How it works
 

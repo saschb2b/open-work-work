@@ -13,7 +13,7 @@
  * owned-ability cache, which changes only through S_AuraProviderOwnershipChanged, and that touches it; so while the
  * cache is in use (always outside tests) a cold unit stays cold until touched and is carried over unvisited. A scan
  * therefore visits the last scan's hot edicts and the edicts touched since, in edict order, and builds what a full
- * walk would: the same providers with fresh active flags and the same effect bindings, first in edict order.
+ * walk would: the same providers and the same effect bindings, first in edict order.
  *
  * A full walk still runs after a reset (a new map, G_PoolsReset on a load, the ability data reloaded), when more
  * edicts were touched than fit, and when level.edict_serial moved by other than the spawns reported: it rebuilds the

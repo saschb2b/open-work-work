@@ -139,6 +139,9 @@ static UnitData_t const *unit_decay_data(edict_t const *self) {
     return self->data.UnitData ? self->data.UnitData : G_UnitData(self->class_id);
 }
 
+/* A corpse that was kept starts over as a fresh one, with its decay event: a fallen Graveyard's (grave-corpses.j). */
+void G_FreshCorpse(edict_t *corpse) { unit_decay_body(corpse, unit_decay_data(corpse), true); }
+
 /* Death animation finished.  UnitData.deathType is authoritative: bit 1 says
  * the remains decay at all.  Ordinary corpses then use the map's separate
  * flesh and bone constants; structures use StructureDecayTime; Heroes retain

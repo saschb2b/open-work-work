@@ -123,7 +123,8 @@ BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
 void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from the ground, under any order */
-float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise ends at */
+void S_ChangeHeight(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from where it is, up or down */
+float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise or a landing ends at */
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);
@@ -131,6 +132,7 @@ BZ_ABILITY_PROC(CAbilityTrain);
 bool G_StructureHasTrainingQueue(edict_t const *producer);
 void TrainSetBuildMove(edict_t *producer);
 void G_RefreshTrainingQueue(edict_t *producer);
+void ProductionStarted(edict_t *producer);
 void unit_add_build_queue(edict_t *self, edict_t *item);
 BZ_ABILITY_PROC(CAbilityGoldMine);
 BZ_ABILITY_PROC(CAbilityEntangledGoldMine);
@@ -151,7 +153,7 @@ BZ_ABILITY_PROC(CAbilityModalSpell);
 BZ_ABILITY_PROC(S_AbilityMessage);
 bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
 void S_BuildOrderRefund(edict_t *builder); /* skills/s_build.c: a pending build order's cost back (#1704) */
-void S_BuildFootprint(edict_t const *building, entityState_t *state);
+void S_BuildingGround(edict_t const *ent, entityState_t *state); /* skills/s_building_ground.c */
 intptr_t S_UnitStatusAbilityEvent(edict_t *ent, abilityMsg_t msg, abilityCall_t const *payload);
 BZ_ABILITY_PROC(CAbilityNoop);
 BZ_ABILITY_PROC(CAbilityPassive);
@@ -321,7 +323,10 @@ BZ_ABILITY_PROC(CAbilityItemInvul);
 BZ_ABILITY_PROC(CAbilityItemVampirism);
 BZ_ABILITY_PROC(CAbilityInvulnerable);
 BZ_ABILITY_PROC(CAbilityItemImmolation);
-BZ_ABILITY_PROC(CAbilityItemChainDispel);
+BZ_ABILITY_PROC(CAbilityItemChainDispel); /* s_stock_items.c, as the next three */
+BZ_ABILITY_PROC(CAbilityItemManaSteal);
+BZ_ABILITY_PROC(CAbilityItemRecall);
+BZ_ABILITY_PROC(CAbilityItemHeadhunters);
 BZ_ABILITY_PROC(CAbilityMechanicalCritter);
 BZ_ABILITY_PROC(CAbilityItemSanctuary);
 BZ_ABILITY_PROC(CAbilityItemPreservation);
@@ -554,8 +559,6 @@ BZ_ABILITY_PROC(CAbilityVolcano);
 BZ_ABILITY_PROC(CAbilityUnsummon);
 bool S_UnsummonInRange(edict_t *worker, edict_t *building, uint32_t code, uint32_t level);
 BZ_ABILITY_PROC(CAbilitySacrifice);
-uint32_t S_SacrificeAbilityCode(void);
-bool S_SacrificeSkipsFoodReservation(edict_t const *item);
 BZ_ABILITY_PROC(CAbilityHealingSpray);
 BZ_ABILITY_PROC(CAbilityTransmute);
 
@@ -602,8 +605,6 @@ bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
 void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
-bool S_UpdatePermanentImmolation(edict_t *ent, bool landing);
-heroabilitystatus_t *S_ImmolationStatus(edict_t *ent, bool permanent); /* s_ability_stubs.c */
 bool S_HoldPosition(edict_t *unit);
 bool S_HoldPositionQueued(edict_t *unit);
 bool S_MilitiaEnsureHallAbility(edict_t *hall);
@@ -664,6 +665,7 @@ void S_ArrowCastSwing(edict_t *self);
 void S_ArrowCastLaunch(edict_t *self);
 void S_ArrowCastFrame(edict_t *ent);
 float S_ArrowCastRange(edict_t const *self);
+bool S_ArrowArmed(edict_t const *self);
 /* An arrow's one-shot attack at a target (S_BlackArrowIssueOrder, S_SearingArrowsIssueOrder, ...). */
 typedef bool (*arrowFire_t)(edict_t *attacker, edict_t *target, uint32_t ability);
 abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire);
@@ -686,6 +688,7 @@ uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap); /* 
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
 bool S_MirrorImageHides(edict_t const *unit); /* a Blademaster from the effect until its own missile lands */
 bool S_MirrorImageTakesStop(edict_t *unit); /* the event of a stop it is given; true */
+bool S_MirrorImagesGo(edict_t *hero); /* a script removes him: his images die; true when he had any */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 float S_CriticalStrikeDamage(edict_t *attacker, float damage);
@@ -845,6 +848,8 @@ float S_ItemSpellDamageReduction(edict_t const *unit);
 float S_BarkskinArmorBonus(edict_t const *unit);
 float S_ManaFlareArmorBonus(edict_t const *unit);
 bool S_ManaFlareActive(edict_t const *unit);
+bool S_UnitWhirls(edict_t *unit); /* in Bladestorm */
+bool S_UnitWhirlsIdly(edict_t const *unit); /* and neither walks nor carries out an order */
 bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order);
 bool S_ManaFlareOff(edict_t *unit, uint32_t code, cstring_t order);
 void S_ManaFlareEnded(edict_t *unit, uint32_t buff, status_remove_reason_t reason);
@@ -953,10 +958,7 @@ bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order)
 bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order);
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
-bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
-void S_CoupleInstantApproachThink(edict_t *thinker);
-bool S_CastCoupleWith(edict_t *caster, uint32_t code, edict_t *partner);
-edict_t *S_CoupleApproach(edict_t const *unit);
+bool S_SpellCastFaces(edict_t const *caster, uint32_t code, vec2_t const *at); /* closely enough to cast at `at` */
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
@@ -990,7 +992,6 @@ edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
 bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *from, edict_t *target, float radius, bool friendly);
-bool S_SpellTargetVisited(edict_t *const *visited, uint32_t count, edict_t const *target);
 void S_SpellCommitRelocation(edict_t *unit, vec2_t const *position);
 void S_SpellRelocateUnit(edict_t *unit, uint32_t code, vec2_t const *position);
 /* Cancels an active Locust Swarm on explicit spell relocation or caster death. */
@@ -1005,7 +1006,7 @@ void S_KeepSummonCorpse(edict_t *unit);
 bool S_SpellRemoveTimedLife(edict_t *unit);
 heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
-heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
+heroabilitystatus_t *S_SpellApplyStun(edict_t *target, edict_t *source, uint32_t code, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
 bool S_SpellTouch(edict_t *target, edict_t *caster);
 bool S_SpellHoldTouch(edict_t *target, edict_t *caster);
@@ -1020,13 +1021,6 @@ bool S_BuffTimeStands(edict_t const *unit);
 void S_HoldPausedBuffs(edict_t *unit);
 bool S_HoldPausedBurn(edict_t const *target, uint32_t ms, uint32_t *beat, uint32_t *end);
 uint32_t S_ShadowStrikeTickMs(uint32_t code, uint32_t rank);
-bool S_PulseHeld(edict_t *target, uint32_t mark);
-/* The pulses that hit a unit one source at a time (#3202): every Immolation is one kind. */
-typedef enum { PULSE_IMMOLATION = 1, PULSE_BLADESTORM, PULSE_LIGHTNING_SHIELD } pulseKind_t;
-bool S_PulseSpares(edict_t *target, edict_t *source, pulseKind_t kind);
-void S_PulseMark(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, uint32_t ms);
-bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, float damage, uint32_t ms);
-bool S_UnitHasPulseMark(edict_t const *unit, uint32_t buff);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event
@@ -1076,6 +1070,8 @@ bool S_UnitIsBound(edict_t const *unit);
 bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 void S_NetEndsWork(edict_t *unit);
+void S_NetGone(edict_t *unit);
+bool S_UnitIsComputers(edict_t const *unit); /* s_attack.c */
 void S_RootsEndOrder(edict_t *unit);
 bool S_BindBarsWork(edict_t const *unit);
 bool S_BindBarsAbility(edict_t const *unit, uint32_t code);
@@ -1102,6 +1098,8 @@ bool S_SharesSpells(edict_t const *caster, edict_t const *target);
 bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
+uint32_t S_DispelUnitSide(edict_t *target, uint32_t side); /* one side's spells only, WC3_STATUS_BUFF_POSITIVE or _NEGATIVE; 0 for both */
+bool S_DispelFinds(edict_t const *target, uint32_t side); /* would that take anything? */
 bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);
@@ -1126,6 +1124,7 @@ bool S_SpellIsChanneling(edict_t *caster);
 void unit_stand_channel(edict_t *self); /* m_unit.c: the stand a channel holds its caster in */
 bool S_SpellIsCasting(edict_t const *unit);
 bool S_SpellIsItemApproach(edict_t *goal);
+bool S_SpellWalksOntoPoint(edict_t *goal);
 float S_SpellCorpseReach(edict_t *caster);
 bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
 bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);

@@ -1,4 +1,5 @@
 #include "units/inventory_size.h"
+#include "units/item_ground.h"
 #include "script/jass_item_text.h"
 #include "script/pawn_item_events.h"
 #include "units/stock.h"
@@ -22,7 +23,8 @@ uint32_t CreateItem(jass_t *j) {
                 (uint32_t)itemid, x, y);
         return jass_pushnullhandle(j, "item");
     }
-    edict_t *item = SP_SpawnAtLocation(itemid, 0, &MAKE(vec2_t, x, y));
+    vec2_t const at = G_ItemGround(&MAKE(vec2_t, x, y));
+    edict_t *item = SP_SpawnAtLocation(itemid, 0, &at);
     return jass_pushlighthandle(j, item, "item");
 }
 uint32_t BlzCreateItemWithSkin(jass_t *j) {
@@ -30,8 +32,8 @@ uint32_t BlzCreateItemWithSkin(jass_t *j) {
     float x = jass_checknumber(j, 2), y = jass_checknumber(j, 3);
     (void)jass_checkinteger(j, 4); /* presentation skin alias */
     ItemData_t const *data = G_ItemData((uint32_t)itemid);
-    edict_t *item = itemid && data && data->file
-        ? SP_SpawnAtLocation((uint32_t)itemid, 0, &MAKE(vec2_t, x, y)) : NULL;
+    vec2_t const at = G_ItemGround(&MAKE(vec2_t, x, y));
+    edict_t *item = itemid && data && data->file ? SP_SpawnAtLocation((uint32_t)itemid, 0, &at) : NULL;
     return jass_pushlighthandle(j, item, "item");
 }
 uint32_t RemoveItem(jass_t *j) {
@@ -105,13 +107,7 @@ uint32_t SetItemPosition(jass_t *j) {
     edict_t *item = jass_checkhandle(j, 1, "item");
     float x = jass_checknumber(j, 2);
     float y = jass_checknumber(j, 3);
-    if (item && G_GetItem(item)->in_world) {
-        item->s.origin.x = x;
-        item->s.origin.y = y;
-        item->s.origin.z = CM_GetHeightAtPoint(x, y);
-        item->s.origin2 = MAKE(vec2_t, x, y);
-        gi.LinkEntity(item);
-    }
+    if (item && G_GetItem(item)->in_world) G_LayItem(item, &MAKE(vec2_t, x, y));
     return 0;
 }
 uint32_t SetItemDropOnDeath(jass_t *j) {

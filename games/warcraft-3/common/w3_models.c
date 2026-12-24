@@ -166,14 +166,11 @@ void W3_UnitModel(w3UnitModel_t const *m, w3Exists_t exists, string_t out, size_
         int const n = dot ? snprintf(own, sizeof(own), "%.*s_V%u.mdx", (int)(dot - out), out, m->edition) : 0;
         if (n > 0 && (size_t)n < MIN(sizeof(own), size) && exists(own)) snprintf(out, size, "%s", own);
     }
-    /* 1.29's stock UnitUI row gives the Phoenix Egg (hpxe) the Phoenix's model; a map's own hpxe keeps its own. */
-    if (m->id == MAKEFOURCC('h', 'p', 'x', 'e') && !strcasecmp(out, "Units\\Human\\Phoenix\\Phoenix.mdx"))
-        snprintf(out, size, "%s", "Units\\Human\\Phoenix\\PhoenixEgg.mdx");
 }
 
 bool W3_RowModel(w3ModelRow_t const *row, w3ModelTable_t table, w3ModelPick_t const *pick, string_t out, size_t size) {
     if (table == W3_MODEL_UNITS)
-        W3_UnitModel(&MAKE(w3UnitModel_t, row->id, row->file, row->versions, pick->edition), pick->exists, out, size);
+        W3_UnitModel(&MAKE(w3UnitModel_t, row->file, row->versions, pick->edition), pick->exists, out, size);
     else if (table == W3_MODEL_ITEMS) W3_ModelFile(row->file, out, size);
     else {
         w3ObjectModel_t const m = { row->dir, row->file, row->numVar, pick->variation };

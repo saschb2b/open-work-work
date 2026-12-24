@@ -81,7 +81,7 @@ A Prologue02 investigation showed the Orc Great Hall (`ogre`) had no collision s
 
 What a click, a Shift-click and a drag box keep follows retail 1.29.2's rules, in [Click And Box Selection Rules](selection-rules.md): a box keeps only controllable units (own before shared-control ones, structures only when it holds no controllable unit, and then one type of structure), a box over nothing the player controls selects its first unit alone, and a unit the player does not control is only ever selected alone, to inspect it. The authoritative server selection is capped at the [selection limit](selection-limit.md) even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
 
-Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
+Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). The [army key](army-key.md), unbound from the start, selects every own unit that walks and has a weapon or mana, without workers, buildings, illusions, units in training or in a transport, and in parts when they are more than one selection holds. Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
 
 Targeted ability callbacks (`menu.on_entity_selected`) are a separate path: a left click completes the pending target action instead of replacing the unit selection.
 
@@ -144,11 +144,30 @@ Selection membership and focused-unit presentation are separate state. The serve
 retains one focused entity from the current selection; `G_GetMainSelectedUnit()`
 returns that entity while it remains selected, then falls back to the first unit
 in canonical Warcraft selection order if the focus becomes invalid.
-`G_SelectEntity()` still establishes an initial focus while membership is being
-built, while the completed `select` command replaces that provisional choice with
-the first canonically ordered unit. `G_FocusSelectedUnit()` changes focus without
+`G_FocusSelectedUnit()` changes focus without
 changing any selection bits. Focus is transient UI/input state and is reset when
 map-player state is initialized rather than being added to the save format.
+
+### Which unit is active as the selection changes
+
+The active unit owns the card and the portrait, and the panel marks its type. Measured in 1.29.2 with
+`tools/parity/probes/input-ally-panel.j`, stages 20 to 25
+([#3330](https://github.com/saschb2b/open-work-work/issues/3330)); the panel's order was Paladin, Footman, Peasant:
+
+| The player's selection | Active |
+|---|---|
+| Footman, then Paladin and Peasant by Shift-click or `SelectUnit` | the Footman |
+| Peasant, then two Footmen by Shift-click | the Peasant |
+| The active one is Shift-clicked away | the panel's first |
+| A box over several, also with Shift around an earlier unit | the panel's first |
+| `SelectGroupBJ`, which clears the selection and selects one after the other | the group's first |
+
+So one unit that joins never takes over, whatever its priority. Of one type the lowest handle acts
+([#743](spell-cast-phases.md#channel-options)). `games/warcraft-3/game/player/selection_focus.c` has both rules, for
+clicks, scripts and the idle worker's button. Ours went to the panel's first with every change. Not measured: a
+Shift-double-click, which counts as a box here, and which unit answers a Shift-click, here the panel's first. The card
+of several units frames [what any unit of the active type does](command-card-layout.md#several-units). Tests:
+`wc3_active_group.*`.
 
 ### Multi-selection ordering
 
@@ -174,8 +193,7 @@ server's deterministic edict scan order rather than Warsmash's original input-li
 order. Reproducing that final within-type detail would require retaining selection
 insertion order as additional transient state.
 
-The completed `select` command uses the first sorted unit for both default focus
-and the initial selection acknowledgement sound, matching Warsmash's flow where
+The first sorted unit answers a click with its selection sound, as in Warsmash, where
 `selectUnits()` chooses `selectedUnits.get(0)` after sorting. Clicking a later
 multiselect portrait may still explicitly focus that unit without reordering the
 panel.

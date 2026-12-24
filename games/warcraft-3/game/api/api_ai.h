@@ -5,14 +5,14 @@
 #include "../ai/bot_trainer.h"
 #include "../skills/s_skills.h"
 #include "../ai/bot_threat.h"
+#include "../ai/bot_units.h"
 
 /* Blizzard AI traces use %d substitution, but the script string must never become a C format string. */
 void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count) {
     uint32_t value = 0;
     size_t pos = 0;
     while (*format && pos + 1 < size) {
-        if (format[0] == '\\' && format[1] == 'n') dst[pos++] = '\n', format += 2;
-        else if (format[0] == '%' && format[1] == '%' && pos + 1 < size) dst[pos++] = '%', format += 2;
+        if (format[0] == '%' && format[1] == '%' && pos + 1 < size) dst[pos++] = '%', format += 2;
         else if (format[0] == '%' && format[1] == 'd' && value < count) {
             int written = snprintf(dst + pos, size - pos, "%d", values[value++]);
             if (written < 0) break;
@@ -80,14 +80,13 @@ static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     int32_t count = 0;
     uint32_t const owner = player ? PLAYER_NUM(player) : MAX_PLAYERS;
     if (!player || !unitid) return 0;
-    /* Every count below is of the player's own edicts: asking that first spares the other players' units and the
-     * map's doodads the rest, which common.ai pays for each unit type it counts every pass (#1267). */
-    FILTER_EDICTS(ent, ent->inuse && ent->s.player == owner) {
+    /* Every count below is of the player's own units: asking that first spares the other players' units the rest,
+     * which common.ai pays for each unit type it counts every pass (#1267). */
+    FILTER_BOT_UNITS(ent, ent->inuse && ent->s.player == owner) {
         /* Fix: a Construction Site Indicator (SVF_OWNER_ONLY, G_CreateBuildPreview) counted as a finished building
          * besides its builder's build_project, so human.ai's c_smith_done asked for researches before any Blacksmith
          * was begun. */
-        if ((ent->svflags & SVF_MONSTER) &&
-            !(ent->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY)) && G_BotUnitCountsAs(ent, unitid, done)) count++;
+        if (!(ent->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY)) && G_BotUnitCountsAs(ent, unitid, done)) count++;
         /* Fix: a Hero in an Altar's revive queue is a dead edict and was not counted, so common.ai's StartUnit
          * (have_qty = TownCount) asked for it again on every pass. It is a unit in production, as a trainee is. */
         if (!done && ent->class_id == unitid && G_HeroIsReviving(ent)) count++;
@@ -245,14 +244,13 @@ uint32_t GetExpansionPeon(jass_t *j) {
     return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 
+/* common.ai declares both as integers. They came as reals, which a script's sum with one takes for 0 (#3392). */
 uint32_t GetExpansionX(jass_t *j) {
-    vec2_t position = G_BotExpansionPosition(jass_getcontext(j)->playerState);
-    return jass_pushnumber(j, position.x);
+    return jass_pushinteger(j, (int32_t)G_BotExpansionPosition(jass_getcontext(j)->playerState).x);
 }
 
 uint32_t GetExpansionY(jass_t *j) {
-    vec2_t position = G_BotExpansionPosition(jass_getcontext(j)->playerState);
-    return jass_pushnumber(j, position.y);
+    return jass_pushinteger(j, (int32_t)G_BotExpansionPosition(jass_getcontext(j)->playerState).y);
 }
 
 uint32_t SetExpansion(jass_t *j) {
@@ -305,10 +303,16 @@ uint32_t GetUnitBuildTime(jass_t *j) {
     return jass_pushinteger(j, balance ? MAX(0, balance->buildTime) : 0);
 }
 
-uint32_t GetUpgradeLevel(jass_t *j) {
+/* The level a computer's script counts: what is done and what is under way or queued, as in 1.29.2 (upgrade-level.j).
+ * Fix (#3016): only the done ones counted, so common.ai's StartUpgrade missed its level for the whole research and went
+ * on to the prices and SetUpgrade on every pass. */
+static int32_t BotUpgradeLevel(jass_t *j, uint32_t upgrade_id) {
     player_t *player = jass_getcontext(j)->playerState;
-    return jass_pushinteger(j, player ? G_GetPlayerTechResearchedLevel(PLAYER_CLIENT(player), jass_checkinteger(j, 1)) : 0);
+    gameClient_t *client = player ? PLAYER_CLIENT(player) : NULL;
+    return client ? G_GetPlayerTechResearchedLevel(client, upgrade_id) + G_GetPlayerTechInProgress(client, upgrade_id) : 0;
 }
+
+uint32_t GetUpgradeLevel(jass_t *j) { return jass_pushinteger(j, BotUpgradeLevel(j, (uint32_t)jass_checkinteger(j, 1))); }
 
 uint32_t UnitAlive(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
@@ -716,23 +720,15 @@ uint32_t ConvertUnits(jass_t *j) {
     return jass_pushboolean(j, G_BotConvertUnits(jass_getcontext(j)->playerState,
         jass_checkinteger(j, 1), (uint32_t)jass_checkinteger(j, 2)));
 }
-static int32_t BotUpgradeNextLevel(jass_t *j, uint32_t upgrade_id) {
-    player_t *player = jass_getcontext(j)->playerState;
-    UpgradeData_t const *upgrade = G_UpgradeData(upgrade_id);
-    int32_t level;
-
-    if (!player || !upgrade || upgrade->id != upgrade_id || upgrade->maxLevel <= 0) return 0;
-    level = G_GetPlayerTechResearchedLevel(PLAYER_CLIENT(player), upgrade_id) + 1;
-    return level <= upgrade->maxLevel ? level : 0;
-}
-
+/* The price of the level after the one GetUpgradeLevel counts. 1.29.2 goes on past the last level: with all three in
+ * Iron Forged Swords costs 325 gold and 425 lumber (upgrade-level.j); it read 0 here. */
 uint32_t GetUpgradeGoldCost(jass_t *j) {
     uint32_t upgrade_id = (uint32_t)jass_checkinteger(j, 1);
-    return jass_pushinteger(j, G_UpgradeGoldCost(upgrade_id, BotUpgradeNextLevel(j, upgrade_id)));
+    return jass_pushinteger(j, G_UpgradeGoldCost(upgrade_id, BotUpgradeLevel(j, upgrade_id) + 1));
 }
 uint32_t GetUpgradeWoodCost(jass_t *j) {
     uint32_t upgrade_id = (uint32_t)jass_checkinteger(j, 1);
-    return jass_pushinteger(j, G_UpgradeLumberCost(upgrade_id, BotUpgradeNextLevel(j, upgrade_id)));
+    return jass_pushinteger(j, G_UpgradeLumberCost(upgrade_id, BotUpgradeLevel(j, upgrade_id) + 1));
 }
 /* Historical OpenRealm alias; retail common.ai calls this GetUpgradeWoodCost. */
 uint32_t GetUpgradeLumberCost(jass_t *j) { return GetUpgradeWoodCost(j); }

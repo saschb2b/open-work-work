@@ -1,0 +1,57 @@
+// Imported by ai-creep-camps.j and ai-creep-camps-map.j. Command 1 asks GetCreepCamp; its data is 1000 times the smallest
+// level, 10 times the largest and 1 when flyers will do. Command 2 makes the captains. Command 3 moves the attack captain
+// to a home in the south-west of Plunder Isle (data 1) or by its Town Hall there (data 0). Command 4 puts it on a start
+// location (its number) or back where it stands by itself (-1). An answer goes out as lumber, the number of the creep (0
+// for null, 99 for one without a number), and then as gold, 1.
+function answer takes integer data returns nothing
+    local integer least = data / 1000
+    local integer most = (data - least * 1000) / 10
+    local unit u = GetCreepCamp(least, most, data - data / 10 * 10 == 1)
+    local integer n = 0
+    if u != null then
+        set n = GetUnitUserData(u)
+        if n == 0 then
+            set n = 99
+        endif
+    endif
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, 1)
+    set u = null
+endfunction
+
+function move_home takes integer data returns nothing
+    if data == 1 then
+        call SetCaptainHome(1, -2900.0, -5300.0)
+    else
+        call SetCaptainHome(1, 3500.0, 4300.0)
+    endif
+    call CaptainGoHome()
+endfunction
+
+function move_captain takes integer start returns nothing
+    if start < 0 then
+        call ResetCaptainLocs()
+    else
+        call TeleportCaptain(GetStartLocationX(start), GetStartLocationY(start))
+    endif
+endfunction
+
+function main takes nothing returns nothing
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    loop
+        if CommandsWaiting() > 0 then
+            if GetLastCommand() == 1 then
+                call answer(GetLastData())
+            elseif GetLastCommand() == 2 then
+                call CreateCaptains()
+            elseif GetLastCommand() == 3 then
+                call move_home(GetLastData())
+            else
+                call move_captain(GetLastData())
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

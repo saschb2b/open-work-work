@@ -2,12 +2,13 @@
  * t_aura_linger.c - how long a friendly aura's bonus stays after its source loses the aura (#1695). 1.29.2
  * (tools/parity/probes/item-aura-linger.j on (4)LostTemple.w3m): Footmen beside Paladins whose Ancient Janggo was
  * removed at 1.0, 1.3 and 1.6 s, and one beside a Paladin whose Devotion Aura was removed at 1.0 s, kept the bonus
- * to 4.6 s, all four, the bonus having come at 0.6 s: the aura is checked every 2 s and ends at the second check
- * that finds it gone. The engine ended it at the removal.
+ * to 4.6 s, all four, the bonus having come at 0.6 s: what an aura gives lasts 4 s, also when the unit walks off
+ * (#3123, aura-ends.j). The engine ended it at the removal, and at the walker's next 2 s check.
  */
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
+#include "t_aura_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -37,7 +38,7 @@ static edict_t *alg_pair(float x, edict_t **foot) {
 
 static void alg_unlearn(edict_t *src) { src->unit_state->ranks[0].level = 0; S_AuraProviderOwnershipChanged(src); }
 
-TEST(wc3_aura_linger, a_removed_aura_ends_at_the_second_check_without_it) {
+TEST(wc3_aura_linger, a_removed_aura_lasts_four_seconds_past_its_last_help) {
     slkTestData_t *rows = parse_slk_string(alg_slk), *old;
     edict_t *src[3], *foot[3], *walker;
 
@@ -48,20 +49,19 @@ TEST(wc3_aura_linger, a_removed_aura_ends_at_the_second_check_without_it) {
     alg_pair(-3000.0f, &walker);
     FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
     T_FEQ(S_DevotionArmorBonus(walker), 3.0f, 0.001f);
-    /* Removed 0.4, 0.7 and 1.0 s after the check at 0: all keep it through the check at 2 s and lose it at 4 s. */
+    /* Removed 0.4, 0.7 and 1.0 s after the check at 0: all keep it until 4 s. */
     FOR_LOOP(i, 3) {
         level.time = 400 + 300 * i;
         alg_unlearn(src[i]);
         T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
     }
-    walker->s.origin2.x = -3000.0f + 1000.0f; /* first-check behavior for unmeasured Devotion range loss */
-    level.time = AURA_UPDATE_MS;
-    FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
-    T_FEQ(S_DevotionArmorBonus(walker), 0.0f, 0.001f);
-    level.time = 2 * AURA_UPDATE_MS - 100;
-    FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
-    level.time = 2 * AURA_UPDATE_MS;
-    FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), 0.0f, 0.001f);
+    walker->s.origin2.x = -3000.0f + 1000.0f;
+    uint32_t const times[] = { AURA_UPDATE_MS, AURA_HELP_MS - 100, AURA_HELP_MS };
+    FOR_LOOP(t, 3) {
+        level.time = times[t];
+        FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), t < 2 ? 3.0f : 0.0f, 0.001f);
+        T_FEQ(S_DevotionArmorBonus(walker), t < 2 ? 3.0f : 0.0f, 0.001f);
+    }
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 

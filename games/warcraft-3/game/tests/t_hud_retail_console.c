@@ -106,8 +106,8 @@ TEST(wc3_hud_retail, inventory_cover_shows_with_nothing_selected) {
     T_STREQ(hcap.images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 }
 
-/* A 1.29.2 capture at 2560x1440 has the idle-worker button's outer edge at x 12..102 and y 942..1031 px, 2400 px
- * per UI unit: 0.005, 0.3925 and 0.0375 square, so it ends 0.0055 above the console wall (top 0.435). */
+/* The picture lies on 7.5..83.5 by 784..860 pixels of a 1.29.2 capture at 1600x1200 (input-card-grid.j), 2000 to a UI
+ * unit: 0.00375, 0.392 and 0.038 square, so it ends 0.005 above the console wall (top 0.435). */
 TEST(wc3_hud_retail, idle_worker_button_sits_above_the_console) {
     edict_t *player, *peasant;
     uiFrame_t const *button = NULL;
@@ -132,17 +132,17 @@ TEST(wc3_hud_retail, idle_worker_button_sits_above_the_console) {
     hud_cap_end();
     FOR_LOOP(i, hcap.count) if (hcap.frames[i].flags.type == FT_COMMANDBUTTON) button = &hcap.frames[i];
     T_NOT_NULL(button);
-    T_FEQ(button->size.width, 0.0375f, 0.0002f);
-    T_FEQ(button->size.height, 0.0375f, 0.0002f);
-    T_FEQ((float)button->points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.005f, 0.0002f);
-    T_FEQ(-(float)button->points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.3925f, 0.0002f);
+    T_FEQ(button->size.width, 0.0380f, 0.0002f);
+    T_FEQ(button->size.height, 0.0380f, 0.0002f);
+    T_FEQ((float)button->points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.00375f, 0.0002f);
+    T_FEQ(-(float)button->points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.3920f, 0.0002f);
 }
 
 /* Retail frames the idle count in the skin's CommandButtonNumberOverlay box, flush in the button's bottom-right
- * corner (the box's gold edge at x 71..98, y 1001..1026 px in the capture), with the digit centred in it. */
+ * corner, with the digit centred in it. The box and the digit are those of a command button (input-card-grid.j). */
 TEST(wc3_hud_retail, idle_worker_count_sits_in_the_number_overlay_box) {
     edict_t *player, *peasant;
-    uiFrame_t const *box = NULL, *count = NULL;
+    uiFrame_t const *button = NULL, *box = NULL, *count = NULL;
     UnitProfile_t profile;
     uint32_t box_index = 0;
     stbIniCache_t saved_theme;
@@ -173,17 +173,25 @@ TEST(wc3_hud_retail, idle_worker_count_sits_in_the_number_overlay_box) {
         if (!strcmp(hcap.images[i], "TestUI\\Textures\\panel_border_32x32.blp")) box_index = i + 1;
     T_ASSERT(box_index);
     FOR_LOOP(i, hcap.count) {
+        if (hcap.frames[i].flags.type == FT_COMMANDBUTTON) button = &hcap.frames[i];
         if (hcap.frames[i].flags.type == FT_TEXTURE && hcap.frames[i].tex.index == box_index) box = &hcap.frames[i];
         if (hcap.frames[i].flags.type == FT_TEXT && !strcmp(hcap.text[i], "1")) count = &hcap.frames[i];
     }
+    T_NOT_NULL(button);
     T_NOT_NULL(box);
     T_NOT_NULL(count);
-    T_FEQ(box->size.width, 0.0135f, 0.0002f);
-    T_FEQ((float)box->points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.005f + 0.0375f - 0.0135f, 0.0002f);
-    T_FEQ(-(float)box->points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.3925f + 0.0375f - 0.0135f, 0.0002f);
-    T_EQ(count->points.x[FPP_MIN].offset, box->points.x[FPP_MIN].offset);
-    T_EQ(count->points.y[FPP_MIN].offset, box->points.y[FPP_MIN].offset);
-    T_FEQ(count->size.width, box->size.width, 0.0002f);
+    uiFrame_t const *const parts[] = { box, count };
+    FOR_LOOP(i, 2) {
+        uiFramePoint_t const *x = &parts[i]->points.x[FPP_MAX], *y = &parts[i]->points.y[FPP_MAX];
+        T_EQ(parts[i]->parent, button->number);
+        T_FEQ(parts[i]->size.width, 0.0160f, 0.0002f);
+        T_FEQ(parts[i]->size.height, 0.0160f, 0.0002f);
+        T_ASSERT(x->used && y->used);
+        T_EQ(x->relativeTo, UI_PARENT);
+        T_EQ(y->relativeTo, UI_PARENT);
+        T_EQ(x->offset, 0);
+        T_EQ(y->offset, 0);
+    }
 }
 
 /* A melee game alone has no quests and nobody to ally with: retail greys Quests and Allies (their DisabledText,

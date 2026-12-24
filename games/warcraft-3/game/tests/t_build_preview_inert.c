@@ -134,7 +134,7 @@ TEST(wc3_build_preview_inert, planned_tower_preview_never_acquires_attacks_or_em
     T_ASSERT(!(preview->svflags & SVF_MONSTER));
     T_ASSERT(preview->s.flags & EF_NOT_SELECTABLE);
     T_ASSERT(!(preview->s.flags & (EF_UNIT | EF_BUILDING | EF_FOW_REVEALER | EF_FOW_BLOCKER)));
-    T_ASSERT(preview->s.renderfx & RF_NO_UBERSPLAT);
+    T_EQ(preview->s.splat, 0u);
     T_ASSERT(preview->s.model != 0);
     T_ASSERT(G_SnapshotCanSeeEntity(0, preview));
     T_EQ(G_GetUnitTeamColor(preview), G_PlayerTeamColor(0));

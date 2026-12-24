@@ -8,7 +8,8 @@ damage-entry contracts used by attack, armor, spell, and direct damage effects.
 Open Work Work keeps normal WC3 attack damage in three layers:
 
 1. `unitAttack_t.damageBase` + dice describe the permanent displayed range.
-2. `unitAttack_t.temporaryDamageBonus` is added after the dice roll and is shown as a green/red `+N/-N` suffix.
+2. `unitAttack_t.temporaryDamageBonus` and [what auras and statuses add](attack-damage-bonus.md) are added after the
+   dice roll and are shown as one green/red `+N/-N` suffix.
 3. `G_AttackDamage()` applies the target-facing attack-type/defense-type multiplier and numeric armor.
 
 The ordinary Attack 1 path is:
@@ -16,7 +17,7 @@ The ordinary Attack 1 path is:
 ```text
 unit object data
   -> permanent runtime attack mutations (`ratx`, `ratd`, Hero primary attribute)
-  -> roll `damageBase + NdS`, add rounded source contributions, then temporaryDamageBonus
+  -> roll `damageBase + NdS`, add the auras' and statuses' number and temporaryDamageBonus
   -> attack-type x defense-type multiplier
   -> numeric armor
   -> `T_Damage`
@@ -193,13 +194,14 @@ How far an attack reaches a building, and how far a melee swing reaches in 1.29.
 
 ```text
 white = damageBase + sum(random(1..sidesPerDie))
-raw = white + sum(round(white * source)) + temporaryDamageBonus
+raw = max(0, white + S_AttackBonus(average white) + temporaryDamageBonus)
 ```
 
-Malformed zero-sided dice contribute `+1` rather than taking modulo zero, matching the current Warsmash edge behavior.
+[The bonus](attack-damage-bonus.md) is one number for every roll. Malformed zero-sided dice contribute `+1` rather
+than taking modulo zero, matching the current Warsmash edge behavior.
 
 The physical projectile's saved `damage` carries this amount. A direct melee or instant attack passes it straight to
-`S_ResolveAttackHitTyped`. Neither path reads equipment or these five sources again at impact.
+`S_ResolveAttackHitTyped`. Neither path reads equipment, auras or statuses again at impact.
 
 ### Hit resolution order
 
@@ -310,8 +312,8 @@ python3 tools/oww.py test wc3-engine 'wc3_damage_taken.*'
 python3 tools/oww.py parity grace-stack
 ```
 
-A computer's Footman that a script hits has Defend up before the first hit lands in 1.29.2, and his Magic Defense is on
-likewise. Ours puts Defend up only against a unit that attacks him with a Piercing weapon.
+A computer's or a creep's Footman puts Defend up at the first Piercing hit, before it is worked out, and a Knight with it
+Magic Defense at a Magic or Spells one ([stances](ai-spell-casting.md#stances), #3234).
 
 ### How a weapon hit is built
 
@@ -319,9 +321,8 @@ Every weapon hit lands through `attack_hit_lands` (s_attack.c) with its raw roll
 `S_ResolveAttackHit*` take the roll, a missile its launch-time attack type through `S_ResolveAttackHitTyped`, the
 splash resolver the aimed unit's ring share of it). The engine uses these stages (#2217):
 
-1. the launch amount includes Trueshot Aura, Command Aura, War Drums, Roar and the Soul Burn deduction.
-   The separate `WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT` ledger still multiplies the incoming amount at impact.
-   Locust Swarm keeps its combined fractional multiplier;
+1. the launch amount includes [the number](attack-damage-bonus.md) of every aura and status.
+   Locust Swarm keeps a combined fractional multiplier at impact;
 2. the flat bonuses are added: Black Arrow, Searing Arrows, Cold Arrows, an ability's attack bonus (Wind Walk's
    backstab);
 3. critical strike;
@@ -362,29 +363,13 @@ leaves it at 25. On both engines a level-5 Dark Ranger ordered `blackarrowon` wi
 and a level-5 Priestess given `AHca` rank 3 and ordered `coldarrows` deals 34.375. The missing bonuses reported
 in #2264 no longer reproduce. Retail also fires a zero-damage event before each arrow hit.
 
-The fixed-roll controls in #2265 show that retail Trueshot counts the weapon base, primary attribute and dice. Trueshot,
-Command Aura, War Drums, Roar and Soul Burn exclude Claws of Attack from their base. The positive terms also exclude
-Searing Arrows. The held and dropped Claws gave the same first missile hit in flight, as did no Claws and a pickup
-in flight. Roar added or removed mid-flight changed the next shot. Both terms belong to the launch snapshot in retail.
-The former implementation used the live percent sum on a saved roll that already included equipment.
-
-On a white roll of 41, 26% Trueshot and 16% Roar give 41 + 11 + 7 = 59. Rounding their sum would give 58.
-Soul Burn I removes 21 for a 50% reduction. The implementation uses `roundf` for each source. Positive half ties
-and duplicate providers remain unmeasured. Roar uses the applying ability's DataA at the rank saved on `Broa`,
-with stock `Aroa` for a status with no source. The item test covers Claws. Other effects sharing
-`temporaryDamageBonus` also sit outside the percentage basis.
-
-Run `python3 tools/oww.py test wc3-engine 'wc3_attack_percent.*'` for fixed dice, changes in flight, a saved
-projectile, impact defenses and melee secondary damage. The random rolls and timestamps in
-`tools/parity/probes/flat-bonus-armor.j` cannot isolate rounding.
-
 Secondary hits use two stages of the weapon hit (#2266):
 
-- Thorns Aura and Spiked Carapace use the percent-adjusted roll times the hit share. Claws and Roar affect the return.
+- Thorns Aura and Spiked Carapace use the launch amount times the hit share. Claws and Roar affect the return.
   Wind Walk's on-hit bonus, Hardened Skin, crit, the attack type and numeric armor on the primary do not. The return
   deals spell damage from the defender. Hero defense reduces it to 70%, numeric armor does not reduce it, and magic
   immunity blocks it. Rifleman and Priestess ranged attacks never get a return, including Searing Arrows.
-- Cleave uses the percent-adjusted roll plus the flat on-hit bonuses, multiplied by the same crit and hit share as
+- Cleave uses the launch amount plus the flat on-hit bonuses, multiplied by the same crit and hit share as
   the primary. It bypasses Hardened Skin on the primary. A 99-point hit with 12 reduction still cleaves for 29.7 at
   rank 1, and its 2× critical cleaves for 59.4. The full fraction goes through the attack table for each secondary's
   defense type independently (#1842). Its numeric armor does not reduce Cleave. The primary takes 186 on that
@@ -644,6 +629,8 @@ are type multipliers **before numeric armor reduction** and do not represent
 final damage after armor, Ethereal, or other status modifiers. `ATK_SPELLS`
 uses its own active row. Normal armor's fallback explains its default neutral
 matchups rather than copying Medium armor's text.
+
+The damage line and its tooltip show [the bonus beside the damage](attack-damage-bonus.md).
 
 The info panel and armor tooltip title use the same presentation. In 1.29.2,
 base armor rounds to the nearest integer with ties away from zero (Paladin

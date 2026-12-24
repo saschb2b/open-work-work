@@ -5,7 +5,8 @@
  * took its orders and carried them out once it landed, let scripts hurt it, and left it hidden and paused for good when
  * it was killed. Measured with
  * tools/parity/probes/input-mirror-select.j and mirror-hidden.j; see "While it is hidden" in
- * docs/games/warcraft-3/illusions.md. The unit is a Footman with the ability; its missiles wait 1 s (DataD). */
+ * docs/games/warcraft-3/illusions.md. The unit is a Footman with the ability; its missiles wait 1 s (DataD).
+ * #3080, #3350: its images meanwhile, and what becomes of them when it is removed (image-spots.j). */
 #include "t_utils.h"
 #include "hud/card_order.h"
 
@@ -13,16 +14,17 @@
 #define MIH_LAND_FRAMES 20 // server frames of 100 ms within which the missiles land, DataD (10) and their flight
 #define MIH_REGEN 10.0f // life and mana a second the unit has besides its type's own, enough to see in one frame
 
-/* Mirror Image, an inventory of six, and a healing potion's ability. */
+/* Mirror Image, an inventory of six, a healing potion's ability, and a Wand of Illusion's. */
 static char const mih_rows[] =
-    "ID;PWXL;N;E\nB;X13;Y4;D0\n"
+    "ID;PWXL;N;E\nB;X13;Y5;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Dur1\"\n"
     "C;X7;K\"HeroDur1\"\nC;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataC1\"\nC;X11;K\"DataD1\"\nC;X12;K\"BuffID1\"\n"
     "C;X13;K\"DataE1\"\n"
     "C;X1;Y2;K\"AOmi\"\nC;X2;K\"AOmi\"\nC;X3;K1\nC;X4;K0\nC;X5;K0\nC;X6;K60\nC;X7;K60\nC;X8;K1\nC;X9;K0\n"
     "C;X10;K2\nC;X11;K1\nC;X12;K\"BOmi\"\n"
     "C;X1;Y3;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K1\nC;X8;K6\nC;X10;K1\nC;X11;K1\nC;X13;K1\n"
-    "C;X1;Y4;K\"AIh1\"\nC;X2;K\"AIhe\"\nC;X3;K1\nC;X8;K50\nE\n";
+    "C;X1;Y4;K\"AIh1\"\nC;X2;K\"AIhe\"\nC;X3;K1\nC;X8;K50\n"
+    "C;X1;Y5;K\"AIil\"\nC;X2;K\"AIil\"\nC;X3;K1\nC;X6;K60\nC;X7;K60\nC;X8;K0\nC;X9;K2\nC;X12;K\"BIil\"\nE\n";
 static char const mih_item_rows[] =
     "ID;PWXL;N;E\nB;X6;Y2;D0\n"
     "C;X1;Y1;K\"itemID\"\nC;X2;K\"file\"\nC;X3;K\"abilList\"\nC;X4;K\"uses\"\nC;X5;K\"usable\"\nC;X6;K\"perishable\"\n"
@@ -37,6 +39,7 @@ static cstring_t const mih_script =
     "  real life = 0.0\n"
     "  string seen = \"\"\n"
     "  string picked = \"\"\n"
+    "  string world = \"\"\n"
     "endglobals\n"
     "function mih_order takes nothing returns nothing\n"
     "  if GetTriggerUnit() == u then\n"
@@ -159,6 +162,58 @@ static cstring_t const mih_script =
     "endfunction\n"
     "function mih_kill takes nothing returns nothing\n"
     "  call KillUnit(u)\n"
+    "endfunction\n"
+    /* `world` is what the map hears of the units: who enters it, who is summoned, who dies. */
+    "function mih_came takes nothing returns boolean\n"
+    "  if IsUnitIllusion(GetFilterUnit()) and IsUnitHidden(GetFilterUnit()) then\n"
+    "    set world = world + \"hidden \"\n"
+    "  endif\n"
+    "  set world = world + \"in, \"\n"
+    "  return false\n"
+    "endfunction\n"
+    "function mih_told takes nothing returns nothing\n"
+    "  if GetTriggerEventId() == EVENT_PLAYER_UNIT_DEATH then\n"
+    "    if GetKillingUnit() != null then\n"
+    "      set world = world + \"killed, \"\n"
+    "    endif\n"
+    "    set world = world + \"dead, \"\n"
+    "  elseif GetSummonedUnit() == null then\n"
+    "    set world = world + \"nobody, \"\n"
+    "  elseif not IsUnitHidden(GetSummonedUnit()) then\n"
+    "    set world = world + \"summoned, \"\n"
+    "  endif\n"
+    "endfunction\n"
+    "function mih_watch takes nothing returns nothing\n"
+    "  local region r = CreateRegion()\n"
+    "  local trigger t = CreateTrigger()\n"
+    "  call RegionAddRect(r, Rect(-900.0, -900.0, 900.0, 900.0))\n"
+    "  call TriggerRegisterEnterRegion(CreateTrigger(), r, Filter(function mih_came))\n"
+    "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_SUMMON, null)\n"
+    "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_DEATH, null)\n"
+    "  call TriggerAddAction(t, function mih_told)\n"
+    "endfunction\n"
+    "function mih_world takes string one, string other returns nothing\n"
+    "  call BJassAssert(world == one or world == other, \"world \" + world)\n"
+    "  set world = \"\"\n"
+    "endfunction\n"
+    "function mih_quiet takes nothing returns nothing\n"
+    "  call mih_world(\"\", \"\")\n"
+    "endfunction\n"
+    "function mih_two_wait takes nothing returns nothing\n"
+    "  call mih_world(\"hidden in, hidden in, \", \"\")\n"
+    "endfunction\n"
+    "function mih_two_land takes nothing returns nothing\n"
+    "  call mih_world(\"summoned, nobody, \", \"nobody, summoned, \")\n"
+    "endfunction\n"
+    "function mih_kill_alone takes nothing returns nothing\n"
+    "  set world = \"\"\n"
+    "  call KillUnit(u)\n"
+    "  call mih_world(\"dead, \", \"dead, \")\n"
+    "endfunction\n"
+    "function mih_remove takes nothing returns nothing\n"
+    "  set world = \"\"\n"
+    "  call RemoveUnit(u)\n"
+    "  call mih_world(\"dead, \", \"dead, \")\n"
     "endfunction\n";
 
 typedef struct {
@@ -385,6 +440,72 @@ TEST(wc3_mirror_image_hidden, one_killed_meanwhile_lands_as_a_body_beside_its_im
     FILTER_EDICTS(ent, ent->inuse && (ent->aiflags & AI_ILLUSION)) image = ent;
     T_NOT_NULL(image);
     if (image) T_ASSERT(!M_IsDead(image) && image->health.value >= 300.0f && image->health.value < 310.0f);
+    mih_end(&fix);
+}
+
+/* #3080: when DataD is over there is an illusion for every spot, the unit's own included, hidden and at its place. Each
+ * enters its regions then and is summoned when its missile lands. The one on the unit's spot goes as the unit lands, and
+ * nobody hears of it. Ours made an image as its missile landed, so it entered and was summoned together. */
+TEST(wc3_mirror_image_hidden, its_images_enter_hidden_before_they_are_summoned) {
+    mihFix_t fix = mih_begin(0);
+    fix.unit->facing = fix.unit->s.angle = DEG2RAD(45); /* both spots are farther than a missile flies in a frame */
+    mih_call("mih_watch");
+    mih_hide(&fix);
+    mih_call("mih_quiet");
+    for (uint32_t i = 0; i < MIH_LAND_FRAMES && !mih_images(fix.unit); i++) mih_frame();
+    T_EQ(mih_images(fix.unit), 2u);
+    FILTER_EDICTS(ent, ent->inuse && (ent->aiflags & AI_ILLUSION))
+        T_ASSERT((ent->s.renderfx & RF_HIDDEN) && G_UnitHasFlag(ent, UNIT_FLAG_PAUSED));
+    mih_call("mih_two_wait");
+    mih_land(&fix);
+    FOR_LOOP(i, 2) mih_frame();
+    mih_call("mih_two_land");
+    T_EQ(mih_images(fix.unit), 1u);
+    FILTER_EDICTS(ent, ent->inuse && (ent->aiflags & AI_ILLUSION))
+        T_ASSERT(!(ent->s.renderfx & RF_HIDDEN) && !G_UnitHasFlag(ent, UNIT_FLAG_PAUSED));
+    mih_end(&fix);
+}
+
+/* The unit has landed beside its image, and a Wand of Illusion made one of the Peasant for it. */
+static mihFix_t mih_with_images(edict_t **image, edict_t **wands) {
+    mihFix_t fix = mih_begin(0);
+    abilityitem_t const wand = S_AbilityItem(MAKEFOURCC('A','I','i','l'));
+    spellTarget_t const at = { .type = SPELL_TARGET_UNIT, .entity = fix.friend };
+    mih_hide(&fix);
+    mih_land(&fix);
+    FOR_LOOP(i, 2) mih_frame();
+    T_ASSERT(S_AbilityMessage(fix.unit, A_EXECUTE, &MAKE(abilityCall_t, .item = &wand, .target = &at)));
+    FILTER_EDICTS(ent, ent->inuse && (ent->aiflags & AI_ILLUSION))
+        *(ent->class_id == fix.unit->class_id ? image : wands) = ent;
+    mih_frame();
+    mih_call("mih_watch");
+    return fix;
+}
+
+/* #3350: RemoveUnit takes the images along. Each dies within the call, without a killer, and cannot be seen from then on.
+ * The wand's illusion fights on. */
+TEST(wc3_mirror_image_hidden, removed_it_takes_its_images_along) {
+    edict_t *image = NULL, *wands = NULL;
+    mihFix_t fix = mih_with_images(&image, &wands);
+    T_ASSERT(image && wands);
+    if (image && wands) {
+        mih_call("mih_remove");
+        T_ASSERT(M_IsDead(image) && (image->s.renderfx & RF_HIDDEN));
+        FOR_LOOP(i, 10) mih_frame();
+        T_ASSERT(!fix.unit->inuse && wands->inuse && !M_IsDead(wands));
+    }
+    mih_end(&fix);
+}
+
+TEST(wc3_mirror_image_hidden, killed_it_leaves_its_images) {
+    edict_t *image = NULL, *wands = NULL;
+    mihFix_t fix = mih_with_images(&image, &wands);
+    T_ASSERT(image && wands);
+    if (image && wands) {
+        mih_call("mih_kill_alone");
+        FOR_LOOP(i, 10) mih_frame();
+        T_ASSERT(!M_IsDead(image) && !M_IsDead(wands));
+    }
     mih_end(&fix);
 }
 

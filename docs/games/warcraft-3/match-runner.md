@@ -82,6 +82,41 @@ The same games once [the captain fights as one](player-ai-captain-fight.md), wit
 | Undead | 2 (27:38, 43:10) | 0 | 6 (Insane 3, Easy 3) |
 | Night Elf | 1 (17:04) | 1 (23:05) | 6 (Insane 2, Easy 4) |
 
+And once [its group stays together](player-ai-captain-group.md) and it weighs a fight and picks its next gold mine as
+1.29.2 does (2026-12-23):
+
+| Race | Insane wins | Easy wins | Undecided (ahead by score) |
+|---|---|---|---|
+| Human | 8 (18:59 to 28:11) | 0 | 0 |
+| Orc | 8 (17:56 to 29:59) | 0 | 0 |
+| Undead | 8 (21:11 to 41:09) | 0 | 0 |
+| Night Elf | 7 (14:25 to 33:09) | 0 | 1 (Easy 1) |
+
+In the undecided game, seed 3003, Easy destroys the Insane army in minute 33 and does not finish it off, although every
+building left can be walked to. Why is open.
+
+## Insane against Insane
+
+One game of 40 minutes for each pairing of two races, seeds in the order Human and Orc, Human and Night Elf, Human and
+Undead, Orc and Night Elf, Orc and Undead, Undead and Night Elf. Decided games before and after that same change
+(2026-12-23):
+
+| Map | Seeds | Before | After |
+|---|---|---|---|
+| Twisted Meadows | 60 to 65 | 3 of 6 | 6 of 6 (20:25 to 36:40) |
+| Lost Temple | 70 to 75 | 5 of 6 | 4 of 6 (23:54 to 37:08) |
+
+All undecided games, before and after, have a Night Elf in them. Seed 73 is still being fought at the end. How many games
+1.29.2's computers finish has not been measured.
+
+### A last building no army can walk to
+
+On Lost Temple with seed 71 the Night Elf has a Moon Well and a Huntress left from minute 32 on, and the Human's army
+stays at home for the rest of the game. The Moon Well stands in a ring of trees without
+[a way two cells wide](player-ai-enemy-targets.md#the-way-on-foot), so `GetEnemyExpansion` and `GetEnemyBase` answer
+nobody, and `AnyPlayerAttack` in `common.ai` has no target for the army. The width is 1.29.2's own rule, so its computers
+should stand still there too. Nobody has watched them do it.
+
 How the Master does against Insane is on [its own page](master-computer.md#measured).
 
 ## Tests

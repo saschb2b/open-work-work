@@ -7,6 +7,7 @@
  */
 #include "../g_local.h"
 #include "t_utils.h"
+#include "../ai/bot_units.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
 
@@ -57,7 +58,7 @@ static edict_t *bmo_unit(uint32_t class_id, float x, float y, uint32_t player, U
     edict_t *unit = alloc_test_unit(class_id, x, y);
     unit->s.player = player; unit->data.UnitAbilities = abilities;
     unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand; unit->targtype = TARG_GROUND;
-    if (class_id != BMO_MINE) unit->svflags |= SVF_MONSTER;
+    unit->svflags |= SVF_MONSTER;
     return unit;
 }
 
@@ -104,7 +105,7 @@ TEST(wc3_bot_mine_owner, each_mine_is_judged_against_its_own_nearest_town) {
 
 /* S_GoldMinesFor lists the overlays once and must answer as S_GoldMineGoldFor does of each edict: a free mine, a mine
  * held by an overlay (not listed) and that overlay (listed for its owner only), an empty mine, and an overlay whose
- * mine was replaced (a stale parent, which S_GoldMineGoldFor clears and which holds the new mine no more). */
+ * mine was replaced: it has gold of its own and holds the new mine no more. */
 static void bmo_expect_mines_for(uint32_t player, edict_t *const *expect, uint32_t count) {
     static edict_t *mines[MAX_ENTITIES];
     uint32_t found = S_GoldMinesFor(player, mines), seen = 0;
@@ -123,9 +124,33 @@ TEST(wc3_bot_mine_owner, gold_mines_for_answers_as_gold_for_does_of_every_edict)
     mineOverlay_t *ovl = G_AddMineOverlay(overlay), *old_ovl = G_AddMineOverlay(stale);
     ovl->parent = held; ovl->parent_spawn_time = held->spawn_time;
     old_ovl->parent = stale_mine; old_ovl->parent_spawn_time = stale_mine->spawn_time + 1;
-    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay }, 3);
-    T_NULL(G_GetMineOverlay(stale)->parent); /* cleared, as S_GoldMineGoldFor did on its own */
+    overlay->resources = 1700, stale->resources = 600;
+    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay, stale }, 4);
     bmo_expect_mines_for(BMO_OTHER, (edict_t *[]){ open, stale_mine }, 2);
+    stale->resources = 0;
+    bmo_expect_mines_for(BMO_PLAYER, (edict_t *[]){ open, stale_mine, overlay }, 3);
+    bmo_restore(rows, old);
+}
+
+/* #3394: common.ai counts each unit type it wants and asks for each town's mine on every pass, and every question
+ * walked all edicts. One walk serves them until another unit is made. */
+TEST(wc3_bot_mine_owner, a_pass_of_questions_walks_the_edicts_once) {
+    slkTestData_t *old, *rows = bmo_install(&old);
+    player_t *player = &game.clients[BMO_PLAYER].ps;
+    bmo_unit(BMO_HALL, 0, 0, BMO_PLAYER, &bmo_drop_abilities);
+    edict_t *mine = bmo_mine(600, 0, 1500);
+    T_EQ(G_BotTownMine(player, 0), mine);
+    uint32_t const walks = G_TestBotUnitWalks();
+    FOR_LOOP(i, 20) {
+        T_EQ(G_BotTownUnitCount(player, BMO_HALL, 0, true), 1);
+        T_EQ(G_BotTownMine(player, 0), mine);
+        T_EQ(G_BotGoldOwned(player), 1500u);
+    }
+    T_EQ(G_TestBotUnitWalks(), walks);
+    bmo_unit(BMO_HALL, 200, 0, BMO_PLAYER, &bmo_drop_abilities);
+    FOR_LOOP(i, 20) T_EQ(G_BotTownUnitCount(player, BMO_HALL, 0, true), 1); /* the new hall is a town of its own */
+    T_EQ(G_BotTownUnitCount(player, BMO_HALL, 1, true), 1);
+    T_EQ(G_TestBotUnitWalks(), walks + 1);
     bmo_restore(rows, old);
 }
 #endif

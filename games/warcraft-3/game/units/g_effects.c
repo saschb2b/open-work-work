@@ -456,9 +456,10 @@ bool G_BuffHasLastingEffect(uint32_t buff_id) {
     return W3_AssetPath(value) != NULL || G_AbilityEffectSoundIndex(buff_id, true);
 }
 
+/* Living or dying, art goes at once with the unit it is on, as in 1.29.2 (input-effect-points.j, stage s5). */
 void G_EffectValidateTarget(edict_t *effect) {
-    if (!effect->goalentity || !effect->goalentity->inuse ||
-        effect->goalentity->spawn_time != effect->damage) {
+    edict_t const *wearer = G_EffectWearer(effect);
+    if (!wearer || !wearer->inuse || wearer->spawn_time != effect->damage) {
         effect->goalentity = NULL;
         effect->movetype = MOVETYPE_NONE;
         effect->think = G_FreeEdict;
@@ -477,7 +478,7 @@ void G_EffectThink(edict_t *effect) {
          * linked origin includes FlyHeight, so remove the current altitude
          * every frame rather than using a creation-time offset. */
         effect->s.origin.z -= effect->goalentity->s.ground_offset;
-    } else if (effect->goalentity && effect->wait != 0.0f) {
+    } else if (effect->wait != 0.0f && G_EffectWearer(effect)) {
         effect->s.origin.z += effect->wait;
     }
     /* A one-shot model can think on the tick that spawned it. Give the first snapshot its initial frame so
@@ -541,29 +542,6 @@ static void G_EffectStartAnimation(edict_t *effect, bool temporary) {
     }
 }
 
-static void G_EffectSetAttachment(edict_t *effect, edict_t *target, cstring_t attach_point) {
-    char socket[64];
-    size_t out = 0;
-    bool capitalize = true;
-    /* "overhead" names a socket too: unit models carry their own ("OverHead Ref" in Footman.mdx), and art there sat
-     * at the unit's radius x 2.5 instead, too high on short models and inside tall ones (issue #605). The caller keeps
-     * that height in the effect's origin, where the renderer leaves it on a model without the socket. */
-    if (!effect || !target || !attach_point || !*attach_point || !strcasecmp(attach_point, "origin")) return;
-    for (size_t i = 0; attach_point[i] && out + 1 < sizeof(socket); i++) {
-        unsigned char c = (unsigned char)attach_point[i];
-        if (c == ',') c = ' ';
-        if (isspace(c)) capitalize = true;
-        else if (capitalize) { c = (unsigned char)toupper(c); capitalize = false; }
-        socket[out++] = (char)c;
-    }
-    while (out && isspace((unsigned char)socket[out - 1])) out--;
-    socket[out] = '\0';
-    if (!out) return;
-    effect->s.flags |= EF_NAMED_ATTACHMENT;
-    effect->s.hover_value = target->s.number + 1;
-    effect->s.name = G_NameConfigstring(socket);
-}
-
 edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *target,
                            cstring_t attach_point, bool temporary) {
     cstring_t asset = W3_AssetPath(model);
@@ -604,11 +582,7 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
         effect->damage = target->spawn_time; /* target generation guard */
         effect->movetype = MOVETYPE_LINK;
         effect->prethink = G_EffectValidateTarget;
-        G_EffectSetAttachment(effect, target, attach_point);
-        if (attach_point && !strcasecmp(attach_point, "overhead")) {
-            effect->wait = target->s.radius * 2.5f;
-            effect->s.origin.z += effect->wait;
-        }
+        G_HangEffect(effect, attach_point, SOCKET_DATA);
     } else {
         effect->s.origin2 = *point;
         effect->s.origin.x = point->x;
@@ -631,17 +605,35 @@ edict_t *G_SpawnAbilityEffectAtPoint(uint32_t ability_id, wc3EffectType_t type, 
     return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), point, NULL, NULL, temporary);
 }
 
+/* The point that the data hangs an art of an ability or buff on: "origin" for half of them, "overhead", "chest" or
+ * "hand,left". NULL without one. A buff that shows an Effectart while it lasts names that art's point. */
+static cstring_t G_AbilityEffectAttach(uint32_t ability_id, wc3EffectType_t type, uint32_t index) {
+    static cstring_t const fields[WC3_EFFECT_AREA_EFFECT] = { "Effectattach", "Targetattach", "Casterattach", "Specialattach" };
+    char key[32];
+    cstring_t name;
+    if (type >= WC3_EFFECT_AREA_EFFECT) return NULL;
+    if (index)
+        snprintf(key, sizeof(key), "%s%u", fields[type], index);
+    else
+        strlcpy(key, fields[type], sizeof(key));
+    name = G_AbilityPresentationValue(ability_id, key);
+    return name || type != WC3_EFFECT_TARGET ? name : G_AbilityEffectAttach(ability_id, WC3_EFFECT_EFFECT, index);
+}
+
+/* attach_point is for art whose data names no point; with NULL the art takes the model's first one, as in 1.29.2. Fix
+ * (#3134): callers that gave none, such as aura rings and most one-shots, had their art at the unit's own origin
+ * whatever the data said. */
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index,
                                    edict_t *target, cstring_t attach_point, bool temporary) {
-    return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, attach_point, temporary);
+    cstring_t point = G_AbilityEffectAttach(ability_id, type, index);
+    if (!point) point = attach_point ? attach_point : "";
+    return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, point, temporary);
 }
 
 /* A buff's Specialart is the one-shot on a unit its holder hurts: 1.29.2's Immolation (BEim) and Cloak of Flames
  * (BIcf) name ImmolationDamage.mdl at Specialattach=head, shown on each unit a pulse damages (issue #607). */
 edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
-    char name[5] = { 0 };
-    memcpy(name, &buff_id, 4);
-    return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, FindConfigValue(name, "Specialattach"), true);
+    return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
 }
 
 /* Opt-in only: many existing abilities/aura systems already manage their own
@@ -649,7 +641,7 @@ edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
 void unit_status_enabletargetart(edict_t *ent, heroabilitystatus_t *status, cstring_t attach_point) {
     if (!ent || !status || !status->level) return;
     status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
-    G_SpawnStatusEffectTarget(status->code, ent, attach_point ? attach_point : "origin");
+    G_SpawnStatusEffectTarget(status->code, ent, attach_point);
 }
 
 /* Persistent buff/status visuals are presentation entities owned by the
@@ -659,14 +651,13 @@ void unit_status_enabletargetart(edict_t *ent, heroabilitystatus_t *status, cstr
  * status state remains in abilstatus and can recreate the visual as needed. */
 edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_t attach_point) {
     edict_t *effect = NULL;
-    char classname[5], key[32];
+    char classname[5];
     cstring_t count_value;
     uint32_t art_id = status_id == MAKEFOURCC('B','s','t','u')
         ? MAKEFOURCC('B','P','S','E') : status_id;
     bool const ground_anchored = status_id == MAKEFOURCC('B','c','y','c') ||
                                  status_id == MAKEFOURCC('B','c','y','2');
     uint32_t count = 1, loop;
-    uint32_t i;
     if (!status_id || !target || !target->inuse) return NULL;
     FILTER_EDICTS(existing, existing->status_effect_code == status_id &&
                   existing->goalentity == target && existing->damage == target->spawn_time)
@@ -676,43 +667,31 @@ edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_
     count_value = FindConfigValue(classname, "Targetattachcount");
     if (count_value && *count_value) count = (uint32_t)MAX(1, atoi(count_value));
     count = MIN(count, 8u);
-    for (i = 0; i < count; i++) {
-        cstring_t authored_attach = NULL;
-        cstring_t selected_attach = attach_point;
+    FOR_LOOP(i, count) {
+        edict_t *attached;
         if (ground_anchored) {
             /* CycloneTarget is a ground-centered vortex. Its Bcyc attachment
              * socket follows the victim's airborne model after lift. */
-            selected_attach = "origin";
+            attached = G_SpawnModelEffect(G_AbilityEffectArt(art_id, WC3_EFFECT_TARGET, i), NULL, target, NULL, false);
+            if (attached) attached->s.origin.z -= target->s.ground_offset;
         } else {
-            if (i == 0) strlcpy(key, "Targetattach", sizeof(key));
-            else snprintf(key, sizeof(key), "Targetattach%u", i);
-            authored_attach = FindConfigValue(classname, key);
-            if (!authored_attach || !*authored_attach) {
-                if (i == 0) strlcpy(key, "Effectattach", sizeof(key));
-                else snprintf(key, sizeof(key), "Effectattach%u", i);
-                authored_attach = FindConfigValue(classname, key);
-            }
-            if (authored_attach && *authored_attach) selected_attach = authored_attach;
-        }
-        {
             /* WC3 ability rows can pair one TargetArt model with each target
              * attachment (Atol has a tree emitter followed by left/right hand
              * glows). The art resolver repeats the final model when fewer
              * entries than attachments are authored. */
-            edict_t *attached = G_SpawnAbilityEffectTarget(art_id, WC3_EFFECT_TARGET, i,
-                                                            target, selected_attach, false);
-            if (attached && ground_anchored)
-                attached->s.origin.z -= target->s.ground_offset;
-            if (!effect) effect = attached;
-            if (attached) attached->status_effect_code = status_id;
+            attached = G_SpawnAbilityEffectTarget(art_id, WC3_EFFECT_TARGET, i, target, attach_point, false);
+            /* Each of several arts needs a point of its own: 1.29.2 leaves out one that the model has no place for. */
+            if (attached && count > 1) G_HangEffect(attached, G_AbilityEffectAttach(art_id, WC3_EFFECT_TARGET, i), SOCKET_DATA_ONE);
         }
+        if (!effect) effect = attached;
+        if (attached) attached->status_effect_code = status_id;
     }
     /* The buff's Effectsoundlooped sounds while it lasts and stops with its art (G_DestroyEffect clears it); no
      * code played it, so Banish's BanishLoop and Liquid Fire's LiquidFireLoop were silent (issue #603). A buff with
      * no lasting art sounds it from an effect on its holder that shows nothing; Aerial Shackles' Bmlc and Tornado's
      * BNto were silent (issue #756). */
     loop = G_AbilityEffectSoundIndex(status_id, true);
-    if (!effect && loop && (effect = G_SpawnModelEffect("", NULL, target, "origin", false)))
+    if (!effect && loop && (effect = G_SpawnModelEffect("", NULL, target, NULL, false)))
         effect->status_effect_code = status_id;
     if (effect && loop) {
         effect->s.sound = (uint16_t)loop;
@@ -810,13 +789,17 @@ void G_DestroyEffect(edict_t *effect) {
         if (effect->currentmove == &wc3_effect_birth) one_shot = &wc3_effect_destroyed_birth;
         if (effect->currentmove == &wc3_effect_stand) one_shot = &wc3_effect_destroyed_stand;
     }
-    effect->prethink = NULL;
+    /* Fix (#3133): the Death stayed where the unit was. 1.29.2 plays it on the unit, in its size, until it is over. */
+    bool const worn = effect->movetype == MOVETYPE_LINK && (effect->s.flags & EF_NAMED_ATTACHMENT);
     effect->s.sound = 0;
-    /* Its Death plays where and as large as the unit wore it; without the unit the next snapshot cannot tell (#3109). */
-    G_PoseAttachedEffect(effect, &effect->s);
+    if (!worn) {
+        /* Art on no point plays it where and as large as the unit wore it; the next snapshot cannot tell (#3109). */
+        G_PoseAttachedEffect(effect, &effect->s);
+        effect->prethink = NULL;
+        effect->movetype = MOVETYPE_NONE;
+        effect->wait = 0.0f;
+    }
     effect->goalentity = NULL;
-    effect->movetype = MOVETYPE_NONE;
-    effect->wait = 0.0f;
     effect->think = G_EffectThink;
     unit_setmove(effect, &wc3_effect_death);
     /* Immediate create-and-destroy can show one Birth or Stand sequence when the model has no Death.

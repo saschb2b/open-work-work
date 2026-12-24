@@ -3,6 +3,7 @@
 #include "s_channel_end.h"
 #include "s_form_autocast.h"
 #include "s_hit_clock.h"
+#include "s_sacrifice.h"
 #include "player/ally_plans.h"
 #include "units/script_order.h"
 #include "hud/command_card_refresh.h"
@@ -43,8 +44,8 @@ typedef struct {
  * unit has its other type since the effect (spell_rise_ms). */
 typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD, CAST_RISE } castPhase_t;
 
-/* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
- * cut by its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
+/* How a cast's effect went (the spell_execute_* functions): refused (nothing done, so an item keeps its charge), cut by
+ * its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
 typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
 
 /* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
@@ -1363,13 +1364,6 @@ static void spell_publish_effect(edict_t *caster, uint32_t code, spellTarget_t t
 
 /* ---- Per-target-type unified callbacks ---- */
 
-static bool spell_item_source_valid(edict_t const *caster, edict_t const *item, uint32_t spawn_time) {
-    item_t *rec = G_ItemState(item);
-    if (!item) return true;
-    return item->inuse && item->spawn_time == spawn_time && rec &&
-        !rec->pending_use_removal && rec->carrier == caster;
-}
-
 static edict_t const *spell_approach_move_goal(edict_t const *thinker) {
     if (!thinker) return NULL;
     return thinker->goalentity == thinker ? thinker : thinker->goalentity;
@@ -1550,17 +1544,13 @@ static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *para
     bool const touched = landed && spell_touch(params);
     bool const executed = !touched || S_AbilityMessage(params->caster, A_EXECUTE, &call);
     if (touched) S_SpellCastAnswer(params->spell, params->target, params->caster);
-    /* Mass Teleport / Town Portal consume their item charge on teleport completion, not channel start. */
-    if (executed && params->source_item && params->spell->proc != CAbilityMassTeleport)
-        G_CompleteItemUse(params->caster, params->source_item);
     /* Existing unit spells historically accepted the order once validation and
      * commit succeeded even if a handler returned false from A_EXECUTE. Item
      * casts additionally need a positive execution result before consuming. */
     return !params->source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
-/* Commit a validated point-target spell, optionally completing its carried
- * item only after the ability has successfully executed. */
+/* Commit a validated point-target spell. */
 static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t code,
                                               uint32_t level, ability_t const *spell,
                                               vec2_t const *point, edict_t *entity_target,
@@ -1580,35 +1570,30 @@ static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, u
     if (spell->flags & AB_CHANNEL)
         spell_begin_channel(caster, code, &st);
     bool const executed = S_AbilityMessage(caster, A_EXECUTE, &call);
-    if (executed && source_item) {
-        if (spell->proc != CAbilityMassTeleport) G_CompleteItemUse(caster, source_item);
-        if (clent && clent->client && clent->client->menu.ability_item == source_item &&
-            clent->client->menu.ability_item_spawn_time == source_item_spawn_time) {
-            clent->client->menu.ability_item = NULL;
-            clent->client->menu.ability_item_spawn_time = 0;
-        }
+    if (executed && source_item && clent && clent->client && clent->client->menu.ability_item == source_item &&
+        clent->client->menu.ability_item_spawn_time == source_item_spawn_time) {
+        clent->client->menu.ability_item = NULL;
+        clent->client->menu.ability_item_spawn_time = 0;
     }
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
 static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code);
 
-/* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler pays and commits
- * only once the rider has been created (S_SpellCommitCast). */
+/* Commit and run a validated no-target spell. */
 static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_NONE };
-    bool const couple = spell->proc == CAbilityCoupleInstant, held = spell_effect_due(caster, code, &st);
+    bool const held = spell_effect_due(caster, code, &st);
     bool executed;
 
-    if (!couple) spell_pay(caster, code, level);
+    spell_pay(caster, code, level);
     if (!held) return SPELL_CUT;
-    if (!couple) spell_commit(caster, code, level, source_item);
+    spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code, &st);
-    if (spell_effect_cast) spell_hold_start(spell_effect_cast, caster, code);
+    if (spell_effect_cast && !source_item) spell_hold_start(spell_effect_cast, caster, code);
     executed = spell_message(caster, A_EXECUTE, &item, &st);
-    if (executed && source_item) G_CompleteItemUse(caster, source_item);
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
@@ -1720,8 +1705,13 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     if (spell && spell->proc == CAbilityBlink && !backswing)
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
     /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
-     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited. */
-    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph) && !backswing) return 0;
+     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited.
+     * Fix (#3079): so does Decouple. A Rider parted inside the order (couple-orders.j), ours its castpt 0.3 s later.
+     * Fix (#3099): so do the Replenish spells (spell-order-targets.j, heal-steps.j). */
+    static abilityProc_t const at_once[] = { CAbilityHex, CAbilityPolymorph, CAbilityDecouple, CAbilityReplenish,
+                                             CAbilityReplenishLife, CAbilityReplenishMana };
+    FOR_LOOP(i, sizeof(at_once) / sizeof(at_once[0]))
+        if (spell && spell->proc == at_once[i] && !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
@@ -1753,11 +1743,11 @@ static void spell_hold_start(edict_t *thinker, edict_t *caster, uint32_t code) {
     if (ms) cast->phase = hold ? CAST_HOLD : CAST_RISE, cast->phase_end = (timed ? S_CastTime() : G_Time()) + ms;
 }
 
-/* Whether a morph holds `unit`'s order (CAST_HOLD, CAST_RISE), whatever move it is in. */
+/* Whether a morph holds `unit`'s order (CAST_HOLD, CAST_RISE, a Phoenix's), whatever move it is in. */
 bool S_SpellIsHeld(edict_t const *unit) {
     FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
         if (spell_phase_holds(G_GetChannel(thinker))) return true;
-    return false;
+    return S_PhoenixHolds(unit);
 }
 
 bool S_SpellIsRising(edict_t const *unit) {
@@ -1780,14 +1770,17 @@ static void spell_rise_think(edict_t const *thinker, edict_t *caster) {
     G_RunEventsNow(); /* its triggers read the form's order */
 }
 
-/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, or held by a morph. */
-bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, held by a morph, or on
+ * its way into a pair. */
+bool S_SpellIsCasting(edict_t const *unit) {
+    return spell_cast_holds(unit) || S_SpellIsHeld(unit) || S_CoupleActive(unit);
+}
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an instant spell's, a structure's and a unit's without turn speed face anything (attack_faces_target).
  * Fix (#1563): an item's use turns too. 1.29.2's Paladin fired a Flare Gun at a point 90 degrees off 0.11 s after
  * UnitUseItemPoint (item-use-order.j); every item's cast faced anything here and fired inside the call. */
-static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const *at) {
+bool S_SpellCastFaces(edict_t const *caster, uint32_t code, vec2_t const *at) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     vec2_t dir;
 
@@ -1799,7 +1792,7 @@ static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const 
 
 static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
     edict_t const *goal = spell_cast_goal(thinker);
-    return spell_cast_faces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
+    return S_SpellCastFaces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
 }
 
 /* The order an interrupting cast gives back is issued again, as the cast issued its own (#1610). 1.29.2's
@@ -1826,7 +1819,8 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     umove_t *move = cast->resume;
     edict_t *goal = cast->resume_goal, *target = thinker->goalentity;
     uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster), code = thinker->class_id;
-    uint32_t const tspawn = cast->target_spawn_time;
+    uint32_t const tspawn = cast->target_spawn_time, item_spawn = cast->source_item_spawn_time;
+    edict_t *const item = cast->source_item;
     bool const issued = cast->issued;
     ability_t const *spell = S_SpellAbilityForCode(code);
     bool back;
@@ -1837,6 +1831,7 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * of the backswing; published in the entity pass, they waited for the next frame's event pass, 0.1 s late. A
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
+    G_SpendCastItem(caster, item, item_spawn);
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
     if (spell_cast_joined(caster, thinker)) return;
     /* Fix (#1247): an ordered Heal repeats. Its caster, still under Heal's own order as the cooldown is ready (the
@@ -1902,8 +1897,9 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
 }
 
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
- * owns it from here, as retail ends a channel with no backswing; otherwise the caster holds its backswing. */
-static void spell_cast_after(edict_t *thinker, edict_t *caster) {
+ * owns it from here, as retail ends a channel with no backswing; otherwise the caster holds its backswing. An item's
+ * effect that did not happen (`take`) cuts the cast, and the item keeps its charge. */
+static void spell_cast_after(edict_t *thinker, edict_t *caster, spellTake_t take) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
     abilityCooldownWindow_t cool;
@@ -1913,14 +1909,20 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     G_RunEventsNow();
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
     if (spell_phase_holds(cast)) return; /* a morph's hold runs since its effect (spell_hold_start) */
+    edict_t *const item = cast->source_item;
+    uint32_t const item_spawn = cast->source_item_spawn_time;
     if (spell && (spell->flags & AB_CHANNEL)) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
+        /* Mass Teleport spends its item as it ends (mass_teleport_think). */
+        if (take == SPELL_TOOK && spell->proc != CAbilityMassTeleport) G_SpendCastItem(caster, item, item_spawn);
         return;
     }
     /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
      * hides the Blademaster, fired no FINISH (build/retail/mirror.j); the engine fired FINISH and ENDCAST. */
-    if (caster->inuse && !M_IsDead(caster) && caster->currentmove != &spell_cast_move && !G_GetCurrentOrderId(caster)) {
+    if (take == SPELL_REFUSED || (caster->inuse && !M_IsDead(caster) && caster->currentmove != &spell_cast_move &&
+                                  !G_GetCurrentOrderId(caster))) {
         spell_cast_drop(thinker);
+        if (take == SPELL_TOOK) G_SpendCastItem(caster, item, item_spawn);
         return;
     }
     if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
@@ -1929,14 +1931,14 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         spellTarget_t const st = spell_cast_target(thinker);
         if (caster->inuse) spell_publish_end(caster, thinker->class_id, M_IsDead(caster) ? &st : NULL);
         G_FreeEdict(thinker);
+        G_SpendCastItem(caster, item, item_spawn);
         return;
     }
     cast->phase = CAST_BACKSWING;
-    cast->phase_end = S_CastTime() +
-        spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
+    cast->phase_end = S_CastTime() + spell_cast_ms(caster, thinker->class_id, item, true);
     /* Fix (#1247): Heal holds its order to its cooldown's end, where it heals again or ends (spell_cast_end); 1.29.2's
      * Priest ended it at effect + 1.02 s, past its 0.67 s backswing, where every other cast's order ends. */
-    if (spell && spell->proc == CAbilityHeal && S_SpellCooldownWindow(caster, thinker->class_id, &cool))
+    if (!item && spell && spell->proc == CAbilityHeal && S_SpellCooldownWindow(caster, thinker->class_id, &cool))
         cast->phase_end = MAX(cast->phase_end, cool.end_time);
     if (cast->phase_end <= G_Time()) spell_cast_end(thinker, caster);
 }
@@ -2051,10 +2053,10 @@ static void spell_publish_issued(spellCast_t const *c) {
     else G_PublishIssuedImmediateOrder(c->caster, id, player, c->order);
 }
 
-/* A cast with nothing to wait for (an item's use, Divine Shield's kind, a caster facing its target with no cast point
- * or backswing) takes effect inside its order, which replaces the caster's order as any cast does (1.29.2 stopped a
- * walking Paladin), unless it interrupts one (S_SpellInterrupt) or begins a channel. True when it took. */
-static bool spell_cast_now(spellCast_t const *c) {
+/* A unit's cast with nothing to wait for (Divine Shield's kind, a caster facing its target with no cast point or
+ * backswing) takes effect inside its order, which replaces the caster's order as any cast does (1.29.2 stopped a
+ * walking Paladin), unless it interrupts one (S_SpellInterrupt) or begins a channel. */
+static void spell_cast_now(spellCast_t const *c) {
     edict_t *caster = c->caster;
     ability_t const *spell = S_SpellAbilityForCode(c->code);
     uint32_t const level = S_SpellLevel(caster, c->code);
@@ -2069,11 +2071,11 @@ static bool spell_cast_now(spellCast_t const *c) {
     spell_publish_begin(caster, c->code, &st);
     spell_effect_cast = NULL; /* an instant cast's effect survives a stop in its EFFECT triggers */
     if (c->point || (c->target && spell_is_tree_interaction(spell)))
-        take = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, c->item, c->item_spawn);
+        take = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, NULL, 0);
     else if (c->target)
-        take = spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = c->code, .level = level, .spell = spell, .target = c->target, .source_item = c->item, .source_item_spawn_time = c->item_spawn));
+        take = spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = c->code, .level = level, .spell = spell, .target = c->target));
     else
-        take = spell_execute_no_target(caster, c->code, level, c->item);
+        take = spell_execute_no_target(caster, c->code, level, NULL);
     spell_effect_cast = outer;
     bool const lone = caster->inuse && !M_IsDead(caster) && spell_interrupter != caster && !(spell->flags & AB_CHANNEL);
     bool const stands = lone && caster->currentmove == move;
@@ -2081,17 +2083,17 @@ static bool spell_cast_now(spellCast_t const *c) {
      * ENDCAST, inside the call (spell-target-self.j); ours stood the caster first, so they read 0. Fix (#3293): so do
      * a click's cast and Bladestorm, whose effect puts the Blademaster in a move of his own; his events ran after the
      * order had ended. */
-    bool const under_order = lone && !c->item && (c->order || c->order_id || c->clent);
+    bool const under_order = lone && (c->order || c->order_id || c->clent);
     uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
     if (stands && !under_order) unit_stand(caster);
     /* An interrupting cast that issued its order gives the interrupted one back at once, issued again (#1610). */
     if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter == caster &&
         spell_interrupt_ordered && spell_issuer == caster && !(spell->flags & AB_CHANNEL))
         spell_resume_order(caster, caster->goalentity);
-    /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; an item
-     * whose use failed, or a cast its EFFECT triggers cut, was cut. A cut cast's order stands: 1.29.2's
-     * IssueImmediateOrder returned true for a caster its EFFECT trigger killed. */
-    if (caster->inuse && take == SPELL_TOOK && !c->item && spell_cools_after_end(spell))
+    /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; a cast its
+     * EFFECT triggers cut was cut. A cut cast's order stands: 1.29.2's IssueImmediateOrder returned true for a caster
+     * its EFFECT trigger killed. */
+    if (caster->inuse && take == SPELL_TOOK && spell_cools_after_end(spell))
         spell_end_before_cooldown(caster, c->code, level);
     else if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
         spell_publish_end(caster, c->code, take == SPELL_TOOK && !M_IsDead(caster) ? NULL : &st);
@@ -2102,7 +2104,6 @@ static bool spell_cast_now(spellCast_t const *c) {
         if (over && stands && caster->currentmove == move) unit_stand(caster);
         else if (over && spell->proc == CAbilityWhirlwind) G_EndCurrentOrder(caster);
     }
-    return take != SPELL_REFUSED;
 }
 
 /* #1174, #2267. A spell a creep orders by itself at an enemy holds off every other creep's for a second, whatever the
@@ -2156,9 +2157,13 @@ static bool spell_cast_begin(spellCast_t const *c) {
     } else if (spell_issuer == c->caster) {
         S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
     }
-    if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
-        spell_cast_faces(c->caster, c->code, at))
-        return spell_cast_now(c);
+    if (spell->proc == CAbilityCoupleInstant) return S_CoupleCast(c->caster, c->code); /* an order of two units */
+    if (S_SacrificeCalls(c->code)) return S_SacrificeCall(c->caster, c->target); /* the Pit casts nothing itself (#3075) */
+    /* Fix (#3064): an item's cast runs on its thinker too, with nothing to wait for. An order its EFFECT trigger gives
+     * cuts it there, without its effect and its charge kept, as in 1.29.2; ours healed, and spent the salve. */
+    if (!c->item && !spell_cast_ms(c->caster, c->code, NULL, false) && !spell_cast_ms(c->caster, c->code, NULL, true) &&
+        S_SpellCastFaces(c->caster, c->code, at))
+        return spell_cast_now(c), true;
     if (!(thinker = spell_cast_thinker(c))) return false;
     /* A tree is held in build, the thinker standing at its centre, as an approach's tree is (spell_cast_resolve). */
     if (c->target && spell_is_tree_interaction(spell))
@@ -2228,6 +2233,18 @@ static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *
     return range;
 }
 
+/* Is the caster near enough to cast at the unit? Unsummon and the Acolyte's Sacrifice count to the building's cells, and
+ * the Pit's own calls the Acolyte from anywhere. `walking`: asked on the way, not as the order comes. An Acolyte that
+ * stands over the Pit already begins on its first step, 0.05 s after the order in 1.29.2 (sacrifice-order.j). */
+static bool spell_in_reach(spellCast_t const *c, float range, bool walking) {
+    abilityProc_t const proc = S_SpellAbilityForCode(c->code)->proc;
+    if (proc == CAbilityUnsummon && range > 0.0f)
+        return S_UnsummonInRange(c->caster, c->target, c->code, S_SpellLevel(c->caster, c->code));
+    if (proc == CAbilitySacrifice)
+        return S_SacrificeCalls(c->code) || (walking && S_SacrificeInReach(c->caster, c->target));
+    return S_SpellTargetInRange(c->caster, c->target, range);
+}
+
 /* The range a cast must reach: the approach's, Eat Tree's to the tree's edge. Force of Nature has no custom
  * approach-range override. */
 static float spell_cast_range(edict_t *caster, uint32_t code) {
@@ -2245,7 +2262,7 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
     spellTarget_t st = { .type = SPELL_TARGET_NONE };
     uint32_t const level = caster && spell ? S_SpellLevel(caster, item.code) : 0;
 
-    if (!caster || !spell || !spell_item_source_valid(caster, cast->source_item, cast->source_item_spawn_time) ||
+    if (!caster || !spell || !G_CastItemCarried(caster, cast->source_item, cast->source_item_spawn_time) ||
         !spell_validate(NULL, caster, item.code, level, NULL, 0.0f, cast->source_item) ||
         !spell_message(caster, A_VALIDATE, &item, &st)) {
         /* Fix (#3128): a cast whose mana went to another one by its cast point fires FINISH and ENDCAST there, as the
@@ -2256,7 +2273,8 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
         return;
     }
     bool const late = !cast->source_item && spell_cools_after_end(spell);
-    if (spell_execute_no_target(caster, item.code, level, cast->source_item) == SPELL_TOOK && late) {
+    spellTake_t const take = spell_execute_no_target(caster, item.code, level, cast->source_item);
+    if (take == SPELL_TOOK && late) {
         /* Fix (#3293): ENDCAST reads the order, over right after it; the Blademaster's vanishing had ended it before. */
         uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
         G_FreeEdict(thinker);
@@ -2265,7 +2283,7 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
             G_GetCurrentOrderId(caster) == order && !spell_cast_holds(caster)) G_EndCurrentOrder(caster);
         return;
     }
-    spell_cast_after(thinker, caster);
+    spell_cast_after(thinker, caster, take);
 }
 
 /* The unit-target end of spell_cast_resolve: the ability's target rules, the range during the approach, then mana
@@ -2285,9 +2303,7 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
         spell_cast_drop(thinker);
         return;
     }
-    if (approach && !(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range)))
-        return;
+    if (approach && !spell_in_reach(&MAKE(spellCast_t, .caster = caster, .target = target, .code = code), range, true)) return;
     if (!spell_validate(NULL, caster, code, level, target,
             approach && spell->proc != CAbilityUnsummon ? range : 0.0f, cast->source_item)) {
         unit_stand(caster);
@@ -2298,8 +2314,7 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
         spell_cast_start(thinker, caster);
         return;
     }
-    spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = code, .level = level, .spell = spell, .target = target, .source_item = cast->source_item, .source_item_spawn_time = cast->source_item_spawn_time));
-    spell_cast_after(thinker, caster);
+    spell_cast_after(thinker, caster, spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = code, .level = level, .spell = spell, .target = target, .source_item = cast->source_item, .source_item_spawn_time = cast->source_item_spawn_time)));
 }
 
 /* Ranged unit and point spells are accepted before the caster is in range.
@@ -2335,7 +2350,7 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
         return;
     }
     if (!caster || M_IsDead(caster) || !target || !spell ||
-        !spell_item_source_valid(caster, source_item, thinker_cast->source_item_spawn_time) ||
+        !G_CastItemCarried(caster, source_item, thinker_cast->source_item_spawn_time) ||
         (!point_target && !entity_point_target && !tree_approach && spell->proc != CAbilityAncestralSpirit &&
          S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
          S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)) {
@@ -2409,10 +2424,9 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
             spell_cast_start(thinker, caster);
             return;
         }
-        spell_execute_point_target(clent, caster, code, level, spell, validate_point,
-                                   (tree_approach || entity_point_target) ? target : NULL,
-                                   source_item, thinker_cast->source_item_spawn_time);
-        spell_cast_after(thinker, caster);
+        spellTake_t const take = spell_execute_point_target(clent, caster, code, level, spell, validate_point,
+            (tree_approach || entity_point_target) ? target : NULL, source_item, thinker_cast->source_item_spawn_time);
+        spell_cast_after(thinker, caster, take);
         return;
     }
     spell_cast_resolve_unit(thinker, target, approach);
@@ -2473,6 +2487,14 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
 bool S_SpellIsItemApproach(edict_t *goal) {
     channel_t const *cast = goal->think == S_SpellTargetApproachThink ? G_GetChannel(goal) : NULL;
     return cast && cast->phase == CAST_APPROACH && cast->source_item;
+}
+
+/* Does the walk to `goal` go right up to the point of its cast, as Kaboom!'s does at the ground? Others cast from their
+ * range. */
+bool S_SpellWalksOntoPoint(edict_t *goal) {
+    channel_t const *cast = goal->think == S_SpellTargetApproachThink ? G_GetChannel(goal) : NULL;
+    ability_t const *spell = cast && cast->phase == CAST_APPROACH ? S_SpellAbilityForCode(goal->class_id) : NULL;
+    return spell && spell->proc == CAbilitySelfDestruct;
 }
 
 /* Use the pending cast's rawcode so a custom Ancestral Spirit keeps its own range. */
@@ -2646,7 +2668,7 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     uint32_t source_item_spawn_time = clent->client->menu.ability_item_spawn_time;
     spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = target };
 
-    if (!spell || !spell_item_source_valid(caster, source_item, source_item_spawn_time)) {
+    if (!spell || !G_CastItemCarried(caster, source_item, source_item_spawn_time)) {
         return false;
     }
     if (spell->proc == CAbilityEatTree)
@@ -2679,8 +2701,7 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     }
     if (spell_clicked_again(caster, code, source_item)) return true;
 
-    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range))) {
+    if (!spell_in_reach(&MAKE(spellCast_t, .caster = caster, .target = target, .code = code), range, false)) {
         if (!spell_begin_target_approach(caster, code, target, NULL, source_item, source_item_spawn_time)) {
             return false;
         }
@@ -2764,7 +2785,7 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
                .clent = clent, .caster = caster, .code = code, .level = level,
                .point = point, .range = 0.0f, .source_item = source_item);
 
-    if (!spell || !spell_item_source_valid(caster, source_item, source_item_spawn_time)) {
+    if (!spell || !G_CastItemCarried(caster, source_item, source_item_spawn_time)) {
         return false;
     }
     if (!spell_validate_point(&val)) {
@@ -2913,7 +2934,7 @@ static void spell_no_target_cast(edict_t *clent, edict_t *caster, uint32_t code,
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_NONE, .entity = NULL };
 
-    if (!spell || !spell_item_source_valid(caster, source_item, source_item_spawn_time)) return;
+    if (!spell || !G_CastItemCarried(caster, source_item, source_item_spawn_time)) return;
     if (!spell_validate(clent, caster, code, level, NULL, 0.0f, source_item)) return;
     if (!spell_message(caster, A_VALIDATE, &item, &st)) return;
     if (spell_clicked_again(caster, code, source_item) || !spell_issue_order(caster, code, &st, source_item)) return;
@@ -3208,8 +3229,9 @@ bool S_AutocastAcquire(autocastPick_t const *pick) {
         /* The ability's validation accepts a unit whose buff would only be refreshed, which a player's cast may
          * do, so the nearest such unit used to be cast on again after every cooldown (a Sorceress slowing one
          * enemy ten times). BZ_COMPAT_GUESS: retail may refresh a buff about to expire; when is not known, so
-         * autocast never refreshes. */
-        if (S_SpellTargetHasOwnBuff(target, code)) continue;
+         * autocast never refreshes. Heal is no such spell: its buff outlasts its cooldown, and 1.29.2's Priest healed
+         * one Footman every 1.53 s (ac1.j, heal-buffs.j). */
+        if (item.ability->proc != CAbilityHeal && S_SpellTargetHasOwnBuff(target, code)) continue;
         if (!S_SpellAllowsTarget(code, caster, target)) continue;
         /* Filter through the ability's ordinary validation before choosing
          * the nearest candidate. A nearer unit may already carry this buff or
@@ -3246,9 +3268,11 @@ edict_t *S_UnitAttackTarget(edict_t const *unit) {
  * Peasant, her farm or an ally's Peasant, also while it walked there under an Attack order, and never one that walked
  * by, stood, held or attacked another player's or a neutral unit. Any enemy in range was slowed (issue #622). The 3 s
  * a caster made before its foes waits is its autocast scan (G_TryUnitIdleAutocast, #1247); one made beside a foe
- * already attacking slows it at once (autocast-birth-foe.j), which the 3 s wait of issue #737 refused. */
+ * already attacking slows it at once (autocast-birth-foe.j), which the 3 s wait of issue #737 refused.
+ * Fix (#3358): a paused unit attacks nobody, whatever its order says. A Druid of the Talon left a paused Footman with
+ * its attack order alone (crow-landing-autocast.j, foe-druid); ours put Faerie Fire on it. */
 bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
-    edict_t *victim = S_UnitAttackTarget(target);
+    edict_t *victim = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? NULL : S_UnitAttackTarget(target);
     (void)code;
     return victim && S_SpellIsEnemy(caster, target) && S_SharesSpells(caster, victim);
 }
@@ -3362,14 +3386,6 @@ bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *f
     if (friendly ? !S_SharesSpells(caster, target) : !S_SpellIsEnemy(caster, target)) return false;
     if (!S_SpellAllowsTarget(code, caster, target)) return false;
     return radius <= 0.0f || Vector2_distance(&target->s.origin2, &from->s.origin2) <= radius;
-}
-
-/* Synchronous bounce families keep a small local visited array. Asynchronous
- * save-safe chains may use persistent marker edicts instead. */
-bool S_SpellTargetVisited(edict_t *const *visited, uint32_t count, edict_t const *target) {
-    if (!visited || !target) return false;
-    FOR_LOOP(i, count) if (visited[i] == target) return true;
-    return false;
 }
 
 /* Common authored metadata used by status-family procedures.  Keep fallback
@@ -3652,11 +3668,18 @@ heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t cod
     return status;
 }
 
-/* Warcraft's standard stun lifecycle is always Bstu at status level one.
- * Callers own hit validation and the exact authored/resistant duration. */
-heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration) {
-    heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, "Bstu", 1, duration);
-    if (status) unit_status_enabletargetart(target, status, "overhead");
+/* Warcraft's standard stun lifecycle is always Bstu at status level one. Callers own hit validation and the exact
+ * authored/resistant duration. `source` is the unit that stuns, `code` the ability with which it closes the stun by a
+ * hit for nothing (S_DisableSource), 0 for none. Triggers run in it (G_StunBegins): the target may be dead after it.
+ * Fix (#3368): the last stun counted, so a Hurl Boulder cut a longer Storm Bolt short. 1.29.2 keeps the longer one. */
+heroabilitystatus_t *S_SpellApplyStun(edict_t *target, edict_t *source, uint32_t code, float duration) {
+    heroabilitystatus_t *status = unit_findstatus(target, MAKEFOURCC('B','s','t','u'));
+    if (status && duration > 0.0f && (int32_t)(status->timestamp - G_Time()) > duration * 1000.0f) return status;
+    status = S_SpellApplyTimedStatus(target, "Bstu", 1, duration);
+    if (!status) return NULL;
+    unit_status_enabletargetart(target, status, "overhead");
+    if (code) S_DisableSource(status, source, code);
+    G_StunBegins(target, source);
     return status;
 }
 
@@ -3748,10 +3771,7 @@ static bool spell_issue_unit_target(spellOrder_t const *o) {
      * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
     if (!S_SpellCasterSees(caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
-    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
-            S_UnsummonInRange(caster, unit, code, level) : S_SpellTargetInRange(caster, unit, range)))
-        return spell_issue_approach(&cast);
-    return spell_cast_begin(&cast);
+    return spell_in_reach(&cast, range, false) ? spell_cast_begin(&cast) : spell_issue_approach(&cast);
 }
 
 /* Does the caster's player see the unit, as a spell aimed at it or one picking its targets asks (#1446, #2213)?
@@ -3772,6 +3792,25 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
  * unit (S_IssueUnitTargetSpell). Validation, the walk into range and the cast are a unit-target spell's. */
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     return spell_issue_unit_target(&MAKE(spellOrder_t, .caster = caster, .code = code, .unit = unit, .aimed = true));
+}
+
+/* Fix (#3099): a script's Force of Nature at a place without a tree was refused. 1.29.2 takes the order and raises
+ * CHANNEL, FINISH and ENDCAST under it, no CAST and no EFFECT, inside the call (point-order-unit.j round 22). It pays
+ * nothing here, which was not logged there. TODO: out of range it still answers false; not measured. */
+static bool spell_issue_empty(spellCast_t const *c, float range) {
+    edict_t *const caster = c->caster;
+    spellTarget_t const aim = spell_cast_aim(c);
+    if (S_SpellAbilityForCode(c->code)->proc != CAbilityForceOfNature || (!c->order && !c->order_id) ||
+        (range > 0.0f && Vector2_distance(&caster->s.origin2, c->point) > range) || !G_CutChannelForOrder(caster))
+        return false;
+    spell_publish_issued(c);
+    uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
+    S_SpellPublish(spell_event(caster, c->code, &aim), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    spell_publish_end(caster, c->code, NULL);
+    G_RunEventsNow(); /* a trigger that gave the caster another order, killed or removed it, owns it from there */
+    if (caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
+        G_GetCurrentOrderId(caster) == order) unit_stand(caster);
+    return true;
 }
 
 /* A point-target order: validate, walk into range or cast. */
@@ -3800,7 +3839,7 @@ static bool spell_issue_point_target(spellOrder_t const *o) {
                .level = level, .point = point, .range = 0.0f);
     if (!spell_validate_point(&val)) return false;
     target = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
-    if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
+    if (!spell_message(caster, A_VALIDATE, &item, &target)) return spell_issue_empty(&cast, range);
 
     if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range) return spell_issue_approach(&cast);
     return spell_cast_begin(&cast);

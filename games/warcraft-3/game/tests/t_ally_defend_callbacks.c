@@ -1,7 +1,8 @@
 #ifdef BZ_TESTS
-#include "t_utils.h"
+#include "t_home_army_fixture.h"
 
-/* #1783. Isolate an already gathered defender from the timing of the initial gathering. */
+/* #1783. A hit on an ally's Farm sends the computer's home army off before the damage is dealt, and once for two hits in
+ * one frame: a trigger on the order sees the Farm whole, and one that removes it takes the hit away. */
 static char const defend_callbacks[] =
     "globals\n"
     "  integer points = 0\n"
@@ -11,7 +12,7 @@ static char const defend_callbacks[] =
     "function redirect takes nothing returns nothing\n"
     "  call BJassAssert(GetIssuedOrderId() == 851988, \"AImove\")\n"
     "  call BJassAssert(GetUnitCurrentOrder(GetTriggerUnit()) == 851988, \"current during redirect\")\n"
-    "  call BJassAssert(GetOrderPointX() == 1600.0 and GetOrderPointY() == 300.0, \"hitter position\")\n"
+    "  call BJassAssert(GetOrderPointX() == 300.0 and GetOrderPointY() == 0.0, \"hitter position\")\n"
     "  set points = points + 1\n"
     "  if removeOnOrder != null and points == 1 then\n"
     "    call RemoveUnit(removeOnOrder)\n"
@@ -40,26 +41,13 @@ static char const defend_callbacks[] =
     "endfunction\n";
 
 static void defend_callback_hit(bool remove_farm) {
-    setup_test_world();
-    level.time = 1000;
+    hom_world(1, true);
+    hom_ally(true);
+    level.bots[CAPT_BOT].flags |= BOT_DEFEND_PLAYER;
     T_ASSERT(run_test_jass(defend_callbacks));
     if (jass_rterror_pending(level.vm)) return;
-    bot_t *bot = &level.bots[2];
-    T_ASSERT(G_BotStart(&game.clients[2].ps, "test_idle.ai", BOT_MELEE));
-    bot->flags |= BOT_DEFEND_PLAYER;
-    G_SetPlayerAlliance(&game.clients[2].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&game.clients[1].ps, &game.clients[2].ps, ALLIANCE_PASSIVE, true);
-    edict_t *guard = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420, 300, 288);
-    edict_t *farm = make_combat_unit(MAKEFOURCC('h','h','o','u'), 500, 1500, 300);
-    edict_t *foe = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420, 1600, 300);
-    guard->s.player = 2;
-    farm->s.player = 1;
-    farm->s.flags |= EF_BUILDING;
-    foe->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
-    foe->unit_state->attack1.type = ATK_NORMAL;
-    bot->homing = gi.MemAlloc(sizeof(*bot->homing));
-    ARRAY_COUNT(bot->homing) = 1;
-    *bot->homing = MAKE(botHoming_t, .unit = guard, .spawn_time = guard->spawn_time, .state = BOT_HOMING_GATHERED);
+    edict_t *guard = hom_guards()->units[0], *foe = hom_creep(CAPT_BASE + 1500, 0);
+    edict_t *farm = hom_building(MAKEFOURCC('h','h','o','u'), HOM_ALLY, CAPT_BASE + 1500, -160);
     jass_pushfunction(level.vm, jass_functionbyname(level.vm, "watch"));
     jass_pushlighthandle(level.vm, guard, "unit");
     jass_pushlighthandle(level.vm, farm, "unit");
@@ -70,7 +58,7 @@ static void defend_callback_hit(bool remove_farm) {
         G_RunEventsNow();
     }
     if (remove_farm) T_ASSERT(G_IsDeferredFree(farm));
-    else T_ASSERT(farm->health.value < 500);
+    else T_ASSERT(farm->health.value < farm->health.max_value);
     T_EQ(G_GetCurrentOrderId(guard), G_OrderId("AImove"));
     if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s\n", jass_rterror_message(level.vm));
     T_ASSERT(!jass_rterror_pending(level.vm));
@@ -80,7 +68,7 @@ static void defend_callback_hit(bool remove_farm) {
         jass_call(level.vm, 1);
         T_ASSERT(jass_popboolean(level.vm));
     }
-    G_BotStop(2);
+    hom_done();
 }
 
 TEST(wc3_ally_defend_callbacks, gathered_defender_redirects_before_damage_only_once) { defend_callback_hit(false); }

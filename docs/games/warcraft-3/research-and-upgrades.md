@@ -488,9 +488,13 @@ of each by position, a missing or empty level being 1. A map edits the same pair
 through the ability's `areq` / `arqa` fields (`g_ability_map.c`).
 `G_UnitAuthoredAbilityResearch` (`units/ability_requires.c`) resolves valid upgrade
 IDs from the profile when the ability is `checkDep` (or `Asal`, `Aesn`, `Aave`,
-which retail gates without the flag). In `[Afsh] Requires=hcas,Rhfs`, only
-`Rhfs` resolves as research. The unit's `Upgrades Used` list still controls `rlev`
+which retail gates without the flag). The unit's `Upgrades Used` list still controls `rlev`
 effects. An explicit dependency works without membership in that list.
+
+`Requires` may also name a unit type, which the player must own finished. The stock data
+has one: `[Alam] Requires=usap`, so an Acolyte's [Sacrifice](sacrifice.md) is dark until a
+Sacrificial Pit stands and lists it on hover (`input-held-cards.j`, #3368). Ours skipped
+what is no upgrade. Test: `wc3_research_passive_card_slots.a_building_opens_an_ability`.
 
 The 1.29.2 command card dims the Batrider's Liquid Fire (`Aliq`) and the
 Abomination's Cannibalize (`Acn2`) and lists the required research on hover.
@@ -507,10 +511,10 @@ Undead Ghoul Cannibalize (`Ruac` / `Acan`) has the same command-card and
 direct-execution gate as an `rlev` dependency, but the ability does not gain a
 level from the research. Fragmentation Shards' attack bonus checks
 `G_UnitAbilityResearchAvailable`, as 1.29.2's unresearched Mortar Team dealt its
-plain 52-64 to a Footman (#2169). The attack passives of `S_CreepAttackOnHit` check it too: Corrosive Breath (`Acor`
-/ `Recb`) and Liquid Fire (`Aliq` / `Rolf`) worked from the start, and 1.29.2's Chimaera put no `Bcor` and no green
-cloud on a Knight before the research (#3186, `input-lightning-ground.j`). Corrosive Breath takes what its `targs1`
-names, structures in stock data. Test: `wc3_corrosive_breath.*`. The test fixture profiles in
+plain 52-64 to a Footman (#2169). Liquid Fire (`Aliq` / `Rolf`) in `S_CreepAttackOnHit` checks it too, as it worked
+from the start. Corrosive Breath (`Acor` / `Recb`) does nothing at the hit at all: `Recb` opens the Chimaera's siege
+attack (`renw`), and 1.29.2 puts no `Bcor`, no green cloud and no damage over time on a unit or a building, researched
+or not (#3186, `corrosive-done.j`, `input-lightning-ground.j`). Test: `wc3_corrosive_breath.*`. The test fixture profiles in
 `games/warcraft-3/tests/resources-src/Units/*AbilityFunc.txt` carry the retail
 `Requires` of the abilities the tests gate; `t_frag_shards_research.c` covers a
 non-stock link and its level.

@@ -5,6 +5,7 @@
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "../skills/s_skills.h"
+#include "common/ui_command_grid.h"
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -24,6 +25,7 @@ bool run_test_jass(cstring_t src);
 
 static uint32_t building_stand_calls;
 static uiFrame_t building_command_frame;
+static char building_command_click[320]; // bytes; UI_WriteCommandButtonFrame formats its click command in as many
 static uiCommandButton_t building_command_state;
 static bool building_command_frame_seen;
 static uiFrame_t building_command_number_frame;
@@ -88,6 +90,14 @@ static void building_capture_write(pfWriteType_t type, void const *value) {
             building_command_number_seen = true;
         } else {
             building_command_frame = *frame;
+            /* The writer's strings and state are on its stack. The tests read the click command after it has returned,
+             * from memory that was no longer its own (#3396). */
+            building_command_frame.tooltip = NULL;
+            building_command_frame.buffer.data = NULL;
+            if (frame->onclick) {
+                snprintf(building_command_click, sizeof(building_command_click), "%s", frame->onclick);
+                building_command_frame.onclick = building_command_click;
+            }
             memset(&building_command_state, 0, sizeof(building_command_state));
             if (frame->buffer.size == sizeof(building_command_state) && frame->buffer.data)
                 building_command_state = *(uiCommandButton_t const *)frame->buffer.data;
@@ -1353,9 +1363,11 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_EQ(G_GetFood(building)->used, 3);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 1);
     T_ASSERT(building->aiflags & AI_HOLD_FRAME);
-    T_EQ(level.events.write, 2);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_UPGRADE_START);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_UPGRADE_START);
+    T_EQ(level.events.write, 4); /* the order's two events, then the start's (t_production_orders.c) */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[1].type, EVENT_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_START);
+    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_START);
 
     T_ASSERT(G_CancelBuildingUpgrade(building));
     T_ASSERT(!G_BuildingUpgradeActive(building));
@@ -1366,9 +1378,9 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_EQ(G_GetFood(building)->used, 2);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_ASSERT(!(building->aiflags & AI_HOLD_FRAME));
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_CANCEL);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_UPGRADE_CANCEL);
 
     building_restore_morph_data(rows);
 }
@@ -1444,9 +1456,9 @@ TEST(wc3_building, building_upgrade_completion_morphs_in_place_and_preserves_hea
     T_EQ(G_GetFood(building)->made, 14);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_EQ(G_GetPlayerTechCountValue(client, target_id), 1);
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_UPGRADE_FINISH);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_UPGRADE_FINISH);
 
     building_restore_morph_data(rows);
 }
@@ -1768,32 +1780,34 @@ TEST(wc3_building, research_events_publish_producer_and_rawcode_context) {
         "endfunction\n"));
 
     T_ASSERT(G_QueueResearch(producer, upgrade));
-    T_EQ(level.events.write, 2);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_RESEARCH_START);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_RESEARCH_START);
-    T_ASSERT(level.events.queue[0].edict == producer && level.events.queue[1].edict == producer);
-    T_EQ((uint32_t)level.events.queue[0].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[1].value, upgrade);
+    T_EQ(level.events.write, 4); /* the order's two events, then the start's (t_production_orders.c) */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[1].type, EVENT_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_RESEARCH_START);
+    T_EQ(level.events.queue[3].type, EVENT_UNIT_RESEARCH_START);
+    T_ASSERT(level.events.queue[2].edict == producer && level.events.queue[3].edict == producer);
+    T_EQ((uint32_t)level.events.queue[2].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[3].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyStart", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
 
     T_ASSERT(G_CancelTrainingQueueItem(producer, 0, true));
-    T_EQ(level.events.write, 4);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_RESEARCH_CANCEL);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_RESEARCH_CANCEL);
-    T_EQ((uint32_t)level.events.queue[2].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[3].value, upgrade);
+    T_EQ(level.events.write, 6);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_RESEARCH_CANCEL);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_RESEARCH_CANCEL);
+    T_EQ((uint32_t)level.events.queue[4].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[5].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyCancel", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
 
     T_ASSERT(G_QueueResearch(producer, upgrade));
-    T_EQ(level.events.write, 6);
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_RESEARCH_START);
-    T_EQ(level.events.queue[5].type, EVENT_UNIT_RESEARCH_START);
+    T_EQ(level.events.write, 10);
+    T_EQ(level.events.queue[8].type, EVENT_PLAYER_UNIT_RESEARCH_START);
+    T_EQ(level.events.queue[9].type, EVENT_UNIT_RESEARCH_START);
     G_RunEvents();
     jass_runevents(level.vm);
     T_NOT_NULL(producer->build);
@@ -1802,11 +1816,11 @@ TEST(wc3_building, research_events_publish_producer_and_rawcode_context) {
     T_NOT_NULL(producer->currentmove);
     T_NOT_NULL(producer->currentmove->think);
     producer->currentmove->think(producer);
-    T_EQ(level.events.write, 8);
-    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_RESEARCH_FINISH);
-    T_EQ(level.events.queue[7].type, EVENT_UNIT_RESEARCH_FINISH);
-    T_EQ((uint32_t)level.events.queue[6].value, upgrade);
-    T_EQ((uint32_t)level.events.queue[7].value, upgrade);
+    T_EQ(level.events.write, 12);
+    T_EQ(level.events.queue[10].type, EVENT_PLAYER_UNIT_RESEARCH_FINISH);
+    T_EQ(level.events.queue[11].type, EVENT_UNIT_RESEARCH_FINISH);
+    T_EQ((uint32_t)level.events.queue[10].value, upgrade);
+    T_EQ((uint32_t)level.events.queue[11].value, upgrade);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyFinish", false);
@@ -4453,14 +4467,12 @@ static void shared_capture_write(pfWriteType_t type, void const *value) {
 }
 
 /* Captured button authored at command-card cell (x, y); the fixture gives
- * every command the same art, so the cell is the identity.  Mirrors the
- * UI_WriteCommandButtonFrame grid origin and pitch. */
+ * every command the same art, so the cell is the identity. */
 static int shared_button_for_cell(uint8_t x, uint8_t y) {
-    float const fx = 0.6175f + (float)x * 0.0434f;
-    float const fy = 0.4660f + (float)y * 0.0440f;
+    vec2_t const pos = UI_CommandPosition(x, y);
     float const eps = 1.5f / UI_FRAMEPOINT_SCALE; /* int16 quantization */
     FOR_LOOP(i, shared_button_count)
-        if (fabsf(shared_button_x[i] - fx) < eps && fabsf(shared_button_y[i] - fy) < eps) return (int)i;
+        if (fabsf(shared_button_x[i] - pos.x) < eps && fabsf(shared_button_y[i] - pos.y) < eps) return (int)i;
     return -1;
 }
 
@@ -4790,13 +4802,12 @@ TEST(wc3_building, command_button_geometry_matches_warcraft_grid) {
 
     UI_WriteCommandButtonFrame(&button);
 
+    /* 1.29.2 at 1600x1200 has this picture 76 pixels square at 1498, 1110 (tools/parity/probes/input-card-grid.j). */
     T_ASSERT(building_command_frame_seen);
-    T_FEQ((float)building_command_frame.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE,
-          0.7477f, 0.0001f);
-    T_FEQ(-(float)building_command_frame.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE,
-          0.5540f, 0.0001f);
-    T_FEQ(building_command_frame.size.width, 0.039f, 0.0001f);
-    T_FEQ(building_command_frame.size.height, 0.039f, 0.0001f);
+    T_FEQ((float)building_command_frame.points.x[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.7490f, 0.0001f);
+    T_FEQ(-(float)building_command_frame.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, 0.5550f, 0.0001f);
+    T_FEQ(building_command_frame.size.width, 0.038f, 0.0001f);
+    T_FEQ(building_command_frame.size.height, 0.038f, 0.0001f);
 
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;

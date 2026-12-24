@@ -48,24 +48,32 @@ TEST(wc3_captain_walk, sent_without_units_it_walks_there_and_is_home_again) {
 TEST(wc3_captain_walk, a_group_that_meets_nobody_walks_home_and_does_not_retreat) {
     player_t *player = capt_camp(4);
     G_BotCaptainAttack(player, 0, 0);
-    T_ASSERT(capt_tells("H-- --- -G- ---", 5000));
+    T_ASSERT(capt_tells("H-- --- -G- ---", 4800));
     T_ASSERT(capt_all_ordered("move"));
     T_ASSERT(capt_tells("--- HG-", 5000));
     T_ASSERT(Vector2_distance(&cwk_captain()->units[0]->s.origin2, &MAKE(vec2_t, CAPT_BASE, 0)) < 200);
 }
 
-/* Its script's SleepUntilAtGoal waits for the captain, whoever is left. */
+/* Its script's SleepUntilAtGoal waits for the captain, whoever is left: 1.29.2's walked on from 477 from its home when its
+ * three Footmen were released there and when they were killed (ai-captain-place.j, scenes 3 and 5). Farther out the death of
+ * the last one ends its march (t_captain_losses.c). */
 TEST(wc3_captain_walk, it_walks_on_when_its_group_dies_or_is_released) {
-    edict_t *unit[4];
-    player_t *player = capt_camp(4);
-    FOR_LOOP(i, 4) unit[i] = cwk_captain()->units[i];
-    G_BotCaptainAttack(player, CWK_FAR, 0);
-    capt_run(3000);
-    T_STREQ(capt_answers(), "---");
-    FOR_LOOP(i, 2) T_Damage(unit[i], NULL, CAPT_LIFE);
-    FOR_LOOP(i, 2) G_BotRemoveGuardPosition(unit[i + 2]);
-    T_EQ(G_BotCaptainGroupSize(player), 0u);
-    T_ASSERT(capt_tells("--- -G- HG-", 7000));
+    static struct { int32_t dead; uint32_t after; cstring_t told; } const cases[] = {
+        { 4, 1700, "H-- --- -G- HG-" },
+        { 2, 1700, "H-- --- -G- HG-" },
+        { 0, 3000, "--- -G- HG-" },
+    };
+    FOR_LOOP(n, sizeof(cases) / sizeof(*cases)) {
+        edict_t *unit[4];
+        player_t *player = capt_camp(4);
+        FOR_LOOP(i, 4) unit[i] = cwk_captain()->units[i];
+        G_BotCaptainAttack(player, CWK_FAR, 0);
+        capt_run(cases[n].after);
+        FOR_LOOP(i, cases[n].dead) T_Damage(unit[i], NULL, CAPT_LIFE);
+        for (int32_t i = cases[n].dead; i < 4; i++) G_BotRemoveGuardPosition(unit[i]);
+        T_EQ(G_BotCaptainGroupSize(player), 0u);
+        T_ASSERT(capt_tells(cases[n].told, 9000));
+    }
 }
 
 TEST(wc3_captain_walk, called_home_without_units_it_is_there_at_once) {
@@ -174,38 +182,49 @@ TEST(wc3_captain_walk, teleported_it_rests_or_walks_on_from_there) {
     T_ASSERT(capt_tells("HG-", 500));
 }
 
-/* SetCaptainHome names the place and moves nobody. */
+/* SetCaptainHome names the place and moves nobody (t_captain_home.c has those it does move). */
 TEST(wc3_captain_walk, a_new_home_does_not_move_it) {
-    player_t *player = capt_camp(0);
+    player_t *player = capt_camp(3);
     G_BotSetCaptainHome(player, 1, CWK_FAR, 0);
-    T_STREQ(capt_answers(), "---");
+    T_STREQ(capt_answers(), "-G-");
     G_BotCaptainGoHome(player);
-    T_STREQ(capt_answers(), "HG-");
+    T_STREQ(capt_answers(), "---");
+    T_ASSERT(capt_all_ordered("move"));
 }
 
-/* Sent out, it comes to a group that stands 600 or more away. The home is moved so that one step tells them apart. */
-TEST(wc3_captain_walk, it_comes_to_a_group_far_off) {
-    player_t *player = capt_camp(4);
-    G_BotSetCaptainHome(player, 1, CAPT_BASE - 150, 0);
-    G_BotTeleportCaptain(player, CAPT_BASE + 575, 0);
-    G_BotCaptainAttack(player, CWK_FAR, 0);
-    T_STREQ(capt_answers(), "---");
-    player = capt_camp(4);
-    G_BotTeleportCaptain(player, CAPT_BASE + 750, 0);
-    T_STREQ(capt_answers(), "---");
-    G_BotCaptainAttack(player, CWK_FAR, 0);
-    T_STREQ(capt_answers(), "H--");
+/* A melee script's captain that is sent out with units it has only just got begins beside the one nearest to their middle:
+ * 1.29.2's came to three 624 to 654 away (ai-captain-sent.j, scenes 10 to 13) and to three 304 away
+ * (ai-captain-regroup.j, scene 6). Ours came only to those 600 or more away, and a campaign script's stays where it is. */
+TEST(wc3_captain_walk, it_comes_to_the_units_it_has_just_got) {
+    FOR_LOOP(i, 3) {
+        player_t *player = capt_camp(0);
+        float const off = i ? 640 : 300;
+        FOR_LOOP(n, 3) capt_unit(CAPT_BASE + off, 64.0f * n, CAPT_BOT);
+        level.bots[CAPT_BOT].threat.melee = i < 2;
+        G_BotInitAssault(player);
+        T_ASSERT(G_BotAddAssault(player, 3, CAPT_FOOT));
+        G_BotCaptainAttack(player, CWK_FAR, 0);
+        T_FEQ(cwk_captain()->at.x, CAPT_BASE + (i < 2 ? off : 0), 1.0f);
+        T_FEQ(cwk_captain()->at.y, i < 2 ? 64 : 0, 1.0f);
+    }
 }
 
-/* common.ai repeats AttackMoveKill every three seconds. A member left at home must not pull the captain back each time,
- * or it never gets there and its script waits for good. */
+/* common.ai repeats AttackMoveKill every three seconds. A member that cannot leave its home must not pull the captain back
+ * each time, or it never gets there and its script waits for good. Once the captain is there the others come too. */
 TEST(wc3_captain_walk, sent_again_on_the_way_it_keeps_its_place) {
-    player_t *player = capt_camp(2);
+    player_t *player = capt_camp(3);
+    edict_t *foe = cwk_foe(CWK_FAR, 0, 100 * CAPT_LIFE);
+    level.bots[CAPT_BOT].threat.melee = true;
     cwk_captain()->units[0]->unitinfo.MoveSpeed = 0;
-    G_BotCaptainAttack(player, CWK_FAR, 0);
-    capt_run(5000);
-    G_BotCaptainAttack(player, CWK_FAR, 0);
-    T_STREQ(capt_answers(), "---");
+    G_BotAttackMoveKill(player, foe);
+    FOR_LOOP(i, 6) {
+        capt_run(3000);
+        vec2_t const at = cwk_captain()->at;
+        G_BotAttackMoveKill(player, foe);
+        T_ASSERT(Vector2_distance(&at, &cwk_captain()->at) < 1);
+    }
+    T_ASSERT(G_BotCaptainInCombat(player, true));
+    FOR_LOOP(i, 2) T_EQ(cwk_captain()->units[i + 1]->goalentity, foe);
 }
 
 /* The nearest enemy within 470 of where it stops holds it, though its Footmen did not notice it. */
@@ -226,7 +245,7 @@ TEST(wc3_captain_walk, a_kill_far_ahead_of_it_does_not_turn_it_home) {
     player_t *player = capt_camp(4);
     edict_t *foe = cwk_foe(CAPT_BASE + 1300, 0, CAPT_LIFE);
     G_BotCaptainAttack(player, CWK_FAR, 0);
-    capt_run(2500);
+    capt_run(2600);
     float const ahead = Vector2_distance(&foe->s.origin2, &cwk_captain()->at);
     T_ASSERT(ahead > 500 && ahead < 800);
     T_Damage(foe, cwk_captain()->units[0], CAPT_LIFE);
@@ -295,5 +314,34 @@ TEST(wc3_captain_walk, it_goes_on_past_a_clearing_before_its_goal) {
         capt_run(4000);
         T_EQ(cwk_captain()->state, BOT_CAPTAIN_IDLE);
     }
+}
+
+/* #3394: on every frame of its way the captain asked where that ends in a new copy of the path map with all units in it,
+ * a fifth of the computer players' time with twelve of them. */
+TEST(wc3_captain_walk, its_way_round_a_wall_takes_no_copy_of_the_path_map) {
+    static uint8_t cells[CAPT_CELLS * CAPT_CELLS];
+    memset(cells, 0, sizeof(cells));
+    capt_wall(cells, MAKE(box2_t, .min = { 0, -2048 }, .max = { 32, 1000 }));
+    player_t *player = capt_camp(0);
+    capt_world(cells);
+    G_BotCaptainAttack(player, CWK_FAR, 0);
+    CM_ResetTestPathPerfStats();
+    T_ASSERT(capt_tells("H-- ---", 4000));
+    T_EQ(CM_GetTestPathPerfStats().unit_stamps, 0u);
+}
+
+/* That copy also moved the end of the way off its goal when units stood there, its own at home too: beside such a crowd
+ * the captain left the flow field and went straight on, here through the wall. */
+TEST(wc3_captain_walk, a_crowd_on_its_goal_sends_it_through_no_wall) {
+    static uint8_t cells[CAPT_CELLS * CAPT_CELLS];
+    memset(cells, 0, sizeof(cells));
+    capt_wall(cells, MAKE(box2_t, .min = { 0, -2048 }, .max = { 32, 1000 }));
+    player_t *player = capt_camp(0);
+    capt_world(cells);
+    FOR_LOOP(i, 169) capt_unit(-40 + 40.0f * (i % 13), -240 + 40.0f * (i / 13), PLAYER_NEUTRAL_PASSIVE)->think = NULL;
+    cwk_captain()->at = MAKE(vec2_t, -60, 0);
+    G_BotCaptainAttack(player, 200, 0);
+    capt_run(1500);
+    T_ASSERT(cwk_captain()->at.y > 500);
 }
 #endif

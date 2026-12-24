@@ -355,8 +355,9 @@ static void moon_well_update_effect(edict_t * well) {
         }
     }
     if (!effect) {
-        effect = G_SpawnAbilityEffectTarget(alias, WC3_EFFECT_EFFECT, moon_well_effect_index(well),
-                                            well, NULL, false);
+        /* On no point of the well: the renderer would take the point's height for the water's. */
+        effect = G_SpawnModelEffect(G_AbilityEffectArt(alias, WC3_EFFECT_EFFECT, moon_well_effect_index(well)), NULL,
+                                    well, NULL, false);
         if (!effect) return;
         effect->owner = well;
     }
@@ -805,6 +806,13 @@ BZ_ABILITY_PROC(CAbilityRoot) {
         return false;
     }
     switch (msg) {
+    /* Fix (#3250): an Ancient kept the angle CreateUnit or its site gave it. In 1.29.2 one that is made rooted, by a
+     * script or a Wisp, turns to RootAngle (250) at once, while a Hunter's Hall does not (ancient-facing.j,
+     * ancient-built.j). Only the heading is set here: the tree is drawn turning at its orientInterp. It counts as rooted
+     * a little later in its spawn, so its type is asked. */
+    case A_UNIT_INIT:
+        if (!root && G_UnitIsStructure(ent)) ent->facing = DEG2RAD(game.constants.rootAngle);
+        return false;
     case A_POINT_ORDER:
         if (!ent || !call || !call->order || !call->point) return ABILITY_ORDER_UNHANDLED;
         if (!root || root->mode == ANCIENT_ROOT_UNINITIALIZED) ancient_root_update(ent);

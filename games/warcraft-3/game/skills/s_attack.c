@@ -18,14 +18,17 @@
 #include "s_disease_cloud.h"
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
+#include "s_ai_stance.h"
+#include "s_attack_bonus.h"
 #include "attack_lost.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
-#include "../ai/bot_defend.h"
 #include "../ai/bot_hit.h"
 #include "../ai/bot_spawn_guard.h"
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
+#include "../core/g_model.h"
+#include "../units/call_for_help.h"
 #include "../units/creep_camp.h"
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
@@ -505,19 +508,10 @@ static float attack_roll_dice(unitAttack_t const *atk) {
     return damageBase;
 }
 
-/* #2265: each provider rounds against the same white roll. Soul Burn removes 21 from 41 at 50%. */
-static float attack_adjust_roll(edict_t *unit, float roll) {
-    return roll + roundf(roll * S_TrueshotAttackBonus(unit))
-                + roundf(roll * S_CommandAuraAttackBonus(unit))
-                + roundf(roll * S_WarDrumsAttackBonus(unit))
-                + roundf(roll * S_RoarDamageBonus(unit))
-                - roundf(roll * S_SoulBurnDamageReduction(unit));
-}
-
 static float attack_launch_damage(edict_t *unit) {
     unitAttack_t const *atk = ACTIVE_ATTACK(unit);
-    float const damage = attack_adjust_roll(unit, attack_roll_dice(atk)) + atk->temporaryDamageBonus;
-    return MAX(0.0f, damage);
+    float const bonus = S_AttackBonus(unit, S_AttackAverage(atk)) + atk->temporaryDamageBonus;
+    return MAX(0.0f, attack_roll_dice(atk) + bonus);
 }
 
 /* Launch-origin transform: translates to entity->origin and rotates by entity->angle (the shooter's facing;
@@ -664,12 +658,13 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
         target ? Vector2_distance(&attacker->s.origin2, &target->s.origin2) : 0.0f,
         attacker->orders->attackmove_waypoint != NULL,
         attacker->orders->patrol_a != NULL, attacker->orders->follow_target != NULL);
-    if (reason && !strcmp(reason, "chase_unreachable") && attacker->orders &&
-        (attacker->orders->attackmove_waypoint || attacker->orders->patrol_a ||
-         attacker->orders->follow_target) && target) {
-        attacker->orders->failed_chase_target = (edict_t *)target;
-        attacker->orders->failed_chase_target_spawn = target->spawn_time;
-        attacker->orders->failed_chase_retry_at = level.time + 1500u;
+    /* One with a way of its own leaves the target alone for a while. An idle one only starts home and takes it up again
+     * at its next look, to and fro for good as 1.29.2's does (#3160, chase-ends.j); ours stood at its wall. */
+    if (reason && !strcmp(reason, "chase_unreachable")) {
+        unitOrders_t *o = attacker->orders;
+        o->failed_chase_target = (edict_t *)target;
+        o->failed_chase_target_spawn = target->spawn_time;
+        o->failed_chase_retry_at = level.time + (o->attackmove_waypoint || o->patrol_a || o->follow_target ? 1500 : FRAMETIME);
     }
     if (attacker->orders) attacker->orders->chase_unreachable_since = 0;
     unit_leavecombat(attacker);
@@ -704,7 +699,7 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     }
 }
 
-static bool attack_is_computers(edict_t const *unit) {
+bool S_UnitIsComputers(edict_t const *unit) {
     gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
     /* MAP_CONTROL_COMPUTER */
     return client && client->ps.number == unit->s.player && client->jass.controller == 1;
@@ -717,7 +712,7 @@ static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target
         attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
         !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
         G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
-    return attack_is_computers(attacker) && !G_BotGuardRemoved(attacker);
+    return S_UnitIsComputers(attacker) && !G_BotGuardRemoved(attacker);
 }
 
 static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
@@ -876,15 +871,14 @@ static float attack_ethereal_bonus(uint32_t atk) {
     return game.constants.combatConstantsLoaded ? game.constants.etherealDamageBonus[atk] : g_stock_ethereal_bonus[atk];
 }
 
-static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
+/* attack_damage_type without its question for spell immunity. */
+static float attack_damage_open(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
     if (!attacker || !target || base <= 0.0f) return base;
     /* The receiver's shares (Elune's Grace, Defend, the shields), also when Defend returns its own Piercing arrow
      * (#1939). Fix (#3084): only Elune's Grace was here, so splash and bounces passed Defend by. */
     base = S_DamageTaken(target, atk, base);
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
     float dmg = base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
-    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
-    if (attack_type_immune(atk, target)) return 0;
     /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
@@ -893,6 +887,12 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
     /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
      * whole number. */
     return MAX(MIN(base, 1.0f), dmg * attack_armor_factor(target));
+}
+
+static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
+    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
+    bool const immune = attacker && target && base > 0.0f && attack_type_immune(atk, target);
+    return immune ? 0.0f : attack_damage_open(attacker, target, base, atk);
 }
 
 /* The class G_ScriptDamageAmount picks by a script's attack and damage type. */
@@ -1087,7 +1087,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
 }
 
 /* A damage trigger can replace an early order. Never issue it again after the callback. HIT_QUIET is a buff's tick. */
-typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED, HIT_QUIET } hitResponse_t;
+typedef enum { HIT_PENDING, HIT_FLED, HIT_QUIET } hitResponse_t;
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
@@ -1207,8 +1207,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
         if (G_UnitIsStructure(target)) {
-            G_BotAllyHit(target, attacker);
-            response = HIT_DEFENDED;
+            if (G_UnitCallsForHelp(target, attacker)) G_BotTownHit(target, attacker);
         } else if (damage > 0 && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
                    attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker)) {
             response = HIT_FLED;
@@ -1246,23 +1245,30 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     return true;
 }
 
+/* A unit that was hit calls its side: a computer's captains first, then whoever stands idle near it. */
+static void attack_call_side(edict_t *target, edict_t *attacker) {
+    if (!G_UnitCallsForHelp(target, attacker)) return;
+    G_BotTownHit(target, attacker);
+    G_UnitCallForHelp(target, attacker);
+}
+
 /* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response) {
     edict_t *target = hit->target;
     float const damage = hit->damage;
+    bool const lethal = damage_is_lethal(target, damage);
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
-    G_BotTownHit(target, attacker); /* a lethal hit threatens the town too (#2908) */
 
     /* Notify the camp while the victim is still alive: killing blows must
-     * alert surviving allies too. This is a single non-recursive fan-out.
+     * alert surviving allies too (#2908). This is a single non-recursive fan-out.
      * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
      * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
     if (response != HIT_QUIET) {
-        G_CreepGuardCallForHelp(target, attacker, damage_is_lethal(target, damage));
-        G_UnitCallForHelp(target, attacker);
+        G_CreepGuardCallForHelp(target, attacker, lethal);
+        if (lethal) attack_call_side(target, attacker);
     }
-    if (damage_is_lethal(target, damage)) {
+    if (lethal) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         G_DenyEvent(target, attacker); /* Deny Indicator: a kill by the unit's own side (hud_deny_text.c) */
@@ -1278,8 +1284,11 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    if (response != HIT_DEFENDED) G_BotAllyHit(target, attacker);
-    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
+    /* The orders of a computer's in 1.29.2's sequence: the unit's own step back (#868), its town's, its captain's (#1372).
+     * The last one counts, before anybody has moved. */
+    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage);
+    if (response != HIT_QUIET) attack_call_side(target, attacker);
+    if (hit->is_attack) G_BotCaptainHit(target, attacker);
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
@@ -1340,6 +1349,9 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
     edict_t *source = dmg->source;
     uint32_t const victim = target->serial, from = source ? source->serial : 0;
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || script_hit_immune(target, script_hit_class(dmg))) return;
+    S_AIStanceHit(target, script_attack_types[dmg->atk % SCRIPT_ATTACK_TYPES]); /* its order's triggers run */
+    if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return;
+    if (source && !attack_hit_same_unit(source, from)) source = NULL;
     float const amount = damage_target_closed(target) ? 0.0f : G_ScriptDamageAmount(target, dmg);
     if (amount > 0.0f) {
         T_DamageInternal(target, source, amount, hit, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
@@ -1549,8 +1561,22 @@ static bool attack_before_damage(edict_t *attacker, edict_t *target, abilityAlia
     return S_SlowPoisonOnHit(attacker, target) && S_OrbOnHit(attacker, target) && S_PoisonOnHit(attacker, target);
 }
 
+/* A Frost Wyrm's Freezing Breath on an enemy building that its hit took life from. */
+static void attack_freeze_building(edict_t *attacker, edict_t *target) {
+    static uint32_t const ability = MAKEFOURCC('A','f','r','z'), research = MAKEFOURCC('R','u','f','b');
+    uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    gameClient_t *owner = G_GetPlayerClientByNumber(attacker->s.player);
+    /* Afrz exists before TFT research; only researched Rufb grants its building-hit effect. */
+    if (!level || !G_UnitIsStructure(target) || !S_SpellIsEnemy(attacker, target) || !owner ||
+        G_GetPlayerTechResearchedLevel(owner, research) <= 0) return;
+    cstring_t buff = S_SpellBuffId(ability, level);
+    float const duration = S_SpellDuration(ability, level, false);
+    if (!buff || strlen(buff) < 4) buff = "Bfrz";
+    if (duration > 0.0f) S_SpellApplyTimedTargetStatus(target, ability, level, buff, duration);
+}
+
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
- * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
+ * Fix (#2217): 1.29.2 builds the hit from the raw roll: S_AttackBonus and the flat bonuses added, then
  * critical strike, Hardened Skin, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
  * Arrows 3 dealt 0.625 x (roll + 30), Trueshot 2 with it 0.625 x (1.2 roll + 30) as near as its share of the roll
  * reads, a Wind Walk backstab 0.625 x (roll + 100), Black Arrow 3 and Cold Arrows 3 0.625 x (roll + 20 / 15)).
@@ -1559,17 +1585,21 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
     uint32_t const attacker_serial = attacker->serial, target_serial = target->serial;
+    /* Asked before the stance: Magic Defense makes a unit immune to the blow after the one that puts it up. A Sorceress
+     * still took 5.58 from a creep's Knight in 1.29.2 (stance-on-hit.j, #3234). */
+    bool const immune = target->unit_state && attack_type_immune(hit->atk, target);
     float damage = hit->raw;
+    if (target->unit_state) S_AIStanceHit(target, hit->atk); /* its order's triggers run */
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial) ||
+        (target->unit_state && M_IsDead(target))) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    /* Swarm missiles and melee bites both keep the combined fractional impact multiplier. */
-    float const status = unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
+    /* Swarm missiles and melee bites keep a combined fractional multiplier; every other hit got its bonus at launch. */
     if (G_GetLocustMember(attacker))
         damage *= 1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker)
-                + S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker) + status
+                + S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
+                + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
                 - S_SoulBurnDamageReduction(attacker);
-    else
-        damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
     /* An item takes the roll whole and answers no on-hit effect (1.29.2, item-attack.j, #3025). */
     if (G_IsItem(target)) {
@@ -1581,10 +1611,11 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     abilityAliasRef_t breath = { 0 };
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
-     * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
+     * snapshot must not pick up a new Searing/Frost autocast mid-flight. An arrow ordered at a unit of one's own
+     * carries its bonus too (#3098, order-names.j: 15 for a Footman's 5); ours kept it off. */
     if (!hit->arrow_code) {
-        float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
-            ? S_SearingArrowDamage(attacker, damage) : damage;
+        bool const takes = !S_SpellIsFriend(attacker, target) || S_ArrowArmed(attacker);
+        float const after_searing = !S_UnitIsSilenced(attacker) && takes ? S_SearingArrowDamage(attacker, damage) : damage;
         damage = after_searing + S_ColdArrowsBonus(attacker, target, &breath);
     }
     if (!S_UnitInvulnerable(target) && !attack_before_damage(attacker, target, breath)) return;
@@ -1598,7 +1629,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     damage = S_HardenedSkinHit(target, attacker, damage * critical);
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
-    damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
+    damage = immune ? 0.0f : attack_damage_open(attacker, target, damage, hit->atk) * hit->share;
     float const mana = target->mana.value;
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
@@ -1620,7 +1651,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
                                            .atk = 0 /* ATTACK_TYPE_NORMAL */, .dtype = 14 /* DAMAGE_TYPE_MAGIC */ };
             T_DamageTyped(target, attacker, G_ScriptDamageAmount(target, &bonus), false, bonus.atk, bonus.dtype, 0);
             if (!target->inuse || M_IsDead(target) || !attacker->inuse) return;
-            S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
+            S_SpellApplyStun(target, attacker, 0, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, non_struct_enemy ? &MAKE(abilityCall_t, .entity = target) : NULL);
@@ -1640,21 +1671,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* A swarm member has already flown on by impact. Credit only life lost to this hit, capped at lethal. */
     locustMember_t *member = G_GetLocustMember(attacker);
     if (member) member->damage_credit += MAX(0.0f, initial_health - MAX(0.0f, target->health.value));
-    if (target->inuse && G_UnitIsStructure(target) && S_SpellIsEnemy(attacker, target) &&
-        target->health.value < initial_health) {
-        static uint32_t const ability = MAKEFOURCC('A','f','r','z');
-        static uint32_t const research = MAKEFOURCC('R','u','f','b');
-        uint32_t const level = G_UnitAbilityLevel(attacker, ability);
-        gameClient_t *owner = G_GetPlayerClientByNumber(attacker->s.player);
-        /* Afrz exists before TFT research; only researched Rufb grants its building-hit effect. */
-        if (level && owner && G_GetPlayerTechResearchedLevel(owner, research) > 0) {
-            cstring_t buff = S_SpellBuffId(ability, level);
-            float const duration = S_SpellDuration(ability, level, false);
-            if (!buff || strlen(buff) < 4) buff = "Bfrz";
-            if (duration > 0.0f)
-                S_SpellApplyTimedTargetStatus(target, ability, level, buff, duration);
-        }
-    }
+    if (target->inuse && target->health.value < initial_health) attack_freeze_building(attacker, target);
     S_CreepAttackOnHit(attacker, target);
     S_PulverizeAttack(attacker, target);
     S_HumanAttackSplash(attacker, target, damage);
@@ -1686,11 +1703,12 @@ void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit
     if (hit.share > 0.0f) attack_hit_lands(attacker, target, &hit);
 }
 
+/* A hit of a weapon that always rolls `damage`. */
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     if (!attacker || !attacker->unit_state || !target) return;
     uint32_t const atk = attack_profile(attacker, target)->type;
-    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = attack_adjust_roll(attacker, damage),
+    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = damage + S_AttackBonus(attacker, damage),
         .atk = atk, .arrow_code = arrow_code, .arrow_level = arrow_level));
 }
 
@@ -2583,21 +2601,9 @@ static void ai_attack_walk(edict_t *ent) {
             if (attack_retarget_nearer(ent) || (move_chase_blocked(ent) && attack_retarget_in_crowd(ent))) return;
             unit_changeangle_for_radius(ent, ent->collision);
         }
-        /* A pending shared field is not a failed chase. For a confirmed
-         * unreachable automatic child, retry for a bounded interval, then
-         * return to the still-owned Patrol/Follow/Attack Move destination. */
-        if (ent->movement && ent->movement->flow_unreachable &&
-            ent->movement->flow_generation && ent->orders &&
-            (ent->orders->patrol_a || ent->orders->attackmove_waypoint ||
-             ent->orders->follow_target)) {
-            if (!ent->orders->chase_unreachable_since)
-                ent->orders->chase_unreachable_since = level.time ? level.time : 1;
-            if ((uint32_t)(level.time - ent->orders->chase_unreachable_since) >= 1200u) {
-                attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
-                return;
-            }
-        } else if (ent->orders) {
-            ent->orders->chase_unreachable_since = 0;
+        if (S_AttackChaseIsOver(ent)) {
+            attack_finish_after_combat(ent, ent->goalentity, "chase_unreachable");
+            return;
         }
         if (ent->movement->flow_unreachable) return;
         S_MoveChaseStep(ent, before);
@@ -2717,15 +2723,6 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
 
 void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
 
-/* Whether an arrow's one-shot (WC3_STATUS_BUFF_ONE_SHOT_ATTACK, S_AttackArmOneShot) waits for this Attack order. */
-static bool attack_one_shot_armed(edict_t const *self) {
-    FOR_LOOP(i, MAX_UNIT_STATUSES) {
-        heroabilitystatus_t const *status = self->unit_state->statuses + i;
-        if (status->level && (status->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK)) return true;
-    }
-    return false;
-}
-
 /* Fix (#1511): an Attack order on a unit, a player's or a script's, "attack" or "smart", waits a random part of
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
  * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
@@ -2749,7 +2746,7 @@ static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAtt
  * camp's creep takes its next target by its own rule (creep_guard_retarget). */
 void S_AttackNetEnds(edict_t *unit) {
     if ((unit->currentmove != &attack_move_walk && unit->currentmove != &attack_move_react) || !unit->goalentity ||
-        unit->orders->creep_guard_enabled || attack_is_computers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;
+        unit->orders->creep_guard_enabled || S_UnitIsComputers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;
     attack_finish_after_combat(unit, unit->goalentity, "netted");
 }
 
@@ -2809,7 +2806,7 @@ void S_AttackInterrupt(edict_t *attacker) {
 
 static void attack_react(edict_t *self, uint32_t from) {
     self->orders->react_end = from;
-    if (game.constants.reactionDelay > 0.0f && !attack_one_shot_armed(self)) {
+    if (game.constants.reactionDelay > 0.0f && !S_ArrowArmed(self)) {
         uint32_t const span = (uint32_t)(game.constants.reactionDelay * 1000.0f);
         self->orders->react_end += (uint32_t)G_Rand() % (span + 1);
     }
@@ -2883,16 +2880,17 @@ bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
 
 /* A manually targeted attack modifier arms exactly one normal Attack order;
  * mana is charged later when its ranged weapon reaches the damage point.
- * Poison Arrows (AEpa) is the same arrow in 1.29.2's data (issue #494). */
+ * Poison Arrows (AEpa) is the same arrow in 1.29.2's data (issue #494). Fix (#3098): a unit that strikes in melee takes
+ * the order too (order-names.j: a Footman's blow with the arrow's damage on it); ours refused it. The Destroyer's orb
+ * (Afak) is spent by a missile's launch and was not measured in melee, so it still asks for one. */
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
     uint32_t const base = G_AbilityCode(ability);
-    if (!attacker || !target ||
+    if (!attacker || !target || !attacker->unit_state ||
         (base != MAKEFOURCC('A','H','f','a') && base != MAKEFOURCC('A','f','a','k') &&
          base != MAKEFOURCC('A','E','p','a')) ||
-        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
-        !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return false;
+        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target)) return false;
+    weaponType_t const weapon = attacker->unit_state->attack1.weapon;
+    if (base == MAKEFOURCC('A','f','a','k') && weapon != WPN_MISSILE && weapon != WPN_MSPLASH) return false;
     return S_AttackArmOneShot(attacker, target, ability);
 }
 
@@ -2974,10 +2972,9 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
     S_ArrowCastSwing(self);
     if (!self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     unit_setmove(self, move);
-    /* #2309: a repeat shot can select the same sequence before it ends.
-     * Its old frame would enter recovery before the new damage point. */
-    if (attack_animation_can_finish(self))
-        self->s.frame = self->animation->interval[0];
+    /* Each swing draws one of the attack clips (#3228). It starts at its first frame, also a repeat shot's that comes before
+     * the last one's clip ends (#2309): the old frame would enter recovery before the new damage point. */
+    if (attack_animation_can_finish(self)) G_RestartClip(self);
     self->wait = dmgpt;
     self->unit_state->attack_hit_time = G_Time() + hit_ms;
     /* A zero damage point is due now. Zero wait means already dealt to unit_runwait, so custom

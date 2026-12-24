@@ -1,9 +1,30 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
 
-/* #1791: a late frame must not shift subsequent deadlines. The first strike
- * follows the ordered target even when another enemy is closer. */
+/* The fog over the unit in the middle: the cells of its 128, from 128 to 256. */
+static void chain_strike_fog(void) {
+    box2_t const all = { .min = { -512, -512 }, .max = { 512, 512 } };
+    box2_t const middle = { .min = { 140, -64 }, .max = { 244, 64 } };
+    G_FowInit();
+    G_FowConnectPlayer(0);
+    game.clients[0].ps.rdflags &= ~(RDF_NOFOG | RDF_NOFOGMASK);
+    G_FowSetStateRect(&(fogWrite_t){ 0, WC3_FOG_STATE_VISIBLE, false }, &all);
+    G_FowSetStateRect(&(fogWrite_t){ 0, WC3_FOG_STATE_FOGGED, false }, &middle);
+}
+
+/* #1791: a late frame must not shift subsequent deadlines. The first strike follows the ordered target even when another
+ * enemy is closer. While the first bolt flies (tools/parity/probes/bolt-cut.j, #3185): the target's edict gets another
+ * unit, which ends the spell; the caster is removed, and the bolt still lands as the last one; the target dies, and the
+ * chain goes on from it. A unit the caster's player does not see is passed (chain-sight.j). */
 TEST(wc3_spell, chain_lightning_anchors_strikes_to_effect) {
+    enum { WHOLE, REUSED, CASTER_GOES, TARGET_DIES, UNSEEN, WAYS };
+    static float const life[WAYS][3] = {
+        { 415, 427.75f, 438.5875f }, /* 85, less 15 % a jump, not cut to 72 (#3182) */
+        { 500, 500, 500 },
+        { 415, 500, 500 },
+        { 0, 427.75f, 438.5875f },
+        { 415, 500, 427.75f },
+    };
     static char const data[] =
         "ID;PWXL;N;EBB;Y2;X8\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
@@ -11,8 +32,9 @@ TEST(wc3_spell, chain_lightning_anchors_strikes_to_effect) {
         "C;Y1;X7;K\"Area1\"\nC;Y1;X8;K\"Rng1\"\n"
         "C;Y2;X1;K\"AOcl\"\nC;Y2;X2;K\"AOcl\"\nC;Y2;X3;K\"ground,enemy\"\n"
         "C;Y2;X4;K85\nC;Y2;X5;K3\nC;Y2;X6;K0.15\nC;Y2;X7;K500\nC;Y2;X8;K700\nE\n";
-    uint32_t const code = MAKEFOURCC('A','O','c','l');
-    FOR_LOOP(reuse, 2) {
+    uint32_t const code = MAKEFOURCC('A','O','c','l'), rdflags = game.clients[0].ps.rdflags;
+    FOR_LOOP(way, WAYS) {
+        uint32_t const second = way == UNSEEN ? 2 : 1;
         reset_entities();
         setup_test_world();
         level.time = 300;
@@ -33,21 +55,25 @@ TEST(wc3_spell, chain_lightning_anchors_strikes_to_effect) {
         }
         T_ASSERT(S_CastUnitTargetSpell(caster, code, units[0]));
         T_FEQ(units[0]->health.value, 500, 0.001f);
-        if (reuse) units[0]->spawn_time++;
+        if (way == REUSED) units[0]->spawn_time++;
+        if (way == CASTER_GOES) G_FreeEdict(caster);
+        if (way == TARGET_DIES) units[0]->health.value = 0, units[0]->svflags |= SVF_DEADMONSTER;
+        if (way == UNSEEN) chain_strike_fog();
         level.time = 549;
         G_RunEntities();
-        T_FEQ(units[0]->health.value, 500, 0.001f);
+        T_FEQ(units[0]->health.value, way == TARGET_DIES ? 0 : 500, 0.001f);
         level.time = 600;
         G_RunEntities();
-        T_FEQ(units[0]->health.value, reuse ? 500 : 415, 0.001f);
-        T_FEQ(units[1]->health.value, 500, 0.001f);
+        T_FEQ(units[0]->health.value, life[way][0], 0.001f);
+        T_FEQ(units[second]->health.value, 500, 0.001f);
         level.time = 800;
         G_RunEntities();
-        T_FEQ(units[1]->health.value, reuse ? 500 : 427.75f, 0.001f); /* 85 less 15 %, not cut to 72 (#3182) */
-        T_FEQ(units[2]->health.value, 500, 0.001f);
+        T_FEQ(units[second]->health.value, life[way][second], 0.001f);
+        T_FEQ(units[3 - second]->health.value, 500, 0.001f);
         level.time = 1050;
         G_RunEntities();
-        T_FEQ(units[2]->health.value, reuse ? 500 : 438.5875f, 0.001f);
+        FOR_LOOP(i, 3) T_FEQ(units[i]->health.value, life[way][i], 0.5f); /* the earlier ones regenerate meanwhile */
+        if (way == UNSEEN) G_FowShutdown(), game.clients[0].ps.rdflags = rdflags;
         G_SetSLKRows("AbilityData", old);
         free_slk_rows(rows);
     }

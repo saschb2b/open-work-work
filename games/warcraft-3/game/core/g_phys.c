@@ -17,6 +17,7 @@
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
 #include "units/death_timing.h"
+#include "units/effect_draw.h"
 #include "units/hero_regeneration.h"
 #include "world/unit_tint.h"
 
@@ -381,9 +382,10 @@ static bool G_MissileLaunchedNow(edict_t const *ent) {
 
 void SV_Physics_Link(edict_t *ent) {
     vec3_t const old = ent->s.origin;
-    ent->s.origin = ent->goalentity->s.origin;
+    edict_t const *wearer = G_EffectWearer(ent);
+    ent->s.origin = wearer->s.origin;
     if (ent->status_effect_code != WC3_EFFECT_SHOP_PATRON_ARROW)
-        ent->facing = ent->goalentity->s.angle;
+        ent->facing = wearer->s.angle;
     if ((ent->s.flags & EF_FOW_BLOCKER) && memcmp(&old, &ent->s.origin, sizeof(old))) G_FowMarkBlockersDirty();
 }
 

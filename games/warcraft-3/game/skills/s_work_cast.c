@@ -89,5 +89,5 @@ bool S_WorkCastCut(edict_t *unit) {
 }
 
 void S_WorkStartNow(edict_t *unit) {
-    if (!S_RepairStartNow(unit)) S_CargoLoadStartNow(unit);
+    if (!S_RepairStartNow(unit) && !S_CargoLoadStartNow(unit)) S_CoupleStartNow(unit);
 }

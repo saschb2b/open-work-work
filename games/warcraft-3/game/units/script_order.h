@@ -16,6 +16,8 @@ bool G_IssuePointBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const
 bool G_UseItemNow(edict_t *unit, uint32_t slot, abilityCall_t *call); /* an item without a target; g_item_order.c */
 void G_CutItemUse(edict_t const *item);
 void G_SpendItemUse(edict_t *unit, edict_t *item); /* g_items.c */
+bool G_CastItemCarried(edict_t const *caster, edict_t const *item, uint32_t spawn_time);
+void G_SpendCastItem(edict_t *caster, edict_t *item, uint32_t spawn_time);
 bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction);

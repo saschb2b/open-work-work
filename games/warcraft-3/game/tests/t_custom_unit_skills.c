@@ -53,8 +53,11 @@ static edict_t *cus_spawn_unit(uint32_t class_id, uint32_t player, float x, floa
     return unit;
 }
 
+#define CUS_DUR 6u // frames; past Phoenix Morphing's Dur, 0.5 s, all a type that walks takes to turn into its egg and back
+#define CUS_HATCH 100u // frames; its HeroDur, 10 s
+
 /* Custom Phoenix (h001) + Egg (h002) via custom Aphx (A001) and AHpx (A002),
- * plus a non-hphx unit carrying stock Aphx (retail 1.29.2 spawns hpxe). */
+ * plus a non-hphx unit carrying stock Aphx (retail 1.29.2 turns it into hpxe). */
 TEST(wc3_custom_unit_skills, custom_phoenix_morph_rebirth_and_recast) {
     static char const abil_slk[] =
         "ID;PWXL;N;E\nB;X8;Y5;D0\n"
@@ -107,36 +110,38 @@ TEST(wc3_custom_unit_skills, custom_phoenix_morph_rebirth_and_recast) {
     T_NOT_NULL(bird);
     if (bird) {
         unit_die(bird, NULL);
-        edict_t *egg = cus_find_living(CUS('h','0','0','2'), 0);
-        T_NOT_NULL(egg);
-        T_EQ(cus_count_living(CUS('h','p','x','e'), 0), 0u);
-        if (egg) {
-            T_ASSERT(egg->phoenix_hatch_ms > G_Time());
-            level.time = egg->phoenix_hatch_ms;
-            cus_run_frames(2);
-            T_EQ(egg->class_id, CUS('h','0','0','1'));
-            T_EQ(egg->phoenix_hatch_ms, 0u);
-            T_FEQ(egg->health.value, egg->health.max_value, 0.1f);
-        }
-        /* Recast while alive custom Phoenix exists: kills old without spawning egg. */
-        S_SummonPhoenix(hero, CUS('A','0','0','2'));
-        T_EQ(cus_count_living(CUS('h','0','0','1'), 0), 1u);
-        T_EQ(cus_count_living(CUS('h','0','0','2'), 0), 0u);
+        cus_run_frames(CUS_DUR);
+        T_EQ(bird->class_id, CUS('h','0','0','2')); /* the unit itself (#3077) */
+        T_ASSERT(!M_IsDead(bird));
+        T_ASSERT(bird->owner == hero);
+        T_EQ(bird->phoenix_owner_spawn_time, hero->spawn_time);
+        cus_run_frames(CUS_HATCH + CUS_DUR);
+        T_EQ(bird->class_id, CUS('h','0','0','1'));
+        T_FEQ(bird->health.value, bird->health.max_value, 0.1f);
+        T_ASSERT(bird->owner == hero);
+        T_EQ(bird->phoenix_owner_spawn_time, hero->spawn_time);
 
-        /* Kill new custom Phoenix -> egg spawns -> recast kills egg too. */
-        bird = cus_find_living(CUS('h','0','0','1'), 0);
-        T_NOT_NULL(bird);
-        if (bird) unit_die(bird, NULL);
-        T_EQ(cus_count_living(CUS('h','0','0','2'), 0), 1u);
-        S_SummonPhoenix(hero, CUS('A','0','0','2'));
-        T_EQ(cus_count_living(CUS('h','0','0','1'), 0), 1u);
-        T_EQ(cus_count_living(CUS('h','0','0','2'), 0), 0u);
+        /* A recast kills the old one for good, alive, as its egg and on the way to it. */
+        FOR_LOOP(step, 3) {
+            edict_t *old = cus_find_living(CUS('h','0','0','1'), 0);
+            T_NOT_NULL(old);
+            if (!old) break;
+            if (step) unit_die(old, NULL);
+            if (step == 1) cus_run_frames(CUS_DUR);
+            T_ASSERT(!G_UnitDied(old));
+            S_SummonPhoenix(hero, CUS('A','0','0','2'));
+            T_ASSERT(G_UnitDied(old));
+            T_EQ(cus_count_living(CUS('h','0','0','1'), 0), 1u);
+            T_EQ(cus_count_living(CUS('h','0','0','2'), 0), 0u);
+        }
     }
 
-    /* Retail 1.29.2: any non-egg unit carrying stock Aphx spawns hpxe on death. */
+    /* Retail 1.29.2: stock Aphx turns any other type into hpxe. */
     edict_t *carrier = cus_spawn_unit(CUS('h','0','0','3'), 0, 200.0f, 0.0f);
     unit_die(carrier, NULL);
-    T_EQ(cus_count_living(CUS('h','p','x','e'), 0), 1u);
+    cus_run_frames(CUS_DUR);
+    T_EQ(carrier->class_id, CUS('h','p','x','e'));
+    T_ASSERT(!M_IsDead(carrier));
 
     G_SetSLKRows("UnitUI", old_uu); free_slk_rows(uu);
     G_SetSLKRows("UnitBalance", old_ub); free_slk_rows(ub);

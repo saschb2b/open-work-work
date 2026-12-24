@@ -254,11 +254,14 @@ static void OptionsMenu_Draw(void) {
     }
 }
 
+static bool OptionsMenu_TakeKey(int key, uint32_t mods) {
+    return current_page == OPTIONS_HOTKEYS && OptionsMenu_HotkeysKey(key, mods);
+}
+
 static void OptionsMenu_KeyEvent(int key, bool down) {
     if (!down) {
         return;
     }
-    if (current_page == OPTIONS_HOTKEYS && OptionsMenu_HotkeysKey(key)) return;
     if (key == SDLK_ESCAPE) UI_QueueCommand(options_menu.CancelButton->OnClick); /* as in 1.29.2; it did nothing */
     if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
         UI_EditHasFocus(options_menu.GamePortEditBox)) {
@@ -307,4 +310,5 @@ uiScreen_t optionsMenuScreen = {
     .refresh = OptionsMenu_Refresh,
     .draw = OptionsMenu_Draw,
     .key_event = OptionsMenu_KeyEvent,
+    .take_key = OptionsMenu_TakeKey,
 };

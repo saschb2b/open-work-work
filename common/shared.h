@@ -183,7 +183,7 @@ enum {
     FLAG(RF_HAS_LUMBER, 1),
     FLAG(RF_HAS_GOLD, 2),
     FLAG(RF_HIDDEN, 3),
-    FLAG(RF_NO_UBERSPLAT, 4),
+    FLAG(RF_UBERSPLAT_COMES, 4), /* a renderer that has not shown the entity's ubersplat yet lets it come, not whole at once */
     FLAG(RF_NO_FOGOFWAR, 5),
     FLAG(RF_NO_SHADOW, 6),
     FLAG(RF_ATTACH_OVERHEAD, 7),

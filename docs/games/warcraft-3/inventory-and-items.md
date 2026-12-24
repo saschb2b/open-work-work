@@ -708,11 +708,24 @@ true with the item still in hand, read 852001 (dropitem) as his current order, w
 point. Stop cancelled it, a later call replaced it, and it also moved a Paladin who held his position. The native
 answered false for an undroppable item and for a paused or a dead carrier. A Guard Tower with an inventory dropped
 inside the call 90 away. 400 away it answered true and did nothing, where ours answers false. Giving reads 852001 on
-the way too. Ours detours farther round idle units
-([#3019](https://github.com/saschb2b/open-work-work/issues/3019)). Tests: `t_script_item_drop.c`.
+the way too. Tests: `t_script_item_drop.c`.
+
+The walks of a pickup, a drop and a gift take the steps of any other walk (`G_ItemWalkStep`, `units/g_items.c`). They
+looked for the way of a point without a size, which led them into gaps no Paladin fits through
+([#3019](https://github.com/saschb2b/open-work-work/issues/3019)). When five of the probe's Paladins drop their item,
+from the call on:
+
+| Point | 1.29.2 | Ours | Ours before |
+|---|---|---|---|
+| 100 north | 2 s | 1 s | 1 s |
+| 200 north | 4.25 s | 4 s | not within 8 s |
+| 400 north | 3 s | 2.75 s | 6.5 s |
+| 400 north, on a Farm | 0.75 s | 1.25 s | 1.75 s |
+| 1200 north | 5 s | 4.5 s | not within 8 s |
 
 ```sh
 python3 tools/oww.py test wc3-engine 'wc3_script_item_drop.*'
+python3 tools/oww.py test wc3-engine 'wc3_item_walk_size.*'
 python3 tools/oww.py parity drop-item-point
 ```
 

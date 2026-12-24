@@ -1,11 +1,11 @@
 /*
  * creep_camp.c - which creeps belong together, and whom a fight calls (#2267).
  *
- * 1.29.2 puts every creep into a camp as it is made or given to Neutral Hostile: into that of the nearest camp leader
- * within CreepCampPathingCellDistance, else into one of its own, which it leads. The leader is a camp's first creep.
- * A camp keeps its creeps when the leader dies. A creep that takes an enemy on by itself, or that is hit, calls its
- * whole camp, however wide that is, and who comes calls the strangers beside it. Measured in
- * docs/games/warcraft-3/neutral-creep-guard.md#camp-assistance-and-target-eligibility (creep-camp.j).
+ * 1.29.2 puts every creep into a camp as it is made or given to Neutral Hostile, a building of the creeps too: into that
+ * of the nearest camp leader within CreepCampPathingCellDistance, else into one of its own, which it leads. The leader is
+ * a camp's first creep, and once that one is dead the next. A creep that takes an enemy on by itself, or that is hit,
+ * calls its whole camp, however wide that is, and who comes calls the strangers beside it. Measured in
+ * docs/games/warcraft-3/neutral-creep-guard.md#camp-assistance-and-target-eligibility (creep-camp.j, ai-creep-camps.j).
  * The engine compared each creep's home with the caller's, so half of a wide camp stayed behind.
  */
 #include "creep_camp.h"
@@ -15,20 +15,46 @@
 
 #define CREEP_ANSWER_RANGE 2000.0f // units between the edges of creep and enemy; at a Footman a Gnoll came from 2060, not 2070
 #define CREEP_NEAR_MAX 256 // creeps one caller can have within CreepCallForHelp; a 1200 square holds fewer of size 32
+#define CREEP_CAMP_PLACES 12 // creeps in one camp; 1.29.2's thirteenth at one spot began the next (ai-creep-camps.j)
 
-/* edict_t.creep_camp is the leader's serial, so it stays a name of its own once the leader's slot is reused. A creep
- * removed this frame still leads, as in 1.29.2: maps clear an area and fill it again in one go. */
+/* A creep that counts in its camp. One that is dead or was given to a player is out of it. */
+bool G_CreepInCamp(edict_t const *creep) {
+    return creep->inuse && creep->creep_camp && creep->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !M_IsDead((edict_t *)creep);
+}
+
+static bool creep_mates(edict_t const *a, edict_t const *b) { return a->creep_camp && a->creep_camp == b->creep_camp; }
+
+/* The places taken in `camp`, a bit each, without the creep that is about to join. */
+static uint32_t creep_camp_places(uint32_t camp, edict_t const *joins) {
+    uint32_t taken = 0;
+    FILTER_EDICTS(mate, mate != joins && mate->creep_camp == camp && G_CreepInCamp(mate)) taken |= 1u << mate->camp_slot;
+    return taken;
+}
+
+/* edict_t.creep_camp is the serial of the creep that began the camp, so it stays a name of its own once that one is
+ * gone. camp_slot is the creep's place there: it takes the first free one, a dead creep's too, and who has the first of
+ * the living leads. Fix (#2139): once the creep that had begun it was dead, a camp took in nobody any more, and buildings
+ * were in none, though a map makes them first and the creeps round one are its camp. A creep removed this frame still
+ * counts, as in 1.29.2: maps clear an area and fill it again in one go. Wards and summoned units belong to no camp.
+ * camp_spot stays where the creep that began the camp was made, whatever becomes of that one: 1.29.2 draws the camp's
+ * disc there (world/g_minimap_markers.c, #3254). */
 void G_CreepCampJoin(edict_t *creep) {
-    float const reach = G_CreepGuardMisc("CreepCampPathingCellDistance", 26) * W3_PATH_CELL;
-    edict_t const *leader = NULL;
-    float best = reach;
-    FILTER_EDICTS(other, other != creep && other->inuse && other->serial && other->creep_camp == other->serial &&
-                  other->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !M_IsDead(other)) {
-        float const gap = Vector2_distance(&other->s.origin2, &creep->s.origin2);
+    float best = G_CreepGuardMisc("CreepCampPathingCellDistance", 26) * W3_PATH_CELL;
+    uint32_t camp = 0, places = 0;
+    creep->creep_camp = creep->camp_slot = 0;
+    creep->camp_spot = creep->s.origin2;
+    if (creep->targtype == TARG_WARD || S_UnitIsSummoned(creep)) return;
+    FILTER_EDICTS(leader, leader != creep && G_CreepInCamp(leader)) {
+        float const gap = Vector2_distance(&leader->s.origin2, &creep->s.origin2);
         /* As near to two leaders, the creep goes to the older camp. */
-        if (gap < best || (leader && gap == best && other->serial < leader->serial)) leader = other, best = gap;
+        if (gap > best || (gap == best && (!camp || leader->creep_camp >= camp))) continue;
+        uint32_t const taken = creep_camp_places(leader->creep_camp, creep);
+        if (taken & ((1u << leader->camp_slot) - 1) || taken == (1u << CREEP_CAMP_PLACES) - 1) continue;
+        camp = leader->creep_camp, places = taken, best = gap;
+        creep->camp_spot = leader->camp_spot;
     }
-    creep->creep_camp = leader ? leader->serial : creep->serial;
+    creep->creep_camp = camp ? camp : creep->serial;
+    while (places & (1u << creep->camp_slot)) creep->camp_slot++;
 }
 
 static float creep_call_radius(void) { return G_CreepGuardMisc("CreepCallForHelp", 600.0f); }
@@ -44,7 +70,7 @@ static bool creep_hears(edict_t const *creep, edict_t const *caller, float radiu
 /* Would a hit on `other` call `creep`? */
 bool G_CreepsStandTogether(edict_t const *creep, edict_t const *other) {
     return creep->s.player == other->s.player && other->orders && other->orders->creep_guard_enabled &&
-        (creep->creep_camp == other->creep_camp || creep_hears(creep, other, creep_call_radius()));
+        (creep_mates(creep, other) || creep_hears(creep, other, creep_call_radius()));
 }
 
 static bool creep_can_answer(edict_t const *creep) {
@@ -78,7 +104,7 @@ static void creep_call_near(edict_t *caller, edict_t *enemy) {
     uint32_t const count = gi.BoxEdicts(&box, near, CREEP_NEAR_MAX, creep_can_answer);
     FOR_LOOP(i, count) {
         if (!caller->inuse || !enemy->inuse || M_IsDead(enemy)) return;
-        if (near[i] != caller && near[i]->creep_camp != caller->creep_camp && creep_can_answer(near[i]) &&
+        if (near[i] != caller && !creep_mates(near[i], caller) && creep_can_answer(near[i]) &&
             creep_hears(near[i], caller, radius)) creep_answer(near[i], enemy);
     }
 }
@@ -86,6 +112,7 @@ static void creep_call_near(edict_t *caller, edict_t *enemy) {
 /* The whole camp of `caller`. A trigger that runs on the way may remove anybody. */
 static void creep_call_camp(edict_t *caller, edict_t *enemy) {
     uint32_t const camp = caller->creep_camp;
+    if (!camp) return;
     FILTER_EDICTS(creep, creep != caller && creep->creep_camp == camp && creep_can_answer(creep)) {
         if (!enemy->inuse || M_IsDead(enemy)) return;
         if (creep_answer(creep, enemy)) creep_call_near(creep, enemy);
@@ -101,8 +128,7 @@ static bool creep_can_call(edict_t const *caller, edict_t const *enemy) {
 /* Does another creep of its camp stand by `creep`? 1.29.2 counted one that was paused, unarmed or sent elsewhere too. */
 static bool creep_in_company(edict_t const *creep) {
     float const reach = creep_call_radius() + MAX(0.0f, creep->collision);
-    FILTER_EDICTS(mate, mate != creep && mate->inuse && mate->creep_camp == creep->creep_camp &&
-                  mate->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !M_IsDead(mate) &&
+    FILTER_EDICTS(mate, mate != creep && creep_mates(mate, creep) && G_CreepInCamp(mate) &&
                   Vector2_distance(&mate->s.origin2, &creep->s.origin2) <= reach) return true;
     return false;
 }

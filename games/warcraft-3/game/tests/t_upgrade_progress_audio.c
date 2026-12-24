@@ -158,7 +158,8 @@ TEST(wc3_upgrade_progress_audio, scripted_keep_completion_and_owner_cue) {
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 4680);
     upa_call_unit("IsOrderClear", hall);
     T_ASSERT(jass_popboolean(level.vm));
-    T_EQ(G_GetCurrentOrderId(hall), UPA_KEEP);
+    T_EQ(G_GetIssuedOrderId(hall), UPA_KEEP);
+    T_EQ(G_GetCurrentOrderId(hall), 0u); /* it ends once its triggers have run (order-event-purse.j) */
     upa_progress(hall, 100);
     T_EQ(hall->class_id, UPA_KEEP);
     upa_progress(hall, 100);
@@ -182,8 +183,8 @@ TEST(wc3_upgrade_progress_audio, research_and_training_hide_the_current_order_bu
     T_ASSERT(run_test_jass(upa_script));
     T_ASSERT(G_IssueImmediateOrderById(smith, UPA_MELEE));
     T_ASSERT(G_IssueImmediateOrderById(barracks, UPA_FOOTMAN));
-    T_EQ(G_GetCurrentOrderId(smith), UPA_MELEE);
-    T_EQ(G_GetCurrentOrderId(barracks), UPA_FOOTMAN);
+    T_EQ(G_GetIssuedOrderId(smith), UPA_MELEE);
+    T_EQ(G_GetIssuedOrderId(barracks), UPA_FOOTMAN);
     T_EQ(G_ScriptCurrentOrderId(smith), 0u);
     T_EQ(G_ScriptCurrentOrderId(barracks), 0u);
     edict_t *research = smith->build;

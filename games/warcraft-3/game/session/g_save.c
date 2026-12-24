@@ -8,6 +8,7 @@
 #include "script/handle_ids.h"
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
+#include "session/save_strings.h"
 #include "units/hero_names.h"
 #include "units/script_clip.h"
 #include "units/unit_model.h"
@@ -332,8 +333,22 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 189 has item cooldowns under keys of their own and spell missiles with a rank (native 329). */
 /* Browser version 190 saves a computer's search for its nearest enemy and its mega target (native 330). */
 /* Browser version 191 marks a repair whose target was no building site as it began (native 331). */
-/* Browser version 192 has computers of the level Master, which play a script of ours (native 332). */
-static uint32_t const save_version = 192;
+/* Browser version 192 saves the pair of a couple order; a Mirror Image missile names its hidden image (native 332). */
+/* Browser version 193 saves each creep's place in its camp (native 333). */
+/* Browser version 194 counts a lit Immolation's steps from its lighting and knows the fires a script put out (native 334). */
+/* Browser version 195 has a Haunted or Entangled Mine's gold in its own count, not the covered mine's (native 335). */
+/* Browser version 196 names each effect's model and point and keeps dying art on its unit (native 336). */
+/* Browser version 197 keeps the clocks and the running help of every aura family, not of two (native 337). */
+/* Browser version 198 has units that wait for a transport and units left on closed ground (native 338). */
+/* Browser version 199 saves a computer's home, its next mine and whom its attack captain waits for (native 339). */
+/* Browser version 200 has the step of a unit that turns into its egg and back (native 340). */
+/* Browser version 201 has what a sleeping script thread has open, down to the middle of an expression (native 341). */
+/* Browser version 202 has a mark before a clip's request that says how its variants are drawn (native 342). */
+/* Browser version 203 has each creep camp's place and the machines a message is not for (native 343). */
+/* Browser version 204 has the order that a stunned unit goes on with afterwards (native 344). */
+/* Browser version 205 has where a computer's captain is called to and when a unit last called for help (native 345). */
+/* Browser version 207 has computers of the level Master, which play a script of ours (native 347). */
+static uint32_t const save_version = 207;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -601,21 +616,36 @@ static uint32_t const save_version = 192;
 /* Version 329 has item cooldowns under keys of their own (#3345) and spell missiles that carry their rank (#3182). */
 /* Version 330 has bot_t.enemies, for enemy_base_target, _ready_time and _search_active: a computer's search (#2139). */
 /* Version 331 has workCast_t.finished: a repair whose target was no building site as it began (#3274). */
-/* Version 332 has playerScript_t.ai_difficulty 3, a Master: its bot_t.script is ours (ai/g_bot_master.c, #2139). */
-static uint32_t const save_version = 332;
+/* Version 332 adds couple_t (#3079); a Mirror Image missile names its hidden image, a Graveyard's corpses their owner. */
+/* Version 333 adds edict_t.camp_slot: a creep's place in its camp, whose first living creep leads it (#2139). */
+/* Version 334 adds level.fires_out and counts a lit Immolation's steps from its lighting; marks name their wave (#3216). */
+/* Version 335 has a Haunted or Entangled Mine's gold in its own count and adds mineOverlay_t.spent (#3338). */
+/* Version 336 names each effect's model and point; a dying effect is still linked, to the unit of its point (#3133). */
+/* Version 337 has a clock and a running help for each of ten aura families in timedAuraProvider_t and _Recipient_t (#3123). */
+/* Version 338 registers cargo_fetch_think, units that wait for a transport (#3002); a unit a script put on closed ground
+ * stays there for good (#3126). */
+/* Version 339 has botCaptain_t's strays, homeward and weak for called, bot_t.home and a computer's next mine (#3389). */
+/* Version 340 has phoenix_t, the step of a unit that turns into its egg and back, for edict_t.phoenix_hatch_ms (#3077). */
+/* Version 341 has a sleeping script thread's open frames and values in the script machine's snapshot (jthread.inc, #3393). */
+/* Version 342 has a mark before edict_t.animation_request that says how a clip's variants are drawn (clipDraw_t, #3228). */
+/* Version 343 has edict_t.camp_spot, a creep camp's place, and campMemory_t.camp, a remembered camp's name (#3254), and
+ * messageLine_t.hidden, the machines of a player that do not show a message (#3303). */
+/* Version 344 adds heldOrder_t.own: the order a stunned unit goes on with, whose event comes again (#3368). */
+/* Version 345 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
+/* Version 347 has playerScript_t.ai_difficulty 3, a Master: its bot_t.script is ours (ai/g_bot_master.c, #3397). */
+static uint32_t const save_version = 347;
 
 #endif
 
 #define SAVE_STREAM_BUFFER (1u << 20) // bytes; save files are several MB of field writes, so a large stdio buffer avoids per-4 KB syscalls
-#define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
 #define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
 #define MAX_SAVE_TERRAIN_PATHS (1u << 22) // cells; corrupt-save bound only; a 480x480-tile map has 1920x1920 cells
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
-/* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
- * survives a save as a signed offset from a fixed symbol in the same data segment. */
-/* Keep the move anchor in initialized data beside the authored moves, not beyond large pool BSS. */
+/* F_MMOVE anchor: umove_t are file-scope statics, so a move survives a save as its address less this one's, as numbers:
+ * GCC 15's sanitizer takes a pointer walked on from the anchor for a part of it, and reading the move for a read past
+ * its end (#3117). Kept in initialized data beside the authored moves, not beyond large pool BSS. */
 static umove_t umove_reloc = { .animation = "save anchor" };
 
 #ifdef __EMSCRIPTEN__
@@ -716,6 +746,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(healing_wave_think),
     SAVE_CFUNCTION(mana_burn_think),
     SAVE_CFUNCTION(cargo_leave_think),
+    SAVE_CFUNCTION(cargo_fetch_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -1112,6 +1143,7 @@ static field_t const level_fields[] = {
     F(level_locals, alliances, F_INT),
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
+    F(level_locals, fires_out, F_INT),
     F(level_locals, next_group_move_id, F_INT),
     F(level_locals, edict_serial, F_INT),
     F(level_locals, group_ids.last, F_INT),
@@ -1747,7 +1779,6 @@ static field_t const sound_fields[] = {
 field_t edict_fields[] = {
     F(edict_s, summon_ability, F_INT),
     F(edict_s, phoenix_fire_next_ms, F_INT),
-    F(edict_s, phoenix_hatch_ms, F_INT),
     F(edict_s, phoenix_owner_spawn_time, F_INT),
     F(edict_s, components, F_IGNORE, 0, FIELD_RUNTIME),
     F(edict_s, unit_state, F_IGNORE, 0, FIELD_RUNTIME),
@@ -1847,8 +1878,6 @@ static bool WriteJassBytes(void *context, void *data, uint32_t size) { return Sa
 static bool ReadJassBytes(void *context, void *data, uint32_t size) { return LoadBytes(context, data, size); }
 static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base);
 static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base);
-static bool WriteString(FILE *f, cstring_t text);
-static bool ReadString(FILE *f, string_t *text);
 static uint32_t ActiveEventCount(void);
 
 static uint32_t SaveHash(uint32_t hash, void const *data, size_t size) {
@@ -2251,28 +2280,6 @@ handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     return JassListHandle(domain, id);
 }
 
-static bool WriteString(FILE *f, cstring_t text) {
-    size_t size = text ? strlen(text) + 1 : 0;
-    uint32_t len;
-
-    if (size > MAX_SAVE_STRING) return false;
-    len = (uint32_t)size;
-    return SaveBytes(f, &len, sizeof(len)) && (!len || SaveBytes(f, text, len));
-}
-
-static bool ReadString(FILE *f, string_t *text) {
-    uint32_t len;
-    string_t value = NULL;
-
-    if (!LoadBytes(f, &len, sizeof(len)) || len > MAX_SAVE_STRING) return false;
-    if (len) {
-        value = malloc(len);
-        if (!value || !LoadBytes(f, value, len) || value[len - 1]) { free(value); return false; }
-    }
-    free(*text); *text = value;
-    return true;
-}
-
 static bool WriteField1(field_t const *field, uint8_t *base) {
     uint32_t count = field->count_ofs != UINT32_MAX ? *(uint32_t *)(base + field->count_ofs) :
         field->array_size ? field->array_size : 1;
@@ -2319,7 +2326,7 @@ static bool WriteField1(field_t const *field, uint8_t *base) {
             }
             *(int32_t *)p = (int32_t)offset;
 #else
-            *(int *)p = (int)((uint8_t const *)move - (uint8_t const *)&umove_reloc);
+            *(int *)p = (int)((intptr_t)(uintptr_t)move - (intptr_t)(uintptr_t)&umove_reloc);
             *(uint32_t *)((uint8_t *)p + 4) = SaveHash(0, move->animation, strlen(move->animation) + 1);
 #endif
             break;
@@ -2426,7 +2433,7 @@ static bool ReadField(FILE *f, field_t const *field, uint8_t *base) {
 #else
             uint32_t hash = *(uint32_t *)((uint8_t *)p + 4);
 #endif
-            umove_t *move = (umove_t *)((uint8_t *)&umove_reloc + index);
+            umove_t *move = (umove_t *)((uintptr_t)&umove_reloc + (uintptr_t)(intptr_t)index);
             if (!index && !hash) { *(umove_t **)p = NULL; break; }
             /* Reject a save written by a different build before dereferencing the move. */
             if (index < -UMOVE_RELOC_RANGE || index > UMOVE_RELOC_RANGE || (uintptr_t)move % _Alignof(umove_t) ||
@@ -3265,6 +3272,7 @@ bool WriteGame(cstring_t filename) {
         }
     }
     if (!WritePools(f)) { fprintf(stderr, "WC3 SaveGame: failed at lifecycle pools\n"); goto done; }
+    if (!G_WriteEffectMedia(f)) { fprintf(stderr, "WC3 SaveGame: failed at effect models\n"); goto done; }
     /* After edicts: the unit and item handles in variables and hashtables call G_LoadJassHandle, which
      * requires restored inuse bits. SV_Map runs main() first, so a pre-edict
      * resolve would see baseline slots and drop script-created units. */
@@ -3463,6 +3471,7 @@ bool ReadGame(cstring_t filename) {
         }
     }
     if (!ReadPools(f)) { fprintf(stderr, "WC3 LoadGame: failed at lifecycle pools\n"); goto failed_entities; }
+    if (!G_ReadEffectMedia(f)) { fprintf(stderr, "WC3 LoadGame: failed at effect models\n"); goto failed_entities; }
     /* Unit and item handles resolve here, after edict inuse is restored.
      * Sound-handle presentation state is part of the VM-owned handle payload;
      * the snapshot version rejects older layouts before reconstruction. */

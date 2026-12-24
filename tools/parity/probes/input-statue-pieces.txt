@@ -1,0 +1,4 @@
+wait 2; move 1000 500
+console s1; wait 0.35; shot s1a; wait 0.35; shot s1b; wait 0.35; shot s1c; wait 0.35; shot s1d; wait 0.35; shot s1e; wait 0.35; shot s1f; wait 0.35; shot s1g; wait 0.35; shot s1h; wait 0.35; shot s1i; wait 0.35; shot s1j; wait 0.35; shot s1k; wait 0.35; shot s1l
+wait 2; console s2; wait 0.4; shot s2a; wait 0.4; shot s2b; wait 0.4; shot s2c; wait 0.4; shot s2d; wait 0.4; shot s2e; wait 0.4; shot s2f; wait 0.4; shot s2g; wait 0.4; shot s2h; wait 0.4; shot s2i; wait 0.4; shot s2j
+wait 1

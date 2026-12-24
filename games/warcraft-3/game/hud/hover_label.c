@@ -50,34 +50,34 @@ static cstring_t hover_owner_text(uint32_t player, selectionRelation_t relation,
     return entry->text;
 }
 
-/* Hover values are presentation for one recipient. Zero means absent on the wire, so present resource values are offset
- * by one. Ordinary Agld mines own the reservoir directly; racial mine overlays expose the live reservoir of their
- * still-bound hidden parent, and "Gold: 0" without one (a Haunted Gold Mine a script creates on open ground). */
-static uint32_t hover_gold(edict_t const *ent) {
-    mineOverlay_t *ovl = G_GetMineOverlay(ent);
-    edict_t const *mine = ent;
-
-    /* A bound parent already proves this is an overlay. Unbound units use their own resources. */
-    if (ovl && ovl->parent) {
-        mine = ovl->parent;
-        if (!mine->inuse || mine->spawn_time != ovl->parent_spawn_time || M_IsDead(mine)) return 0;
-    }
-    if (!(mine->s.flags & EF_RESOURCE_SOURCE)) return mine == ent && G_UnitIsStructure(ent) && S_GoldMineIsOverlay(ent);
-    return mine->resources == UINT_MAX ? UINT_MAX : mine->resources + 1;
+/* A gold mine by its type, or a Haunted or Entangled one, over a mine or on bare ground. */
+static bool hover_is_mine(edict_t const *ent) {
+    mineOverlay_t const *ovl = G_GetMineOverlay(ent);
+    /* The cheap tests first: a covered mine already proves an overlay. */
+    return (ent->s.flags & EF_RESOURCE_SOURCE) || (ovl && ovl->parent) ||
+        (G_UnitIsStructure(ent) && S_GoldMineIsOverlay(ent));
 }
 
-/* Fills the snapshot's name slot and the number the client adds as a "Level" or "Gold:" line. */
+/* Hover values are presentation for one recipient. Zero means absent on the wire, so present resource values are offset
+ * by one. A Gold Mine and a Haunted or Entangled one each show their own gold, "Gold: 0" when they have none. */
+static uint32_t hover_gold(edict_t const *ent) { return ent->resources == UINT_MAX ? UINT_MAX : ent->resources + 1; }
+
+/* Fills the snapshot's name slot and the number the client adds as a "Level" or "Gold:" line, and marks every mine: the
+ * pointer over one is yellow for all players (r_cursor_mode.h). Only a Gold Mine's own type had the mark, so a Haunted
+ * or Entangled one showed its owner's green or red (#3091). */
 void UI_PublishHoverLabel(uint32_t viewer, edict_t const *ent, entityState_t *state) {
     uint32_t const player = ent->s.player;
     bool const hero = G_UnitIsHero(ent) && ent->unit_state, creep = player == PLAYER_NEUTRAL_AGGRESSIVE;
     bool const shop = player == PLAYER_NEUTRAL_PASSIVE && ent->data.UnitUI && ent->data.UnitUI->neutralBuildingMinimapIcon;
     int32_t const level = hero ? MAX(1, (int32_t)ent->unit_state->hero.level) : creep ? G_UnitLevel(ent) : 0;
-    uint32_t const gold = hero || creep ? 0 : hover_gold(ent);
+    bool const mine = hover_is_mine(ent);
+    uint32_t const gold = mine && !hero && !creep ? hover_gold(ent) : 0;
     cstring_t owner = player < PLAYER_NEUTRAL_AGGRESSIVE && player != viewer
         ? G_PlayerOwnName(G_GetPlayerClientByNumber(player)) : NULL;
     cstring_t name = hero ? G_HeroDisplayName(ent) : creep || shop || gold ? G_UnitDisplayName(ent) : NULL;
     char text[MAX_PATHLEN * 2]; /* more than the pool takes; G_NameConfigstring cuts between characters */
 
+    if (mine) state->flags |= EF_RESOURCE_SOURCE;
     state->hover_value = level > 0 ? ENT_HOVER_LABELED_VALUE | (uint32_t)level : gold;
     if (owner) {
         owner = hover_owner_text(player, G_SelectionRelation(viewer, ent), owner);

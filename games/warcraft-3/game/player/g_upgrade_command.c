@@ -6,7 +6,9 @@
  */
 #include "player/upgrade_command.h"
 #include "hud/command_card_refresh.h"
+#include "units/bare_order.h"
 #include "units/building_upgrade.h"
+#include "units/production_order.h"
 
 static void G_RefreshUpgradeCommandViewers(edict_t *clent, uint32_t owner_mask) {
     gameClient_t *client = clent ? clent->client : NULL;
@@ -77,10 +79,14 @@ bool G_CancelSelectedBuildingUpgrades(edict_t *clent) {
         if (!ent || !ent->inuse || M_IsDead(ent) || !G_IsEntitySelected(client, ent)) continue;
         if (ent->class_id != main->class_id || !G_UnitCanSpendResources(client, ent)) continue;
         if (G_BuildingUpgradeActive(ent)) {
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
-            G_PublishEvent(ent, EVENT_UNIT_UPGRADE_CANCEL);
-            G_StopBuildingUpgradeQuiet(ent, true);
+            /* The button's order raises its event too, as a script's does (input-production-orders.txt); ours did not. */
             canceled++;
+            if (G_ProductionOrderRuns(ent, ORDER_ID_CANCEL, PRODUCE_ORDER) && G_BuildingUpgradeActive(ent)) {
+                G_PublishEvent(ent, EVENT_PLAYER_UNIT_UPGRADE_CANCEL);
+                G_PublishEvent(ent, EVENT_UNIT_UPGRADE_CANCEL);
+                G_StopBuildingUpgradeQuiet(ent, true);
+            }
+            G_ProductionOrderEnds(ent, ORDER_ID_CANCEL);
             if (ent->s.player < MAX_CLIENTS) owners |= 1u << ent->s.player;
         }
     }

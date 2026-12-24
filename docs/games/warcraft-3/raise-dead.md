@@ -69,8 +69,9 @@ order given once at 1 s with a Footman corpse at 150 to 300 and the caster's man
 The command card's button (`ForceUIKey`) and autocast raise the same corpses.
 
 **The engine.** The registry rows of Raise Dead (`Arai`, `ACrd`), Carrion Beetles (`AUcb`) and Cannibalize
-(`Acan`, `ACcn`) carry `AB_NO_SCRIPT_ORDER`, as do the Acolyte's Sacrifice (`Alam`) and Spirit of Vengeance (`Avng`),
-which 1.29.2 refuses in every form (`tools/parity/probes/spell-order-targets.j`, #3065). `unit_script_order_refused` (`m_unit.c`) refuses an order that
+(`Acan`, `ACcn`) carry `AB_NO_SCRIPT_ORDER`, as does Spirit of Vengeance (`Avng`), which 1.29.2 refuses in every form
+(`tools/parity/probes/spell-order-targets.j`, #3065). The Acolyte refuses the `sacrifice` its profile names and takes
+`requestsacrifice` ([Undead Sacrifice](sacrifice.md)). `unit_script_order_refused` (`m_unit.c`) refuses an order that
 resolves to such a spell and is its cast order (`S_AbilityOrder`), so its autocast on and off orders stay other
 orders. It runs in `G_IssueImmediateOrderById`, `G_IssueTargetOrderById` and `G_IssuePointOrderById`, which only
 the order natives (and the group natives through them) call; the command card (`S_AbilityCommand`), autocast and the

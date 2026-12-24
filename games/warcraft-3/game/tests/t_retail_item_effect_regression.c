@@ -6,6 +6,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
+#include "t_aura_clock.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -513,10 +514,10 @@ TEST(retail_item_effect, shield_of_honor_provides_authored_command_aura) {
     f.enemy->s.player = 0;
     f.enemy->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
     re_equip(&f, "shhn", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_CommandAuraAttackBonus(f.enemy), 0.1f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_CommandAuraAttackBonus(f.enemy), 0.0f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 64, 0);
     T_ASSERT(G_DropItem(f.hero, 0));
@@ -546,11 +547,11 @@ TEST(retail_item_effect, bladebane_armor_grants_nearby_units_one_armor) {
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
     re_equip(&f, "blba", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_DevotionArmorBonus(f.enemy), 1.0f, 0.001f);
     T_FEQ(G_UnitArmorValue(f.enemy), base_armor + 1.0f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_DevotionArmorBonus(f.enemy), 0.0f, 0.001f);
     T_FEQ(G_UnitArmorValue(f.enemy), base_armor, 0.001f);
     re_done(&f);
@@ -622,7 +623,7 @@ TEST(retail_item_effect, warsong_battle_drums_provide_authored_command_aura) {
     f.enemy->s.player = 0;
     f.enemy->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_PIERCE, .weapon = WPN_MISSILE, .range = 400.0f);
     re_equip(&f, "ward", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_CommandAuraAttackBonus(f.enemy), 0.1f, 0.001f);
     re_done(&f);
 }
@@ -645,11 +646,11 @@ TEST(retail_item_effect, legion_doom_horn_provides_authored_unholy_aura) {
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
     re_equip(&f, "lgdh", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_UnholyMoveBonus(f.enemy), 0.1f, 0.001f);
     T_FEQ(S_UnholyHealthRegen(f.enemy), 0.5f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_UnholyMoveBonus(f.enemy), 0.0f, 0.001f);
     T_FEQ(S_UnholyHealthRegen(f.enemy), 0.0f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 64, 0);
@@ -679,13 +680,13 @@ TEST(retail_item_effect, allerias_flute_boosts_nearby_ranged_units) {
     f.enemy->s.player = 0;
     f.enemy->unit_state->attack1.type = ATK_NORMAL;
     re_equip(&f, "afac", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_TrueshotAttackBonus(f.enemy), 0.0f, 0.001f);
     f.enemy->unit_state->attack1.weapon = WPN_MISSILE;
-    level.time += AURA_UPDATE_MS; /* the next check finds the new weapon */
+    level.time += AURA_CHECK_MS; /* the next check finds the new weapon */
     T_FEQ(S_TrueshotAttackBonus(f.enemy), 0.1f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_TrueshotAttackBonus(f.enemy), 0.0f, 0.001f);
     re_done(&f);
 }
@@ -708,10 +709,10 @@ TEST(retail_item_effect, mindstaff_provides_authored_brilliance_aura) {
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
     re_equip(&f, "mnsf", 0);
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_BrillianceManaRegen(f.enemy), 0.75f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
-    level.time += AURA_UPDATE_MS;
+    auras_end();
     T_FEQ(S_BrillianceManaRegen(f.enemy), 0.0f, 0.001f);
     re_done(&f);
 }
@@ -757,8 +758,7 @@ TEST(retail_item_effect, ancient_janggo_provides_authored_endurance_aura) {
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
     re_equip(&f, "ajen", 0);
-    level.time += 500 + FRAMETIME;
-    level.framenum++;
+    auras_begin();
     T_FEQ(S_EnduranceMoveBonus(f.enemy), 0.1f, 0.001f);
     T_FEQ(S_EnduranceAttackBonus(f.enemy), 0.05f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
@@ -1646,9 +1646,10 @@ TEST(retail_item_effect, lion_horn_provides_data_driven_devotion_aura) {
     ally->spawn_time = level.time;
     T_FEQ(S_DevotionArmorBonus(ally), 0.0f, 0.001f);
     { edict_t *item = re_equip(&f, "lhst", 0); G_GetItem(item)->droppable_set = true; G_GetItem(item)->droppable = true; }
+    auras_begin();
     T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
     T_ASSERT(G_DropItem(f.hero, 0));
-    /* 1.29.2 keeps a removed aura to the second 2 s check without it (#1695, item-aura-linger.j). */
+    /* 1.29.2 keeps a removed aura until 4 s after it last helped (#1695, item-aura-linger.j). */
     T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
     level.time += AURA_UPDATE_MS;
     T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
@@ -1693,6 +1694,10 @@ TEST(retail_item_effect, wneu_chain_dispel_is_bounded_by_authored_target_count) 
     T_ASSERT(unit_addtimedstatus(f.enemy, "B000", 1, 30));
     T_ASSERT(unit_addtimedstatus(second, "B001", 1, 30));
     T_ASSERT(unit_addtimedstatus(third, "B002", 1, 30));
+    /* An enemy loses what does it good. No row tells these buffs' side, so their producer does. */
+    unit_findstatus(f.enemy, FS_SLKKey("B000"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
+    unit_findstatus(second, FS_SLKKey("B001"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
+    unit_findstatus(third, FS_SLKKey("B002"))->buff_flags |= WC3_STATUS_BUFF_POSITIVE;
     item = re_equip(&f, "wneu", 0);
     G_GetItem(item)->droppable_set = true; G_GetItem(item)->droppable = true;
     spell = S_AbilityItem(FS_SLKKey("AIdc"));

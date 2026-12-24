@@ -8,7 +8,9 @@
  */
 #include "g_local.h"
 #include "g_tournament.h"
+#include "core/machine.h"
 #include "player/player_state.h"
+#include "player/selection_focus.h"
 #include "player/shortcuts.h"
 #include "skills/s_skills.h"
 #include "units/corpse_decay.h"
@@ -26,8 +28,8 @@ typedef struct {
 } shortcutClick_t;
 
 static shortcutClick_t hero_shortcut_clicks[MAX_CLIENTS];
-/* Per-view idle-worker cycle state indexed by G_ClientViewBit slot so shared-seat co-op views cycle independently. */
-static shortcutClick_t idle_worker_cycles[sizeof(uint32_t) * CHAR_BIT];
+/* Idle-worker cycle state by machine, so the two of a shared co-op seat cycle independently. */
+static shortcutClick_t idle_worker_cycles[MAX_PEERS];
 
 void G_ResetUnitShortcutClicks(void) {
     memset(hero_shortcut_clicks, 0, sizeof(hero_shortcut_clicks));
@@ -190,7 +192,7 @@ void G_SetReservedHeroButtons(int32_t player, int32_t places) {
 }
 
 /* Selects those of the units the player may select and control; additive toggles a single one. */
-static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
+bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
     gameClient_t *client;
     edict_t *able[WC3_SELECTION_MAX], *next[WC3_SELECTION_MAX];
     uint32_t bit, nable = 0, nnext = 0;
@@ -200,16 +202,14 @@ static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_
                            G_UnitCanBeSelected(client, units[i])) able[nable++] = units[i];
     if (!nable) return false;
 
+    edict_t *const kept = additive && nable == 1 ? G_GetMainSelectedUnit(client) : NULL;
     bit = G_ClientViewBit(client); /* the selection of the machine that pressed it (g_views.c) */
     if (additive) nnext = G_SelectRules(client, able, nable, SELECT_ADD, next);
     else FOR_LOOP(i, nable) next[nnext++] = able[i];
     FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) G_DeselectEntity(client, ent);
     FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
-    if (nnext) {
-        edict_t *ordered[1];
-        if (G_GetOrderedSelectedUnits(client, ordered, 1)) G_FocusSelectedUnit(client, ordered[0]);
-        if (G_IsEntitySelected(client, able[0])) G_QueueSelectionSound(able[0], true);
-    }
+    G_FocusNewSelection(client, kept, able[0]);
+    if (G_IsEntitySelected(client, able[0])) G_QueueSelectionSound(able[0], true);
     G_SyncClientSelection(client);
     return true;
 }
@@ -298,8 +298,7 @@ void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool a
     if (!clent || !(client = clent->client)) return;
     (void)hinted_number;
 
-    uint32_t const view = (uint32_t)__builtin_ctz(G_ClientViewBit(client));
-    shortcutClick_t *cycle = &idle_worker_cycles[view];
+    shortcutClick_t *cycle = &idle_worker_cycles[G_ClientMachine(client)];
     uint32_t const now = G_Time();
     uint32_t const after = cycle->entity && cycle->time <= now &&
         (uint32_t)(now - cycle->time) < WC3_IDLE_WORKER_CYCLE_MS ? cycle->entity : 0;

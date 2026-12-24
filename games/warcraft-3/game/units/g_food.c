@@ -1,6 +1,7 @@
 #include "units/food.h"
 #include "hud/upkeep_notice.h"
 #include "player/shortcuts.h"
+#include "skills/s_immolation.h"
 
 static gameClient_t *G_FoodClient(uint32_t player) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
@@ -152,16 +153,19 @@ void G_SetUnitUseFood(edict_t *unit, bool use) {
         G_SetUnitFoodUsed(unit, unit->data.UnitBalance->foodUsed);
 }
 
+/* A unit that comes, dies, goes or changes its owner also lights its player's fires that a script had put out (#3216). */
 void G_ActivateUnitFood(edict_t *unit) {
     if (!unit || !unit->data.UnitBalance || (unit->svflags & SVF_DEADMONSTER)) return;
     G_SetUnitFoodUsed(unit, unit->data.UnitBalance->foodUsed);
     G_SetUnitFoodMade(unit, unit->data.UnitBalance->foodMade);
+    S_RelightFires(unit->s.player);
 }
 
 void G_ClearUnitFood(edict_t *unit) {
     if (!unit) return;
     G_SetUnitFoodMade(unit, 0);
     G_SetUnitFoodUsed(unit, 0);
+    if (unit->data.UnitBalance) S_RelightFires(unit->s.player); /* a missile's end comes here too */
 }
 
 /* Bounded like every queue walk: Footmen Frenzy left a research linked after itself and this loop held the server
@@ -221,6 +225,8 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player) {
         else
             G_CreepGuardSetEnabled(unit, false);
     }
+    S_RelightFires(old_player);
+    S_RelightFires(player);
     G_PublishChangeOwnerEvents(unit, old_player);
     G_InvalidateCommands(old_client);
     G_InvalidateCommands(new_client);

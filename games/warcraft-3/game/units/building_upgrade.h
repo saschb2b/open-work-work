@@ -3,7 +3,7 @@
 
 #include "g_local.h"
 
-/* Parameters for starting one in-place building upgrade (units/g_building.c). When quiet is true, the caller owns
+/* Parameters for starting one in-place building upgrade (units/building_upgrade.c). When quiet is true, the caller owns
  * error reporting and HUD refresh across a multi-selected subgroup so batch upgrades emit one refresh and stay silent
  * on partial affordability (issue #2757). */
 typedef struct {

@@ -141,7 +141,7 @@ ignored; `EnumDestructablesInRectAll` passes null, which is sufficient for
 UndeadX04's wall-destruction trigger. The nested-context regression is
 `wc3_destructable.enum_filter_getter_tracks_and_restores_nested_destructables`.
 
-`GetUpgradeGoldCost` and retail `GetUpgradeWoodCost` now query the current AI player's next researched level and reuse the authoritative `UpgradeData.slk` base/mod cost helpers; invalid or maxed upgrades return zero. `ShiftTownSpot` owns a persistent `bot_t` construction-search override consumed only by AI building placement, leaving town halls, workers, harvesting, and captain state untouched. See [AI Upgrade Costs And Town Spot](../../docs/games/warcraft-3/ai-upgrade-costs-and-town-spot.md).
+`GetUpgradeGoldCost` and retail `GetUpgradeWoodCost` query the level after the one `GetUpgradeLevel` counts for the current AI player, research under way included, and reuse the authoritative `UpgradeData.slk` base/mod cost helpers; an unknown upgrade returns zero, one with all levels in goes on by the same rule (#3016). `ShiftTownSpot` owns a persistent `bot_t` construction-search override consumed only by AI building placement, leaving town halls, workers, harvesting, and captain state untouched. See [AI Upgrade Costs And Town Spot](../../docs/games/warcraft-3/ai-upgrade-costs-and-town-spot.md).
 
 `GetAllyColorFilterState` / `SetAllyColorFilterState` now own per-local-player minimap presentation state instead of one process-global placeholder. State `0` keeps the local player white while preserving resolved player colours for other ordinary contacts; states `1` and `2` drive self/allied/hostile/neutral relationship colours in the automatic minimap contact renderer. State `2`'s retail world-model recolouring is still separate presentation work. `Get/SetCreepCampFilterState` remains the existing placeholder state until creep-camp marker generation has a real consumer; `EnableMinimapFilterButtons` UI controls are also incomplete. See [Minimap Markers](../../docs/games/warcraft-3/minimap-markers.md).
 
@@ -158,10 +158,10 @@ covers Blizzard.j's `UnitAddIndicatorBJ`, whose wrapper calls the generic `AddIn
 
 Coverage is not conformance. `SetUnitAnimation` now resolves the unit type's Required Animation Names and
 `AddUnitAnimationProperties` mutates the same per-unit tag set before reselecting the logical animation; see
-[Required Animation Names](../../docs/games/warcraft-3/unit-animation-properties.md). `SetUnitAnimationByIndex`, rarity selection, and queued
-animation semantics remain separate gaps. `SetDoodadAnimation` and `SetDoodadAnimationRect` now select matching
-map-scenery edicts by rawcode and area, play authored MDX sequences, honor `nearestOnly`, support numbered random
-variants, and implement the retail `show`/`hide` special names. Doodad `soundon`/`soundoff` remains a separate audio
+[Required Animation Names](../../docs/games/warcraft-3/unit-animation-properties.md). `SetUnitAnimationByIndex`, `QueueUnitAnimation`
+and `SetUnitAnimationWithRarity` follow 1.29.2 too. `SetDoodadAnimation` and `SetDoodadAnimationRect` now select matching
+map-scenery edicts by rawcode and area, play authored MDX sequences, honor `nearestOnly`, draw numbered variants by
+their rarity, and implement the retail `show`/`hide` special names. Doodad `soundon`/`soundoff` remains a separate audio
 presentation gap, so those natives are still partial rather than full conformance; see
 [Scripted Doodad Animation](../../docs/games/warcraft-3/doodad-animation.md). Several callbacks consume state but still violate
 their JASS contract and therefore need a `partial` status in any future generated

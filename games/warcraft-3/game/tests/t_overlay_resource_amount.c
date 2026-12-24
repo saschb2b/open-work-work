@@ -1,9 +1,8 @@
 #ifdef BZ_TESTS
 /*
- * GetResourceAmount of a Haunted Gold Mine (ugol) or an Entangled Gold Mine (egol) (#1679). The gold lives on the
- * Gold Mine hidden under the overlay; 1.29.2's native reads it there (12500 at the start, 11950 after 90 s of
- * mining, econ-harvest.j). Ours read the overlay's own resources, always 0. SetResourceAmount already wrote the
- * mine underneath; AddResourceAmount added to the overlay, where nothing reads it.
+ * GetResourceAmount of a Haunted Gold Mine (ugol) or an Entangled Gold Mine (egol) (#1679, #3338). Each has a count of
+ * its own in 1.29.2, which starts as that of the Gold Mine it covers (mine-own-gold.j): 12500 at the start, 11950
+ * after 90 s of mining (econ-harvest.j). Set and Add changed the Gold Mine hidden under it here.
  */
 #include "t_utils.h"
 
@@ -24,7 +23,7 @@ static char const ora_script[] =
     "  call GroupEnumUnitsOfPlayer(g, Player(%d), null)\n"
     "  set u = FirstOfGroup(g)\n"
     "  call BJassAssert(u != null, \"the overlay\")\n"
-    "  call BJassAssert(GetResourceAmount(u) == 12500, \"reads the mine underneath\")\n"
+    "  call BJassAssert(GetResourceAmount(u) == 12500, \"starts as the mine underneath\")\n"
     "  call SetResourceAmount(u, 11950)\n"
     "  call BJassAssert(GetResourceAmount(u) == 11950, \"reads what Set wrote\")\n"
     "  call AddResourceAmount(u, 50)\n"
@@ -56,15 +55,15 @@ static void ora_probe(uint32_t class_id, cstring_t abilities, uint32_t player) {
 
     snprintf(script, sizeof(script), ora_script, (int)player);
     T_ASSERT(run_test_jass(script));
-    T_EQ(parent->resources, 12000); /* Set and Add reached the mine the workers mine */
+    T_EQ(parent->resources, 12500);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_overlay_resource_amount, a_haunted_mine_reads_the_gold_mine_under_it) {
+TEST(wc3_overlay_resource_amount, a_haunted_mine_reads_its_own_gold) {
     ora_probe(MAKEFOURCC('u','g','o','l'), "Abgm", 2);
 }
 
-TEST(wc3_overlay_resource_amount, an_entangled_mine_reads_the_gold_mine_under_it) {
+TEST(wc3_overlay_resource_amount, an_entangled_mine_reads_its_own_gold) {
     ora_probe(MAKEFOURCC('e','g','o','l'), "Aegm,Aenc", 3);
 }
 

@@ -16,7 +16,7 @@
 /* A finished building of BTI_PLAYER that trains Footmen (the profile's Trains column). */
 static edict_t *bti_barracks(float x, UnitProfile_t const *profile) {
     edict_t *ent = alloc_test_unit(MAKEFOURCC('h','b','a','r'), x, 0);
-    ent->s.player = BTI_PLAYER;
+    ent->s.player = BTI_PLAYER; ent->svflags |= SVF_MONSTER;
     ent->data.UnitProfile = profile;
     ent->health.value = ent->health.max_value = 1000;
     return ent;
@@ -112,7 +112,7 @@ TEST(wc3_bot_train_idle, a_construction_site_indicator_trains_nothing_and_counts
     reset_entities(); setup_test_world(); InitUnitData();
     player = bti_player();
     builder = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
-    builder->s.player = BTI_PLAYER;
+    builder->s.player = BTI_PLAYER; builder->svflags |= SVF_MONSTER;
     preview = G_CreateBuildPreview(builder, MAKEFOURCC('h','b','a','r'), &MAKE(vec2_t, 256, 0));
     T_ASSERT(preview);
     preview->data.UnitProfile = &profile;

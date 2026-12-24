@@ -12,6 +12,16 @@ tokens:
     disabled: "#808080"
     shadow: "rgb(0 0 0 / 90%)"
     denied: "#e6e6ff"
+  bars:
+    own: "#20e020"
+    ally: "#1ce6b9"
+    neutral: "#ffe600"
+    enemy: "#ff0303"
+  bars-safe:
+    own: "#3d9bff"
+    ally: "#ffffff"
+    neutral: "#909090"
+    enemy: "#ff8000"
   launcher:
     page: "#12141a"
     bar: "#0b0d11"
@@ -56,6 +66,15 @@ tokens:
 code:
   games/warcraft-3/game/hud/hud_deny_text.c:
     colors.denied: fallback_color
+  games/warcraft-3/common/health_bar_colors.h:
+    bars.own: BARS_OWN
+    bars.ally: BARS_ALLY
+    bars.neutral: BARS_NEUTRAL
+    bars.enemy: BARS_ENEMY
+    bars-safe.own: BARS_SAFE_OWN
+    bars-safe.ally: BARS_SAFE_ALLY
+    bars-safe.neutral: BARS_SAFE_NEUTRAL
+    bars-safe.enemy: BARS_SAFE_ENEMY
   client/cl_launcher_draw.c:
     launcher.page: SETUP_PAGE
     launcher.bar: SETUP_BAR
@@ -126,6 +145,17 @@ its value stays white, so the player can still read what it is and how it stands
 
 Player colors belong to the players. A mark in a player's color always means that player, so nothing else on the
 battlefield may use one ([team colors](../../games/warcraft-3/team-colors.md)).
+
+Whose unit it is has four colors of its own, for the bars over units when the player asks for them
+([health bar colors](../../games/warcraft-3/health-bar-colors.md)). The second set stays apart for every kind of color
+blindness.
+
+| Side | By side | Blue and orange |
+|---|---|---|
+| Own | `{bars.own}` | `{bars-safe.own}` |
+| Ally | `{bars.ally}` | `{bars-safe.ally}` |
+| Neutral, creeps too | `{bars.neutral}` | `{bars-safe.neutral}` |
+| Enemy | `{bars.enemy}` | `{bars-safe.enemy}` |
 
 ## Launcher, World Editor and website
 

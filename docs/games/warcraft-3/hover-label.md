@@ -82,6 +82,8 @@ distance changes none of it, nor does `SetUnitScale`.
   `ItemData.slk`'s English comment ("potion of healing") in every language.
 - **The pointer's ring** needs neither a label nor a bar: `CL_EntityAllowsWorldHover` also accepts an entity with an
   overlay category, which every unit in sight has. Otherwise your own invulnerable building could not be hovered.
+- **The pointer's colour** goes by the relation too, except over a mine and an item
+  ([measured](cursor-rendering.md#race-targeting-and-held-item-integration)).
 
 - **Width and height of the bars:** the server sends one layout for all things. A row (`FT_FRAME`) of
   `LAYER_WORLD_HOVER` names its width per unit of selection radius in `value`, and the client multiplies

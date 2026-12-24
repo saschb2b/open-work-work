@@ -4,15 +4,16 @@
  * smaller, without life, that ran behind the inventory from the seventh seat on. */
 #include "hud_hold.h"
 #include "hud_unit_art.h"
+#include "core/machine.h"
 #include "../skills/s_cargo_query.h"
 
 /* What the panel last told each view of a hold. Passengers are in no snapshot, so this is what notices that one healed or
- * was hurt. A mine's gold is in the panel's own key (single_panel_key). By selection bit; runtime only. */
+ * was hurt. A mine's gold is in the panel's own key (single_panel_key). By machine; runtime only. */
 typedef struct {
     bool shown;
     uint8_t life[MAX_CARGO];
 } holdSent_t;
-static holdSent_t hold_sent[sizeof(uint32_t) * CHAR_BIT];
+static holdSent_t hold_sent[MAX_PEERS];
 
 /* Up to three seats stand in one row, and five. Any other number has two rows of half as many: an odd seventh or ninth
  * seat has no socket, and who sits there is not shown (measured with holds of 1 to 10 seats). */
@@ -28,11 +29,11 @@ bool HUD_HoldShown(edict_t *holder, gameClient_t *viewer) {
 
 /* The gold on the line under an Entangled Gold Mine's name, which stands there over a single row only. */
 static uint32_t hold_gold(edict_t *holder) {
-    return hold_rows(S_CargoCapacity(holder)) == 1 ? S_GoldMineReservoir(holder)->resources : 0;
+    return hold_rows(S_CargoCapacity(holder)) == 1 ? holder->resources : 0;
 }
 
 bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
-    holdSent_t *sent = hold_sent + __builtin_ctz(G_ClientViewBit(viewer)), now;
+    holdSent_t *sent = hold_sent + G_ClientMachine(viewer), now;
     memset(&now, 0, sizeof(now)); /* memcmp reads the padding too */
     if (HUD_HoldShown(holder, viewer)) {
         cargo_t const *hold = G_GetCargo(holder);
@@ -49,7 +50,7 @@ bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
 typedef struct { uint32_t seats, seat; } holdPlace_t;
 static void hold_set_rect(uiFrame_t *frame, holdPlace_t at, float down, float w, float h) {
     uint32_t const columns = hold_columns(at.seats), rows = hold_rows(at.seats);
-    float const x = 0.4035f + ((float)(at.seat % columns) - (float)(columns - 1) * 0.5f) * 0.0383f;
+    float const x = 0.4034375f + ((float)(at.seat % columns) - (float)(columns - 1) * 0.5f) * 0.038125f;
     float const y = 0.5500f + ((float)(at.seat / columns) - (float)(rows - 1) * 0.5f) * 0.0453f;
     UI_SetFrameRect(frame, x - w * 0.5f, y + down - h * 0.5f, w, h);
 }
@@ -101,7 +102,7 @@ static void hold_write_passenger(edict_t *holder, uint32_t index, uint32_t seat)
         uiFrame_t icon = { .flags = { .type = FT_COMMANDBUTTON }, .color = COLOR32_WHITE, .tooltip = tip };
         holdPlace_t const at = { seats, seat + i };
         if (seat + i >= sockets) return;
-        hold_set_rect(&icon, at, -0.0031f, 0.0304f, 0.0304f); /* drawn 36 pixels wide, 0.925 of the button's frame */
+        hold_set_rect(&icon, at, -0.0031f, 0.02875f, 0.02875f); /* 57.5 pixels at 1600x1200 (input-card-grid.j) */
         if (i) UI_SetDisabledIcon(&icon, art);
         else icon.tex.index = GI_ImageIndex(&gi, art), icon.onclick = command;
         if (!icon.tex.index) {

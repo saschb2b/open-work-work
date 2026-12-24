@@ -18,9 +18,11 @@ Storm Bolt, Fire Bolt and the creeps' bolts deal their damage with the stun alre
 [hit for nothing](#the-hit-for-nothing-before-a-spell) that opens every spell at a unit. War Stomp deals damage
 before stunning and skips the initial zero. What takes the unit out of the fight keeps the caster and its spawn
 time on the status and sends a closing zero at natural expiry alone, after slot cleanup so the callback reads no buff
-and can reapply it: the bolts, War Stomp, Banish, Hex, Sleep, Entangling Roots, Purge and, with two, Cyclone
-(`tools/parity/probes/buff-expiry.j`, twenty-five buffs at once on an empty map). The other buffs end silently. The
-ability lists live in `skills/s_disable_events.c`. Run `wc3_disable_events.*` (#1788) and `wc3_spell_touch.*` (#3103).
+and can reapply it: the bolts, War Stomp, Cluster Rockets, Inferno, Banish, Hex, Sleep, Entangling Roots, Purge and, with
+two, Cyclone (`tools/parity/probes/buff-expiry.j`, twenty-five buffs at once on an empty map). The other buffs end
+silently, and so does a stun after which the unit goes on with an order: that one raises
+[the order's event](held-orders.md#what-a-stun-leaves-of-an-order) instead (`stun-events.j`, #3368). The ability lists
+live in `skills/s_disable_events.c`. Run `wc3_disable_events.*` (#1788) and `wc3_spell_touch.*` (#3103).
 
 Frost Wyrm Frost Breath (`Afrb`) sends its zero **after** each primary hit. In
 `tools/parity/probes/frost-breath-events.j` the first hit reads `Bfro` level 0 and
@@ -258,14 +260,17 @@ What `PauseUnit` and `ShowUnit(false)` keep from a unit (#3114). Measured in 1.2
 - **The area pulses.** A hit leaves a buff on the unit until the next pulse, and a unit that carries it is not hit. A pause
   keeps the buff, so one hit is all. Blizzard, Flame Strike, Rain of Fire, Volcano and Earthquake name that buff in their
   rows. Immolation, Lightning Shield and Bladestorm use the carrier's own code, which here means that the unit burns or
-  spins itself. Their victims carry it with a small first letter instead (`bEim`, `S_PulseMark`), and
+  spins itself. Their victims carry it with a small first letter instead (`bEim`, `S_PulseDamage`), and
   `GetUnitAbilityLevel` answers 1 for the real code.
 - **One source of a kind.** The mark keeps a second source of its kind away from a free unit too, until the first
-  source's next pulse (#3202, `pulse-stack.j`): every Immolation (the toggle, the permanent one, a Cloak of Flames) is
-  one kind, Lightning Shield and Bladestorm one each (`pulseKind_t`, `S_PulseSpares`). The source that left the mark
-  hits again at its next pulse. Here two Demon Hunters burned a unit twice. Still different: the stronger Immolation
-  takes over in 1.29.2 (rank 1, then rank 3: all by the rank 3); here the first keeps the unit. Rain of Fire and Death
-  and Decay twice also hit as one there, here twice.
+  source's next pulse (#3202, `s_pulse_marks.c`, `pulse-stack.j`, `pulse-ranks.j`). Every Immolation (the toggle, the
+  permanent one, a Cloak of Flames) is one kind, Lightning Shield and Bladestorm one each (`pulseKind_t`,
+  `S_PulseDamage`). Two Blizzards, Flame Strikes, Rains of Fire, Earthquakes, Starfalls or Volcanoes hit as one as well
+  (`S_WaveLands`). A second source of the same or a lower rank deals nothing while the first goes on. One of a higher
+  rank takes the unit over: the pulse that finds the mark hurts nobody, and all further ones are its. So a rank 3
+  Blizzard 0.7 s after a rank 1 hit first at 2.31 s, not at 1.31 s. Ours let every source hit.
+- **The check grid.** A Fountain and a Healing Ward heal a paused unit twice as fast within 2 s of the pause (#3236): the
+  time of the instances it holds stands still too, while new ones come ([check grid](regeneration-auras.md#check-grid)).
 - **The carrier.** A paused unit's Lightning Shield strikes nobody and lasts longer by the pause.
 - **Impale.** A paused unit hangs in the air. Its damage falls when the rest of the air time is over.
 - **Hidden units** are left out where an area is searched: `S_SpellInArea`, `S_SpellAllowsAreaTarget`,
@@ -274,6 +279,29 @@ What `PauseUnit` and `ShowUnit(false)` keep from a unit (#3114). Measured in 1.2
 
 The pause of a stun, a transport, a mine or training is another flag and holds nothing. Tests: `wc3_paused_buffs.*`,
 `wc3_impale_landing.a_paused_unit_lands_after_the_pause`.
+
+## The buffs a script takes
+
+`UnitCountBuffsEx`, `UnitHasBuffsEx` and `UnitRemoveBuffsEx` ask seven questions of each buff (`buffFilter_t`,
+`units/buff_filter.c`). 1.29.2 answered them for a timed life, Inner Fire, Slow and the four fires of Immolation
+(`life-filters.j`, `fire-filters.j`, #3216):
+
+- **Side.** Positive and Negative each ask for theirs. A count that asks for neither takes both, a removal nothing.
+- **Kind.** The buff must be of every kind asked for, so Magic and Physical together find nothing. Neither asks nothing.
+- **Timed life.** `BTLF` is a positive buff of neither kind, and it answers only when this is set.
+- **Aura.** The virtual aura buffs count and leave when it is set with no kind and without Auto Dispel.
+- **Auto Dispel** leaves out timed lives, auras and the fires.
+
+A unit's own fire (`Bpig`, `BNpi`, `BEim`, `BIcf`) is positive and of neither kind.
+[It comes back](ability-and-item-effects.md#the-fires-of-immolation) at certain events. `UnitRemoveBuffs(u, pos, neg)` asks
+for no kind, with Timed life and Aura set. Taking a timed life away, by a filter or by `UnitRemoveAbility(u, 'BTLF')`,
+kills the unit inside the call (`life-removal.j`, `life-removal-end.j`). Ours counted nothing but timed lives with that
+option and took nothing without a kind. Tests: `wc3_fire_relight.*`, `wc3_expiry_lifetime.*`.
+
+**Heal and Healing Spray** leave a positive buff of neither kind, out of Auto Dispel's reach (`s_heal_buff.c`, #3180,
+`heal-once.j`, `heal-buffs.j`, `spray-buff.j`). Their rows give it no time. Heal's `Bhea` stays 2.0 s after a heal, the
+creeps' Heal (`Anhe`) leaves none. The spray's `BNhs` stays from the first wave to the last, 0.8 s to 2.8 s after the
+order for three waves. A unit that leaves the area loses it 0.4 s after the next wave. Tests: `wc3_heal_buff.*`.
 
 ## Dispel and transfer policy
 
@@ -289,8 +317,7 @@ short table for caster buffs. Abolish Magic and its autocast and AI sense read
 it; the rule, the table and what has no side are in
 [Buff sides](dispel-magic.md#buff-sides). The side is computed when it is
 read, so nothing is saved and producers need not set it. Spell Steal still
-needs an explicit side plus `WC3_STATUS_BUFF_TRANSFERABLE`, and
-`UnitRemoveBuffs[Ex]` still reads only explicit flags.
+needs an explicit side plus `WC3_STATUS_BUFF_TRANSFERABLE`.
 
 Spell Steal transfers only statuses explicitly marked positive or negative
 and transferable, with direction checked against the source unit's relation

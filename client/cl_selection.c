@@ -62,11 +62,14 @@ void CL_ApplySelectionCandidates(uint32_t const *ids, uint32_t n) {
 
 /* A drag box sends its hits ending in "box", so the game applies the box rule (structures alone narrow to one type),
  * which a recall through the same command must not. Shift adds "queue": the game decides what joins the current
- * selection (a box of foreign units replaces it), so the local cache waits for svc_set_selection. Each word takes one
- * of the parser's tokens. */
-void CL_SelectBox(uint32_t const *ids, uint32_t n, bool add) {
-    n = MIN(n, CL_SELECTION_CANDIDATE_LIMIT - (add ? 2 : 1));
-    CL_SendSelectCandidates(ids, n, add ? " box queue" : " box");
+ * selection (a box of foreign units replaces it), so the local cache waits for svc_set_selection. Ctrl adds "all": the
+ * game leaves out nobody it would for an option of the player's. Each word takes one of the parser's tokens. */
+void CL_SelectBox(uint32_t const *ids, uint32_t n, uint32_t mods) {
+    bool const add = mods & KEY_MOD_SHIFT, all = mods & KEY_MOD_CTRL;
+    char tail[16];
+    snprintf(tail, sizeof(tail), " box%s%s", add ? " queue" : "", all ? " all" : "");
+    n = MIN(n, CL_SELECTION_CANDIDATE_LIMIT - (1u + add + all));
+    CL_SendSelectCandidates(ids, n, tail);
     if (!add) CL_PredictSelection(ids, n);
 }
 

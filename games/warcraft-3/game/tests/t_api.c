@@ -19,7 +19,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
-#include "../skills/s_skills.h"
+#include "../player/selection_prefs.h"
 #include "common/ui_constants.h"
 #include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
@@ -3157,7 +3157,7 @@ TEST(wc3_time, set_day_night_models_publishes_registered_dnc_models) {
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetDayNightModels(\"Environment\\DNC\\Terrain.mdl\", \"Environment\\DNC\\Unit.mdl\")\n"
+        "  call SetDayNightModels(\"Environment\\\\DNC\\\\Terrain.mdl\", \"Environment\\\\DNC\\\\Unit.mdl\")\n"
         "endfunction\n"));
 
     T_EQ(dnc_model_index_calls, 2);
@@ -3389,7 +3389,7 @@ TEST(wc3_api, set_sky_model_publishes_registered_model) {
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetSkyModel(\"Environment\\Sky\\Sky.mdx\")\n"
+        "  call SetSkyModel(\"Environment\\\\Sky\\\\Sky.mdx\")\n"
         "endfunction\n"));
 
     T_EQ(sky_model_index_calls, 1);
@@ -3516,15 +3516,17 @@ TEST(wc3_api, direct_local_player_text_call_reaches_each_player_once) {
     T_NULL(currentplayer);
 }
 
+/* The literal's escape breaks the line. A backslash and an n that a script joins stay two characters, as in 1.29.2
+ * (tools/parity/probes/input-escape-texts.j, #3364): the message layer turned those into a line break too. */
 TEST(wc3_api, display_text_converts_escaped_newline) {
     gameClient_t *gc = &game.clients[0];
 
     level.time = 100;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\")\n"
+        "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\" + \"\\\\\" + \"n\")\n"
         "endfunction\n"));
-    T_STREQ(gc->message.lines[0].text, "First.\nSecond.");
+    T_STREQ(gc->message.lines[0].text, "First.\nSecond.\\n");
 }
 
 TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
@@ -3592,8 +3594,8 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
     T_FEQ(moved->s.origin.y, 240.0f, 0.001f);
 }
 
-/* SetUnitX/Y defer collision settling until the simulation step. Saving
- * before that step must preserve the pending relocation. */
+/* A unit that walks on an order leaves the closed ground SetUnitX/Y put it on at the next simulation step (#3126; one
+ * without an order stays, wc3_blocked_ground.*). Saving before that step must preserve the pending relocation. */
 TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     cstring_t filename = Test_TempPath("wc3-pending-reposition.sav");
     edict_t *moved;
@@ -3602,6 +3604,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local unit mover = CreateUnit(Player(0), 'hpea', 64.0, 64.0, 0.0)\n"
+        "  call IssuePointOrder(mover, \"move\", 64.0, 400.0)\n"
         "  call SetUnitX(mover, 256.0)\n"
         "  call SetUnitY(mover, 256.0)\n"
         "endfunction\n"));
@@ -3618,6 +3621,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
     G_RunEntities();
     T_ASSERT(!moved->reposition_pending);
     T_ASSERT(Vector2_distance(&moved->s.origin2, &MAKE(vec2_t, 256.0f, 256.0f)) > 1.0f);
+    T_EQ(G_GetCurrentOrderId(moved), 0u);
     remove(filename);
 }
 
@@ -6021,18 +6025,20 @@ TEST(wc3_api, customize_entity_preserves_named_attachment_payload) {
     T_EQ(state.hover_value, 12);
 }
 
-TEST(wc3_api, customize_entity_publishes_overlay_parent_gold) {
+/* A Haunted or Entangled Gold Mine tells its own gold, not that of the mine it hides (#3214). */
+TEST(wc3_api, customize_entity_publishes_overlay_gold) {
     entityState_t state = { .number = 7, .model = 11 };
     edict_t parent = {
         .inuse = true,
         .spawn_time = 91,
         .s = { .flags = EF_RESOURCE_SOURCE },
-        .resources = 4500,
+        .resources = 5000,
     };
     mineOverlay_t overlay_state = { .parent = &parent, .parent_spawn_time = 91 };
     edict_t overlay = {
         .svflags = SVF_MONSTER,
         .s = { .player = 3 },
+        .resources = 4500,
     };
     G_AttachComponent(&overlay, &overlay_state.component, COMPONENT_MINE_OVERLAY);
     parent.health.value = 100.0f;
@@ -6561,13 +6567,13 @@ TEST(wc3_api, selection_limit_defaults_to_24_and_accepts_only_classic_12) {
     selection_limit_original_cvar = old_cvar;
     gi.CvarString = selection_limit_test_cvar;
     selection_limit_test_value = "24";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     selection_limit_test_value = "garbage";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "0";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     gi.CvarString = old_cvar;
 }
 
@@ -6622,10 +6628,10 @@ TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     T_ASSERT(dup2(fileno(capture), STDERR_FILENO) >= 0);
     /* An unsupported value still resolves to the Reforged default, but the
      * substitution is reported once instead of silently every frame. */
-    T_EQ(G_SelectionLimit(), 24);
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     fflush(stderr);
     T_ASSERT(dup2(saved_stderr, STDERR_FILENO) >= 0);
     close(saved_stderr);
@@ -9544,7 +9550,7 @@ TEST(wc3_api, campaign_stub_natives_accept_calls_without_crash) {
         "function main takes nothing returns nothing\n"
         "  call SetCampaignMenuRaceEx(1)\n"
         "  call DoNotSaveReplay()\n"
-        "  call SetAltMinimapIcon(\"UI\\MiniMap\\Human.blp\")\n"
+        "  call SetAltMinimapIcon(\"UI\\\\MiniMap\\\\Human.blp\")\n"
         "endfunction\n"));
 }
 

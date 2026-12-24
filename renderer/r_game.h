@@ -34,6 +34,8 @@ void R_SetupTextureMatrix(void);
 
 /* A team colour index's RGB in the player's chosen palette; each game owns its palettes and the cvar choosing one. */
 color32_t R_TeamColor(uint32_t team);
+/* The colour `viewer` picked for the bar over a unit by whose it is; false for the life's own (refExport_t). */
+bool R_HealthBarColor(entityState_t const *unit, uint32_t viewer, color32_t *color);
 bool R_DrawMinimapPing(drawMinimapPing_t const *ping);
 /* Draw the game's minimap into the given UI-space rect. Each game owns its content. */
 void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain);
@@ -54,6 +56,8 @@ void R_SetupEnvironmentLighting(void);
 /* Advance the frame of each RF_FRAME_CLOCK scene entity from its two server samples to the frame it shows at
  * viewdef->lerpfrac; the game's renderer knows the model's sequences. */
 void R_AdvanceFrameClocks(viewDef_t *viewdef);
+/* Set RF_HIDDEN on scene entities named to a point of their parent's model that the model does not have. */
+void R_HideUnplacedArt(viewDef_t *viewdef);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
 /* Update tr.shader_default lighting for a ground splat (e.g. building ubersplat) at origin/radius. */
 void R_SetSplatLighting(vec3_t const *origin, float radius);

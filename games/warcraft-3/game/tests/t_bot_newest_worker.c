@@ -32,7 +32,8 @@ static void bnw_begin(bool newest_far) {
     hall->s.player = BNW_PLAYER; hall->svflags |= SVF_MONSTER; hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
-    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->data.UnitAbilities = &deposit; mine->resources = 10000;
+    mine->s.player = PLAYER_NEUTRAL_PASSIVE; mine->svflags |= SVF_MONSTER;
+    mine->data.UnitAbilities = &deposit; mine->resources = 10000;
     tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), -704, 448);
     SP_monster_tree(tree);
     G_AddDestructable(tree);

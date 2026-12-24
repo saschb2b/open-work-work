@@ -168,15 +168,14 @@ void UI_LoadHudLeaderboards(void) {
     }
 }
 
-void UI_WriteLeaderboard(edict_t *ent) {
+static void WriteLeaderboard(edict_t *ent) {
     leaderboard_t *board;
     frameDef_t *root, *backdrop, *title, *container;
     leaderboardLayout_t layout;
     float top_y, mb_bottom, row;
-    uint32_t player, parent;
+    uint32_t const player = ent->client->ps.number;
+    uint32_t parent;
 
-    if (!ent || !ent->client) return;
-    player = ent->client->ps.number;
     board = G_PlayerLeaderboard(player);
     root = hud.leaderboard.Leaderboard;
     backdrop = hud.leaderboard.LeaderboardBackdrop;
@@ -284,4 +283,10 @@ void UI_WriteLeaderboard(edict_t *ent) {
     }
     UI_WriteEnd(ent);
     UI_SetCurrentClient(NULL);
+}
+
+/* For each machine of the player's by itself, as the multiboard above it (UI_WriteMultiboard). */
+void UI_WriteLeaderboard(edict_t *ent) {
+    if (!ent || !ent->client) return;
+    FOR_CLIENT_VIEWS(ent->client) WriteLeaderboard(ent);
 }

@@ -44,14 +44,18 @@ python3 tools/oww.py parity build/parity/item-aims/item-aims-custom.j --ensure -
 
 `tools/parity/probes/item-aims.j` gives each of the 103 usable stock items that are not power-ups to five hurt Paladins
 and uses it by script without a target, at a point, on an own Footman, on an enemy Footman and on the Paladin. The row
-holds each call's answer and the events it gave. Our engine runs those events after the call, so only the answers and
-the issued orders compare.
+holds each call's answer and the events it gave. Ours gives the same row for 85 items. Of the other 18, eight are Tiny
+buildings the ground refuses here, seven lack the nameless order (851974) of a unit the item moves, copies or takes over,
+and three are used a turn earlier or later.
 
 Two things the table shows about 1.29.2 beside the aims:
 
 - `UnitUseItem` on an item that needs a target answers true, spends nothing and gives an issued-order event without a
-  target, although [the unit takes no order](script-item-use.md#what-1292-returns).
+  target. The Hero [stops for it](script-item-use.md#what-1292-returns).
 - The use event comes inside the call when the cast needs no walk and no turn.
+
+It also showed the items whose use did nothing here, or was taken where 1.29.2 refuses it:
+[stock items with a spell of their own](stock-item-spells.md).
 
 A player's click is stage s2 of `tools/parity/probes/input-number-pad.j`: the area cursor and "Select Target", order
 852008 at the clicked point, then the use. Escape spends nothing.

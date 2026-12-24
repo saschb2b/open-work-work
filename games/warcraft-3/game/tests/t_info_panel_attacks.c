@@ -373,9 +373,9 @@ static void panel_next_frame(void) {
     gi.Write = old_write, gi.unicast = old_unicast;
 }
 
-/* #3306: a Haunted or Entangled Gold Mine shows the gold of the mine under it, an enemy's too, and the number follows the
- * mine while it is selected (tools/parity/probes/input-mine-gold.j). Ours showed the overlay's own gold, which it has
- * none of, and wrote a plain Gold Mine's once. */
+/* #3306: a Haunted or Entangled Gold Mine shows its gold, an enemy's too, and the number follows the mine while it is
+ * selected (tools/parity/probes/input-mine-gold.j). Ours showed none on such a mine and wrote a plain Gold Mine's once.
+ * The gold is its own, not that of the mine it hides (#3214). */
 TEST(wc3_info_panel_attacks, a_mines_gold_counts_down_and_shows_on_what_stands_over_it) {
     static UnitAbilities_t const gold_mine = { .abilList = "Agld" };
     panelFixture_t fix;
@@ -390,13 +390,13 @@ TEST(wc3_info_panel_attacks, a_mines_gold_counts_down_and_shows_on_what_stands_o
     ovl = G_AddMineOverlay(shown[1]);
     ovl->parent = shown[0], ovl->parent_spawn_time = shown[0]->spawn_time;
     FOR_LOOP(i, 2) {
-        shown[0]->resources = 5000;
+        shown[i]->resources = 5000;
         G_SelectEntity(&game.clients[0], shown[i]);
         panel_next_frame();
         T_ASSERT(panel_was_written("5000"));
         panel_next_frame();
         T_EQ(panel_written_count, 0u);
-        shown[0]->resources = 4990;
+        shown[i]->resources = 4990;
         panel_next_frame();
         T_ASSERT(panel_was_written("4990"));
         panel_next_frame();

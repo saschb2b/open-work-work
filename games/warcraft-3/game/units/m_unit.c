@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_channel_end.h"
 #include "script/construction_events.h"
 #include "script/unit_state_death.h"
@@ -21,7 +22,6 @@
 #include "units/stock.h"
 #include "units/unit_form.h"
 #include "units/upgrade_effect.h"
-#include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -83,7 +83,6 @@ bool unit_affectingcombat(edict_t *self) {
 static void unit_prepare_stand(edict_t *self) {
     /* Losing an attack target used to orphan a tower's hidden trainee. */
     if (!G_StructureHasTrainingQueue(self)) self->build = NULL;
-    self->s.renderfx &= ~RF_NO_UBERSPLAT;
     self->s.ability = 255;
     G_FreeMovement(self);
 }
@@ -412,9 +411,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     mineOverlay_t *ovl = G_GetMineOverlay(self);
     gameClient_t *owner;
     uint32_t selected_mask;
-    bool summon_explodes, script_explodes, phoenix_to_egg;
+    bool summon_explodes, script_explodes;
 
-    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
+    if (!self || (self->svflags & SVF_DEADMONSTER) || S_PhoenixTurns(self)) return;
     S_LocustSwarmCancelForCaster(self);
     S_LavaSpawnRelease(self);
     G_DeathAtSite(self);
@@ -426,8 +425,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
     selected_mask = self->selected;
     summon_explodes = (self->aiflags & AI_SUMMON_EXPLODES_ON_DEATH) != 0;
     script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) && G_UnitBlowsUp(self);
-    phoenix_to_egg = !(self->aiflags & AI_SCRIPT_EXPLODED) && self->class_id == MAKEFOURCC('h','p','h','x') &&
-                     G_UnitAbilityLevel(self, MAKEFOURCC('A','p','h','x')) != 0;
     S_AvatarExpire(self);
     /* A dead polymorphed unit must not later restore as a living unit when its
      * timed buff expires.  Keep the death presentation chosen at the time of
@@ -472,8 +469,8 @@ void unit_die(edict_t *self, edict_t *attacker) {
     self->s.renderfx |= RF_NO_SHADOW; /* 1.29.2 takes the shadow with the killing blow; a revival gives it back (#2764) */
     self->aiflags &= ~AI_HOLD_FRAME;
     /* Models without a Death clip hide on death while keeping authored corpse lifetime (1.29.2, #2803/#2798). */
-    bool const no_death_clip = !summon_explodes && !script_explodes && !phoenix_to_egg && G_UnitLacksDeathClip(self);
-    unit_setmove(self, (summon_explodes || script_explodes || phoenix_to_egg) ? &unit_move_decay_remove : &unit_move_death);
+    bool const no_death_clip = !summon_explodes && !script_explodes && G_UnitLacksDeathClip(self);
+    unit_setmove(self, (summon_explodes || script_explodes) ? &unit_move_decay_remove : &unit_move_death);
     /* Warsmash advances the render Death animation after KillUnit even when
      * the simulation unit is paused by a cinematic. Keep the explicit frame
      * override active until the death move reaches its decay transition. */
@@ -569,7 +566,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
 void unit_birth(edict_t *self) {
     unit_setmove(self, &unit_move_birth);
     self->wait = self->data.UnitBalance->buildTime;
-    self->s.renderfx |= RF_NO_UBERSPLAT;
 }
 
 static bool unit_order_name_valid(cstring_t order) {
@@ -817,7 +813,6 @@ uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     if (S_LocustAttacking(self)) return G_OrderId("attackonce");
     /* A shop pawn or point drop uses the inventory move without publishing an issued order (#2248, #2020). */
     if (G_DropItemOrderActive(self)) return G_OrderId("dropitem");
-    if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     /* A rally order (setrally, or Smart on a rally-capable producer) changes metadata and reads idle in 1.29.2 (#1976, #2875). */
     if ((id == G_OrderId("setrally") || id == G_OrderId("smart")) && G_UnitHasRally(self)) return 0;
     /* A Wisp's boarding move ends in the hold, but Harvest remains current for JASS while it mines (#2195). */
@@ -1112,18 +1107,15 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (G_ScriptGroupTargetActive()) return false;
         /* Friendly transports, including Orc Burrows, consume Smart as a
          * boarding order when this unit satisfies their cargo restrictions. */
-        if (S_CargoOrderBoard(self, target)) {
-            return true;
-        }
-        if (S_RepairSmart(self, target)) {
-            return true;
-        }
+        if (S_CargoOrderSmart(self, target)) return true;
+        if (S_RepairSmart(self, target)) return true;
         if ((target->svflags & SVF_MONSTER) && S_SpellIsFriend(self, target)) {
             order_follow(self, target);
             return self->orders->follow_target == target;
         }
         return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     }
+    if (!strcmp(order, "board")) return S_CargoOrderBoardByName(self, target);
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
     if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
@@ -1531,25 +1523,20 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     gameClient_t *client;
     float health_ratio, temporary_armor, temporary_health, temporary_mana;
     float temporary_attack1, temporary_attack2;
+    formChange_t form;
     heroMorph_t carry;
     bool hero;
     uint32_t old_flags;
     bool source_building, target_building;
-    /* SP_SpawnUnit initializes guards for new entities; a morph is not a spawn.
-     * Snapshot just the guard-owned fields, not the entire movement state. */
-    vec2_t creep_guard_origin;
-    uint32_t creep_guard_last_hit_ms, creep_guard_outside_ms;
-    uint32_t creep_guard_return_retries, creep_guard_retry_at_ms;
-    bool creep_guard_enabled;
-    creepGuardPhase_t creep_guard_phase;
 
     if (!unit || !type || !G_UnitUI(type)->modelFile) return false;
-    hero = G_HeroMorphSave(unit, &carry);
     source_building = G_UnitIsBuilding(unit->class_id);
     target_building = G_UnitIsBuilding(type);
     /* Keep pathing/lifecycle ownership coherent: morphs may stay within the
      * mobile-unit family or within the building family, but never cross it. */
     if (source_building != target_building) return false;
+    G_FormLeave(unit, &form); /* first: an ability that goes takes its bonuses along */
+    hero = G_HeroMorphSave(unit, &carry);
     health_ratio = unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f;
     edictStat_t const mana = unit->mana;
     float const training = hero ? 0.0f : G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_MAX_MANA);
@@ -1559,13 +1546,6 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     temporary_attack1 = unit->unit_state->attack1.temporaryDamageBonus;
     temporary_attack2 = unit->unit_state->attack2.temporaryDamageBonus;
     old_flags = unit->s.flags;
-    creep_guard_origin = unit->orders->creep_guard_origin;
-    creep_guard_last_hit_ms = unit->orders->creep_guard_last_hit_ms;
-    creep_guard_outside_ms = unit->orders->creep_guard_outside_ms;
-    creep_guard_return_retries = unit->orders->creep_guard_return_retries;
-    creep_guard_retry_at_ms = unit->orders->creep_guard_retry_at_ms;
-    creep_guard_enabled = unit->orders->creep_guard_enabled;
-    creep_guard_phase = unit->orders->creep_guard_phase;
     /* Fix (#1891): SP_SpawnUnit adds the target type's rhpr research; the source type's stayed, so a Headhunter
      * turned Berserker regenerated 0.25 + 2 x 0.8 a second (retail 1.05). Items and uhpr keep theirs. */
     unit->unit_state->health_regen_bonus -= G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_HEALTH_REGEN);
@@ -1596,15 +1576,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     G_SpawnUnitForm(unit, previous_type);
     /* Spawn rebinding initializes the new type's base Hero state; a Hero form keeps the Hero's own (units/hero_morph.c). */
     if (hero) G_HeroMorphTake(unit, &carry);
-    /* A transformation retains the same handle, owner, and guard post. Do not
-     * silently recapture its current position or re-enable a disabled guard. */
-    unit->orders->creep_guard_origin = creep_guard_origin;
-    unit->orders->creep_guard_last_hit_ms = creep_guard_last_hit_ms;
-    unit->orders->creep_guard_outside_ms = creep_guard_outside_ms;
-    unit->orders->creep_guard_return_retries = creep_guard_return_retries;
-    unit->orders->creep_guard_retry_at_ms = creep_guard_retry_at_ms;
-    unit->orders->creep_guard_enabled = creep_guard_enabled;
-    unit->orders->creep_guard_phase = creep_guard_phase;
+    G_FormTake(unit, &form);
     G_ApplyTemporaryMaxHealthBonus(unit, temporary_health);
     G_ApplyTemporaryMaxManaBonus(unit, temporary_mana);
     G_SetHealth(unit, MIN(unit->health.max_value, MAX(0.0f, unit->health.max_value * health_ratio)));
@@ -1836,11 +1808,11 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
      * #1677). */
     if (id == ORDER_ID_CANCEL) return G_IssueCancelOrder(self);
     if (S_IssueUnitSpellOrderById(self, id, NULL, NULL)) return true;
-    accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
-        G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
-        G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
-        G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
-    if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
+    if (G_ProducerCanTrain(self, id)) accepted = SP_TrainUnit(self, id);
+    else if (G_ProducerCanUpgrade(self, id)) accepted = G_StartBuildingUpgrade(self, id);
+    else if (G_ProducerCanResearch(self, id)) accepted = G_QueueResearch(self, id);
+    else if ((accepted = G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id)))
+        G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL); /* the others raise theirs before they pay */
     return accepted || G_TakeBareOrder(self, id);
 }
 
@@ -1893,9 +1865,7 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
     vec2_t at = unit_inside_world(*location);
     G_PlaceCreatedStructure(unitid, &at);
     edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
-    if (!unit) {
-        return NULL;
-    }
+    if (!unit) return NULL;
     /* A Hero created by map JASS on a fresh mission starts ready to play.
      * Transition-carried Heroes use RestoreUnit, which applies their cached
      * health and mana after spawning and therefore keeps the carried values. */
@@ -1918,7 +1888,8 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
         fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
                 "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
                 (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
-    unit->s.angle = unit->facing = facing * M_PI / 180;
+    unit->s.angle = facing * M_PI / 180;
+    if (!S_AncientIsRooted(unit)) unit->facing = unit->s.angle; // a rooted Ancient turns to its RootAngle from there
     return unit;
 }
 
@@ -2282,41 +2253,6 @@ bool unit_status_can_steal(heroabilitystatus_t const *status) {
         (status->buff_flags & WC3_STATUS_BUFF_TRANSFERABLE);
 }
 
-/* JASS UnitRemoveBuffs[Ex]: operate only on explicitly classified status
- * records.  The special categories (timed life, aura ownership and automatic
- * dispel) do not yet have independent metadata: they must not be inferred from
- * an ordinary timed status or a TargetArt attachment.  Likewise, an unknown
- * polarity or resistance cannot safely satisfy a requested filter. */
-void unit_removebuffs(edict_t *ent, bool remove_positive, bool remove_negative,
-                      bool magic, bool physical, bool timed_life, bool aura, bool auto_dispel) {
-    bool changed = false;
-    uint32_t polarities = (remove_positive ? WC3_STATUS_BUFF_POSITIVE : 0) |
-                          (remove_negative ? WC3_STATUS_BUFF_NEGATIVE : 0);
-    uint32_t kinds = (magic ? WC3_STATUS_BUFF_MAGICAL : 0) |
-                     (physical ? WC3_STATUS_BUFF_PHYSICAL : 0);
-    /* The extra categories are not represented as independent status metadata.
-     * Leave them untouched rather than classifying lifetime by a generic timer
-     * or aura ownership by a target visual. TODO: category-aware metadata. */
-    (void)timed_life; (void)aura; (void)auto_dispel;
-    if (!ent || !polarities || !kinds) return;
-    FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t *status = ent->unit_state->statuses + i;
-        uint32_t polarity, kind;
-        if (!unit_status_can_dispel(status)) continue;
-        polarity = status->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE);
-        kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
-        /* Ambiguous mixed classifications are not a safe removal target. */
-        if (!polarity || !kind || (polarity & (polarity - 1)) || (kind & (kind - 1))) continue;
-        if (!(polarity & polarities) || !(kind & kinds)) continue;
-        unit_removestatus_deferred(ent, status, STATUS_REMOVE_SCRIPT);
-        changed = true;
-    }
-    if (changed) {
-        unit_refreshstatusflags(ent);
-        G_InvalidateUnitInfoPanel(ent);
-    }
-}
-
 /* A_STATUS_REMOVE owners can perform nested cleanup. Keep the original slot
  * readable for callbacks, but never enter removal for the same slot twice. */
 typedef struct status_removal_guard_s {
@@ -2592,7 +2528,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             if (status_replaced) S_HumanStatusApplied(ent, status);
             if (G_BuffHasLastingEffect(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-                G_SpawnStatusEffectTarget(status->code, ent, "origin");
+                G_SpawnStatusEffectTarget(status->code, ent, NULL);
             unit_refreshstatusflags(ent);
             unit_timed_status_log("refresh", ent, status);
             G_InvalidateUnitInfoPanel(ent);
@@ -2628,7 +2564,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
      * buff with only a loop sound carries an effect for it too (issue #756). */
     if (G_BuffHasLastingEffect(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-        G_SpawnStatusEffectTarget(slot->code, ent, "origin");
+        G_SpawnStatusEffectTarget(slot->code, ent, NULL);
     unit_refreshstatusflags(ent);
     unit_timed_status_log("add", ent, slot);
     G_InvalidateUnitInfoPanel(ent);

@@ -23,14 +23,14 @@ TEST(wc3_minimap_camps, a_remembered_camp_disc_survives_a_load_for_the_players_w
     mmc_frame();
     scout->s.origin.x = scout->s.origin.y = -900.0f;
     mmc_frame();
-    T_NULL(mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
-    T_NOT_NULL(mmc_contact_at(1, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NULL(mmc_contact_at(0, 600.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NOT_NULL(mmc_contact_at(1, 600.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
 
     T_ASSERT(WriteGame(filename));
     T_ASSERT(ReadGame(filename));
     mmc_frame();
-    middle = mmc_contact_at(1, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
-    tough = mmc_contact_at(1, -550.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
+    middle = mmc_contact_at(1, 600.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
+    tough = mmc_contact_at(1, -600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
     T_NOT_NULL(middle);
     T_NOT_NULL(tough);
     T_ASSERT(G_MinimapMarkerTint(middle, &tint) && mmc_color_is(tint, 250, 120, 3));
@@ -41,8 +41,8 @@ TEST(wc3_minimap_camps, a_remembered_camp_disc_survives_a_load_for_the_players_w
     T_ASSERT(tough->s.renderfx & RF_HIDDEN);
     T_ASSERT(tough->s.flags & EF_NOT_SELECTABLE);
     /* Player 0 saw the middle camp go before the save and still has only the tough one. */
-    T_NULL(mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
-    T_NOT_NULL(mmc_contact_at(0, -550.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NULL(mmc_contact_at(0, 600.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NOT_NULL(mmc_contact_at(0, -600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
 
     /* After the load, seeing the spot still clears it, for that player only. */
     scout = NULL;
@@ -52,8 +52,8 @@ TEST(wc3_minimap_camps, a_remembered_camp_disc_survives_a_load_for_the_players_w
     scout->s.origin.x = -550.0f, scout->s.origin.y = 600.0f;
     mmc_frame();
     mmc_frame();
-    T_NULL(mmc_contact_at(0, -550.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
-    T_NOT_NULL(mmc_contact_at(1, -550.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NULL(mmc_contact_at(0, -600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NOT_NULL(mmc_contact_at(1, -600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
     mmc_end(&f);
 }
 

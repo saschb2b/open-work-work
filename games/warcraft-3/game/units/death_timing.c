@@ -84,14 +84,24 @@ void G_DisarmArtilleryBlast(edict_t *victim, uint32_t serial) {
 
 void G_StartAuthoredUnitDeath(edict_t *unit) {
     UnitData_t const *data = unit->data.UnitData;
-    if (!data || !data->id || !isfinite(data->death) || data->death < 0.0f ||
-        G_UnitIsHero(unit) || unit->summon_ability || (unit->aiflags & AI_ILLUSION)) return;
+    if (!data || !data->id || !isfinite(data->death) || data->death < 0.0f) return;
 
     uint32_t const duration = (uint32_t)MIN(round((double)data->death * 1000.0), (double)INT32_MAX);
     uint32_t const start = level.timer_at ? level.timer_at : G_Time();
     unit->unit_state->death_deadline = start + duration;
+    /* A Hero, a summoned unit and an illusion lie as long as their clip; the time ends only their sight. */
+    if (G_UnitIsHero(unit) || unit->summon_ability || (unit->aiflags & AI_ILLUSION)) return;
     /* The regular Death move already selected the clip and its starting frame. */
     unit->currentmove = &authored_death_move;
+}
+
+/* 1.29.2's killed unit sees on for its type's death time, as far as before, a Hero and a building too (dead-sight.j,
+ * dead-sight-far.j). Its sight went with the killing blow here, and a chain it had cast stopped, blind (#3185). One that
+ * turns into its egg with no life left does not die and sees on (s_phoenix_egg.c). */
+bool G_DyingUnitSees(edict_t const *unit) {
+    if (!G_UnitDied(unit)) return true;
+    return unit->unit_state && unit->unit_state->death_deadline &&
+           (int32_t)(unit->unit_state->death_deadline - G_Time()) > 0;
 }
 
 bool G_UnitHasAuthoredDeath(edict_t const *unit) {

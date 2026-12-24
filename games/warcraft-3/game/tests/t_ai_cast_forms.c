@@ -2,6 +2,7 @@
 
 #include "t_ai_cast_forms.h"
 #include "t_utils.h"
+#include "../skills/s_immolation.h"
 
 /* Two different maximum lives distinguish points missing from a percentage. */
 TEST(wc3_ai_cast_forms, stone_form_idle_needs_a_hundred_missing) {

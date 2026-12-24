@@ -25,26 +25,79 @@ Retail ran through `python3 tools/oww.py retail MAP --result NAME.txt`; ours ran
 
 ## Group retreat
 
-1.29.2 orders every member of the attack captain to move to its home at once, without a script call, in the tick one
-of them takes a hit while the hit points of the enemies near it are over 1.5 times its own. Picking targets is not
-enough: against 12, U0 got its attack order at 7.51 s and turned at the first hit it took, 8.31 s. Against 6 (exactly
-1.5) U1's own first hit at 7.758 s changed nothing, and the hit it took at 7.789 s turned the group in that tick. The
-same happens mid-fight once losses tip the sums. There is no persistence delay. Two idle Murlocs 1080 to 1320 from the fight did not
-count: against 5 they would have tipped the sums on contact, and retail fought on.
+With `SetGroupsFlee(true)` the attack captain weighs both sides twice a second while it has an enemy, for the first time
+0.3 s after it took him. Read in the code of 1.29.2 (0xad1e20, 0xad2020, 0xad1d00) and borne out by the scenes below:
 
-| Foes | 1.29.2 | Own / enemy hit points then |
+- Whoever is within 1200 of the captain counts with his level times the share of life he has left, a Hero with his own
+  level. Illusions and buildings weigh nothing. The computer's and its allies' units are on its side, also those that are
+  not in the group. A neutral player's unit weighs 0.9 of that.
+- Units and Heroes are summed apart. Units that weigh 0.6 of the enemies' or less make the group weak. Above that it is
+  strong if its Heroes weigh as much as theirs, if its units weigh over 1.5 times theirs, or if one Hero of the group has
+  over 0.4 of his life.
+
+What it found last counts at two moments, only [away from its home](player-ai-captain-fight.md#how-it-ends)
+(`CaptainIsHome` false):
+
+- **A hit** on one of a weak group sends everybody home in that tick. A melee script's group of nothing but casters goes
+  home at any hit, as after `CaptainGoHome`: `CaptainInCombat` stays true and `CaptainRetreating` false.
+- **A loss**, of its enemy or of one of its own, sends a weak group home and one with fewer than three fighters
+  (0xacd509), though the next enemy stands beside it, and also when it was on its way or at rest. For a melee script a
+  unit with mana that is no Hero is no fighter, a summoned one is. A campaign's script counts everybody. A group of seven
+  stays whoever they are.
+
+Without `SetGroupsFlee` a loss sends only those home of whom nobody fights or could hit the captain's enemy (0xad2bd0).
+When nobody is left the captain is at home at once. common.ai's `InitAI` calls `SetGroupsFlee` for every computer but an
+Easy one.
+
+Recorded with `ai-captain-losses.j` on Plunder Isle, about 1000 from the home unless said otherwise. "Goes home" is `move`
+home for everybody in the tick of the loss, with `CaptainRetreating` true:
+
+| The group | What it loses | 1.29.2 |
 |---|---|---|
-| 1, 3, 4, 5 | no retreat on contact | 1680 / 420 to 2100 |
-| 5 | retreat at 32.3 s, mid-fight | 831 / 1374 |
-| 4 | retreat at 48.6 s, mid-fight | about 430 / 646 |
-| 6 | retreat at 7.79 s, 0.03 s after the first hit | 1680 / 2520 |
-| 8, 12, 16 | retreat at 8.2 to 8.3 s, at the first hit | 1680 / 3360 to 6720 |
+| 3 Footmen on their way | one, killed, removed or given to another player | goes home |
+| the same | one, released with `RemoveGuardPosition` | walks on |
+| 4 on their way | one; two | walks on; goes home |
+| 3 on their way, `SetGroupsFlee(false)` | one; all | walks on; the captain is at home at once |
+| 3 on their way, 400 from their home | one | walks on |
+| 3 in a fight | one | goes home |
+| 3 at rest, their home was moved 1400 off | one; all | goes to the new home; the captain is there at once |
 
-When the enemy chases, the group turns and attack-moves at it, then retreats again every 2 to 3 s while the ratio
-holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `InitAssault` cleared the home
-`SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621;
-`t_captain_retreat.c`). It turns only [away from its home](player-ai-captain-fight.md#how-it-ends): within 700 of it a
-group fights on however outweighed it is, and a retreating one that is hit there turns on its pursuer (#1633).
+Ours asked only at the loss of its enemy: the last two of a wave went on into the enemy's base, and when they had died
+their captain walked there alone.
+
+Recorded with `ai-captain-odds.j` on Plunder Isle. The group stands 1200 from its home, all enemies are paused, everybody
+has his life back ten times a second, and one of the group is hit or one of the enemies is killed 2.5 s later:
+
+| The group | Its enemies | 1.29.2 |
+|---|---|---|
+| 4 Footmen, one is hit | 6 Footmen; 7 of the creeps' player; 4 Grunts; 6 and 2 more 1350 off | fights on |
+| 4 Footmen | 7 Footmen | goes home |
+| 4 Footmen, 2 of an ally beside them | 7 Footmen | fights on |
+| 4 Footmen | 2 and a Paladin of level 1 | fights on |
+| 4 Footmen | 3 and a Paladin of level 1 | goes home |
+| 4 and a Paladin of level 1 | 7 Footmen | goes home |
+| 4 and a Paladin of level 1 at 0.3 of his life; at 0.5 | 3 and a Paladin of level 3 | goes home; fights on |
+| 4 and a Paladin of level 2 at 0.35 | 3 and a Paladin of level 1 | goes home |
+| 2 Footmen kill one | 2 | goes home |
+| 3 Footmen kill one; 2 and 2 Water Elementals; 2 and 5 Shamans | 2 | fights on |
+| 2 Footmen and 2 Shamans kill one; the same for a campaign's script | 2 | goes home; fights on |
+| 3 Shamans, one is hit; the same for a campaign's script | 2 | goes home; fights on |
+
+A unit counts as a fighter by what the script is when it joins. A probe whose script turned into a campaign's a moment
+later measured the melee script's rule.
+
+The older recording fits the rule too: four Footmen of level 2 weigh 8. Two idle Murlocs 1080 to 1320 off weighed 1.8
+with them. Against 5 it is 8 to 11.8, over 0.6, and they fought on until 32.3 s, when losses had tipped it. Against 6 it
+is 8 to 13.8, under 0.6: home at 7.79 s, at the first hit past the first weighing. Against 8, 12 and 16 they turned at
+the first hit, 8.2 to 8.3 s, and against 4 at 48.6 s. Not explained: with `SetGroupsFlee(false)` four Footmen went home
+from 12 as well.
+
+When the enemy chases, the group turns and attack-moves at it, then retreats again every 2 to 3 s while it is weak. Ours
+compared hit points and called 1.5 times its own too much until
+[#3390](https://github.com/saschb2b/open-work-work/issues/3390), so it left fights that 1.29.2 goes on with and died in
+others that 1.29.2 leaves. At its home a group fights on however outweighed it is, and a retreating one that is hit there
+turns on its pursuer (#1633). In the engine: `ai/g_bot_captain_odds.c`, `t_captain_odds.c`, `t_captain_losses.c` and
+`t_captain_retreat.c`.
 
 For [#1633](https://github.com/saschb2b/open-work-work/issues/1633), four Footmen at 200 of 2000 life faced one
 Rifleman. After his first weapon hit the map paused him and placed him 350 west of the same victim before each
@@ -97,7 +150,7 @@ point `AImove` to each of three members before returning. After `CaptainAttack`,
 to the same nearby position in three layouts with reversed enemy creation and swapped opponents. It came 1.405 s after
 the initial `AImove`. When the foe there died, the group issued `attack` at the dead foe's last point and resumed
 `AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. The choice is the
-captain's: at a look every 0.5 s it takes an enemy within about 470 of itself
+captain's: at a look every 0.5 s it takes the nearest enemy in its reach
 ([its fight](player-ai-captain-fight.md#whom-it-takes),
 [#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 
@@ -127,6 +180,6 @@ enemy that is removed, turned invulnerable or given up.
 | the Player 1 Footman | 3.40 s | 2.0 s | 4.9 s |
 
 The computer's idle Footmen go to the attacked ally's Farm or unit, not to the ally's start location, and keep
-attack-moving after each kill. Ours walked them to their guard point and never helped. Now they answer a hit on an
-allied building as 1.29.2's do: see [an ally's building is hit](player-ai-unit-homing.md#an-allys-building-is-hit),
-measured with a clean scene per game (#1627).
+attack-moving after each kill. Ours walked them to their guard point and never helped. They are the defence captain's: it
+goes to the attacker with [all the units at home](player-ai-home-army.md#the-towns-attacker), as it does for its own town.
+[An ally's building is hit](player-ai-unit-homing.md#an-allys-building-is-hit) has a clean scene per game (#1627).

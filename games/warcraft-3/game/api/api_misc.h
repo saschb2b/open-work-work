@@ -1,3 +1,4 @@
+#include "core/edition_rows.h"
 #include "core/g_timer.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/transmission_subtitles.h"
@@ -8,6 +9,7 @@
 #include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"
 #include "player/shortcuts.h"
+#include "units/item_ground.h"
 #include "units/stock.h"
 #include "units/unit_model.h"
 
@@ -1030,11 +1032,12 @@ uint32_t BlzSetEventWeaponType(jass_t *j) {
     ev->weapon_type = *val;
     return jass_pushboolean(j, true);
 }
-/* Script names use the localized profile Name first for items and the first level name for upgrades. */
+/* Script names use the localized profile Name first for items and the first level name for upgrades. An ability of the
+ * other edition keeps its text in the files, and 1.29.2 does not read it (#3054). */
 uint32_t GetObjectName(jass_t *j) {
     uint32_t id = (uint32_t)jass_checkinteger(j, 1);
     cstring_t name = NULL;
-    if (id) {
+    if (id && !G_EditionHides(id)) {
         name = G_UnitProfile(id)->name;
         if (!name || !*name) {
             name = G_DataConfigValue(GetClassName(id), "Name");
@@ -1748,7 +1751,8 @@ uint32_t PlaceRandomItem(jass_t *j) {
         if (roll < 0) break;
     }
     if (!selected) return jass_pushnullhandle(j, "item");
-    item = SP_SpawnAtLocation(selected, 0, &MAKE(vec2_t, x, y));
+    vec2_t const at = G_ItemGround(&MAKE(vec2_t, x, y));
+    item = SP_SpawnAtLocation(selected, 0, &at);
     return item ? jass_pushlighthandle(j, item, "item") : jass_pushnullhandle(j, "item");
 }
 uint32_t ChooseRandomCreep(jass_t *j) {

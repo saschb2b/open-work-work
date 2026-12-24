@@ -48,7 +48,7 @@ A script cancels the same way: `IssueImmediateOrderById(site, 851976)`, the Canc
 refunds and removes the site, as 1.29.2 does for every Barracks and Altar site of
 `tools/parity/probes/construct-refund.j` (issue #700). 851976 has no name in 1.29.2's order table (`OrderId("cancel")`
 is 0), so `G_IssueImmediateOrderById` answers the id itself (`ORDER_ID_CANCEL`) before the production orders, through
-`G_IssueCancelOrder` (`g_cancel_order.c`); it fell through to them and was refused.
+`G_IssueCancelOrder` (`units/g_cancel_order.c`); it fell through to them and was refused.
 
 On a finished structure the same order cancels what the button would, as `tools/parity/probes/econ-production.j`
 measured on 1.29.2 (issue #1677):

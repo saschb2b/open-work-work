@@ -37,19 +37,6 @@ static bool capture_camera_pass_order;
 static handle_t test_particle_scene_alloc(long size);
 static void test_particle_scene_free(handle_t ptr);
 
-TEST(renderer_view, building_ubersplat_tracks_runtime_structure_flag) {
-    renderEntity_t entity = { .splat = (texture_t const *)(uintptr_t)1 };
-
-    T_ASSERT(!R_ShouldRenderUberSplat(&entity));
-    entity.flags |= RF_BUILDING;
-    T_ASSERT(R_ShouldRenderUberSplat(&entity));
-    entity.flags |= RF_NO_UBERSPLAT;
-    T_ASSERT(!R_ShouldRenderUberSplat(&entity));
-    entity.flags &= ~RF_NO_UBERSPLAT;
-    entity.flags &= ~RF_BUILDING;
-    T_ASSERT(!R_ShouldRenderUberSplat(&entity));
-}
-
 /* Exercise production view ownership while replacing only game/GPU passes. */
 #undef R_Call
 #define R_Call(func, ...) ((void)0)
@@ -57,6 +44,7 @@ TEST(renderer_view, building_ubersplat_tracks_runtime_structure_flag) {
 
 void R_SetupEnvironmentLighting(void) {}
 void R_AdvanceFrameClocks(viewDef_t *view) { (void)view; }
+void R_HideUnplacedArt(viewDef_t *view) { (void)view; }
 void R_ConformGroundSurfaces(viewDef_t *view) { (void)view; }
 void R_SetupViewport(rect_t const *rect) { (void)rect; }
 void R_SetupScissor(rect_t const *rect) { (void)rect; }

@@ -143,13 +143,13 @@ TEST(wc3_wisp_mining_order, harvest_readback_survives_boarding_and_load_until_de
     mine->spawn_time++;
     wmo_check(wisp, 0, 1);
     mine->spawn_time = mine_spawn_time;
-    parent->resources = 10;
+    mine->resources = 10;
     FOR_LOOP(i, 60) {
         level.time += FRAMETIME;
         G_RunEntities();
         G_RunEventsNow(); /* the `stop` of a Wisp put out is over after its event (#3286) */
     }
-    T_EQ(parent->resources, 0u);
+    T_EQ(mine->resources, 0u);
     T_ASSERT(!S_CargoTransportForUnit(wisp));
     T_ASSERT(!(wisp->s.renderfx & RF_HIDDEN));
     wmo_check(wisp, 0, 1);

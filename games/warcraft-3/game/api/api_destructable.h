@@ -261,7 +261,7 @@ uint32_t SetDestructableAnimation(jass_t *j) {
         d->queued_animation = "";
         G_SetUnitAnimation(d, animation);
         G_SetUnitFlag(d, UNIT_FLAG_ANIMATION_OVERRIDE, d->animation != NULL);
-        if (d->animation) d->s.frame = d->animation->interval[0];
+        if (d->animation) G_RestartClip(d);
     }
     return 0;
 }

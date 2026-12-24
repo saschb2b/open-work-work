@@ -48,8 +48,15 @@ static inline bool Key_IsPaddle(int key) {
 }
 
 void Key_Init(void);
-void Key_SetBinding(keyCode_t key, uint32_t mods, cstring_t binding);
-cstring_t Key_GetBinding(keyCode_t key, uint32_t mods);
+/* key: a keyCode_t, an int here because the menu, whose key events are ints, gets these functions too (menuImport_t). */
+void Key_SetBinding(int key, uint32_t mods, cstring_t binding);
+cstring_t Key_GetBinding(int key, uint32_t mods);
+/* The key a command is on, the player's own before a shipped default; false without one. */
+bool Key_OfCommand(cstring_t binding, int *key, uint32_t *mods);
+/* "Alt+Q" and "Num 7", as a player reads a key; false for one a page cannot offer: Alt alone, the mouse, a pad. */
+bool Key_Label(int key, uint32_t mods, string_t out, uint32_t size);
+/* The same for a key the player put the command on, not for a shipped default. */
+bool Key_OwnLabel(cstring_t binding, string_t out, uint32_t size);
 void Key_Event(keyCode_t key, uint32_t mods, bool down, uint32_t time);
 void Key_WriteBindings(FILE *file);
 /* Com_ExecConfigs's three steps around the shipped and the player's config.cfg. */

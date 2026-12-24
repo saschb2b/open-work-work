@@ -101,7 +101,18 @@ static void starfall_strike(edict_t *area, edict_t *caster, edict_t *target) {
     S_SpellDamageUltimate(target, caster, damage, false);
     if (S_AreaChannelContinues(area, serial) && target->inuse && target->serial == victim &&
         !G_IsDeferredFree(target) && art && strlen(art) >= 4)
-        G_SpawnAbilityEffectTarget(FS_SLKKey(art), WC3_EFFECT_TARGET, 0, target, "origin", true);
+        G_SpawnAbilityEffectTarget(FS_SLKKey(art), WC3_EFFECT_TARGET, 0, target, NULL, true);
+}
+
+/* Whether the unit is another cast's: 1.29.2 lets only the first Death and Decay, and only the first Starfall, hurt a unit
+ * until that one ends (pulse-stack.j, #3202). Ours let every cast hit. The older pulse at the unit is the first's. */
+static bool pulse_kept_off(edict_t *pulse, edict_t *area, edict_t *target) {
+    FILTER_EDICTS(other, other->inuse && other->think == S_ChannelPulseThink && other->serial < pulse->serial) {
+        edict_t *first = S_SpellChannelOwner(other);
+        if (first && first != area && first->think == area->think && pulse_target(other) == target &&
+            S_AreaChannelContinues(first, G_GetChannel(other)->serial)) return true;
+    }
+    return false;
 }
 
 void S_ChannelPulseThink(edict_t *pulse) {
@@ -122,6 +133,7 @@ void S_ChannelPulseThink(edict_t *pulse) {
     }
     /* Advance before damage. A trigger can remove any of the three entities. */
     pulse->freetime += pulse_interval(area);
+    if (pulse_kept_off(pulse, area, target)) return;
     if (area->think == starfall_think) {
         starfall_strike(area, caster, target);
         return;

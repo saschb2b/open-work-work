@@ -1,9 +1,11 @@
 # Orders To A Stunned Or Paused Unit
 
 What a script's order does to a unit a stun holds or `PauseUnit` holds
-([#3218](https://github.com/saschb2b/open-work-work/issues/3218)). Code: `units/held_orders.c`, called from the script's
-order path (`units/g_script_order.c`), the unit's think (`monster_think`, `units/g_monster.c`), `PauseUnit` and
-`GetUnitCurrentOrder` (`api/api_unit.h`). Tests: `tools/oww.py test wc3-engine 'wc3_held_orders.*'`.
+([#3218](https://github.com/saschb2b/open-work-work/issues/3218)), and what becomes of the unit's own order
+([#3368](https://github.com/saschb2b/open-work-work/issues/3368)). Code: `units/held_orders.c`, called from the script's
+order path (`units/g_script_order.c`), the stuns (`S_SpellApplyStun`), the unit's think (`monster_think`,
+`units/g_monster.c`), `PauseUnit` and `GetUnitCurrentOrder` (`api/api_unit.h`). Tests:
+`tools/oww.py test wc3-engine 'wc3_held_orders.*'` and `'wc3_stun_orders.*'`.
 
 ## What 1.29.2 does
 
@@ -34,19 +36,33 @@ every order with its event, and its own order was lost. Units read their old ord
 
 ## What a stun leaves of an order
 
-Cyclone, Sleep, Aerial Shackles and Storm Bolt leave the order a unit had
-(`tools/parity/probes/hold-keeps-order.j` and `net-on-errands.j`, a player's units):
+A stun is an order of its own, 851973, that takes the place of the unit's order and gives it back. From
+`tools/parity/probes/stun-events.j`, `hold-keeps-order.j` and `net-on-errands.j`, a player's units:
 
-- An event with order 851973 begins the stun, `t` for Cyclone and Storm Bolt, `p` for Sleep and Aerial Shackles. The unit
-  reads 851973 as long as it lasts.
+| What begins it | Its event | Beside the damage |
+| --- | --- | --- |
+| Storm Bolt, Hurl Boulder | t851973 at the caster | before it |
+| Cluster Rockets | t851973 at the caster | before the first rocket's |
+| War Stomp | t851973 at the caster | after it |
+| Inferno | t851973 at the Infernal | after it |
+| Impale | t851973 at the caster, as it throws the unit up | the damage comes with the landing |
+| Cyclone | t851973 at the caster | none |
+| Sleep, Aerial Shackles | p851973 at (0, 0) | before the first |
+| `PauseUnit` | p851973 at (0, 0), then the off orders | none |
+
+- The unit reads 851973 in the event and as long as the stun lasts. An idle one has the event as well.
 - It stands upright and does not turn, also one stopped in a swing, at a tree or at a repair (`input-held-poses.j`).
 - Afterwards its order comes again with its event: `p move`, `t attack`, `t harvest`. A walk goes on. A fight, a chop or a
-  repair begins with a new swing.
+  repair begins with a new swing. A patrol goes on without an event.
+- A unit that had no order has none afterwards and reads 0. It alone gets the
+  [closing zero](status-effects.md#removal-lifecycle), a hit for nothing by the unit that stunned it.
 - A `move` it was told meanwhile comes instead.
+- A second stun during the first raises nothing, and the longer of the two counts: a Hurl Boulder in the middle of a
+  Storm Bolt does not end it.
 
 Ours let a cycloned or sleeping unit go on with what was left of its swing and showed the pose it was caught in
-(`S_WorkStartsOver`, `skills/s_bind.c`). It raises neither the events at the stun's start nor those at its end. A net,
-Entangling Roots and Purge do not stun: [units held where they are](bound-units.md).
+(`S_WorkStartsOver`, `skills/s_bind.c`), raised neither event, sent every unit the closing zero and ended a stun with the
+last one. A net, Entangling Roots and Purge do not stun: [units held where they are](bound-units.md).
 
 ## In the code
 
@@ -54,15 +70,23 @@ Entangling Roots and Purge do not stun: [units held where they are](bound-units.
   `G_ScriptTargetOrder`). A stunned unit keeps the order in its `heldOrder_t` component and answers true. A unit under
   `PauseUnit` refuses all but `stop`, which it keeps. The order the native was given is kept: its id, its point or its
   target by edict number and spawn time. A later order replaces it.
+- `G_HoldCaptainOrder` does the same for the order of a [computer's captain](player-ai-captain-group.md) to its group, and
+  keeps it for a paused unit as well. 1.29.2 gathered a paused Footman with the others, and his `AImove` came as the pause
+  ended (`ai-gather-held.j`, scene 2).
+- `G_StunBegins` raises the event of a stun and notes the order the unit had in the same component (`own`). `S_SpellApplyStun`
+  calls it for the spell stuns, with the unit that stuns. Cyclone, Impale, Sleep, Aerial Shackles and the Staff of
+  Sanctuary have a buff of their own and call it themselves.
 - `G_RunHeldOrder` runs in every think of a unit that is neither paused nor stunned. It frees the record and issues the
   order again through its script funnel, so its event, its spell and its walk are the ordinary ones. Its triggers run at
-  once (`G_RunEventsNow`).
-- `G_UnpauseOrders` raises the point events of the order a unit goes on with after `PauseUnit(u, false)`, unless a `stop`
+  once (`G_RunEventsNow`). The unit's own order was never taken from it, so only its event is raised, and only when a
+  click has not changed the order meanwhile.
+- `G_UnpauseOrders` raises the events of the order a unit goes on with after `PauseUnit(u, false)`, unless a `stop`
   waits. They run in the frame's event pass, after the script and the off orders. `PauseUnit` skips the off orders when
   a `stop` waits.
 - `GetUnitCurrentOrder` reads 851973 for a stunned or sleeping unit, as for a paused one (also part of
-  [#3179](https://github.com/saschb2b/open-work-work/issues/3179)).
-- The record is saved with the other component pools (save version 312).
+  [#3179](https://github.com/saschb2b/open-work-work/issues/3179)), and until the end of the frame that lets a paused one
+  go. The events of the unpause read their own order, `undefend` and `move`.
+- The record is saved with the other component pools ([version 344](save-load.md)).
 
 ## Replay
 
@@ -77,7 +101,8 @@ current order now matches 1.29.2's, `undefend` included, except:
 
 - A second order during one stun. Ours keeps the later one.
 - A player's click on a stunned unit, group orders (`GroupPointOrder`) and queued orders (`BlzQueue*`). They go the
-  ordinary way.
-- Bash, War Stomp and the other stuns. Every stun with the stunned state holds orders here.
-- A target or immediate order that a paused unit goes on with. Only the walk's event comes again.
+  ordinary way. The order of a click raises nothing again at the stun's end.
+- The events of Bash, Volcano, Stasis Trap, Possession and the Staff of Sanctuary. Ours raises a target order at the
+  attacker, the caster, the ward or the user.
+- What a stunned unit that holds its position does afterwards.
 - An order the unit could not take at all. Ours holds it and refuses it once the stun is over.

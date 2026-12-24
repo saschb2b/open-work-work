@@ -96,6 +96,14 @@ static uint32_t SV_FreeView(client_t const *cl) {
     return view;
 }
 
+/* What a machine tells the game is its own view's (SV_ClientView with CLIENT_VIEW_EXIT ends it). Its player's
+ * preferences come before "begin", in one message with it, and are the view's that begin will give this connection. It
+ * had none yet, so a co-op guest's went to view 0, the host's: its camera distance and its keys until #3303. */
+void SV_EnterClientView(client_t *cl) {
+    if (cl->state != cs_spawned) cl->view = SV_FreeView(cl);
+    SV_ClientView(cl, CLIENT_VIEW_ENTER);
+}
+
 void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     uint32_t playernum;
 
@@ -312,10 +320,7 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     }
     /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
     if (!client->edict) return;
-    /* The player's preferences come before "begin", in one message with it, and are the view's that begin will give this
-     * connection. It had none yet, so a co-op guest's went to view 0, the host's. */
-    if (client->state != cs_spawned) client->view = SV_FreeView(client);
-    SV_ClientView(client, CLIENT_VIEW_ENTER); /* a select or an order acts in this machine's selection */
+    SV_EnterClientView(client); /* a select or an order acts in this machine's selection */
     sv.command_client = client;
     ge->ClientCommand(client->edict, argc, argv);
     sv.command_client = NULL;

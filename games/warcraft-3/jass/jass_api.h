@@ -84,6 +84,9 @@ typedef struct {
     jassRawcode_t const *rawcodes; /* terminated by a NULL name */
     /* Lane `number`'s player; NULL for a number the map has no player for, whose lane then runs nothing. */
     struct playerState_s *(*GetPlayerByNumber)(uint32_t number);
+    /* Optional: whether that player sits at a machine, which in 1.29.2 would run the script for itself. Where players'
+     * runs part for good, at a return in one's branch, those at a machine decide what goes on (jexec.inc). */
+    bool (*PlayerHasMachine)(uint32_t number);
     void (*RuntimeError)(cstring_t message);
     bool (*SaveHandle)(cstring_t type, handle_t value, uint32_t *id);
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
@@ -237,7 +240,6 @@ uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
 uint32_t  jass_pushboolexpr(jass_t *j, struct jass_function const *func, cstring_t type);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
-bool   jass_callcoroutinebyname(jass_t *j, cstring_t name);
 void   jass_sleep(jass_t *j, uint32_t msec);
 /* A timer expiry inside a frame can target that frame's upcoming script dispatch. */
 void   jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run);

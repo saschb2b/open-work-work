@@ -12,7 +12,9 @@
 #include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_hold.h"
+#include "hud_ally_panel.h"
 #include "hud_widget.h"
+#include "player/selection_prefs.h"
 #include "player/widget_selection.h"
 #include "upkeep_notice.h"
 #include "hud_utils.h"
@@ -20,6 +22,7 @@
 #include "hud/hud_subgroup_commands.h"
 #include "replay_console.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_attack_bonus.h"
 #include "../units/stock.h"
 
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
@@ -233,41 +236,27 @@ static void HideLegacyUnitStats(void) {
         UI_SetHidden(frames_to_hide[i], true);
 }
 
-static void FormatAttackDamageValue(char *buffer, size_t buffer_size,
-                                    int32_t min_damage, int32_t max_damage, float temporary_bonus) {
-    int32_t const bonus = (int32_t)temporary_bonus;
-    if (bonus > 0) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%ld|r",
-                 (long)min_damage, (long)max_damage, (long)bonus);
-    } else if (bonus < 0) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cffff0000%ld|r",
-                 (long)min_damage, (long)max_damage, (long)bonus);
-    } else {
-        snprintf(buffer, buffer_size, "%ld - %ld", (long)min_damage, (long)max_damage);
-    }
+/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
+static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
+    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
+    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
 }
 
-static void FormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
-                                         edict_t const *ent, int32_t min_damage,
-                                         int32_t max_damage, float temporary_bonus,
-                                         float damage_base) {
-    float const roar_bonus = S_RoarDamageBonus(ent);
-    float const percent = unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
-    if (roar_bonus != 0.0f) {
-        int32_t const bonus = (int32_t)(damage_base * roar_bonus + 0.5f);
-        if (bonus > 0) {
-            snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%ld|r",
-                     (long)min_damage, (long)max_damage, (long)bonus);
-            return;
-        }
-    }
-    if (percent != 0.0f) {
-        snprintf(buffer, buffer_size, "%ld - %ld |cff00ff00+%d%%|r",
-                 (long)min_damage, (long)max_damage, (int)(percent * 100.0f + 0.5f));
-        return;
-    }
-    temporary_bonus += unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
-    FormatAttackDamageValue(buffer, buffer_size, min_damage, max_damage, temporary_bonus);
+/* All a hit adds to that range: the equipment's damage, a timed item's, and what auras and statuses add. */
+static int32_t AttackDamageBonus(edict_t *ent, unitAttack_t const *atk) {
+    return (int32_t)(atk->temporaryDamageBonus + S_AttackBonus(ent, S_AttackAverage(atk)) +
+                     unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT));
+}
+
+/* Fix (#3125): the bonus is one green or red number, for every aura and status (input-damage-bonus.j). Roar's stood
+ * there in place of the equipment's, Inner Fire's as a percentage, and no aura or curse showed any. */
+static void FormatAttackDamage(char *buffer, size_t buffer_size, edict_t *ent, unitAttack_t const *atk) {
+    int32_t const bonus = AttackDamageBonus(ent, atk);
+    int32_t range[2];
+    AttackDamageRange(atk, range);
+    if (!bonus) snprintf(buffer, buffer_size, "%ld - %ld", (long)range[0], (long)range[1]);
+    else snprintf(buffer, buffer_size, "%ld - %ld |cff%s%+ld|r", (long)range[0], (long)range[1],
+                  bonus > 0 ? "00ff00" : "ff0000", (long)bonus);
 }
 
 static void AppendInfoPanelBonus(char *body, size_t body_size, cstring_t label, float bonus) {
@@ -278,29 +267,9 @@ static void AppendInfoPanelBonus(char *body, size_t body_size, cstring_t label, 
              value > 0 ? "|cff00ff00+" : "|cffff0000", value);
 }
 
-static void AppendDamageBonusTooltip(char *body, size_t body_size, edict_t const *ent,
-                                     float temporary_bonus, float damage_base) {
-    float const roar = S_RoarDamageBonus(ent);
-    float const percent = unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
-    float bonus = temporary_bonus;
-    if (roar != 0.0f) bonus = damage_base * roar;
-    else if (percent != 0.0f) {
-        size_t const used = body ? strlen(body) : 0;
-        int const value = (int)(percent * 100.0f + 0.5f);
-        if (body && used < body_size)
-            snprintf(body + used, body_size - used, "\nBonus Damage: |cff00ff00+%d%%|r", value);
-        return;
-    }
-    AppendInfoPanelBonus(body, body_size, "Bonus Damage", bonus);
-}
-
 #ifdef BZ_TESTS
-void UI_TestFormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
-                                         edict_t const *ent, int32_t min_damage,
-                                         int32_t max_damage, float temporary_bonus,
-                                         float damage_base) {
-    FormatAttackDamageWithStatus(buffer, buffer_size, ent, min_damage, max_damage,
-                                 temporary_bonus, damage_base);
+void UI_TestFormatAttackDamage(char *buffer, size_t buffer_size, edict_t *ent, unitAttack_t const *atk) {
+    FormatAttackDamage(buffer, buffer_size, ent, atk);
 }
 #endif
 
@@ -321,12 +290,6 @@ static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *en
     cstring_t const color = bonus > 0.0f ? "|cff00ff00" : "|cffff0000";
     double const shown_bonus = round((double)bonus * 10.0) / 10.0;
     snprintf(buffer, buffer_size, "%ld %s%+.*f|r", base, color, whole ? 0 : 1, shown_bonus);
-}
-
-/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
-static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
-    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
-    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
 }
 
 /* The attacks (0 = attack 1, 1 = attack 2) the panel shows, in block order: one per attack the unit can use now. It
@@ -353,10 +316,8 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
 
     FOR_LOOP(i, 2) {
         unitAttack_t const *atk = i < count && slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
-        int32_t dmg[2] = { 0, 0 };
-        if (i < count) AttackDamageRange(atk, dmg);
         UI_SetText(blocks[i][0], "Damage:");
-        FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        FormatAttackDamage(buffer, sizeof(buffer), ent, atk);
         UI_SetText(blocks[i][1], "%s", buffer);
         UI_SetText(blocks[i][2], "Range:");
         UI_SetText(blocks[i][3], "%d", (int)(atk->range + 0.5f));
@@ -1023,14 +984,12 @@ static void FormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
     InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_END);
 }
 
-static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
-                             int32_t min_damage, int32_t max_damage, float range,
-                             float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base) {
+static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade) {
     static char tips[2][DAMAGE_TOOLTIP_TIP_SIZE];
     static char bodies[2][DAMAGE_TOOLTIP_BODY_SIZE];
     static uint32_t slot;
     char damage_value[128];
+    int32_t range[2];
     uint32_t const current = slot++ & 1u;
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
@@ -1042,13 +1001,12 @@ static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
         icon->Tip = icon->Ubertip = NULL;
         return;
     }
+    AttackDamageRange(atk, range);
     FormatDamageTooltip(tips[current], sizeof(tips[current]), bodies[current], sizeof(bodies[current]),
-                        type, min_damage, max_damage, range, cooldown,
+                        atk->type, range[0], range[1], atk->range, atk->cooldown,
                         upgrade_name, upgrade_level);
-    AppendDamageBonusTooltip(bodies[current], sizeof(bodies[current]), ent,
-                             temporary_damage_bonus, damage_base);
-    FormatAttackDamageWithStatus(damage_value, sizeof(damage_value), ent, min_damage,
-                                 max_damage, temporary_damage_bonus, damage_base);
+    AppendInfoPanelBonus(bodies[current], sizeof(bodies[current]), "Bonus Damage", AttackDamageBonus(ent, atk));
+    FormatAttackDamage(damage_value, sizeof(damage_value), ent, atk);
     snprintf(tips[current], sizeof(tips[current]), "%s %s",
              InfoPanelString("COLON_DAMAGE", "Damage:"), damage_value);
     icon->Tip = tips[current];
@@ -1064,12 +1022,8 @@ void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
                         range, cooldown, upgrade_name, upgrade_level);
 }
 
-void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
-                             int32_t min_damage, int32_t max_damage, float range,
-                             float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base) {
-    SetDamageTooltip(icon, ent, type, min_damage, max_damage, range, cooldown, upgrade,
-                     temporary_damage_bonus, damage_base);
+void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade) {
+    SetDamageTooltip(icon, ent, atk, upgrade);
 }
 
 void UI_TestFormatArmorValue(char *buffer, size_t buffer_size, edict_t const *ent) {
@@ -1304,11 +1258,9 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
-/* The gold of the unit's panel, 0 for none. Fix (#3306): it read the unit's own, which a Haunted or Entangled Gold Mine
- * has none of: the Gold Mine under it holds it. 1.29.2 shows it there too, to everyone (input-mine-gold.j). */
-static uint32_t panel_gold(edict_t *ent) {
-    return G_UnitIsHero(ent) ? 0 : S_GoldMineReservoir(ent)->resources;
-}
+/* The gold of the unit's panel, 0 for none. 1.29.2 shows a Haunted or Entangled Gold Mine's own there too, to everyone
+ * (input-mine-gold.j). */
+static uint32_t panel_gold(edict_t *ent) { return G_UnitIsHero(ent) ? 0 : ent->resources; }
 
 /* A resource holder's gold. 1.29.2 always draws it top left. It shows gold and damage over each other there when the
  * unit also attacks; here the gold then takes a free place on the right, so both can be read. */
@@ -1337,10 +1289,12 @@ static void WriteFoodStatusFrame(edict_t const *ent, uint32_t row, uint32_t *use
  * info-panel-gold.j): one damage block per attack InfoPanelAttacks lists (slots), in its order, so a unit whose only
  * attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block; gold top left; armor
  * below them, or top left without either; a building's food and a caster's rank beside a single attack, else beside
- * the armor. A Hero's attributes fill the right column, so a Hero shows one attack and no food or gold. */
-static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *weapons,
+ * the armor. A Hero's attributes fill the right column, so a Hero shows one attack and no food or gold; an ally's
+ * resources fill it over the ally's building (hud_ally_panel.c). */
+static void WriteSelectedUnitStatusFrames(edict_t *ent, gameClient_t const *viewer,
                                           uint32_t const slots[2], uint32_t count, bool is_hero) {
     char value[64];
+    UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
     uint32_t const gold = panel_gold(ent);
@@ -1364,11 +1318,9 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     FOR_LOOP(i, shown) {
         unitAttack_t const *atk = slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
         cstring_t const type = slots[i] ? weapons->attack2.attackType : weapons->attack1.attackType;
-        int32_t dmg[2];
-        AttackDamageRange(atk, dmg);
         SetTypedInfoPanelIcon(blocks[i].backdrop, "Damage", type, weapon_upgrade != 0);
-        SetDamageTooltip(blocks[i].backdrop, ent, atk->type, dmg[0], dmg[1], atk->range, atk->cooldown, weapon_upgrade, atk->temporaryDamageBonus, atk->damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        SetDamageTooltip(blocks[i].backdrop, ent, atk, weapon_upgrade);
+        FormatAttackDamage(value, sizeof(value), ent, atk);
         UI_SetText(blocks[i].value, "%s", value);
         SetUpgradeLevel(blocks[i].level, weapon_upgrade, ent);
         UI_WriteFrame(blocks[i].wrap);
@@ -1392,6 +1344,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     UI_WriteFrame(&hud.armor);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconArmor, &hud.armor);
     WriteCasterRankStatusFrame(ent, beside_row, &used);
+    if (!used && HUD_WriteAllyResources(ent, viewer)) used = 3u;
     if (ent->data.UnitBalance->foodMade > 0 && G_UnitIsStructure(ent)) WriteFoodStatusFrame(ent, beside_row, &used);
     if (gold) WriteGoldStatusFrame(gold, shown > 0, &used);
 
@@ -1434,10 +1387,14 @@ static void WriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
     bar->Ubertip = old_ubertip;
 }
 
-#ifdef BZ_TESTS
-void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
-    WriteHeroLevelBar(bar, ent);
+/* 1.29.2 shows the experience of a Hero the player may command; over another's stands "Level 3 Paladin" alone (#2947,
+ * input-ally-panel.j). Ours filled the bar for everyone. What an observer sees is not measured: it keeps the bar. */
+static bool HeroLevelBarShown(edict_t const *ent, gameClient_t *viewer) {
+    return viewer && G_UnitIsHero(ent) && ent->unit_state && (viewer->ps.stats[PLAYERSTATE_OBSERVER] || G_UnitCanControl(viewer, ent));
 }
+
+#ifdef BZ_TESTS
+void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent) { WriteHeroLevelBar(bar, ent); }
 #endif
 
 static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_hero, gameClient_t *viewer) {
@@ -1445,9 +1402,6 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
     frameDef_t *unit_action_label;
     heroabilitystatus_t const *timed_status = NULL;
     cstring_t timed_label = NULL;
-    cstring_t unit_name;
-    cstring_t class_format;
-    bool old_hero_hidden;
 
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     /* SimpleInfoPanel.fdf supplies a building-action placeholder on this
@@ -1460,7 +1414,6 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         UI_SetHidden(unit_action_label, true);
     }
     UI_SetText(hud.simple.SimpleNameValue, "%s", display_name ? display_name : "");
-    unit_name = G_UnitDisplayName(ent);
 
     /* UI_SendInfoPanel guarantees single-selection. Most timed statuses remain
      * owner-only; Hex is visible on the affected unit's selected panel too. */
@@ -1495,17 +1448,12 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         hud.simple.SimpleProgressIndicator->Stat = UI_STAT_SELECTION_TIMED_STATUS;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, false);
     } else {
-        if (is_hero) {
-            class_format = UI_GetString("INFOPANEL_LEVEL_CLASS");
-            snprintf(class_text, sizeof(class_text), class_format,
-                     (unsigned)MAX(1u, ent->unit_state->hero.level), unit_name);
-            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
-            UI_SetHidden(hud.simple.SimpleClassValue, false);
-        } else {
-            HUD_UnitClassLine(ent, class_text, sizeof(class_text));
-            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
-            UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
-        }
+        if (is_hero)
+            snprintf(class_text, sizeof(class_text), UI_GetString("INFOPANEL_LEVEL_CLASS"),
+                     (unsigned)MAX(1u, ent->unit_state->hero.level), G_UnitDisplayName(ent));
+        else HUD_UnitClassLine(ent, class_text, sizeof(class_text));
+        UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
+        UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
         hud.simple.SimpleProgressIndicator->Stat = 0;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, true);
     }
@@ -1519,17 +1467,12 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
                 (unsigned)hud.simple.SimpleClassValue->hidden);
     }
 
-    old_hero_hidden = hud.simple.SimpleHeroLevelBar->hidden;
     UI_SetHidden(hud.simple.SimpleHeroLevelBar, true);
     UI_WriteFrame(&hud.bottom);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelUnitDetail, &hud.bottom);
-    UI_SetHidden(hud.simple.SimpleHeroLevelBar, old_hero_hidden);
-
-    if (is_hero) {
+    if (HeroLevelBarShown(ent, viewer)) {
         UI_SetHidden(hud.simple.SimpleHeroLevelBar, false);
         WriteHeroLevelBar(hud.simple.SimpleHeroLevelBar, ent);
-    } else {
-        UI_SetHidden(hud.simple.SimpleHeroLevelBar, true);
     }
 }
 
@@ -1554,7 +1497,6 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
 
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     UnitBalance_t const *balance = ent->data.UnitBalance;
-    UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
     bool const is_hero = G_UnitIsHero(ent); // a custom Hero may have no attribute points at all (#2870)
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
@@ -1580,16 +1522,14 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
         UI_WriteFrameWithChildren(hud.unit.InfoPanelUnitDetail, &hud.bottom);
     }
 
-    WriteSelectedUnitStatusFrames(ent, weapons, slots, count, is_hero);
+    WriteSelectedUnitStatusFrames(ent, viewer, slots, count, is_hero);
 }
-
-#define WC3_MULTISELECT_CLASSIC_CAPACITY 12 // units; the original 6x2 icon grid, larger selections need the 8x3 compact grid
 
 void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) {
     edict_t *focused = viewer ? G_GetMainSelectedUnit(viewer) : NULL;
     cstring_t highlight = Theme_String("SelectedSubgroupHighlight", NULL);
 
-    if (count > G_SelectionLimit()) count = G_SelectionLimit();
+    count = MIN(count, G_SelectionLimit(viewer));
     uint32_t size = sizeof(uiMultiselect_t) + sizeof(uiMultiselectItem_t) * count;
     uint8_t *buffer = gi.MemAlloc(size);
     uiMultiselect_t *multi = (uiMultiselect_t *)buffer;
@@ -1601,7 +1541,7 @@ void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) 
     multi->focus_highlight = highlight && *highlight ? GI_ImageIndex(&gi, highlight) : 0;
     /* The 8x3 Reforged-style layout fits inside the existing info panel.
      * Keep original spacing at the classic capacity to preserve the classic HUD. */
-    bool const compact = count > WC3_MULTISELECT_CLASSIC_CAPACITY;
+    bool const compact = count > WC3_SELECTION_CLASSIC;
     multi->offset = compact ? MAKE(vec2_t, 0.022f, 0.038f) : MAKE(vec2_t, 0.03125f, 0.050f);
     multi->numcolumns = compact ? 8 : 6;
     multi->numitems = count;
@@ -1658,10 +1598,12 @@ static int32_t group_types_key(edict_t * *selected, uint32_t count) {
     return (int32_t)key;
 }
 
-/* The same of a single unit: a Hero's experience, else the gold its panel shows. Fix (#3306): the gold was written once,
- * when the unit was selected; in 1.29.2 it counts down with the mine. */
-static int32_t single_panel_key(edict_t *unit) {
-    return (int32_t)(G_UnitIsHero(unit) && unit->unit_state ? unit->unit_state->hero.xp : panel_gold(unit));
+/* The same of a single unit: a Hero's experience, or its level (below 0) without the bar, else the gold and the ally's
+ * resources its panel shows. Fix (#3306): the gold was written once; in 1.29.2 it counts down with the mine. */
+static int32_t single_panel_key(edict_t *unit, gameClient_t *viewer) {
+    unitState_t const *state = unit->unit_state;
+    if (G_UnitIsHero(unit) && state) return HeroLevelBarShown(unit, viewer) ? (int32_t)state->hero.xp : -1 - (int32_t)state->hero.level;
+    return (int32_t)(panel_gold(unit) + HUD_AllyResourcesKey(unit, viewer));
 }
 
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
@@ -1670,7 +1612,7 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
         ent->client->infopanel.entity = selected[0]->s.number;
         HUD_HoldChanged(ent->client, selected[0]);
         ent->client->infopanel.count = 0;
-        ent->client->infopanel.xp = single_panel_key(selected[0]);
+        ent->client->infopanel.xp = single_panel_key(selected[0], ent->client);
     } else {
         ent->client->infopanel.entity = 0;
         /* HP/mana no longer drive the live portrait bars. Reuse hp as the
@@ -2257,7 +2199,7 @@ void G_RefreshInfoPanel(edict_t *ent) {
     /* HP/mana/timed-status progress are live player-state bindings, so changing
      * their values must not force LAYER_INFOPANEL/FDF reserialization every frame. */
     if (selected[0]->s.number == ent->client->infopanel.entity &&
-        single_panel_key(selected[0]) == ent->client->infopanel.xp &&
+        single_panel_key(selected[0], ent->client) == ent->client->infopanel.xp &&
         !HUD_HoldChanged(ent->client, selected[0])) {
         return;
     }
@@ -2314,10 +2256,10 @@ void G_RefreshResourceBar(edict_t *ent) {
      * viewers on real changes, not on every frame. Even owners without a
      * viewer feed the panels of allies holding advanced control. */
     G_MarkMultiboardPlayerDirty(ent->client->ps.number);
-
     uint32_t const player = ent->client->ps.number;
-    if (ent->client->connected || (player < MAX_PLAYERS && level.fow.players[player].recorded))
-        UI_WritePlayerConsole(ent, food_u, food_c);
+    if ((ent->client->connected || (player < MAX_PLAYERS && level.fow.players[player].recorded)) &&
+        !UI_WritePlayerConsole(ent, food_u, food_c))
+        return; /* the next frame writes the player's other machines */
 
     ent->client->resourcebar.quest_until = ent->client->quest_until;
     ent->client->resourcebar.gold        = gold;

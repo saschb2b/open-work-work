@@ -1,7 +1,9 @@
 #include "s_skills.h"
+#include "s_heal_buff.h"
 #include "units/income.h"
 
 #define ALCHEMIST_ACID_BUFF MAKEFOURCC('B','N','a','b')
+#define SPRAY_LEAVE_MS 400 // milliseconds; from a wave to the loss of its buff outside the area (spray-buff.j: 0.8 to 1.2 s)
 
 /* The function-text missile speed is independent of AbilityData rank fields. */
 static float alchemist_missile_speed(uint32_t code) {
@@ -73,13 +75,25 @@ static void healing_spray_bottles(edict_t *thinker) {
     }
 }
 
+/* The buff the waves left goes: from every unit (`all`), or from those that stand outside the area by now. */
+static void healing_spray_take_buff(edict_t *ent, healBuff_t const *buff, bool all) {
+    FILTER_EDICTS(target, all || !S_SpellInArea(target, &ent->s.origin2, ent->collision)) S_TakeHealBuff(target, buff);
+}
+
 void healing_spray_think(edict_t *ent) {
     uint32_t now = G_Time(), ntargets = 0;
     edict_t *caster = ent->owner;
     float heal = (float)ent->damage, maxheal = ent->velocity;
+    /* Every wave but the last lays the buff, a frame longer than to the next, which takes it over or, as the last, away:
+     * 1.29.2's stood once from the first wave to the last, 0.8 to 2.8 s for three (spray-buff.j, #3180). */
+    healBuff_t const buff = { .caster = caster, .code = ent->class_id, .rank = ent->variation, .secs = ent->wait + FRAMETIME / 1000.0f };
 
     if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
-    if (ent->freetime && now < ent->freetime) return;
+    if (ent->freetime && now < ent->freetime) {
+        int32_t const since = (int32_t)(ent->wait * 1000.0f) - (int32_t)(ent->freetime - now);
+        if (since >= SPRAY_LEAVE_MS && since < SPRAY_LEAVE_MS + FRAMETIME) healing_spray_take_buff(ent, &buff, false);
+        return;
+    }
     /* Fix (#1385): the last wave is not the channel's end. 1.29.2 ended it DataB + 0.48 s after the last heal, 4.27 s
      * after EFFECT for 3 waves 1 s apart, where the engine ended with that heal 2 s after EFFECT. */
     if (!ent->resources) { S_SpellEndChannel(ent); return; }
@@ -91,9 +105,13 @@ void healing_spray_think(edict_t *ent) {
         if (ntargets && heal * (float)ntargets > maxheal)
             heal = maxheal / (float)ntargets;
     }
-    FILTER_EDICTS(target, healing_spray_hits(caster, ent->class_id, target, ent->collision, &ent->s.origin2))
+    ent->resources--;
+    FILTER_EDICTS(target, healing_spray_hits(caster, ent->class_id, target, ent->collision, &ent->s.origin2)) {
         S_SpellHeal(target, heal);
-    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->wait) * 1000.0f) + (--ent->resources ? 0 : CLUSTER_WAVE_TAIL_MS);
+        if (ent->resources) S_LeaveHealBuff(target, &buff);
+    }
+    if (!ent->resources) healing_spray_take_buff(ent, &buff, true);
+    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->wait) * 1000.0f) + (ent->resources ? 0 : CLUSTER_WAVE_TAIL_MS);
 }
 
 /* Name=Healing Spray

@@ -110,19 +110,14 @@ A point effect uses the supplied world X/Y and `CM_GetHeightAtPoint` for Z.
 Temporary effects try `birth`, then `stand`, and free when that sequence completes. If neither sequence exists, the temporary edict is freed rather than leaked indefinitely.
 
 Persistent effects try `birth`, transition to looping `stand`, and remain until `G_DestroyEffect`. Destruction
-detaches the effect and attempts `death`. If a point effect is destroyed on its creation tick and has no Death
+attempts `death`, on the unit if the effect hangs on a point of one. If a point effect is destroyed on its creation tick and has no Death
 sequence, it plays its initial Birth or Stand once and frees its edict at the end of that sequence. A repeated
 destroy leaves that playback in progress. Later destruction without Death frees the effect immediately.
 The [timed retail probe](leak-cleanup-idioms.md#same-frame-point-effects) compares the drawn art with coordinate
 readback after destruction.
 
-`G_EffectSetAttachment` turns every attachment string but `origin` into a socket name (`hand,left` becomes
-`Hand Left`) and sends it with `EF_NAMED_ATTACHMENT`, the parent's entity number in `hover_value` and the name in
-`s.name`. The renderer (`R_W3ResolveAttachmentMatrix` in `r_game.c`) puts the effect on the parent model's first
-visible attachment whose name starts with it, case-insensitively, so `Overhead` finds Footman's `OverHead Ref`.
-`overhead` also keeps its old height in the effect's own origin (the unit's radius x 2.5), which the renderer uses
-when the parent model has no such attachment or is not in the scene. Covered by `t_effect_overhead_attach.c` and
-`renderer_game.overhead_art_sits_at_the_parents_overhead_ref`.
+Which point of the unit's model the art hangs on, what the data and a script may call it and what happens where the model
+lacks it: [the point an effect hangs on](effect-attachment-points.md).
 
 ### Size and place on a unit
 
@@ -138,20 +133,10 @@ Measured in 1.29.2 for [#3109](https://github.com/saschb2b/open-work-work/issues
 - **A socket's bone turns the art.** A treasure chest on a Footman's hand or head leans with it; ours stood upright.
 
 `G_PoseAttachedEffect` (`units/effect_attach.c`) writes the unit's scale and `WC3_PositionModel`'s shift into the
-snapshot of linked art, and into the art itself when `G_DestroyEffect` takes it off. `R_W3ResolveAttachmentMatrix`
-uses the socket's whole matrix, without the parent's scale, which the art's own snapshot already has. No field of the
-snapshot or the save is new. Tests: `t_effect_unit_scale.c`, `renderer_game.socket_art_turns_and_scales_with_the_parents_bone`.
-
-Still different, with what 1.29.2 does:
-
-- Art whose `DestroyEffect` plays a Death sequence goes on walking with its unit, and takes its later scale.
-  Ours stays behind.
-- Art on `origin` sits at the model's `Origin Ref`, which is 64 below a Gryphon Rider's origin, 73 below a Zeppelin's
-  and up to 45 above a building's. Ours sits at the unit's own origin.
-- A script's socket name ends at its first comma and its words count in any order: `hand,left` is `hand`, the first
-  hand in the file (a Footman's right), `left hand` is the left one. A name the model lacks, like `weapon` or `nosuch`
-  on a Farm, takes the model's first socket (`Overhead Ref`). The data's `Targetattach=hand,left` does mean the left.
-- `AddSpecialEffectTarget` on an item shows nothing, at `origin` and `overhead`.
+snapshot of linked art, and into the art itself when `G_DestroyEffect` ends art on no named point.
+`R_W3ResolveAttachmentMatrix` uses the socket's whole matrix, without the parent's scale, which the art's own snapshot
+already has. No field of the snapshot or the save is new. Tests: `t_effect_unit_scale.c`,
+`renderer_game.socket_art_turns_and_scales_with_the_parents_bone`.
 
 ### Buff target art
 
@@ -191,14 +176,27 @@ Each kind keeps the first buff of its row's `BuffID` on its holder, and that buf
 | `AEim`, `ACim` | Demon Hunter, Illidan, Salamander | `BEim` | `ImmolationTarget` | `ImmolationDamage`, head |
 | `AIcf` | Cloak of Flames | `BIcf` | `ImmolationTarget` | `ImmolationDamage`, head |
 
-`immolation_buff` (`s_ability_stubs.c`) reads the row, so a map's own buff counts. ROC's table has no `BuffID` column,
+`immolation_buff` (`s_immolation.c`) reads the row, so a map's own buff counts. ROC's table has no `BuffID` column,
 there the family's stock buff stands in. Every kind wore `BEim` before: the panda burned green, the Infernal in a fire
 it has not, and a script asking for `Bpig` or `BNpi` found nothing. A unit with a permanent and a lit Immolation shared
-one status for both; now each has its own, and only one of them burns a unit.
+one status for both; now each has its own, and only one of them burns a unit
+([one source of a kind](status-effects.md#a-paused-or-hidden-unit), #3202).
 
-Also measured there, and different here: a second source of any kind does not burn the same unit (#3202), the first burn
-comes with the lighting instead of a second later, and a permanent kind whose buff a script removes
-(`UnitRemoveBuffs`, `UnitRemoveAbility(u, 'BNpi')`) stays out.
+**Its beat** (#3216, `input-immolation.j`, `fire-again.j`). The first burn comes 0.01 s after the lighting, then one each
+second; here it came a second late. A fire put out 1.3 s in and lit again at 1.5 s burns a unit it had burned first at
+2.51 s, for the old burn's mark still lies on it.
+
+**Put out by a script** (`fire-back.j`, `fire-return.j`). `UnitRemoveBuffs` and `UnitRemoveAbility(u, 'BNpi')` put a
+permanent fire or a cloak's out at once, without an order. It is back, inside the call, when
+
+- a unit of the same player is made, killed, given away or taken away (`RemoveUnit` at the removal's end), or a research
+  of that player is set;
+- its holder is given to another player, paused and unpaused, or revived;
+- the ability is removed and added, or the cloak dropped and picked up.
+
+Hiding and showing the holder does not light it. Here it was lit again at the next frame. `S_PutOutFire` marks the
+holder (`UNIT_FLAG_FIRE_OUT`, `UNIT_FLAG_CLOAK_OUT`), `S_RelightFires` runs at those events and asks
+`level.fires_out` first. Tests: `wc3_fire_relight.*`, `wc3_pulse_marks.*`, `wc3_immolation*`.
 
 ## Production Callers
 
@@ -382,7 +380,7 @@ as Holy Light (`AHhb`) fail or succeed depending on unrelated stack contents.
 
 The uploaded Warsmash reference implements `AOcl` Chain Lightning and `AOsf` Feral Spirit, but does not register implementations for `AOfs` Far Sight or `AOeq` Earthquake. Open Work Work therefore uses Warsmash as the mechanical reference where it exists and keeps the latter two data-driven rather than claiming Warsmash parity.
 
-Chain Lightning reads damage from Data A, target count from Data B, per-jump damage reduction from Data C, and jump radius from Area. Damage starts 250 ms after EFFECT and repeats every 250 ms on the skill hit clock (#1791). Each delayed jump chooses the nearest valid unvisited enemy in the authored jump radius, with edict order breaking exact distance ties. Internal no-client marker edicts retain pointer plus spawn-generation identity for every previously struck target, so delayed selection cannot jump back to an earlier unit or confuse a reused edict slot with that earlier unit. The chain remains capped at 32 targets. Every delayed jump rechecks the authored target mask as well as enemy/alive/range/visited state. Open Work Work applies target art for each struck unit, plays the authored one-shot `Effectsound`, and emits the ability's authored `LightningEffect` entries: index 0 for caster-to-primary-target and index 1 for later jumps. Their shape, ends and fade are in [lightning bolts](lightning.md). The same registry backs JASS `AddLightning`/`AddLightningEx`, movement, color, destruction, and hashtable/save identity. Unit-target spell clicks are accepted before the caster is in range: the caster follows the selected unit with the normal movement path and commits the spell once the authored cast range is reached. Replacing that movement order cancels the pending cast.
+Chain Lightning reads damage from Data A, target count from Data B, per-jump damage reduction from Data C, and jump radius from Area. Damage starts 250 ms after EFFECT and repeats every 250 ms on the skill hit clock (#1791). Each delayed jump chooses the nearest valid unvisited enemy in the authored jump radius that the caster's player [sees](lightning.md#where-the-next-bolt-goes), with edict order breaking exact distance ties. Internal no-client marker edicts retain pointer plus spawn-generation identity for every previously struck target, so delayed selection cannot jump back to an earlier unit or confuse a reused edict slot with that earlier unit. The chain remains capped at 32 targets. Every delayed jump rechecks the authored target mask as well as enemy/alive/range/visited state. Open Work Work applies target art for each struck unit, plays the authored one-shot `Effectsound`, and emits the ability's authored `LightningEffect` entries: index 0 for caster-to-primary-target and index 1 for later jumps. Their shape, ends and fade are in [lightning bolts](lightning.md). The same registry backs JASS `AddLightning`/`AddLightningEx`, movement, color, destruction, and hashtable/save identity. Unit-target spell clicks are accepted before the caster is in range: the caster follows the selected unit with the normal movement path and commits the spell once the authored cast range is reached. Replacing that movement order cancels the pending cast.
 
 RoC 1.0's `Units\AbilityData.slk` has no `EfctID` or `LightningEffect` columns. Its `AOeq` effect class is therefore selected as `XOeq` by a compatibility shim; the stock `[XOeq] Effectart` in `OrcAbilityFunc.txt` points to `EarthQuakeTarget.mdl`. RoC 1.0 also omits `AOcl`'s lightning list, while `Splats\LightningData.slk` contains both stock rows. The compatibility shim maps lightning index 0 to `CLPB` and later indices to `CLSB`, matching the 1.29-authored `LightningEffect=CLPB,CLSB` list. Both shims are compiled only with `BZ_COMPAT_WORKAROUNDS` and log once when used. 1.29's `AOeq` row directly provides `EfctID1` through `EfctID4` as `XOeq`.
 
@@ -462,7 +460,6 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- attachment points beyond the first case-insensitive prefix match (`g_effects.c`);
 - playback of `EffectSound` and `EffectSoundLooped` is covered in [Ability Effect Sounds](ability-effect-sounds.md);
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
 - Earthquake `Oeq4`/`Final Area` semantics, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;

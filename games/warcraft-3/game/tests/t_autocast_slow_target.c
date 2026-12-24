@@ -155,6 +155,24 @@ TEST(wc3_autocast_slow_target, slow_goes_to_an_enemy_attacking_an_ally_or_walkin
     ast_end(w);
 }
 
+/* An enemy paused in its attack attacks nobody (#3358, crow-landing-autocast.j foe-druid); let go, it is cast on. */
+TEST(wc3_autocast_slow_target, a_debuff_waits_for_a_paused_attacker) {
+    FOR_LOOP(i, sizeof(ast_debuffs) / sizeof(ast_debuffs[0])) {
+        astCase_t const *c = ast_debuffs + i;
+        astWorld_t w = ast_begin();
+        ast_caster(c);
+        edict_t *brawler = ast_unit(AST_FAR, 0, 1, NULL), *mine = ast_unit(AST_FAR + 60.0f, 0, 0, NULL);
+        order_attack(brawler, mine);
+        G_PauseUnit(brawler, true);
+        ast_run(AST_WAIT);
+        T_ASSERT(!ast_has(brawler, c->buff));
+        G_PauseUnit(brawler, false);
+        ast_run(AUTOCAST_SCAN_PERIOD / FRAMETIME); /* seen at the caster's next idle scan (#1247) */
+        T_ASSERT(ast_has(brawler, c->buff));
+        ast_end(w);
+    }
+}
+
 /* Inner Fire goes to a friend attacking, not to a nearer one standing. */
 TEST(wc3_autocast_slow_target, inner_fire_goes_to_a_friend_attacking) {
     astWorld_t w = ast_begin();

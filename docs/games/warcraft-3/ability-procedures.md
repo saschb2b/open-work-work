@@ -197,6 +197,11 @@ consumes the armed shot whether it fires or not, as Black Arrow does. Poison Arr
 click toggled, firing without mana. Tests: `wc3_spell.arrow_*` (`t_arrow_target_orders.c`). Before, every target order
 was refused and the clicks published nothing (issue #494).
 
+A melee unit that a script gives an arrow takes its target order too (#3098, `tools/parity/probes/order-names.j`): one blow
+carries the arrow, and the order is over with it. A Footman's 5 became 15 with Poison and Searing Arrows, at an enemy and
+at a unit of one's own, and 10 with Cold Arrows. Ours refused the order without a missile. Still different: 1.29.2 takes
+the order at the unit itself. Not measured: an arrow's autocast in melee.
+
 #### Cold Arrows' class orders
 
 1.29.2's Cold Arrows sections name no order, and retail binds 852243-852245 to the ability class, whose AbilityData
@@ -246,17 +251,14 @@ Concrete ability procedures remain the owners of Warcraft-specific policy, but r
 
 The first shared acquisition family is `S_AutocastAcquireUnit()`. Ordinary unit-target autocast abilities supply whether they want friendly or enemy candidates, whether candidates must be wounded, and the fallback acquisition radius. The helper then performs the common live-unit scan, authored target-mask check, nearest-candidate selection, and calls `S_CastUnitTargetSpell()` so mana, cooldown, validation, spell events, and execution stay on the normal cast path. Human, Undead, and general melee spell procedures use this one implementation. Abilities with genuinely different acquisition contracts (for example Barkskin's existing-buff exclusion or Moon Well's Area/threshold rules) keep their specialized acquisition code.
 
-The combat-aura cache in `s_hero_passives.c` is the shared resolver for authored
-alias/rank, range, target masks and strongest non-stacking numeric contributions.
-Endurance Aura now uses that same resolver for both movement and attack speed
-instead of rescanning all entities independently in `s_move.c` and `s_attack.c`.
-Its DataA/DataB real fields are already authored as fractional bonuses (for
-example `0.10` for +10%), so the shared resolver returns them directly without
-an additional percentage conversion. Consumers therefore receive the authored
-fraction, matching the existing aura-family numeric contract. Slow Aura also uses the same cache:
-cache keys declare whether a contribution comes from friendly or enemy sources,
-so hostile movement/attack reductions no longer need their own entity scans. The
-consumer keeps Slow Aura's 90% reduction clamp.
+`s_timed_aura.c` is the one owner of the combat auras' numbers: `s_hero_passives.c` resolves
+authored alias/rank, range and target masks, and each carrier's
+[checks](aura-targets-and-overlays.md#when-an-aura-helps) write what a family gives onto the unit's own record. Move,
+attack, armor and mana read that record and scan nothing.
+Endurance Aura's DataA/DataB real fields are already authored as fractional bonuses (for
+example `0.10` for +10%), so they are returned directly without
+an additional percentage conversion. Slow Aura uses the same record from enemy sources and keeps its 90% reduction
+clamp.
 
 Corpse revival likewise has one death-state teardown primitive in `m_unit.c`.
 `G_ReviveCorpse()` restores an ordinary permanent unit and reactivates food;
@@ -277,8 +279,8 @@ the owning ability.
 Use the same rule for future consolidation:
 
 - unit-target projectile families share authored MissileArt, source/player/team presentation, source/target-incarnation tracking, homing movement, and projectile presentation through `S_SpawnUnitTargetSpellMissile()` plus `S_SpellProjectileOwner()` / `S_SpellProjectileTarget()`; Death Coil and Thunder/Fire Bolt keep their own impact validation and heal/damage/stun effects. The save/load suite round-trips a live shared-contract missile so owner/target generations, movement state, speed, and ability identity stay coupled;
-- chain/bounce families share candidate eligibility and synchronous visited-array checks through
-  `S_SpellBounceTargetAllowed()` and `S_SpellTargetVisited()`. Forked Lightning uses its caster-to-target cone
+- chain/bounce families share candidate eligibility through `S_SpellBounceTargetAllowed()`. The Wand of
+  Neutralization's chain has [a missile and a rule of its own](stock-item-spells.md). Forked Lightning uses its caster-to-target cone
   and capped closest-target selection. Healing Wave keeps synchronous friendly healing and progression.
   In `skills/s_chain_lightning.c`, the first bolt launches at EFFECT. Until the first visit marker exists,
   the thinker strikes only the ordered unit with its captured spawn time. Later jumps search for the nearest

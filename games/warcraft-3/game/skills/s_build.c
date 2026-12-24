@@ -176,13 +176,14 @@ void S_BuildOrderRefund(edict_t *builder) {
 }
 
 /* 1.29.2 takes the cost when the order is given, not when the worker reaches the site (#1704): retail's purse drops in
- * the frame of the order. The command state proved it affordable as the order was taken. A trigger that emptied the purse
- * since leaves the order unpaid, which build_build then refuses at the site; one that gave the worker something else to
- * do, or another site, which paid for itself, leaves nothing to pay here. */
-static void build_order_pay(edict_t *builder, uint32_t building_id) {
+ * the frame of the order. The command state proved it affordable as the order was taken. A trigger that gave the worker
+ * something else to do since, or another site, which paid for itself, leaves nothing to pay here. False when one emptied
+ * the purse. */
+static bool build_order_pay(edict_t *builder, uint32_t building_id) {
     unitOrders_t *const orders = builder->inuse ? builder->orders : NULL;
-    if (orders && orders->build_preview && orders->build_project == building_id && !orders->build_paid)
-        orders->build_paid = G_ChargeBuilding(G_GetPlayerClientByNumber(builder->s.player), building_id);
+    if (!orders || !orders->build_preview || orders->build_project != building_id || orders->build_paid) return true;
+    orders->build_paid = G_ChargeBuilding(G_GetPlayerClientByNumber(builder->s.player), building_id);
+    return orders->build_paid;
 }
 
 /* The order's event, then its cost. Fix (#3360): the engine took the cost first, so a trigger that looked at the purse
@@ -192,7 +193,8 @@ static void build_order_pay(edict_t *builder, uint32_t building_id) {
 static void build_order_issued(edict_t *builder, uint32_t building_id, vec2_t const *site, uint32_t issuer) {
     G_PublishIssuedPointOrder(builder, building_id, site, issuer, "build");
     G_RunEventsNow();
-    build_order_pay(builder, building_id);
+    /* 1.29.2's worker has no order left when its trigger took the gold (order-event-purse.j); ours walked to the site. */
+    if (!build_order_pay(builder, building_id)) builder->stand(builder);
 }
 
 /* Shared callers submit only validated legal orders, and take the cost with build_order_pay; build_build gives it back
@@ -388,23 +390,6 @@ static void build_publish_construct_start(edict_t *building) {
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
     G_RunEventsNow();
     if (building->inuse && building->spawn_time == spawn) G_SetHealth(building, start);
-}
-
-/* The client's terrain lacks baked buildings. The movement radius missed their corners and
- * the walkable no-build rim, so publish the live footprint in the existing snapshot dimensions.
- * What a walking building left is drawn as a building's ground is, but the game counts no building there (#3245). */
-void S_BuildFootprint(edict_t const *building, entityState_t *state) {
-    if (building->think == left_footprint_think) {
-        state->flags |= EF_BUILDING;
-        if (building->owner->s.renderfx & RF_HIDDEN) state->renderfx |= RF_HIDDEN;
-    }
-    if ((building->svflags & SVF_DEADMONSTER) || (state->renderfx & RF_HIDDEN) || entity_is_pathing_ignored(building)) {
-        state->collision = 0;
-        return;
-    }
-    if (!building->pathtex) return;
-    state->pathing_width = building->pathtex->width;
-    state->pathing_height = building->pathtex->height;
 }
 
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {

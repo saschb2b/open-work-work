@@ -26,6 +26,32 @@ applies it to every card: the unit card (`G_BuildCard`, `hud/card_order.c`), the
 [hero abilities](hero-abilities.md#skill-menu)), where Cancel's cell counts as taken first. It returns the count of
 buttons left, packed at the front in card order.
 
+## Size and place of the buttons
+
+Measured in 1.29.2 at 1600x1200, where a pixel is 0.0005 of the canvas, by fitting each icon's texture to the picture;
+the error is under a tenth of a pixel ([#2948](https://github.com/saschb2b/open-work-work/issues/2948),
+[#3353](https://github.com/saschb2b/open-work-work/issues/3353)). At 1024x768 a unit of the canvas is 1280 pixels.
+
+| | Size | First one, top left | To the next |
+|---|---|---|---|
+| Command button | 0.038 | 0.618125, 0.469 | 0.043625 across, 0.043 down |
+| Item, and the filler of a slot the unit does not have | 0.03125 | 0.51625, 0.488125 | 0.04 across, 0.038125 down |
+| Hero button | 0.038 | 0.00375, 0.02625 | |
+| Idle worker button | 0.038 | 0.00375, 0.392 | |
+
+- The picture fills its button. Under the held mouse button it shrinks to 0.96, round the same middle, on the card and in
+  the slots alike.
+- The number box is 0.016 on all four, with digits of size 9.
+
+Ours drew a picture of 0.0361 in a button of 0.039, 2 to 3 pixels too high at 1024x768, and shrank it to 0.875.
+`games/warcraft-3/common/ui_command_grid.h` has the card's numbers, `hud/hud_inventory_grid.c` the slots' and
+`hud/hud_shortcuts.c` the two at the left edge. The scene:
+
+```bash
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-card-grid.j \
+  tools/parity/probes/input-card-grid-1600.txt --size 1600x1200 --timeout 240
+```
+
 ## Card order
 
 Which button goes first decides what a full card drops (#3239). In 1.29.2 one order holds for every card of a game:
@@ -199,6 +225,8 @@ order with `tools/parity/probes/input-lit-buttons.j`:
 | Peasant on the way to a Gold Mine and inside it (current order `harvest`, `input-mine-select.j`) | Gather |
 | Faerie Dragon with Mana Flare, its order still `manaflareon` | Mana Flare, while Stop is dark and plain |
 | The same after a `stop`, the flare still on | Stop, dark as it is |
+| Meat Wagon on the way to a corpse and in the cast (`loadcorpseinstant`, `input-corpse-buttons.j`, #3277) | Get Corpse |
+| Blademaster in Bladestorm without another order (`input-own-buff.j`, #3343) | Stop; Bladestorm's button is [gone](#a-spell-that-is-still-on) |
 
 What is only switched on has no frame. It shows its `Un` art, plain:
 
@@ -219,12 +247,25 @@ Ours framed whatever was switched on, and Move or Stop for the Archmage
 (`games/warcraft-3/game/hud/card_lit.c`) now sets `engaged` by the unit's current order, and `toggled` keeps the `Un` art
 apart from it. Move, Attack, Patrol and Repair run by moves of their own, which name their ability in
 `entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A gold
-trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. A new
+trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. Get Corpse has two orders,
+and only `loadcorpse` is its own by id, so `S_UnitOrderedSpell` asks by the order's name too; Move was framed before. A new
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 
 Not measured: two abilities of one unit that share an order, and an item that is walked to its target. Ours frames the
 ability asked first, and Move.
+
+### Several units
+
+With several units selected the card belongs to
+[the active one](selection-and-control.md#which-unit-is-active-as-the-selection-changes) and frames what any unit of its
+type does. Two Footmen of which one holds have Stop and Hold Position framed (`tools/parity/probes/input-ally-panel.j`,
+stage 25). Two Peasants of which one is inside a mine have Gather and Stop (`input-mine-select.j`, stage 2).
+
+Ours asked the active unit alone ([#3330](https://github.com/saschb2b/open-work-work/issues/3330)), and the client framed
+Move or Attack by the first selected unit it knows, whatever its type. `G_LightGroupButtons` now says it all for more than
+one selected unit, and a unit's change from one ability's move to another's redraws the card (`unit_setmove`). Tests:
+`wc3_active_group.*`.
 
 ### The look of the frame
 
@@ -255,6 +296,10 @@ cooldown reset at 2 s and the same order given again at 7 s (`tools/parity/probe
 | Avatar (`AHav`, Garithos's `ANav`) | dark | refused |
 | Chemical Rage (`ANcr`) | dark | refused |
 | Berserk, Roar, Mirror Image, Metamorphosis, Locust Swarm | bright | taken |
+| Bladestorm (`AOww`) | none | not measured |
+
+Bladestorm's button leaves the card for as long as the Blademaster whirls (`G_HideRunningSpells`, #3343); ours kept it,
+bright. Not measured: whether it goes at the first moment, and the sweep on it when it is back.
 
 What holds the spell is the ability that cast it, and it holds until the effect is gone
 (`tools/parity/probes/own-buff-recast.j`):

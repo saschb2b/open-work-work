@@ -85,11 +85,12 @@ void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t abil
  * spells that take the unit out of the fight have one in 1.29.2 (buff-expiry.j), every form of them; ours knew the
  * stock Storm Bolt, War Stomp, Banish and Hex alone. Slow, Curse, Cripple, Faerie Fire, Ensnare, Unholy Frenzy,
  * Lightning Shield, Anti-magic Shell, Parasite, Frost Nova, Howl of Terror, Silence, Soul Burn, Shadow Strike, Acid
- * Bomb and Drunken Haze end without. */
+ * Bomb and Drunken Haze end without. Cluster Rockets and Inferno close theirs too (stun-events.j, #3368). */
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status) {
     static abilityProc_t const closing[] = {
         CAbilityThunderBolt, CAbilityFireBolt, CAbilityStormBoltCampaign, CAbilityStomp, CAbilityWarStompCampaign,
         CAbilityBanish, CAbilityHex, CAbilitySleep, CAbilityEntanglingRoots, CAbilityCyclone, CAbilityPurge,
+        CAbilityClusterRockets, CAbilityDreadLordInferno, CAbilityInferno,
     };
     if (!status->source_ability) return NULL;
     if (status->source_ability == MAKEFOURCC('A','U','i','m'))
@@ -100,8 +101,11 @@ edict_t *S_StatusExpirySource(heroabilitystatus_t const *status) {
     return NULL;
 }
 
-/* The closing zero itself; a Cyclone ends with two in 1.29.2 (buff-expiry.j). */
+/* The closing zero itself; a Cyclone ends with two in 1.29.2 (buff-expiry.j). Fix (#3368): only a unit that the stun
+ * leaves idle has it. One that goes on with a walk, a fight or a patrol has the event of that order instead (stun-events.j,
+ * scenes 4, 6, 20 to 25); ours raised both. */
 void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability) {
     ability_t const *spell = S_SpellAbilityForCode(ability);
+    if (G_StunLeavesOrder(ent)) return;
     if (S_DisableEvent(ent, source) && spell && spell->proc == CAbilityCyclone) S_DisableEvent(ent, source);
 }

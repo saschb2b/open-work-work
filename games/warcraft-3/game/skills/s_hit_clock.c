@@ -1,16 +1,18 @@
 #include "s_skills.h"
 #include "s_hit_clock.h"
 #include "s_channel_pulse.h"
+#include "s_immolation.h"
 
 /* A timer can cancel an attack, move a target or remove either unit before the hit. Keep only a candidate
  * deadline and the entity incarnation. The owning move must still agree when the clock gets there. */
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
-    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN, HIT_BLIGHT } kind;
+    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN, HIT_BLIGHT, HIT_PHOENIX } kind;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES * 4]; /* A detector can also attack, pulse and spread Blight in one frame. */
+/* A detector can also attack, pulse, spread Blight and hatch from an egg in one frame. */
+static frameHit_t frame_hits[MAX_ENTITIES * 5];
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
@@ -53,14 +55,6 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
     return true;
 }
 
-static bool infernal_pulse(edict_t *ent, uint64_t *remaining) {
-    if (!ent->summon_ability || G_AbilityCode(ent->summon_ability) != MAKEFOURCC('A','U','i','n')) return false;
-    heroabilitystatus_t *slot = S_ImmolationStatus(ent, true);
-    if (!slot || !slot->next_tick || G_Time() - slot->next_tick >= FRAMETIME) return false;
-    *remaining = (G_Time() - slot->next_tick) * TIMER_TICKS_PER_MS;
-    return true;
-}
-
 /* One scan per simulation frame, independent of how often the map's timers expire. */
 void S_CollectFrameHits(void) {
     hit_count = next_hit = 0;
@@ -71,8 +65,10 @@ void S_CollectFrameHits(void) {
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_SCAN);
         if (S_BlightFrameDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_BLIGHT);
+        if (S_PhoenixDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PHOENIX);
         S_CollectFrameRegen(ent);
-        if (infernal_pulse(ent, &left))
+        if (S_FireDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
         else if (S_WardDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_WARD);
@@ -115,6 +111,13 @@ void S_QueueFrameBlight(edict_t *source) {
     queue_hit(MAKE(frameHit_t, (uint32_t)(source - globals.edicts), source->serial, left, HIT_BLIGHT));
 }
 
+/* The next step of a unit's fires after the one just taken, or the first of one a timer lit, if it falls in this frame. */
+void S_QueueFrameFire(edict_t *unit) {
+    uint64_t left;
+    if (!level.timer_at || !S_FireDeadline(unit, &left)) return;
+    queue_hit(MAKE(frameHit_t, (uint32_t)(unit - globals.edicts), unit->serial, left, HIT_PULSE));
+}
+
 bool S_NextFrameHit(uint64_t *remaining) {
     if (next_hit == hit_count) return false;
     *remaining = frame_hits[next_hit].remaining;
@@ -134,12 +137,19 @@ void S_RunFrameHit(void) {
         if (S_BlightFrameDeadline(ent, &left) && left == hit.remaining) S_BlightFrameStep(ent);
         return;
     }
+    if (hit.kind == HIT_PHOENIX) {
+        if (S_PhoenixDeadline(ent, &left) && left == hit.remaining) S_PhoenixStep(ent);
+        return;
+    }
     if (hit.kind == HIT_WARD) {
         if (S_WardDeadline(ent, &left) && left == hit.remaining) S_WardCheck(ent);
         return;
     }
     if (hit.kind == HIT_PULSE) {
-        if (infernal_pulse(ent, &left) && left == hit.remaining) S_UpdatePermanentImmolation(ent, false);
+        if (!S_FireDeadline(ent, &left) || left != hit.remaining) return;
+        S_FireStep(ent);
+        G_RunEventsNow(); /* a script heard of the damage at the frame's end, up to 0.1 s after a burn (#3216) */
+        if (S_FireDeadline(ent, &left) && left < hit.remaining) S_QueueFrameFire(ent); /* never the same step again */
         return;
     }
     if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;

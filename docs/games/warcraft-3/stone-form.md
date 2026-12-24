@@ -10,14 +10,38 @@ The procedure validates that the current unit is one endpoint, transforms the sa
 
 A command-card Stone Form click is a focused-subgroup command. If several Gargoyles of the active unit type are selected, every controllable member of that focused type subgroup gets the order (`S_FormCommand`, #3293; the click used to cast without one, so its spell events read no order). Other selected unit types are not transformed. The subgroup rawcode is captured before the first transform because `G_TransformUnitType` changes each Gargoyle's `class_id` in place.
 
+## Clips and heights
+
+Filmed in 1.29.2 with `tools/parity/probes/input-stone-form.j` and its `.txt` on the map of `shadow-strength.py --plain`
+([#3222](https://github.com/saschb2b/open-work-work/issues/3222)). Ours changed the one form into the other without a
+clip, at once.
+
+| Order | Clip | Type and shadow | The unit's own height | What a script reads |
+|---|---|---|---|---|
+| `stoneform` | `Morph` (2.5 s) from the order on, over the change of type | after 1.0 s | 240 to 0 in the first 0.5 s (`DataC`) | 0 from the order on |
+| `unstoneform` | `Morph Alternate` (0.83 s) from the order on | at the order | 0 for 0.5 s (`Dur`), then to 240 in 0.5 s (`DataC`) | 240 from the order on |
+
+`Morph` has the flight in it: its node `Dummy01` climbs from 0 to 195 in 0.5 s, stays there until 0.83 s and is back on
+the ground at 1.3 s. That is what the Altitude Adjustment Duration is for. The unit's own height goes while the clip
+takes over, so the Gargoyle stays in the air until it is a statue and then drops. With the height kept until the change
+of type it flies twice as high. `Morph Alternate` has none, and the Gargoyle rises by its own height.
+
+Both clips are untagged while the statue stands under `alternate`. `stone_form_play` lifts the tag to select the clip
+and puts it back at once, so whatever comes next stands in the right form. `stone_form_turn` keeps the landing's clip
+and frame over `G_TransformUnitType`. `S_ChangeHeight` (`s_raven.c`) moves the height on a straight line from where the
+unit is, under any order: a Gargoyle told to move during its takeoff starts at 0.5 s and goes on rising. A model without
+the clips stands. The clips need no save entry: moves are saved by address, the height in `raven_t`.
+
+Tests: `wc3_stone_form_clips.*`.
+
 ## Cooldown
 
-The `Cool1` of 30 s belongs to leaving the stone form, not to entering it. In 1.29.2 a statue took `unstoneform` 3 s
-after `stoneform` (the computer's healed Gargoyles, [AI spell casting](ai-spell-casting.md)) and 14 s after it (a
-script's order, #1671). The shared cast path starts the cooldown at its commit, before the effect, so entering clears
-it in `stone_form_order` and the cast back starts it. Before, the order back was refused until the 30 s ran out, and
-only the computer's Gargoyles cleared it, in `ai_cast_stone`. Not measured: whether 1.29.2 lets a Gargoyle that just
-left turn to stone again inside the 30 s. Test: `wc3_morph_back.stone_form_takes_unstoneform`.
+The `Cool1` of 30 s belongs to leaving the stone form, not to entering it. In 1.29.2 a statue took `unstoneform` 1.3 s
+after `stoneform` (`input-stone-form.j`), 3 s after it (the computer's healed Gargoyles,
+[AI spell casting](ai-spell-casting.md)) and 14 s after it (a script's order, #1671). A Gargoyle that had left the stone
+1.5 s before refused `stoneform`. The shared cast path starts the cooldown at its commit, before the effect, so entering
+clears it in `stone_form_turn` and the cast back starts it. Before, the order back was refused until the 30 s ran out,
+and only the computer's Gargoyles cleared it, in `ai_cast_stone`. Test: `wc3_morph_back.stone_form_takes_unstoneform`.
 
 ## Regeneration
 

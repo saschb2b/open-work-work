@@ -173,6 +173,7 @@ typedef struct mdxAttachment_s {
     mdxNode_t node;
     char path[MODEL_ATTACHMENT_PATH_LENGTH];
     uint32_t attachmentID;
+    uint32_t words; /* of the name, as bits (r_socket.c); 0 until the first search reads it */
     mdxKeyTrack_t *Visibility;
     struct mdxAttachment_s *next;
 } mdxAttachment_t;

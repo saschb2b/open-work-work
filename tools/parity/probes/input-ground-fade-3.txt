@@ -1,0 +1,6 @@
+# The script of input-ground-fade-3.j at 1024x768: the grounds of Ancients that uproot, by their age.
+move 1000 60; wait 3; console s1; wait 0.05; shot s1a; wait 0.05; shot s1b
+wait 7; console s2; wait 0.05; shot s2a; wait 0.05; shot s2b
+wait 1.2; console s3; wait 0.05; shot s3a; wait 0.05; shot s3b; wait 0.05; shot s3c; wait 0.05; shot s3d; wait 0.05; shot s3e; wait 0.05; shot s3f; wait 0.05; shot s3g; wait 0.05; shot s3h; wait 0.05; shot s3i; wait 0.05; shot s3j; wait 0.5; shot s3k; wait 0.5; shot s3l
+wait 4; console s4; wait 0.05; shot s4a; wait 0.05; shot s4b; wait 0.05; shot s4c; wait 0.05; shot s4d; wait 1; shot s4e; wait 1; shot s4f; wait 1; shot s4g
+wait 8; console s5; wait 0.05; shot s5a; wait 0.05; shot s5b; wait 0.05; shot s5c; wait 0.05; shot s5d; wait 0.05; shot s5e; wait 0.05; shot s5f; wait 0.05; shot s5g; wait 0.05; shot s5h; wait 0.5; shot s5i; wait 0.5; shot s5j

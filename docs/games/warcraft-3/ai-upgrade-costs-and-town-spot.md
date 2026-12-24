@@ -7,12 +7,11 @@ Warcraft III exposes `GetUpgradeGoldCost(integer id)`, `GetUpgradeWoodCost(integ
 implements them in the AI JASS context, so the current AI player comes from
 `jass_getcontext(j)->playerState`; there is no explicit player parameter.
 
-`GetUpgradeGoldCost` and `GetUpgradeWoodCost` are next-level queries. They read the AI player's
-researched level, add one, and pass that target level through the same `UpgradeData.slk`
-base/mod cost helpers used by research. An unknown upgrade, missing AI player, or request beyond
-`maxLevel` returns zero. `GetUpgradeLumberCost` remains registered only as an Open Work Work
-compatibility alias for older local scripts; retail `common.ai` names the native
-`GetUpgradeWoodCost`.
+`GetUpgradeGoldCost` and `GetUpgradeWoodCost` are next-level queries. They take the level that
+`GetUpgradeLevel` counts, add one, and pass that target level through the same `UpgradeData.slk`
+base/mod cost helpers used by research. An unknown upgrade or missing AI player returns zero.
+`GetUpgradeLumberCost` remains registered only as an Open Work Work compatibility alias for older
+local scripts; retail `common.ai` names the native `GetUpgradeWoodCost`.
 
 `SetUpgrade` is a one-shot request. `common.ai` owns desired-level planning, next-level cost
 checks, retry timing, and build-loop ordering. Open Work Work selects a live, completed, owned producer
@@ -30,13 +29,33 @@ valid, `G_BotBuildNearTown` searches legal building sites around that coordinate
 point between the town's hall and its mine ([where a computer builds](ai-build-site.md)). A later `ShiftTownSpot` replaces the stored coordinate; stopping or
 restarting the AI clears it with the rest of `bot_t`.
 
+## Measured levels and prices
+
+`tools/parity/probes/upgrade-level.j` with its AI script `upgrade-level.ai` asks 1.29.2 for Iron Forged Swords (`Rhme`)
+from inside the script while a Blacksmith researches ([#3016](https://github.com/saschb2b/open-work-work/issues/3016)).
+`GetUpgradeLevel` counts what is done and what is under way or queued. A cancelled one counts no more, and neither does
+one whose Blacksmith was killed or removed. The prices are always those of the level after that.
+
+| State | `GetPlayerTechCount` | `GetUpgradeLevel` | Gold, lumber |
+|---|---|---|---|
+| none | 0 | 0 | 100, 50 |
+| the first under way | 0 | 1 | 175, 175 |
+| the second under way | 1 | 2 | 250, 300 |
+| the third under way | 2 | 3 | 325, 425 |
+| all three done | 3 | 3 | 325, 425 |
+
+`common.ai`'s `StartUpgrade` stops at a level that `GetUpgradeLevel` already counts. Only done levels counted here, so
+a computer asked for the prices and tried `SetUpgrade` on every pass while it researched.
+
+`python3 tools/oww.py parity upgrade-level --import Scripts/upgrade-level.ai=tools/parity/probes/upgrade-level.ai`
+replays it, and `games/warcraft-3/game/tests/t_ai_upgrade_level.c` holds the table.
+
 ## Data Flow
 
 ```text
 GetUpgradeWoodCost(id)
   -> current AI player
-  -> G_GetPlayerTechResearchedLevel(player, id) + 1
-  -> UpgradeData.maxLevel guard
+  -> G_GetPlayerTechResearchedLevel(player, id) + G_GetPlayerTechInProgress(player, id) + 1
   -> G_UpgradeLumberCost(id, next_level)
   -> integer lumber cost
 
@@ -66,9 +85,8 @@ Community AI testing documents `ShiftTownSpot` as moving the town's build spot; 
 is shifting it into shallow water to start a Shipyard and shifting it back afterward so later
 buildings are not placed by the water.
 
-These sources establish the next-level cost contract and construction-placement effect. They do
-not establish retail's exact invalid-rawcode or max-level return values, so Open Work Work uses the
-existing safe zero convention for those cases.
+These sources establish the construction-placement effect. What retail returns for an invalid rawcode
+is not measured, so Open Work Work uses the existing safe zero convention there.
 
 ## Verification
 

@@ -53,10 +53,3 @@ bool G_SetBuildingUpgradeProgress(edict_t *building, uint32_t percent) {
     G_InvalidateUnitInfoPanel(building);
     return false;
 }
-
-bool G_ProductionHasNoScriptOrder(edict_t const *unit) {
-    if (G_BuildingUpgradeActive(unit)) return true;
-    edict_t const *head = unit ? unit->build : NULL;
-    return head && head->inuse && (G_UnitIsResearching(head) ||
-        (G_UnitHasFlag(head, UNIT_FLAG_TRAINING) && !G_HeroIsReviving(head)));
-}

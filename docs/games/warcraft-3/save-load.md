@@ -198,7 +198,7 @@ Version 271 (browser 131) stores whether a pending item pickup came from JASS in
 `wc3_script_order_feedback.*` walks and reloads both variants, then replaces a scripted pickup with a player order.
 
 Version 272 (browser 132) adds the two typed aura records for measured Devotion and Ancient Janggo timing
-([aura timing](aura-targets-and-overlays.md#provider-checks-for-devotion-and-the-ancient-janggo)).
+([aura timing](aura-targets-and-overlays.md#when-an-aura-helps)).
 The provider record retains its first check and contacts. The recipient record retains the active bonus,
 ability rank, source identity and expiry even after a source disappears. `edict_t.unit_flags` records which
 units `ShowUnit(false)` hid. `wc3_combat_aura_timing.*` reloads before first application and during lingering,
@@ -254,10 +254,97 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 332 (browser 192) has a fourth `ai_difficulty`, [a Master](master-computer.md#saved-games), who plays
+Version 347 (browser 207) has a fourth `ai_difficulty`, [a Master](master-computer.md#saved-games), who plays
 `Scripts\OpenWorkWork.ai` (#2139). The layout is as before. A saved script goes on only in the same program, so a game
 with a Master loads only in a version of ours whose script is the same. Regression:
 `wc3_ai_master.the_script_goes_on_after_a_load`.
+
+Version 345 (browser 205) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
+knows `BOT_HOMING_LED`, a walk that several were sent on together. `botCaptain_t` has whether its script has sent the captain
+to die (`suicide`), whether its town has called it and to which place (`called`, `call`), until when it waits for its units
+to set out before it (`late`), and of its enemy whether it fought him before he struck the town (`early`) and whether nobody
+could hurt him then (`immune`). `edict_t.call_time` is when a unit last
+[called for help](guard-position.md#call-for-help-between-a-players-units). `bot_t.defend_policy_last_scan` and
+`defend_player_active` are gone. Regressions: `wc3_home_army.survives_a_save`,
+`wc3_captain_step.who_met_him_first_decides_where_they_go` and
+`wc3_captain_step.an_invulnerable_attacker_of_the_town_stays_the_enemy`.
+
+Version 344 (browser 204) has `heldOrder_t.own`, which tells the unit's own order that
+[a stun interrupts](held-orders.md#what-a-stun-leaves-of-an-order) from one that a script gave it meanwhile (#3368). The
+first has only its event raised again when the stun is over, the second is issued. Regression:
+`wc3_held_orders.the_interrupted_order_survives_a_save`.
+
+Version 343 (browser 203) has `edict_t.camp_spot`, the place where the creep that began a creep's camp was made, which is
+where [the camp's minimap disc](minimap-markers.md#strategic-markers-mines-neutral-buildings-and-creep-camps) stands, and
+the camp's name in `campMemory_t` (#3254). The creep that began a camp may be dead or gone at the save, so the units could
+not tell the place. Regression: `wc3_minimap_camps.a_camps_place_outlives_its_first_creep_and_a_load`. Each game message
+also has the [machines that do not show it](coop-campaign.md#options-of-each-machine) (`messageLine_t.hidden`, #3303).
+
+Version 342 (browser 202) has a mark before `edict_t.animation_request` where a script asked for the rarest, the likeliest
+or the first of a clip's [numbered variants](unit-animation-properties.md#numbered-variants) (#3228), and the saved frame
+tells which variant plays. Regression: `wc3_clip_variants.a_save_keeps_the_variant_that_plays_and_the_draw`.
+
+Version 341 (browser 201) carries JSVM snapshot version 22, which has all that a sleeping script thread has open: its
+functions, blocks, loops and branches, and the calls, assignments and `and`/`or` in whose middle it
+[sleeps](jass-timers.md#a-sleep-inside-an-expression), each with the values read so far (#3393). It also says whether a
+wait runs on the script clock, which a load had to guess from the statement before the thread's place. A thread had
+nothing but its functions' statements before. Regressions: `wc3_jass_sleep_in_expression.*` and
+`wc3_jass_player_return.*`, which play each script again with a save and a load before every frame, and
+`wc3_jass_sleep_in_expression.a_damaged_thread_is_refused_or_plays_on`.
+
+Version 340 (browser 200) adds the pool of `phoenix_t`, the step of a unit that
+[turns into its egg and back](phoenix.md#a-phoenix-turns-into-its-egg), and drops `edict_t.phoenix_hatch_ms`, the
+deadline of the second unit that was the egg (#3077). Regression: `wc3_phoenix_egg.a_save_keeps_the_step`.
+
+Version 339 (browser 199) has whom a computer's attack captain [waits for](player-ai-captain-group.md) and whether it has
+turned home since its last enemy (`botCaptain_t.strays` and `homeward`, #3389), and whether its side is the
+[weaker one](player-ai-captain-measured.md#group-retreat) (`weak`, #3390). `called`, which said that new units had joined
+it, is gone. It also has where the computer itself [is at home](player-ai-captain-walk.md#its-home-without-setcaptainhome)
+(`bot_t.home`), and `bot_t.expansion` holds the [mine it goes for next](player-ai-expansion.md#which-mine-it-takes), that
+mine's number and until when the choice stands (#3392). Regressions:
+`wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`, `wc3_bot_save.a_captain_fights_on_after_a_load` and
+`wc3_bot_save.a_computers_next_mine_and_home_stand_after_a_load`.
+
+Version 338 (browser 198) adds `cargo_fetch_think` to the callbacks, one for each transport that
+[units wait for](transport-script-orders.md#a-unit-that-sends-itself-aboard) (#3002), and a unit that a script left on
+[closed ground](blocked-ground.md) stays there after a load too (#3126). Regressions:
+`wc3_transport_fetch.a_save_keeps_the_wait`, `wc3_api.blocked_scripted_reposition_settles_after_save_load`.
+
+Version 337 (browser 197) has [the clocks and the running help](aura-targets-and-overlays.md#when-an-aura-helps) of ten aura
+families in the pools of `timedAuraProvider_t` and `timedAuraRecipient_t`, not of two (#3123). A carrier's record keeps
+three clocks per family; a unit's keeps what each family gives it until when, and the last sixteen sources that found it
+in reach. Regressions: `wc3_combat_aura_timing.save_preserves_first_application_and_recipient_expiry`,
+`wc3_aura_families.a_save_keeps_every_clock_and_every_help`.
+
+Version 336 (browser 196) has, after the lifecycle pools, the model and the
+[attachment point](effect-attachment-points.md) of every special effect as texts, in the order of the edicts
+(`session/save_strings.c`, #3135). The edict holds both as numbers of configstrings, which a load makes anew with the map, so
+a loaded aura ring could show another model. An effect whose Death plays on a unit keeps `MOVETYPE_LINK` with an empty
+`goalentity`, and its unit is in `s.hover_value` (#3133); an older save has it detached. Regression:
+`wc3_effect_sockets.a_load_gives_art_its_model_and_point_back`.
+
+Version 335 (browser 195) has the gold of a Haunted or Entangled Gold Mine in
+[its own](haunted-and-entangled-mine-income.md#its-own-gold) `edict_t.resources` (#3338). An older save has it in the
+covered mine's and 0 there. `mineOverlay_t.spent` marks a Haunted one that falls apart without gold (#3214). Regression:
+`wc3_mine_own_gold.a_save_keeps_a_mine_that_falls_apart`.
+
+Version 334 (browser 194) has `level.fires_out`, the players with a
+[fire that a script put out](ability-and-item-effects.md#the-fires-of-immolation), and counts a lit fire's steps from its
+lighting, eight a second (#3216). An area spell's mark names the wave that left it, and an Immolation's its kind and rank
+(#3202). `phoenix_fire_next_ms` is one clock for each Phoenix Fire of a unit (#3191). `unitState_t.stance_until` is the
+end of a [stance that a hit put up](ai-spell-casting.md#stances) (#3234).
+
+Version 333 (browser 193) adds `edict_t.camp_slot`, a creep's place [in its
+camp](neutral-creep-guard.md#which-creeps-make-a-camp), whose first living creep leads it (#2139). The byte lies in what
+was padding of the raw record. An older save has 0 there for everybody. Regression:
+`wc3_creep_camp.the_camp_survives_a_save`.
+
+Version 332 (browser 192) saves both units of a [couple order](hippogryph-couple.md#couple-instant-orders) (`couple_t`,
+#3079). Two walking to each other were told apart by a thinker that no save knew. A
+[Mirror Image](illusions.md#mirror-image-timing) missile now names the hidden illusion it will show (`goalentity`, for
+the Blademaster's the channel's `target`) and its number in `phase` (#3080). A Graveyard's corpses name it as `owner`,
+and its thinker's `freetime` is 0 while every place is taken (#3076). Regressions: `wc3_couple_orders`,
+`wc3_mirror_image_hidden` and `wc3_graveyard`.
 
 Version 331 (browser 191) has `workCast_t.finished`: a repair whose target was no building site as the work began, which
 [ends when the worker next looks at the purse](building-construction/repair-orders.md#payment) (#3274). An older save's
@@ -983,7 +1070,7 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 21, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 22, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
@@ -994,9 +1081,10 @@ The embedded snapshot starts with `JSVM`, snapshot format version 21, a program-
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, images, ubersplats, abilities, and converted value objects;
 - what [hashtables](hashtables.md#saves) hold, each entry like a variable;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;
-- sleeping coroutine frames as function names, body and statement token ordinals, locals, loop counters, wake delay, and event context, including scalar and optional point spell response data.
+- of each sleeping coroutine the event context, including scalar and optional point spell response data, the wake delay and whether it runs on the script clock;
+- its open frames from the lowest up (`jassSnapshotFrame_t`, `jthread.inc`): the kind, the token by its number in a walk through the parsed scripts, what the frame does next and its counters, with a function's name and locals and the arguments a call has read so far.
 
-The snapshot never writes parser pointers, dictionary links, refcount addresses, operand slots, synchronous evaluation frames, or `jmp_buf`. Sleeping scripts resume through the coroutine scheduler's saved statements and locals. Code values and coroutine PCs resolve against the already-parsed program after the identity hash matches. Handles relocate through game-owned codecs for entities (`unit`, `widget`, `destructable`, `item`, `effect`), players, quests, quest items, events, triggers, groups, timers, timer dialogs, leaderboards, multiboards, texttags, hashtables, and weather effects. Safe VM-owned handles serialize their payload and snapshot-local identity so aliases remain aliases after load. Unsupported non-null handle types reject the save with a diagnostic instead of writing an address or silently dropping the value.
+The snapshot never writes parser pointers, dictionary links, refcount addresses, or `jmp_buf`. A frame's other fields come from the script and from the frames below it. Loading opens each frame as the evaluator had opened it, and refuses one that cannot stand on the frame below it or cannot sleep there. Code values and tokens resolve against the already-parsed program after the identity hash matches. Handles relocate through game-owned codecs for entities (`unit`, `widget`, `destructable`, `item`, `effect`), players, quests, quest items, events, triggers, groups, timers, timer dialogs, leaderboards, multiboards, texttags, hashtables, and weather effects. Safe VM-owned handles serialize their payload and snapshot-local identity so aliases remain aliases after load. Unsupported non-null handle types reject the save with a diagnostic instead of writing an address or silently dropping the value.
 
 Handle encoding dispatches value handles, VM-owned payloads, and function handles before consulting the game host. A failed host lookup means null only for host-owned native domains, such as a removed unit; applying that rule to VM-owned handles would silently replace valid sounds, camera setups, rects, locations, forces, and game caches with null.
 
@@ -1181,7 +1269,7 @@ The checksum and header preflight protect normal partial/corrupt-file and wrong-
 
 The saved quest graph occupies fixed `MAX_QUESTS` slots. `header.quests` is diagnostic metadata only: load restores the saved quest slots, so the number of active quests created during map startup may differ from the snapshot. This avoids rejecting valid same-map saves when startup has already recreated a different active quest set. `wc3_save.active_quest_count_may_differ_before_restore` covers this case.
 
-Persisted model configstring indexes are invalidated when the map is reloaded. After the lifecycle pools are restored, `ReadGame` runs `RebindEntityModels` on every classed edict to re-register each index from its stable object-data path: an item's `s.model` from `ItemData.file`; a unit's `s.model` from `UnitUI.modelFile`, or from the morph form's `UnitUI.modelFile` while the Polymorph component is attached, in which case its `original_model` is re-registered from the unit's own `UnitUI.modelFile`; and `attack1/attack2.projectile.model` from `UnitProfile.attack[n].art` for missile and artillery weapons. The `wc3_save.*_reregistered_after_load` and `polymorphed_unit_rebinds_form_and_original_models_after_load` tests substitute a per-path model-index callback to verify each restored index was registered from the expected path.
+Persisted model configstring indexes are invalidated when the map is reloaded. After the lifecycle pools are restored, `ReadGame` runs `RebindEntityModels` on every classed edict to re-register each index from its stable object-data path: an item's `s.model` from `ItemData.file`; a unit's `s.model` from `UnitUI.modelFile`, or from the morph form's `UnitUI.modelFile` while the Polymorph component is attached, in which case its `original_model` is re-registered from the unit's own `UnitUI.modelFile`; and `attack1/attack2.projectile.model` from `UnitProfile.attack[n].art` for missile and artillery weapons. The `wc3_save.*_reregistered_after_load` and `polymorphed_unit_rebinds_form_and_original_models_after_load` tests substitute a per-path model-index callback to verify each restored index was registered from the expected path. A destructable gets its model and its texture from `DestructableData` in the same loop (`G_RestoreDestructableData`, `G_SetDestructableModel`), the [Blight texture](blight.md#trees-and-other-destructables-on-blight) if it is marked. A special effect has no type to ask; its names are in the save since version 336.
 
 `wc3_save.fog_exploration_round_trips_and_visibility_restarts_clear` checks that exploration survives, transient visibility clears, dirty rows request resynchronization, and (when compiled) packed masks match the byte grids.
 

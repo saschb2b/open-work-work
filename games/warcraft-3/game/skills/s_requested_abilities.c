@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_hit_clock.h"
+#include "s_pulse_marks.h"
 #include "ai/bot_spawn_guard.h"
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
@@ -51,6 +52,7 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                   S_SpellResistantDuration(spell->code, level, st.entity));
     S_DisableSource(status, caster, spell->code);
+    G_StunBegins(st.entity, NULL); /* Sleep's event names no unit (#3368) */
 }
 
 /* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
@@ -64,10 +66,9 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
                   (!exclude_air || G_UnitTargetType(target) != TARG_AIR) &&
                   Vector2_distance(&target->s.origin2, &point) <= area) {
         float const dmg = MAX(1.0f, S_SpellData(spell->code, level, data)) * scale;
-        uint32_t const victim = target->serial;
         if (!is_whirlwind) S_SpellDamage(target, caster, dmg);
-        else if (!S_PulseSpares(target, caster, PULSE_BLADESTORM) && S_SpellDamageUltimate(target, caster, dmg, false) &&
-                 target->serial == victim) S_PulseMark(target, caster, ID_BLADESTORM, PULSE_BLADESTORM, BLADESTORM_TICK_MS);
+        else S_PulseDamage(target, &MAKE(pulseHit_t, .source = caster, .buff = ID_BLADESTORM, .rank = level, .ms = BLADESTORM_TICK_MS,
+                                         .kind = PULSE_BLADESTORM, .damage = dmg, .ultimate = true));
         if (buff && !M_IsDead(target))
             S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(spell->code, level, target));
     }
@@ -153,12 +154,10 @@ void earthquake_think(edict_t *ent) {
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
                   S_SpellInArea(target, &ent->s.origin2, radius)) {
         if (G_UnitIsStructure(target)) {
-            if (structure_buff && S_PulseHeld(target, FS_SLKKey(structure_buff))) continue;
             /* The one-second structure buff is already visible to the damage callback. Friendly buildings
              * receive it too, even when the damage policy excludes them (#2064). */
-            if (structure_buff)
-                (void)S_SpellApplyTimedStatus(target, structure_buff, level, EARTHQUAKE_PULSE_MS / 1000.0f);
-            if (earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
+            waveHit_t const hit = { .wave = ent, .buff = structure_buff, .rank = level, .secs = EARTHQUAKE_PULSE_MS / 1000.0f };
+            if (S_WaveLands(target, &hit) && earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
                 S_SpellDamage(target, ent->owner, damage);
         } else if (G_UnitTargetType(target) == TARG_GROUND && buff) {
             /* Fix (#3178): a unit that began to shake stood there. 1.29.2's goes for the Far Seer, and so does its friend,
@@ -183,6 +182,9 @@ void far_sight_think(edict_t *thinker) {
                         &thinker->s.origin2, thinker->collision);
 }
 
+bool S_UnitWhirls(edict_t *unit) { return unit->unit_state && unit_findstatus(unit, MAKEFOURCC('B','O','w','w')); }
+bool S_UnitWhirlsIdly(edict_t const *unit) { return unit->currentmove == &whirlwind_blade_storm_move; }
+
 static void whirlwind_finish(edict_t *ent) {
     edict_t *caster = S_SpellChannelOwner(ent);
     if (caster) {
@@ -191,6 +193,7 @@ static void whirlwind_finish(edict_t *ent) {
         if (!M_IsDead(caster) && G_AbilityCode(ent->class_id) == MAKEFOURCC('A','O','w','w') &&
             caster->currentmove == &whirlwind_blade_storm_move && caster->stand)
             caster->stand(caster);
+        G_InvalidateUnitCommands(caster); /* and comes back after it */
     }
     S_SpellEndChannel(ent);
 }
@@ -230,6 +233,7 @@ static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
             status->state_mask |= WC3_STATUS_STATE_MAGIC_IMMUNE;
             status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
         }
+        G_InvalidateUnitCommands(caster); /* the button goes and Stop is framed while it whirls (hud/card_lit.c) */
         animation_t const *spin = G_GetUnitAnimation(caster, "attack walk stand spin");
         if (spin) {
             caster->currentmove = &whirlwind_blade_storm_move;
@@ -797,8 +801,9 @@ static edict_t *mass_teleport_resolve_destination(uint32_t code, edict_t *caster
     if (!caster || !st) return NULL;
     if (st->type == SPELL_TARGET_POINT) return mass_teleport_snap_point(code, caster, &st->point);
     if (st->type != SPELL_TARGET_UNIT || !st->entity) return NULL;
-    /* Retail 1.29.2: AHmt/AImt ordered onto the caster snaps to the nearest other valid unit within 1000. */
-    if (st->entity == caster && G_AbilityCode(code) != MAKEFOURCC('A','I','t','p'))
+    /* Retail 1.29.2: AHmt ordered onto the caster snaps to the nearest other valid unit within 1000. Fix (#3063): not an
+     * item's; the Staff of Teleportation on its user is refused (item-aims.j), ours sent the Hero to a unit nearby. */
+    if (st->entity == caster && !G_AbilityData(code)->item)
         return mass_teleport_snap_point(code, caster, &caster->s.origin2);
     return mass_teleport_destination_valid(code, caster, st->entity) ? st->entity : NULL;
 }
@@ -1617,12 +1622,11 @@ BZ_ABILITY_PROC(CAbilitySleep) {
 
 /* Neutral direct-damage bolt; unlike Fire Bolt it has no authored stun. Fix (#3165): the damage is DataC ("Nfd3", 500).
  * Ours dealt DataA, the graphic's delay of 0.25 s, which is no damage at all, and drew no bolt. 1.29.2's keeps its full
- * brightness for DataB ("Nfd2", 1 s; input-lightning-spells.j). */
+ * brightness for DataB ("Nfd2", 1 s; input-lightning-spells.j). Its list names no side, and 1.29.2 takes a unit of one's
+ * own and the caster itself (order-names.j, #3261); ours refused both. */
 BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
     if (msg == A_VALIDATE)
-        return call && call->target && call->target->entity &&
-            S_SpellIsAliveTarget(call->target->entity) &&
-            !S_SharesSpells(ent, call->target->entity);
+        return call && call->target && call->target->entity && S_SpellIsAliveTarget(call->target->entity);
     if (msg == A_EXECUTE && call && call->item && call->target && call->target->entity) {
         uint32_t level = S_SpellLevel(ent, call->item->code);
         G_SpawnAbilityLightning(&(abilityLightningParams_t){

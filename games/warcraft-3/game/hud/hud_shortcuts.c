@@ -6,12 +6,13 @@
 #include "hud_unit_art.h"
 #include "../g_tournament.h"
 #include "../player/shortcuts.h"
+#include "common/ui_command_grid.h"
 
 /* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` is a damaged Hero to
  * pulse, `art` the icon it shows, `dead` a button that takes no click. */
 typedef struct {
     uint32_t parent;
-    float x, y, size;
+    float x, y;
     edict_t const *unit;
     cstring_t art;
     cstring_t command;
@@ -43,34 +44,6 @@ static void UI_SetShortcutRect(uiFrame_t *frame, uint32_t parent,
     frame->points.y[FPP_MIN].relativeTo = UI_PARENT;
 }
 
-/* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box flush
- * in the button's bottom-right corner (its gold edge 3 texels in), with the digit centred inside. The count used to
- * be bare text right-aligned on the icon. The box is an overlay texture and the digit an overlay caption, so the
- * client paints icon, box, digit: as a plain texture the box went in the background pass under the icon and only the
- * digit showed (#652, docs/games/warcraft-3/unit-shortcuts.md#count-box). */
-static void UI_WriteShortcutNumber(shortcutButton_t const *button, uint32_t number) {
-    float const size = button->hero_shortcut ? 0.0160f : 0.0135f;
-    float const x = button->x + button->size - size;
-    float const y = button->y + button->size - size;
-    uiFrame_t box = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .color = COLOR32_WHITE };
-    uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE };
-    uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
-    char text[16];
-
-    if (!number) return;
-    box.flagsvalue |= UIFLAG_TEXTURE_OVERLAY, frame.flagsvalue |= UIFLAG_TEXT_OVERLAY; /* flagsvalue shares flags' bits */
-    /* A proxy frame registers a file path: resolve the skin key for this recipient first. */
-    box.tex.index = GI_ImageIndex(&gi, UI_ThemeImagePath("CommandButtonNumberOverlay"));
-    box.tex.coord[1] = box.tex.coord[3] = 0xff;
-    UI_SetShortcutRect(&box, button->parent, x, y, size, size);
-    UI_WriteProxyFrame(&box, NULL, 0);
-    snprintf(text, sizeof(text), "%u", (unsigned)number);
-    frame.text = text;
-    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", button->hero_shortcut ? 8 : HUD_FONT_SIZE);
-    UI_SetShortcutRect(&frame, button->parent, x, y, size, size);
-    UI_WriteProxyFrame(&frame, &label, sizeof(label));
-}
-
 static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     edict_t const *unit = button->unit;
     uiFrame_t frame;
@@ -91,7 +64,7 @@ static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
         frame.flagsvalue |= UIFLAG_ALERT_RED_PULSE;
         frame.value = (float)unit->unit_state->shortcut_alert_until;
     }
-    UI_SetShortcutRect(&frame, button->parent, button->x, button->y, button->size, button->size);
+    UI_SetShortcutRect(&frame, button->parent, button->x, button->y, UI_COMMAND_SIZE, UI_COMMAND_SIZE);
     UI_WriteProxyFrame(&frame, NULL, 0);
     return frame.number;
 }
@@ -113,11 +86,11 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
     uiFrame_t frame = {0};
 
     /* Match the hover bars: a black backing gives the colored fill a clear
-     * border and keeps the empty portion legible over the world. */
+     * border and keeps the empty portion legible over the world. In 1.29.2 it is 0.001 on every side. */
     frame.flags.type = FT_TEXTURE;
     frame.tex.index = GI_ImageIndex(&gi, "Textures\\Black32.blp");
     frame.color = COLOR32_BLACK;
-    UI_SetShortcutRect(&frame, parent, x - 0.0008f, y - 0.0008f, 0.0400f, 0.0055f);
+    UI_SetShortcutRect(&frame, parent, x - 0.0010f, y - 0.0010f, 0.0400f, 0.0050f);
     UI_WriteProxyFrame(&frame, NULL, 0);
 
     memset(&frame, 0, sizeof(frame));
@@ -128,12 +101,12 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
     frame.value = (float)hero->s.number;
     frame.tex.index = GI_ImageIndex(&gi, vital == ENT_HEALTH ? "SimpleHpBarConsole" : "SimpleManaBarConsole");
     frame.color = vital == ENT_HEALTH ? MAKE(color32_t, 0, 255, 0, 255) : MAKE(color32_t, 0, 0, 255, 255);
-    UI_SetShortcutRect(&frame, parent, x, y, 0.0375f, 0.0031f);
+    UI_SetShortcutRect(&frame, parent, x, y, 0.0380f, 0.0030f);
     UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
-void UI_WriteUnitShortcutLayer(edict_t *clent) {
-    gameClient_t *client;
+static void WriteUnitShortcutLayer(edict_t *clent) {
+    gameClient_t *client = clent->client;
     edict_t *first_idle = NULL;
     edict_t *heroes[WC3_HERO_BUTTONS];
     uint32_t living = 0;
@@ -142,7 +115,6 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     char command[64];
     char tooltip[512]; /* a map's IDLE_PEON and IDLE_PEON_DESC with their colour codes */
 
-    if (!clent || !(client = clent->client)) return;
     if (client->ps.stats[PLAYERSTATE_OBSERVER]) {
         G_ClearUnitShortcutVitals(client);
         UI_WriteTournament(clent);
@@ -173,14 +145,13 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         edict_t *unit = heroes[place];
         if (!unit) continue;
         uint32_t const number = (uint32_t)(unit - globals.edicts);
-        float const y = 0.0265f + place * 0.0500f;
-        float const x = 0.0040f;
+        float const y = 0.02625f + place * 0.0500f;
         uint32_t const points = unit->unit_state->hero.skillpoints;
         bool const owned = unit->s.player == client->ps.number, dead = M_IsDead(unit);
         /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
         cstring_t name = G_HeroDisplayName(unit);
         shortcutButton_t const button = {
-            .parent = shortcut_root, .x = x, .y = y, .size = 0.0375f, .unit = unit, .command = command,
+            .parent = shortcut_root, .x = WC3_HUD_SHORTCUT_X, .y = y, .unit = unit, .command = command,
             .tooltip = tooltip, .art = G_UnitArtPath(unit, unit->class_id), .dead = dead,
             .damage_alert = owned && !dead, .hero_shortcut = true, .gamepad_hud_shortcut = true,
         };
@@ -192,12 +163,14 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         if (client->shortcuts.vitals)
             client->shortcuts.vitals[client->shortcuts.vital_count++] =
                 (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };
-        if (points && portrait) UI_WriteHeroPointGlow(client, portrait);
-        UI_WriteShortcutNumber(&button, points);
+        if (points && portrait) {
+            UI_WriteHeroPointGlow(client, portrait);
+            UI_WriteCountBox(portrait, points);
+        }
         /* Two passive bars always exist; a zero-max-mana Hero hides its mana
          * bar at render time, so a later acquired mana pool needs no rebuild. */
-        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0390f, unit, ENT_HEALTH);
-        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0430f, unit, ENT_MANA);
+        UI_WriteHeroShortcutBar(shortcut_root, 0.0035f, y + 0.03925f, unit, ENT_HEALTH);
+        UI_WriteHeroShortcutBar(shortcut_root, 0.0035f, y + 0.04375f, unit, ENT_MANA);
     }
 
     if (first_idle) {
@@ -206,18 +179,23 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
          * map's war3mapSkin.txt one, whatever the idle unit is: Footman Wars X's Wisp builder shows a Human player the
          * Peasant. The idle unit's own icon showed before. */
         shortcutButton_t const button = {
-            .parent = shortcut_root, .x = WC3_HUD_IDLE_WORKER_X, .y = WC3_HUD_IDLE_WORKER_Y,
-            .size = WC3_HUD_IDLE_WORKER_SIZE, .unit = first_idle, .art = UI_ThemeImagePath("IdlePeon"),
-            .command = command, .tooltip = tooltip, .gamepad_hud_shortcut = true, .queueable = true,
+            .parent = shortcut_root, .x = WC3_HUD_SHORTCUT_X, .y = WC3_HUD_IDLE_WORKER_Y, .unit = first_idle,
+            .art = UI_ThemeImagePath("IdlePeon"), .command = command, .tooltip = tooltip,
+            .gamepad_hud_shortcut = true, .queueable = true,
         };
         snprintf(command, sizeof(command), "idleworker %u", (unsigned)number);
         /* GlobalStrings.fdf's "tip\nubertip", which a map's war3mapSkin.txt may rename; this was a fixed English
          * "Select Idle Worker". */
         snprintf(tooltip, sizeof(tooltip), "%s\n%s", UI_GetString("IDLE_PEON"), UI_GetString("IDLE_PEON_DESC"));
-        UI_WriteUnitShortcutButton(&button);
-        UI_WriteShortcutNumber(&button, idle_count);
+        UI_WriteCountBox(UI_WriteUnitShortcutButton(&button), idle_count);
     }
 
     UI_WriteEnd(clent);
     UI_SetCurrentClient(NULL);
+}
+
+/* For each machine of the player's by itself: the tooltip stands where that one's HUD, Classic or Modern, has it. */
+void UI_WriteUnitShortcutLayer(edict_t *clent) {
+    if (!clent || !clent->client) return;
+    FOR_CLIENT_VIEWS(clent->client) WriteUnitShortcutLayer(clent);
 }

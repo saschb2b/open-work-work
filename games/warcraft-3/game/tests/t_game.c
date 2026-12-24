@@ -38,10 +38,7 @@ void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
                                 attackType_t type, int32_t min_damage, int32_t max_damage,
                                 float range, float cooldown, cstring_t upgrade_name,
                                 uint32_t upgrade_level);
-void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
-                             int32_t min_damage, int32_t max_damage, float range,
-                             float cooldown, uint32_t upgrade,
-                             float temporary_damage_bonus, float damage_base);
+void UI_TestSetDamageTooltip(frameDef_t *icon, edict_t *ent, unitAttack_t const *atk, uint32_t upgrade);
 void UI_TestFormatArmorValue(char *buffer, size_t buffer_size, edict_t const *ent);
 void UI_TestFormatArmorTooltip(char *tip, size_t tip_size, char *body, size_t body_size,
                                uint32_t type, float armor, float move_speed,
@@ -56,7 +53,7 @@ void UI_TestSetCasterRankTooltip(frameDef_t *icon, cstring_t rank_names,
 
 #include "../game/hud/hud_utils.h"
 #include "../hud/hud_local.h"
-#include "../../../renderer/r_local.h"
+#include "renderer/r_local.h"
 
 /* Forward declarations for internal functions not exposed in any header. */
 bool  M_IsDead(edict_t const *ent);
@@ -1799,18 +1796,19 @@ TEST(wc3_game, hud_status_icon_keys_follow_upgrade_and_neutral_families) {
 TEST(wc3_game, damage_icon_tooltip_shows_rifleman_attack_details) {
     char tip[256], body[1536];
     frameDef_t icon = { 0 };
+    unitAttack_t atk = { .type = ATK_PIERCE, .damageBase = 18, .numberOfDice = 3, .sidesPerDie = 6,
+                         .range = 600.0f, .cooldown = 1.5f };
     edict_t *rifleman;
 
     reset_entities();
     setup_test_world();
     rifleman = alloc_test_unit(MAKEFOURCC('h','r','i','f'), 64.0f, 64.0f);
-    UI_TestSetDamageTooltip(&icon, rifleman, ATK_PIERCE, 21, 36,
-                            600.0f, 1.5f, 0, 0.0f, 0.0f);
+    UI_TestSetDamageTooltip(&icon, rifleman, &atk, 0);
     T_STREQ(icon.Tip, "Damage: 21 - 36");
     T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Range: 600"));
 
-    UI_TestSetDamageTooltip(&icon, rifleman, ATK_PIERCE, 37, 59,
-                            600.0f, 1.5f, 0, 6.0f, 0.0f);
+    atk.damageBase = 35, atk.numberOfDice = 2, atk.sidesPerDie = 12, atk.temporaryDamageBonus = 6;
+    UI_TestSetDamageTooltip(&icon, rifleman, &atk, 0);
     T_STREQ(icon.Tip, "Damage: 37 - 59 |cff00ff00+6|r");
     T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Bonus Damage: |cff00ff00+6|r") != NULL);
 
@@ -5618,8 +5616,7 @@ SAVE_INT_FIELD_TEST(field_waypoint_generation_round_trip, route->serial, 43)
 SAVE_PTR_FIELD_TEST(field_wander_goal_round_trip, "wander->goal", wander->goal, 0)
 SAVE_PTR_FIELD_TEST(field_wander_waypoint_round_trip, "wander->waypoint", wander->waypoint, 0)
 SAVE_INT_FIELD_TEST(field_summon_ability_round_trip, summon_ability, MAKEFOURCC('A', 'O', 's', 'f'))
-SAVE_INT_FIELD_TEST(field_phoenix_fire_cooldown_round_trip, phoenix_fire_next_ms, 8300)
-SAVE_INT_FIELD_TEST(field_phoenix_egg_hatching_round_trip, phoenix_hatch_ms, 12400)
+SAVE_SCALAR_FIELD_TEST(field_phoenix_fire_cooldown_round_trip, "phoenix_fire_next_ms", unit->phoenix_fire_next_ms[1], 8300, F_INT, SAVE_CHECK_INT)
 SAVE_INT_FIELD_TEST(field_phoenix_caster_incarnation_round_trip, phoenix_owner_spawn_time, 6570)
 
 TEST(wc3_save, channel_follow_through_thinker_round_trip) {

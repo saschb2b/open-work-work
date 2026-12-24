@@ -81,4 +81,34 @@ TEST(wc3_shot_sight, a_map_can_widen_the_flash_and_shared_vision_inherits_it) {
     G_FowShutdown();
     reset_entities();
 }
+
+/* The killed still see for their type's death time (dead-sight.j, #3185): a Footman 3.04 s, a Far Seer, a Hero, 2.1. */
+TEST(wc3_shot_sight, the_dying_see_until_their_death_is_over) {
+    static UnitData_t const deaths = { .id = MAKEFOURCC('h','f','o','o'), .death = 1.0f, .deathType = 3 };
+    vec2_t const near = { 700, 288 };
+    FOR_LOOP(hero, 2) {
+        reset_entities();
+        setup_test_world();
+        level.time = 1000;
+        memset(level.alliances, 0, sizeof(level.alliances));
+        G_FowInit();
+        FOR_LOOP(p, 2) G_FowConnectPlayer(p);
+        edict_t *unit = hero ? make_hero(MAKEFOURCC('H','p','a','l'), 420, 100, 576, 288)
+                             : make_combat_unit(MAKEFOURCC('h','f','o','o'), 420, 576, 288);
+        unit->s.player = 0;
+        unit->data.UnitData = &deaths;
+        unit->runtime.sight_radius.day = unit->runtime.sight_radius.night = 400;
+        T_EQ(G_UnitIsHero(unit), hero);
+        unit_die(unit, NULL);
+        level.time += 900;
+        G_FowUpdate();
+        T_EQ(G_FowPointState(0, &near), WC3_FOG_STATE_VISIBLE);
+        T_ASSERT(G_FowPointState(1, &near) != WC3_FOG_STATE_VISIBLE);
+        level.time += 100;
+        G_FowUpdate();
+        T_EQ(G_FowPointState(0, &near), WC3_FOG_STATE_FOGGED);
+        G_FowShutdown();
+    }
+    reset_entities();
+}
 #endif

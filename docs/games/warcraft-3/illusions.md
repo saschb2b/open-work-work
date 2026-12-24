@@ -54,20 +54,24 @@ Hostile dispels also deal their summoned damage (Dispel Magic DataB) to illusion
 ## Mirror Image timing
 
 Measured with `build/retail/mirror.j` (not committed; three Blademasters at levels 1 to 3, ordered by script from
-standing, issue #1376). Times are from the order:
+standing, issue #1376) and `tools/parity/probes/image-spots.j`
+([#3080](https://github.com/saschb2b/open-work-work/issues/3080)). Times are from the order:
 
 | When | 1.29.2 | Engine |
 |---|---|---|
 | End of the `castpt` (0.3 s) | `EFFECT` and `ENDCAST`, no `FINISH`; no current order from then on; the Blademaster hidden | same, from `spell_cast_after` (an effect that ended its caster's order cut the cast) |
-| `DataD` (0.5 s) after the effect, plus the missile's flight | each image's `SUMMON`: 51 to 93 away at 0.81 s, 142 and 152 away at 0.92 and 0.99 s | each image at `DataD` + distance / `Missilespeed` (profile, 1000), on the first frame past it |
-| About 0.68 s after the effect | the Blademaster shown at its spot (176 to 179 away), issued `stop`, then a `SUMMON` naming no unit | the Blademaster's own missile lands the same way: shown, unpaused, issued `stop` (over at once), then that `SUMMON` (player-unit form) |
+| `DataD` (0.5 s) after the effect | an illusion for every spot, the Blademaster's own included, hidden at its place; each enters its regions now, in the circle's order | same, `mirror_image_make` |
+| That plus the missile's flight | each image shown and its `SUMMON`: 51 to 93 away at 0.81 s, 142 and 152 away at 0.92 and 0.99 s | each image at `DataD` + distance / `Missilespeed` (profile, 1000), on the first frame past it |
+| About 0.68 s after the effect | the Blademaster shown at its spot (176 to 179 away), issued `stop`, then a `SUMMON` naming no unit; the illusion that held the spot is gone without an event | the Blademaster's own missile lands the same way: shown, unpaused, issued `stop` (over at once), then that `SUMMON` (player-unit form); the illusion is freed |
 
-`CAbilityMirrorImage` sends one `mirror_image_think` thinker per image and one for the Blademaster
-(`goalentity`), each with its spot in its channel's `origin`. At `freetime` (`DataD`) the thinker turns into a
-fixed-point projectile (`MOVETYPE_FLYMISSILE`, `AI_PROJECTILE_FIXED_TARGET`) with the profile's `Missileart`, flying
-from the hidden hero at `Missilespeed`; `mirror_image_missile_move`'s endfunc lands it on arrival. While the
-Blademaster's flies, the Blademaster is hidden (`RF_HIDDEN`) and paused. A row without `Missilespeed` lands at
-`DataD`; one with neither lands everything at the effect.
+`CAbilityMirrorImage` sends one `mirror_image_think` thinker per spot, each with its place in its channel's `origin` and
+its number in `phase`; the Blademaster's names him (`goalentity`). At `freetime` (`DataD`) the first of them makes the
+illusions, hidden and paused, and each thinker gets its own: as `goalentity`, or for the Blademaster's as the channel's
+`target`. Then the thinker turns into a fixed-point projectile (`MOVETYPE_FLYMISSILE`, `AI_PROJECTILE_FIXED_TARGET`)
+with the profile's `Missileart`, flying from the hidden hero at `Missilespeed`; `mirror_image_missile_move`'s endfunc
+lands it on arrival. While the Blademaster's flies, the Blademaster is hidden (`RF_HIDDEN`) and paused. A row without
+`Missilespeed` lands at `DataD`; one with neither lands everything at the effect. Before, an image was made as its
+missile landed, so a script saw it enter and be summoned in one.
 
 ### While it is hidden
 
@@ -90,7 +94,7 @@ What 1.29.2 lets happen to the Blademaster from the effect until its own missile
 | A script's stop | true with its event, changes nothing |
 | `SetUnitPosition` | a stop with its event, then the move; it still lands round the place of the cast |
 | `UnitDamageTarget`, `UnitDamagePoint`, an enemy's Storm Bolt | true, true and refused; no damage |
-| `SetWidgetLife` | works; the images copy the life it has when they land |
+| `SetWidgetLife` | works; the images copy the life it has when they are made |
 | Life and mana | do not regenerate |
 | `IsUnitPaused` | false, unless a script paused it |
 | `KillUnit` | the body shows up at its spot when the missile lands, the images come with the life it had before |
@@ -110,20 +114,35 @@ whether 1.29.2 refuses the potion at the right-click, as ours does, or at the cl
 
 ### Spots
 
-Measured with `build/retail/mirror2.j` and `mirror3.j` (not committed; three Blademasters facing 0, 90 and 180,
-four casts each, 3 images and, through a `DataA` of 7, 7; issue #1483). The N spots (images and hero) lie evenly on
-a circle of 128 from its top, round a centre 32 west and 64 south of where the hero stood, whatever its facing. Each
-sits on the nearest 32-unit cell centre (counted from the world's edge), a tie going towards the hero: a hero at
-(0, 0) with 2 images got (-16, 48), (-144, -112) and (80, -112). The hero took a random spot. `mirror_image_spot`
-computes them; each lands on the free spot nearest its own (`G_FindUnitUnstuckPosition`) when it arrives.
+Measured with `tools/parity/probes/image-circle.j` (45 casts: 3 ranks, 9 facings, 5 places in the pathing cell;
+[#3349](https://github.com/saschb2b/open-work-work/issues/3349)) and, for a `DataA` of 7, with `mirror3.j` (not
+committed, #1483). The N spots of the images and the hero lie evenly on a circle of 128 round a centre 32 west and
+64 south of where the hero stood, whatever its facing. The first is at the hero's facing + 90 degrees, the others follow
+clockwise, and 1.29.2 makes the illusions in that order. Each spot is the middle of the 32-unit cell it falls in,
+counted from the world's edge; on the edge of two cells it is the one towards the hero. A hero at (0, 0) got:
+
+| Facing | 1 image | 2 images | 3 images |
+|---|---|---|---|
+| 0 | (-16, 48) (-16, -176) | (-16, 48) (80, -112) (-144, -112) | (-16, 48) (112, -48) (-16, -176) (-144, -48) |
+| 45 | (-112, 16) (48, -144) | (-112, 16) (80, -16) (-80, -176) | (-112, 16) (48, 16) (48, -144) (-112, -144) |
+| 90 | (-144, -48) (112, -48) | (-144, -48) (16, 48) (16, -176) | (-144, -48) (-16, 48) (80, -48) (-16, -176) |
+
+A spot due 96 east falls on such an edge as well, and there 1.29.2's own rounding decides: it came out at 80 in four
+casts and at 112 in three, ours is always 80. The hero takes a random one of the spots. `mirror_image_spot` computes
+them, and each illusion stands on the free place nearest its own (`G_FindUnitUnstuckPosition`). Before, the circle began
+at its top whatever the facing, so a Blademaster facing north had its first image ahead of it, not on its left.
+
+### When the Blademaster goes
+
+`RemoveUnit` on the Blademaster takes its images along (`image-spots.j`,
+[#3350](https://github.com/saschb2b/open-work-work/issues/3350)): each dies within the call, its death event naming no
+killer, is hidden at once and is gone 2.0 s later (`S_MirrorImagesGo`, `G_SpendUnit`). `KillUnit` on it leaves them to
+fight on, and so does either on the bearer of a Wand of Illusion or on the unit the wand copied. Before, the images of
+a removed Blademaster stayed for the rest of their time.
 
 ## Not modelled
 
-- Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured. With 2 spots 1.29.2 used the left
-  and right of the circle, ours its top and bottom
-  ([#3349](https://github.com/saschb2b/open-work-work/issues/3349)).
-- `RemoveUnit` on the Blademaster takes its images along in 1.29.2, ours stay
-  ([#3350](https://github.com/saschb2b/open-work-work/issues/3350)).
+- Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured, up to 16.
 - Mirror Image's landing times are `DataD` plus the straight flight, to the 100 ms frame: a missile takes its first
   step on the frame it leaves (`SV_Physics_Toss` from `mirror_image_think`), so the spot 72 away lands at `DataD`
   as in 1.29.2, and the farther ones 0.1 s later, where 1.29.2 spread them over 0.60 to 0.71 s.

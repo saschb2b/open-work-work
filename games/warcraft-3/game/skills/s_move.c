@@ -12,6 +12,7 @@
  *
  * Steering, collision-aware steps, route goals, and support heights are owned here.
  */
+#include "attack_lost.h"
 #include "s_skills.h"
 #include "s_move_budget.h"
 #include "s_move_cells.h"
@@ -242,15 +243,30 @@ static void move_route_wait_diag(edict_t *self, bool waiting, moveDiagState_t re
 #define move_route_wait_diag(self, waiting, resume_state) ((void)0)
 #endif
 
+/* An attack walking to the unit it will hit: the chase that move_chase_blocked feeds (crowd-melee.md). */
+static bool move_chasing(edict_t const *ent) {
+    return ent->currentmove && ent->currentmove->proc == CAbilityAttack && ent->goalentity &&
+           ent->goalentity != ent->orders->attackmove_waypoint;
+}
+
+/* A chase of a unit nobody can walk to settles at the place nearest it, as a point Move does (#3160). A destructable
+ * is struck from there, and its chase keeps a step's reach. */
+static bool move_chase_settles(edict_t const *self) { return move_chasing(self) && !G_IsDestructable(self->goalentity); }
+
+/* Whether the approach found for the goal still counts: the same goal at the same place, on the same ground. */
+static bool move_fallback_holds(edict_t *self) {
+    movement_t const *mv = self->movement;
+    edict_t const *goal = self->goalentity;
+    if (mv->flow_fallback_state != MOVE_FALLBACK_APPLIED || !goal || mv->flow_fallback_goal != goal ||
+        mv->flow_fallback_goal_spawn != goal->spawn_time || mv->flow_fallback_revision != CM_GetPathRevision()) return false;
+    if (move_chase_settles(self) && !G_UnitIsStructure(goal)) return S_AttackEndPlaceHolds(self);
+    return Vector2_distance(&mv->flow_fallback_target, &goal->s.origin2) < 0.01f;
+}
+
 /* Keep a failed exceptional route search from monopolizing the frame while
  * the same goal remains unreachable; order changes clear this state below. */
 static bool move_fallback_throttled(edict_t *self, vec2_t const *target, float radius) {
-    if (self->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED &&
-        self->movement->flow_fallback_goal == self->goalentity &&
-        self->movement->flow_fallback_goal_spawn ==
-            (self->goalentity ? self->goalentity->spawn_time : 0) &&
-        self->movement->flow_fallback_revision == CM_GetPathRevision() &&
-        Vector2_distance(&self->movement->flow_fallback_target, target) < 0.01f) {
+    if (move_fallback_holds(self)) {
         self->movement->flow_unreachable = true;
         return true;
     }
@@ -298,12 +314,6 @@ static bool unit_routes_to_location(edict_t const *ent) {
     if (ent->currentmove->proc == CAbilityMove || ent->currentmove->proc == CAbilityPatrol)
         return true;
     return ent->currentmove->proc == CAbilityAttack && ent->goalentity == ent->orders->attackmove_waypoint;
-}
-
-/* An attack walking to the unit it will hit: the chase that move_chase_blocked feeds (crowd-melee.md). */
-static bool move_chasing(edict_t const *ent) {
-    return ent->currentmove && ent->currentmove->proc == CAbilityAttack && ent->goalentity &&
-           ent->goalentity != ent->orders->attackmove_waypoint;
 }
 
 /* Construction can temporarily split a location order's route. Keep the
@@ -1185,16 +1195,16 @@ void S_FinishPointTurn(edict_t *self) {
 static bool move_steer_egress(edict_t *self) {
     vec2_t dir;
 
-    /* A building its own footprint holds turns to the order's point and stays in 1.29.2 (moving-building.j, #3245). No
-     * route means no step. */
-    if (G_FootprintHolds(self)) {
+    /* A building its own footprint holds turns to the order's point and stays in 1.29.2 (moving-building.j, #3245), as
+     * does a unit deep in closed ground (#3126). No route means no step. */
+    if (G_FootprintHolds(self) || (move_egress_begin(self) && G_BlockedGroundHolds(self))) {
         move_local_route_clear(self);
         self->movement->flow_direct = self->movement->route_resume_active = false;
         self->movement->flow_generation = 0;
         unit_facegoal(self);
         return true;
     }
-    if (!move_egress_begin(self)) return false;
+    if (!self->movement->egress_valid) return false;
     dir = Vector2_sub(&self->movement->egress_target, &self->s.origin2);
     if (Vector2_len(&dir) <= 0.001f) {
         self->movement->egress_valid = false;
@@ -1877,7 +1887,7 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
     snapshot->indexed = false;
     snapshot->width = CM_FootprintCells(radius);
     /* #1775: a chaser using only circles cuts through the corner of a standing Hero's square. */
-    bool const carrier = G_PawnItemOrderActive(self);
+    bool const carrier = G_ItemWalkActive(self);
     bool const walk = move_is_active_order_walk(self) || move_chasing(self) || (goal && goal->targtype == TARG_TREE);
     bool const cells = !unit_is_flying(self) && ((walk && snapshot->width == 2) || carrier);
     trymove_self = self;
@@ -2284,7 +2294,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     float const step = unit_movedistance(self);
     float const settle_distance = step + radius + MOVE_SLOT_MARGIN;
     bool const chase = move_chasing(self);
-    bool const carrier = G_PawnItemOrderActive(self);
+    bool const carrier = G_ItemWalkActive(self);
     /* Outer-ring point walkers already touching a settled crowd for their own destination settle via
      * O(1) propagation and local gap-packing instead of launching repeated 4096-node A* detours (#2829). */
     if (!chase && !carrier && self->goalentity && move_goal_is_waypoint(self->goalentity) &&
@@ -2512,7 +2522,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
      * move-time collision rejects, leaving local slide to stall at the obstacle.
      * flow_goal_reached below still hands the real target to the attack behavior
      * for its authored interaction-range check. */
-    float const radius = (unit_routes_to_location(self) || G_PawnItemOrderActive(self) ||
+    float const radius = (unit_routes_to_location(self) || G_ItemWalkActive(self) ||
         (self->currentmove && (self->currentmove->proc == CAbilityAttack || self->currentmove->proc == CAbilityMove)))
         ? self->collision : 0.0f;
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
@@ -2683,7 +2693,6 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
         move_local_route_clear(self);
         self->movement->flow_direct = true;
         dir = to_goal;
-        self->movement->route_resume_active = false;
         unit_apply_heading(self, &dir, policy);
         move_route_resume_save(self, self->goalentity, radius, blocked_flags, &dir);
         return;
@@ -2691,8 +2700,8 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
 
     if (move_steer_egress(self))
         return;
-    bool const building = move_chasing(self) && G_UnitIsStructure(self->goalentity);
-    if (building && move_fallback_steer(self, policy))
+    bool const chase = move_chasing(self), building = chase && G_UnitIsStructure(self->goalentity);
+    if (chase && move_fallback_steer(self, policy))
         return;
     if (move_idle_detour_steer(self, &self->goalentity->s.origin2, radius, blocked_flags, policy))
         return;
@@ -2740,13 +2749,15 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
             dir = get_flow_direction(heatmap, self->s.origin.x, self->s.origin.y);
         }
         if (!self->movement->flow_goal_reached && Vector2_len(&dir) <= 0.001f) {
-            self->movement->flow_unreachable =
-                !CM_FlowCanReach(heatmap, self->s.origin.x, self->s.origin.y);
+            vec2_t at;
+            self->movement->flow_unreachable = !CM_FlowCanReach(heatmap, self->s.origin.x, self->s.origin.y);
+            /* Fix (#3160): a chaser stood where this answer found it, some at their start. It walks as near as it can. */
+            if (chase && self->movement->flow_unreachable)
+                move_fallback_begin(self, radius, blocked_flags, S_AttackEndPlace(self, &at) ? &at : NULL);
             return;
         }
     }
 
-    self->movement->route_resume_active = false;
     unit_apply_heading(self, &dir, policy);
     move_route_resume_save(self, self->goalentity, radius, blocked_flags, &dir);
 }
@@ -2894,23 +2905,19 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
     self->movement->flow_generation = 0;
     self->movement->flow_direct = false;
     self->movement->route_resume_active = false;
-    if (!self->goalentity ||
-        self->movement->flow_fallback_goal_spawn != self->goalentity->spawn_time ||
-        self->movement->flow_fallback_revision != CM_GetPathRevision() ||
-        Vector2_distance(&self->movement->flow_fallback_target,
-                         &self->goalentity->s.origin2) >= 0.01f) {
+    if (!move_fallback_holds(self)) {
         self->movement->flow_fallback_state = MOVE_FALLBACK_NONE;
         move_local_route_clear(self);
         return false;
     }
+    bool const chase = move_chase_settles(self);
+    uint8_t const flags = M_UnitStaticPathingFlags(self);
     if (Vector2_distance(&self->s.origin2, &self->movement->flow_fallback_approach) <=
-        unit_movedistance(self) + MOVE_ARRIVE_TOLERANCE &&
-        CM_LineIsPathableForRadiusFlags(&self->s.origin2,
-            &self->movement->flow_fallback_approach, self->collision,
-            M_UnitStaticPathingFlags(self))) {
-        /* Only an ordinary point Move may settle at this endpoint. Follow,
-         * Attack, Harvest and Repair must consult their own target/range. */
-        if (unit_is_walking(self) && !self->orders->follow_target) {
+        (chase ? MOVE_POINT_RANGE : unit_movedistance(self) + MOVE_ARRIVE_TOLERANCE) &&
+        CM_LineIsPathableForRadiusFlags(&self->s.origin2, &self->movement->flow_fallback_approach, self->collision, flags)) {
+        /* Only an ordinary point Move and a chase may settle at this endpoint. Follow, Harvest and Repair must consult
+         * their own target/range, and so does an attack on a building from the cell beside it (move_pocket_steer). */
+        if (chase ? !move_pocket_approach(self, self->collision, flags, &dir) : (unit_is_walking(self) && !self->orders->follow_target)) {
             self->movement->nav_state = MOVE_NAV_APPROACH_REACHED;
             return true;
         }
@@ -2920,9 +2927,7 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
     }
     /* Route towards the legal approach, not through the blocked original goal.
      * Failed/partial accelerator searches leave the owning order pending. */
-    if (CM_LineIsPathableForRadiusFlags(&self->s.origin2,
-            &self->movement->flow_fallback_approach, self->collision,
-            M_UnitStaticPathingFlags(self))) {
+    if (CM_LineIsPathableForRadiusFlags(&self->s.origin2, &self->movement->flow_fallback_approach, self->collision, flags)) {
         move_local_route_clear(self);
         dir = Vector2_sub(&self->movement->flow_fallback_approach, &self->s.origin2);
         self->movement->flow_direct = true;
@@ -2931,8 +2936,7 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
                                                self->collision, &dir)) {
         /* The accelerator only sees 48 cells; beyond that the approach needs a field of its own. Waiting here used
          * to be for good: a Peasant clicked onto an enclosed Tranquil Paths ramp never left its base. */
-        uint32_t const field = CM_RequestHeatmapForPointFlags(self, &self->movement->flow_fallback_approach,
-                                                              self->collision, M_UnitStaticPathingFlags(self));
+        uint32_t const field = CM_RequestHeatmapForPointFlags(self, &self->movement->flow_fallback_approach, self->collision, flags);
         if (field)
             dir = get_flow_direction(field, self->s.origin.x, self->s.origin.y);
         if (!field || Vector2_len(&dir) <= 0.001f) {
@@ -3889,7 +3893,6 @@ static void move_hold(edict_t *ent) {
      * their existing Hold behaviour. */
     if (S_UnitAbilityEvent(ent, A_MOVE_BLOCKED)) return;
     ent->build = NULL;
-    ent->s.renderfx &= ~RF_NO_UBERSPLAT;
     ent->s.ability = 0;
     ent->movement->last_distance = 0;
     ent->movement->blocked_frames = 0;
@@ -4169,12 +4172,7 @@ static void ai_move_walk(edict_t *ent) {
         return;
     }
 
-    if (ent->movement && ent->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED &&
-        ent->movement->flow_fallback_goal == ent->goalentity &&
-        ent->movement->flow_fallback_goal_spawn == ent->goalentity->spawn_time &&
-        ent->movement->flow_fallback_revision == CM_GetPathRevision() &&
-        Vector2_distance(&ent->movement->flow_fallback_target,
-                         &ent->goalentity->s.origin2) < 0.01f &&
+    if (move_fallback_holds(ent) &&
         Vector2_distance(&ent->s.origin2, &ent->movement->flow_fallback_approach) <=
             move_distance + MOVE_ARRIVE_TOLERANCE &&
         CM_LineIsPathableForRadiusFlags(&ent->s.origin2,
@@ -4235,8 +4233,15 @@ static void ai_move_walk(edict_t *ent) {
             unit_commit_step(ent, &ent->goalentity->s.origin2);
         move_finish_arrival(ent);
     } else {
+        /* Fix (#3099): Kaboom!'s walk to a place a unit stands on ends as it touches that unit. 1.29.2's Goblin gave up
+         * beside it, alive (spell-order-rest.j); ours kept its order there for good. */
+        bool const onto = S_SpellWalksOntoPoint(ent->goalentity);
+        if (onto && S_MoveTouchedOccupant(ent)) {
+            move_finish_arrival(ent);
+            return;
+        }
         /* Only a point order ends at the goal's crowd, and only a unit that gained no ground this frame asks. */
-        bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && move_goal_is_waypoint(ent->goalentity) &&
+        bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && (move_goal_is_waypoint(ent->goalentity) || onto) &&
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
             move_at_goal_crowd(ent, distance, move_distance);
         blocked = move_count_blocked(ent, distance, move_distance, crowd);

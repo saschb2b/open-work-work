@@ -161,11 +161,11 @@ static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell
     cost = MAX(0.0f, S_SpellUnitCost(caster, spell->code, level));
     buff = S_SpellBuffId(spell->code, level);
     if (life <= 0.0f && mana <= 0.0f) return;
-    /* Caster and overhead art are different authored fields. Spawn them once
+    /* Caster and special art are different authored fields. Spawn them once
      * per cast, not once per recipient. The transient effect owner handles
      * model Birth/Death presentation and cleanup. */
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, "origin", true);
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, "overhead", true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, NULL, true);
     G_PlayAbilityEffectSound(spell->code, &caster->s.origin2);
     FILTER_EDICTS(target, undead_replenish_eligible(caster, target, spell->code, parts) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
@@ -233,98 +233,7 @@ BZ_ABILITY_PROC(CAbilityReplenishMana) {
     }
 }
 
-/* ---- Graveyard Create Corpse (Agyd) -----------------------------------------
- * DataA/Gyd1 = maximum corpses, DataB/Gyd2 = gravestone/spawn radius,
- * DataC/Gyd3 = corpse-count radius, UnitID/Gydu = corpse type, Cool = interval.
- * Blizzard documents stock Graveyards as one Ghoul corpse every 15 seconds,
- * capped at five nearby corpses.
- */
-#define ID_GRAVEYARD_CORPSE MAKEFOURCC('A','g','y','d')
-
-static bool graveyard_is_under_construction(edict_t *graveyard) {
-    return graveyard && (G_GetConstruction(graveyard) || graveyard->build == graveyard);
-}
-
-static edict_t *graveyard_find_thinker(edict_t *graveyard) {
-    FILTER_EDICTS(ent, ent->inuse && ent->owner == graveyard && ent->think == graveyard_think &&
-                  ent->class_id == ID_GRAVEYARD_CORPSE) return ent;
-    return NULL;
-}
-
-static uint32_t graveyard_corpse_count(edict_t *graveyard, uint32_t unit_id, float radius) {
-    uint32_t count = 0;
-    if (!graveyard || !unit_id || radius < 0.0f) return 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->class_id == unit_id && M_IsDead(ent) &&
-                  (ent->svflags & SVF_DEADMONSTER)) {
-        vec2_t position;
-        if (S_CorpseCargoPosition(ent, &position) &&
-            Vector2_distance(&position, &graveyard->s.origin2) <= radius) count++;
-    }
-    return count;
-}
-
-static void graveyard_spawn_corpse(edict_t *graveyard, uint32_t unit_id, float radius, uint32_t ordinal) {
-    vec2_t point;
-    float angle;
-    edict_t *corpse;
-
-    if (!graveyard || !unit_id) return;
-    angle = fmodf((float)ordinal * 2.3999632297f, 2.0f * (float)M_PI);
-    point = graveyard->s.origin2;
-    point.x += cosf(angle) * MAX(0.0f, radius);
-    point.y += sinf(angle) * MAX(0.0f, radius);
-    corpse = SP_SpawnAtLocationNoBirth(unit_id, graveyard->s.player, &point);
-    if (!corpse) return;
-    G_LayCorpse(corpse, false);
-}
-
-void graveyard_think(edict_t *thinker) {
-    edict_t *graveyard = S_SpellChannelOwner(thinker);
-    uint32_t level, unit_id, cap, count;
-    float interval, spawn_radius, corpse_radius;
-
-    if (!thinker || !graveyard || M_IsDead(graveyard) ||
-        graveyard_is_under_construction(graveyard) ||
-        !(level = G_UnitAbilityLevel(graveyard, ID_GRAVEYARD_CORPSE))) {
-        if (thinker) G_FreeEdict(thinker);
-        return;
-    }
-    if (G_Time() < thinker->freetime) return;
-    interval = S_SpellNumber(ID_GRAVEYARD_CORPSE, ABILITY_NUMBER_COOLDOWN, level);
-    if (interval <= 0.0f) { G_FreeEdict(thinker); return; }
-    unit_id = S_SpellUnitId(ID_GRAVEYARD_CORPSE, level);
-    cap = (uint32_t)MAX(0.0f, S_SpellData(ID_GRAVEYARD_CORPSE, level, 1));
-    spawn_radius = MAX(0.0f, S_SpellData(ID_GRAVEYARD_CORPSE, level, 2));
-    corpse_radius = MAX(0.0f, S_SpellData(ID_GRAVEYARD_CORPSE, level, 3));
-    count = graveyard_corpse_count(graveyard, unit_id, corpse_radius);
-    if (unit_id && count < cap) graveyard_spawn_corpse(graveyard, unit_id, spawn_radius, count);
-    thinker->freetime = G_Time() + (uint32_t)(interval * 1000.0f);
-}
-
-static void graveyard_ensure(edict_t *graveyard) {
-    uint32_t level;
-    float interval;
-    edict_t *thinker;
-
-    /* Agyd is one of the global update procedures. Check ownership before the
-     * edict scan; otherwise every updated unit pays for graveyard lookup. */
-    if (!graveyard || M_IsDead(graveyard) || graveyard_is_under_construction(graveyard) ||
-        !(level = G_UnitAbilityLevel(graveyard, ID_GRAVEYARD_CORPSE))) return;
-    if (graveyard_find_thinker(graveyard)) return;
-    interval = S_SpellNumber(ID_GRAVEYARD_CORPSE, ABILITY_NUMBER_COOLDOWN, level);
-    if (interval <= 0.0f) return;
-    thinker = S_SpellIdentityThinker(graveyard, ID_GRAVEYARD_CORPSE, NULL);
-    if (!thinker) return;
-    thinker->think = graveyard_think;
-    thinker->freetime = G_Time() + (uint32_t)(interval * 1000.0f);
-}
-
-BZ_ABILITY_PROC(CAbilityGraveyard) {
-    if (msg == A_UPDATE) { graveyard_ensure(ent); return true; }
-    return false;
-}
-
-/* ---- Cannibalize (Acan) -----------------------------------------------------
+/* ---- Cannibalize (Acan)-----------------------------------------------------
  * Name=Cannibalize
  * Ubertip="Consumes a nearby corpse to restore hit points over time."
  * DataA = HP restored per second, DataB = corpse acquisition radius, Dur = channel duration.
@@ -879,6 +788,7 @@ static void possession_two_execute(edict_t *caster, spellTarget_t st, abilityite
     G_SetUnitFlag(thinker, UNIT_FLAG_INVULNERABLE, G_UnitHasFlag(st.entity, UNIT_FLAG_INVULNERABLE));
     thinker->think = possession_two_think;
     if (invuln > 0.0f) G_SetUnitFlag(st.entity, UNIT_FLAG_INVULNERABLE, true);
+    G_StunBegins(st.entity, caster);
 }
 
 bool S_PossessionSpellImmune(edict_t const *unit) {

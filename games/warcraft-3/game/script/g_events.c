@@ -10,6 +10,7 @@
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
+#include "units/blocked_ground.h"
 #include "units/leave_orders.h"
 #include "units/moving_building.h"
 #include "units/script_order.h"
@@ -411,27 +412,6 @@ void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
     if (ent->inuse) ent->reposition_pending = true;
 }
 
-/* Scripts set X and Y separately and may land on a doodad. Retail units walk out of that; here they
- * could not path at all, so once the script is done move them to the nearest legal point.
- * Fix (#1828): only ground the script left blocked settles. A unit put onto other units stays there, as 1.29.2's
- * raw SetUnitX/Y leave it (pathfinding.md); the free-spot search here also counted units and spread
- * move-u-pocket.j's wall of paused Footmen 32 apart onto a 64-unit grid. */
-static void G_SettleRepositionedUnit(edict_t *ent) {
-    vec2_t position;
-    ent->reposition_pending = false;
-    if (!(ent->svflags & SVF_MONSTER) || (ent->svflags & SVF_DEADMONSTER) ||
-        G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || !G_UnitIsWorldActive(ent) ||
-        /* Raw X/Y may leave the footprint overlapping a tree if the centre cell is open (#2532). */
-        CM_PointIsPathableForRadiusFlags(&ent->s.origin2, 0, M_UnitStaticPathingFlags(ent))) return;
-    if (!G_FindUnitUnstuckPosition(ent, &ent->s.origin2, &position) ||
-        !memcmp(&position, &ent->s.origin2, sizeof(position))) return;
-    ent->s.origin2 = position;
-    ent->s.origin.x = position.x;
-    ent->s.origin.y = position.y;
-    M_CheckGround(ent);
-    gi.LinkEntity(ent);
-}
-
 void G_RunEntities(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
@@ -523,11 +503,13 @@ uint32_t G_EndedOrderInItsEvent(edict_t const *unit) {
 
 /* Fix (#3334): 1.29.2 runs an order's triggers inside the order, so GetUnitCurrentOrder reads a guard's "stop" and
  * 851974 there and 0 once CreateUnit is back (destroyer-form-orders.j, case "poor"); ours read 0 in both events. An
- * order a trigger gives the unit in there runs its own events first and takes the outer one's place. */
+ * order a trigger gives the unit in there runs its own events first and takes the outer one's place. The on order of an
+ * autocast that a unit is made with, or whose research comes, reads 0 there too (crow-landing-autocast.j, #3358). */
 static void events_execute(gameEvent_t *evt, uint32_t n) {
     bool const issued = evt->type == EVENT_PLAYER_UNIT_ISSUED_ORDER || evt->type == EVENT_UNIT_ISSUED_ORDER;
+    bool const guard = evt->value == ORDER_ID_NAMELESS || evt->value == (int32_t)G_OrderId("stop");
     endedOrder_t const outer = events_ended_order;
-    if (issued) events_ended_order = MAKE(endedOrder_t, evt->edict, G_GetCurrentOrderId(evt->edict) ? 0 : evt->value);
+    if (issued) events_ended_order = MAKE(endedOrder_t, evt->edict, guard && !G_GetCurrentOrderId(evt->edict) ? evt->value : 0);
     G_ExecuteEvent(evt, n);
     if (issued) events_ended_order = outer.unit == evt->edict ? MAKE(endedOrder_t, NULL) : outer;
 }

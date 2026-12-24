@@ -1,5 +1,5 @@
 /*
- * Resolve the upgrade gates shared by command-card authoring and ability execution.
+ * Resolve the upgrade and building gates shared by command-card authoring and ability execution.
  */
 #include "units/ability_requires.h"
 #include "units/upgrade_effect.h"
@@ -10,6 +10,8 @@ typedef struct {
     uint32_t upgrade;
     int32_t level;
     bool visible, available;
+    uint32_t missing; /* rawcode of a required unit type the player has not enough of, 0 for none */
+    int32_t count;    /* how many of it the ability wants */
 } abilityResearch_t;
 
 /* An allowed upgrade exposes the slot, and a researched one enables it. */
@@ -21,6 +23,14 @@ static void AddAbilityResearch(abilityResearch_t *gate, uint32_t upgrade, int32_
     gate->visible = true;
     if (gate->owner && G_GetPlayerTechResearchedLevel(gate->owner, upgrade) >= level)
         gate->available = true;
+}
+
+/* Fix (#3368): a building is a gate as well. The Acolyte's Sacrifice (`Requires=usap`), the only stock ability with one,
+ * was bright without a Sacrificial Pit. 1.29.2 shows it dark (input-held-cards.j). */
+static void AddAbilityUnits(abilityResearch_t *gate, uint32_t type, int32_t count) {
+    if (gate->missing || (gate->owner && G_PlayerRequirementCount(gate->owner, type) >= count)) return;
+    gate->missing = type;
+    gate->count = count;
 }
 
 /* Explicit Requires entries are gates even when Upgrades Used omits them, as with Rolf on the Batrider. */
@@ -37,9 +47,9 @@ static void ReadAbilityResearchProfile(AbilityData_t const *ability, abilityRese
         if (strlen(token) != 4) continue;
         uint32_t const tech = FS_SLKKey(token);
         UpgradeData_t const *upgrade = G_UpgradeData(tech);
-        if (!upgrade || upgrade->id != tech) continue;
         int32_t const level = levels && G_CsvToken(levels, i, token, sizeof(token)) ? atoi(token) : 1;
-        AddAbilityResearch(gate, tech, MAX(1, level));
+        if (upgrade && upgrade->id == tech) AddAbilityResearch(gate, tech, MAX(1, level));
+        else if (G_UnitTypeExists(tech)) AddAbilityUnits(gate, tech, MAX(1, level));
     }
 }
 
@@ -70,7 +80,7 @@ bool G_UnitAuthoredAbilityResearch(edict_t const *unit, uint32_t id, bool *visib
     ReadAbilityResearchProfile(ability, &gate);
     ReadAbilityResearchEffects(unit->data.UnitBalance->upgrades, id, &gate);
     if (visible) *visible = !gate.upgrade || gate.visible;
-    if (research) *research = gate.upgrade;
-    if (level) *level = gate.level;
-    return !gate.upgrade || gate.available;
+    if (research) *research = gate.missing ? gate.missing : gate.upgrade;
+    if (level) *level = gate.missing ? gate.count : gate.level;
+    return !gate.missing && (!gate.upgrade || gate.available);
 }

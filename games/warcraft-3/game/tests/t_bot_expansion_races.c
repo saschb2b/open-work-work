@@ -32,6 +32,8 @@ enum {
     BER_MINE = MAKEFOURCC('n','g','o','l'),
     BER_PLAYER = 2, // the computer player's slot, as in t_bot.c
     BER_CELLS = 128, // pathmap cells per side; 4096 world units, room for two towns 2048 apart
+    BER_EXP_X = 2944, // world x of the expansion's mine; 2505 from the main base's, as two less than 2240 apart are one place
+    BER_LOOK = 10000, // ms the choice of an expansion stands (#3392)
     BER_HOME_GOLD = 1700, // gold under the main base's overlay; not a stock amount
     BER_EXP_GOLD = 4100, // gold of the expansion's mine; not a stock amount, so GetGoldOwned must sum both
     BER_SITE_REACH = 1024, // world units; the bot's build search around a town (32 rings of 32)
@@ -202,7 +204,7 @@ static void ber_forget_order(edict_t *worker) { T_ASSERT(unit_issueimmediateorde
 TEST(wc3_bot_expansion_races, undead_haunts_an_expansion_and_builds_a_necropolis_there) {
     berFix_t f = ber_install();
     bot_t *bot = level.bots + BER_PLAYER;
-    edict_t *home = ber_mine(512, 1112, BER_HOME_GOLD), *mine = ber_mine(2560, 512, BER_EXP_GOLD);
+    edict_t *home = ber_mine(512, 1112, BER_HOME_GOLD), *mine = ber_mine(BER_EXP_X, 512, BER_EXP_GOLD);
     edict_t *ghoul, *haunted, *necro, *worker;
     vec2_t site;
     ber_unit(BER_NECROPOLIS, 512, 512, BER_PLAYER, &ber_necropolis);
@@ -212,9 +214,9 @@ TEST(wc3_bot_expansion_races, undead_haunts_an_expansion_and_builds_a_necropolis
 
     /* The expansion is the free mine, not the Gold Mine hidden under the main base's Haunted Mine, and its peon an
      * Acolyte, not the Ghoul nearer to it, which gathers lumber only and builds nothing. */
-    T_EQ(G_BotNextExpansion(f.player), 0);
+    T_EQ(G_BotNextExpansion(f.player), 1); /* the main base's mine is site 0 */
     T_EQ(G_BotExpansionMine(f.player), mine);
-    T_FEQ(G_BotExpansionPosition(f.player).x, 2560.0f, 0.001f);
+    T_FEQ(G_BotExpansionPosition(f.player).x, BER_EXP_X, 0.001f);
     T_NULL(G_BotExpansionFoe(f.player));
     worker = G_BotExpansionPeon(f.player);
     T_NOT_NULL(worker); T_ASSERT(worker != ghoul && worker && worker->class_id == BER_ACOLYTE);
@@ -222,13 +224,15 @@ TEST(wc3_bot_expansion_races, undead_haunts_an_expansion_and_builds_a_necropolis
     T_ASSERT(worker && G_BotSetExpansion(f.player, worker, BER_HAUNTED));
     T_EQ(worker ? worker->orders->build_project : 0, BER_HAUNTED);
     site = worker ? ber_site(worker) : MAKE(vec2_t, 0, 0);
-    T_FEQ(site.x, 2560.0f, 0.001f); T_FEQ(site.y, 512.0f, 0.001f);
+    T_FEQ(site.x, BER_EXP_X, 0.001f); T_FEQ(site.y, 512.0f, 0.001f);
     T_EQ(G_BotMinesOwned(f.player), 1);
 
     /* The Haunted Mine stands: it founds town 1, which has a mine and no hall, as MeleeTownHall(1, NECROPOLIS_1)
      * asks, and it counts in GetMinesOwned and GetGoldOwned. */
     if (worker) ber_forget_order(worker);
     haunted = ber_overlay(BER_HAUNTED, mine);
+    T_EQ(G_BotExpansionMine(f.player), mine); /* the answer still stands */
+    level.time += BER_LOOK + FRAMETIME;
     T_NULL(G_BotExpansionMine(f.player));
     T_EQ(G_BotNextExpansion(f.player), -1); /* no free mine is left */
     T_NULL(G_BotTown(f.player, 1)); T_EQ(G_BotTownMine(f.player, 1), haunted);
@@ -281,7 +285,7 @@ TEST(wc3_bot_expansion_races, night_elf_plants_a_tree_by_an_expansion_and_entang
     bot_t *bot = level.bots + BER_PLAYER;
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
-    edict_t *home = ber_mine(512, 1112, BER_HOME_GOLD), *mine = ber_mine(2560, 512, BER_EXP_GOLD);
+    edict_t *home = ber_mine(512, 1112, BER_HOME_GOLD), *mine = ber_mine(BER_EXP_X, 512, BER_EXP_GOLD);
     edict_t *tree, *entangled = NULL, *worker;
     vec2_t site;
     gi.Write = ber_noop_write; gi.unicast = ber_noop_unicast;
@@ -289,7 +293,7 @@ TEST(wc3_bot_expansion_races, night_elf_plants_a_tree_by_an_expansion_and_entang
     ber_overlay(BER_ENTANGLED, home);
     FOR_LOOP(i, 3) ber_unit(BER_WISP, 600 + 32.0f * i, 600, BER_PLAYER, &ber_wisp);
 
-    T_EQ(G_BotNextExpansion(f.player), 0);
+    T_EQ(G_BotNextExpansion(f.player), 1);
     T_EQ(G_BotExpansionMine(f.player), mine);
     worker = G_BotExpansionPeon(f.player);
     T_ASSERT(worker && worker->class_id == BER_WISP);

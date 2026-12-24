@@ -27,7 +27,7 @@ that nobody should have to find them first.
 | It | From the start | For example |
 |---|---|---|
 | adds something to see that retail doesn't show | on | worker count, game timer, "Denied", allies' plans |
-| changes what a key or a click does | off | Quick Cast |
+| changes what a key or a click does | off | Quick Cast, a drag box that leaves workers out |
 | changes how the whole game looks | off | Modern HUD, Reforged Player Colors |
 | costs frames | off | Enhanced Lighting, Anti-aliasing |
 | is one more thing to choose for a game | not chosen | [Computer (Master)](../../games/warcraft-3/master-computer.md) |

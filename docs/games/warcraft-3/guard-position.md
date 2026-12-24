@@ -45,6 +45,8 @@ fight. Displacements of 420 to 600 did not repeat it.
   into a transport and a teleport by a spell (`S_SpellCommitRelocation`). Nothing measured the last two: walking back
   over the map would undo them.
 - A queued order, an attack-move, a patrol and a follow come before the way back.
+- A target it [cannot walk to](attack-target-lost.md#a-target-nobody-can-walk-to) sends it to and fro: it starts home
+  and takes the target up again at its next scan, as in 1.29.2.
 
 Left out: a creep with its own [camp guard](neutral-creep-guard.md), units of the neutral players, a computer with a
 running AI script, whose captains gather their units (not measured), and immobile units. A computer's unit without a
@@ -66,13 +68,17 @@ Throne copies), which `UI\WorldEditStrings.txt` labels:
 | `CallForHelp` | Combat - Call For Help Range | `G_UnitCallForHelp` (`g_ai.c`) |
 | `CreepCallForHelp` | Combat - Call For Help Range, Creeps | `G_CreepGuardCallForHelp` ([below](#neutral-hostile-camp-assistance-stage-b)) |
 
-Both run from the damage path (`T_DamageInternal` in `skills/s_attack.c`), once per accepted positive hit, before
-the death check, so a killing blow calls too. Both read the live `[Misc]` table, so a map's `war3mapMisc.txt`
-changes the radius and 0 turns the call off.
+Both run from the damage path (`attack_hit_reacts` in `skills/s_attack.c`), and a killing blow calls too. Both read
+the live `[Misc]` table, so a map's `war3mapMisc.txt` changes the radius and 0 turns the call off.
 
-`G_UnitCallForHelp(victim, attacker)`: when a unit of a non-neutral player (human or computer) is hit by an enemy,
-every idle unit within `CallForHelp` of the victim that belongs to **the same player, or to an ally that answers its
-help requests** (`call_for_help_answers`: `ALLIANCE_HELP_REQUEST` from the victim's owner to the ally and
+The creeps are called at every hit. A player's unit calls once in 3 s however often it is hit, and one of a computer
+whose script runs once in 0.5 s (`G_UnitCallsForHelp`, 0x67e330 in 1.29.2's `Warcraft III.exe`). A Farm that was hit once
+a second called at 3.5 s and again at 6.9 s (`ally-defend.j`). The same call reaches the
+[captains of a computer](player-ai-home-army.md#the-towns-attacker), whose town or ally it is.
+
+`G_UnitCallForHelp(victim, attacker)`: when a unit of a non-neutral player (human or computer) calls,
+every idle unit within `CallForHelp` of it that belongs to **the same player, or to an ally that answers its
+help requests** (`G_PlayerAnswersCall`: `ALLIANCE_HELP_REQUEST` from the victim's owner to the ally and
 `ALLIANCE_HELP_RESPONSE` from the ally to the victim's owner, which `SetPlayerAllianceStateBJ`'s allied states and
 the melee alliances set) gets the attack its own idle scan (`ai_stand`) would give it: `A_AUTO_COMBAT_START`, then
 `order_attack`. It walks back afterwards like after a fight it found itself.
@@ -97,8 +103,12 @@ Who answers:
   an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons
   (`S_AttackCanAutoAcquire`: target flags, the Magic-attack and spell-immunity rule of
   [attack damage](attack-damage.md)).
+- **Its player sees the attacker**: he does not stand in the fog (`G_FowPlayerCanHoverEntity`, 0x67fb80 in 1.29.2). Three
+  Footmen let one strike the hall beside them out of the fog four times, and went for him when others had come in sight of
+  him (`ai-home-army.j`, scene 17). The engine sent them at the first hit. A shot shows its shooter before it lands
+  (`S_RevealShot`), so units answer it.
 
-The call is one fan-out per hit and never recursive: a helper is not a victim, so the radius is measured from the
+The call is one fan-out and never recursive: a helper is not a victim, so the radius is measured from the
 unit that was hit only. The scan is one pass over the edicts whose first tests are the owner and the idle move, so
 a hit on a unit in the middle of a battle (everyone already fighting) costs two comparisons per edict.
 

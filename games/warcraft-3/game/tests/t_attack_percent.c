@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "t_aura_clock.h"
 
 void attack_ranged(edict_t *self);
 void attack_melee(edict_t *self);
@@ -37,14 +38,8 @@ static void ap_change(edict_t *unit, cstring_t source, bool add) {
         uint32_t const code = FS_SLKKey(source[0] == 'A' ? source : "AEar");
         unit->unit_state->ranks[0] = MAKE(heroability_t, .code = code, .level = add ? 1 : 0);
         S_AuraProviderOwnershipChanged(unit);
-        /* Let the two recipient checks retire a lingering friendly aura before forcing impact. */
-        if (!add) {
-            FOR_LOOP(i, 2) {
-                level.time += AURA_UPDATE_MS;
-                level.framenum++;
-                S_UpdateHeroAuraEffects(unit);
-            }
-        }
+        if (add) auras_begin();
+        else auras_end();
     }
     level.framenum++;
     level.time += FRAMETIME;

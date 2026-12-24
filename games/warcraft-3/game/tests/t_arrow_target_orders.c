@@ -156,6 +156,27 @@ TEST(wc3_spell, arrow_target_order_keeps_autocast_and_needs_its_arrow) {
     }
 }
 
+/* 1.29.2 (tools/parity/probes/order-names.j, #3098): a Footman given Poison, Searing or Cold Arrows took their orders and
+ * his next blow alone dealt the bonus, at an enemy and at a unit of his own. Ours asked for a missile and refused. */
+TEST(wc3_spell, an_arrow_ordered_in_melee_rides_on_one_blow) {
+    static arrowCase_t const melee[] = {
+        { AO('A','H','f','a'), "flamingarrowstarg", 20 },
+        { AO('A','E','p','a'), "poisonarrowstarg", 9 },
+    };
+    FOR_LOOP(i, 4) {
+        arrowCase_t const *c = melee + i / 2;
+        arrowWorld_t w = ao_begin(c->code);
+        w.archer->unit_state->attack1.weapon = WPN_NORMAL;
+        if (i % 2) w.enemy->s.player = 0;
+        T_ASSERT(unit_issuetargetorder(w.archer, c->order, w.enemy));
+        ao_shoot(&w);
+        T_FEQ(w.enemy->health.value, 1000.0f - 10.0f - c->cost, 0.01f); /* `cost` holds the bonus here */
+        ao_shoot(&w);
+        T_FEQ(w.enemy->health.value, 1000.0f - 20.0f - c->cost, 0.01f);
+        ao_end(&w);
+    }
+}
+
 /* Clicking an arrow opens target mode and choosing the enemy fires one arrow at it and issues the arrow's target
  * order. Incinerate Arrow's click did nothing before, and Poison Arrows' click flipped a status. */
 TEST(wc3_spell, arrow_button_click_fires_one_arrow_and_issues_its_order) {

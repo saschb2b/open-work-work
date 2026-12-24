@@ -163,7 +163,7 @@ Tests cover sub-cell rectangles, blocked intersecting cells, and live occupancy 
 
 ### Escaping a baked footprint
 
-A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Human construction and power building](building-construction/human-power-building.md)), and scripts can place units inside a structure. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
+A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Human construction and power building](building-construction/human-power-building.md)). A unit a script put there is instead [moved to a free spot by its next order](blocked-ground.md), and walks from there. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
 
 `move_steer_egress()` therefore runs before any route request. While `CM_PointIsPathableForRadiusFlags()` rejects the mover's own origin, it caches the nearest pathable point from `CM_ClosestPathablePointForRadiusFlags()`, sets the heading straight at it, and marks the escape on `movement_t` (`egress_target`/`egress_valid`). `move_is_valid_policy()` accepts steps while egressing only when they do not move away from that point, so the escape stays local instead of slipping through unrelated walls. `unit_commit_step()` clears the egress as soon as the new origin is pathable, and ordinary direct-line/flow/bounded-A* routing resumes. Live units still constrain every egress step; only static pathing is bypassed, and only for the escape corridor.
 
@@ -450,6 +450,12 @@ Production services the shared incremental build with 32,768 queue pops per 10 H
 
 Flow vectors only descend to a strictly lower heatmap price for both collision-sized and radius-zero point fields. The adjusted goal cell therefore has a zero vector instead of pointing back out to a higher-cost neighbour. This matters for shared interaction routes such as Gold Mines and resource drop-offs: an outward point-flow at the adjusted cell makes every worker sharing that field orbit the same wrong location. Cached prices retain `INT_MAX` for cells that the completed field cannot reach. `CM_FlowReachedGoal(generation, x, y)` identifies the adjusted goal cell, while `CM_FlowCanReach(generation, x, y)` distinguishes a disconnected cell from a zero produced by interpolation near the goal.
 
+`get_flow_direction` blends the directions of four cells, and a closed cell has none. A few hundredths of a unit before
+one, the mover's own cell counts for next to nothing. The blend was then shorter than the 0.001 up to which a mover
+waits for a direction, and it waited there for good. On Twisted Meadows that was the Hero of an army that had won: it
+stood beside a tree to the end of the game while the others waited for it at home (#3391). Its own cell's direction is
+taken there now. `wc3_flow_cell_edge` checks a walker at such a place and every cell a walled field reaches.
+
 Harvest interactions still own their final range/contact semantics. Gold Mine approach requests a collision-sized static route toward the Mine, ignores live units at steering/move time, and continues toward the real Mine after the adjusted route goal until the Mine footprint/contact check admits the worker. Because construction rebakes static pathing and invalidates cached fields, a Farm built across the lane causes a collision-sized rebuild; while the shared field is pending, the mover-owned bounded A* waypoint provides the local detour.
 
 Return Resources uses a stronger endpoint contract. `CM_FindInnerApproachPointToFootprintForRadius()` marks pathmap cells near the authored footprint, chooses the **innermost collision-safe ring** among the cells in the worker's own walkable region, then uses distance from the worker only to select the near side of that ring. Gold and lumber return route to that point with static-only collision. If grid/radius quantization leaves the innermost legal cell a few world units outside the continuous footprint+step threshold, reaching the exact endpoint is accepted as the deposit handoff instead of bouncing toward the blocked building and back. Longer detours fall back to the shared collision-sized field. `CM_PathCellWorldSize()` supplies routing-grid scale only; it is not a gameplay range constant.
@@ -614,12 +620,11 @@ candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (gr
 blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
-coordinate setters. The next simulation step tests only the centre cell. In 1.29.2 an idle Forest Troll Berserker
-stayed at (1872, -720) beside a Lost Temple tree through 8 s, even though its footprint overlapped blocked terrain
-([#2532](https://github.com/saschb2b/open-work-work/issues/2532)). Only a blocked centre triggers recovery
-(`G_SettleRepositionedUnit` in `g_events.c`). A unit they put onto other units stays there, as in 1.29.2: settling those
-too spread `move-u-pocket.j`'s wall of overlapping paused Footmen onto a 64-unit grid
-([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
+coordinate setters. A unit they put on closed ground stays there until its next order, as in 1.29.2
+([a unit on ground it cannot stand on](blocked-ground.md)). So did an idle Forest Troll Berserker at (1872, -720) beside
+a Lost Temple tree, its footprint on blocked terrain ([#2532](https://github.com/saschb2b/open-work-work/issues/2532)).
+A unit they put onto other units stays there too: settling those spread `move-u-pocket.j`'s wall of overlapping paused
+Footmen onto a 64-unit grid ([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
 
 This distinction matters for campaign scripts. The Prologue01 Thrall investigation showed `Othr` alive and renderer-visible at the
 scripted destination while a no-depth/white diagnostic exposed his geometry through a nearby structure. The old native assigned X/Y

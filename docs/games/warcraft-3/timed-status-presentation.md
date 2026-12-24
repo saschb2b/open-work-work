@@ -91,7 +91,7 @@ When the selected unit has a qualifying status, `WriteSimpleUnitHeader()` resolv
 
 When no qualifying timer is active, the ordinary class behavior returns:
 
-- Hero: localized `INFOPANEL_LEVEL_CLASS` text plus Hero XP bar;
+- Hero: localized `INFOPANEL_LEVEL_CLASS` text plus Hero XP bar, the bar only for [a Hero the player controls](ally-panel.md);
 - non-Hero: [its level and class](unit-class-line.md), or nothing.
 
 `StatusBuffArt()` rejects every `unit_statusshowstimedbar()` status before the ordinary status-icon path. This prevents `Bmil`/`BTLF` from appearing both as an icon and as the countdown bar.

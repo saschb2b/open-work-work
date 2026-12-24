@@ -50,6 +50,4 @@ nothing, nor does the other player's setting, another kind of setting or a playe
 
 ## Not matched yet
 
-- A `smart` from a passenger makes the Zeppelin issue `load` and fly over in 1.29.2, and the unit waits. Ours walks to it
-  ([#3002](https://github.com/saschb2b/open-work-work/issues/3002)).
 - At the event a Zeppelin still reads `load` as its order and a Burrow's Peon `smart` or `board`. Ours read none.

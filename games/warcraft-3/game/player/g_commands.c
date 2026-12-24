@@ -14,7 +14,10 @@
 #include "player/click_target.h"
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
+#include "player/select_army.h"
 #include "player/selectable.h"
+#include "player/selection_focus.h"
+#include "player/selection_prefs.h"
 #include "skills/rally_click.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
@@ -33,20 +36,6 @@ typedef struct {
 } selectionDelta_t;
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
-/* Server authority and HUD share the same WC3-only selection policy. Only the
- * classic 12 and the Reforged 24 have HUD layouts; anything else falls back to
- * 24 and is reported once per distinct value so the substitution is visible. */
-uint32_t G_SelectionLimit(void) {
-    static char warned[16];
-    cstring_t value = gi.CvarString("wc3_selection_limit", "24");
-
-    if (!strcmp(value, "12")) return 12u;
-    if (strcmp(value, "24") && strncmp(value, warned, sizeof(warned) - 1)) {
-        fprintf(stderr, "wc3_selection_limit \"%s\" is unsupported (12 or 24); using 24\n", value);
-        strlcpy(warned, value, sizeof(warned));
-    }
-    return WC3_SELECTION_MAX;
-}
 #define WC3_ENEMIES_CLEAR_RADIUS 768.0f
 
 typedef struct {
@@ -245,7 +234,7 @@ void G_SyncClientSelection(gameClient_t *client) {
     edict_t *clent;
     uint32_t selected[WC3_SELECTION_MAX];
     uint32_t count = 0;
-    uint32_t const limit = G_SelectionLimit();
+    uint32_t const limit = G_SelectionLimit(client);
 
     if (!client) return;
     /* A client several machines play, with none acting (a death, a script): each machine's selection is synced in the
@@ -373,14 +362,13 @@ edict_t *G_GetMainControllableUnit(gameClient_t *client) {
 
 void G_SelectEntity(gameClient_t *client, edict_t *ent) {
     bool had_selection = false;
-    uint32_t const *focus;
 
     /* Corpses remain networked while their death/decay presentation runs, but
      * they are no longer valid gameplay selection targets. */
     if (!client || !ent || !ent->inuse) return;
     if (M_IsDead(ent) || (ent->s.flags & EF_NOT_SELECTABLE)) return;
     uint32_t count = 0;
-    uint32_t const limit = G_SelectionLimit();
+    uint32_t const limit = G_SelectionLimit(client);
     if (ent->selected & G_ClientViewBit(client)) return;
     FOR_SELECTED_UNITS(client, selected) {
         (void)selected;
@@ -388,15 +376,8 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
         if (++count >= limit) return;
     }
     ent->selected |= G_ClientViewBit(client); /* the selection of the machine acting (g_views.c) */
-    /* The subgroup's lowest handle acts for it (casts a Unique Cast spell, shows its card), as in 1.29.2 whatever the
-     * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
-     * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
-     * exact unit (G_FocusSelectedUnit) until the selection grows. */
     if (!had_selection) G_DropSelectedWidget(client);
-    focus = G_SelectionFocusSlot(client);
-    if (!had_selection || (focus && *focus > ent->s.number && *focus < globals.num_edicts &&
-                           globals.edicts[*focus].class_id == ent->class_id))
-        G_FocusSelectedUnit(client, ent);
+    G_FocusAddedUnit(client, ent);
 }
 
 void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
@@ -410,7 +391,7 @@ void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
 
 bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     TEST_SELECTION_CHECK();
-    return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !M_IsDead(ent) &&
+    return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !G_UnitDied(ent) &&
         !(ent->s.flags & EF_NOT_SELECTABLE) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
          G_SelectionLastsInside(client, ent) ||
@@ -508,7 +489,7 @@ void G_UpdateClientSelections(void) {
          * deliberately hides dead/unselectable entities, while this pass must
          * clear stale selection bits after visibility/selectability changes. */
         uint32_t count = 0;
-        uint32_t const limit = G_SelectionLimit();
+        uint32_t const limit = G_SelectionLimit(client);
         edict_t *widget = NULL, *gone = NULL;
         FILTER_EDICTS(ent, ent->selected & bit) {
             if (G_IsItem(ent) || G_IsDestructable(ent)) {
@@ -813,6 +794,11 @@ CLIENTCOMMAND(IdleWorker) {
     G_ActivateIdleWorkerShortcut(clent, hinted_number, G_CommandQueueRequested(argc, argv, 1));
 }
 
+CLIENTCOMMAND(SelectArmy) {
+    G_PrepareUnitShortcut(clent);
+    G_SelectArmy(clent);
+}
+
 void CMD_CancelCommand(edict_t *ent) {
     edict_t *producer;
     if (ent && ent->client && (ent->client->no_control || ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC)) {
@@ -958,8 +944,9 @@ CLIENTCOMMAND(Select) {
             G_CancelBuildPlacement(clent);
         }
         bool const same_type = argc >= 3 && !strcmp(argv[2], "sametype");
-        /* The client's marquee ends in "box" (a control-group recall does not); G_SelectRules narrows structures. */
-        bool const box = G_CommandHasToken(argc, argv, 2, "box");
+        /* The client's marquee ends in "box" (a control-group recall does not), with Ctrl held in "box all";
+         * G_SelectRules narrows structures, and leaves out workers for a player who asked for it. */
+        bool const box = G_CommandHasToken(argc, argv, 2, "box"), all = G_CommandHasToken(argc, argv, 2, "all");
         edict_t *same_type_anchor = NULL;
         edict_t *voice = NULL, *widget = NULL;
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
@@ -1001,22 +988,15 @@ CLIENTCOMMAND(Select) {
          * the new membership: before, a box over units the player does not control selected all of them. */
         if (ncand) {
             uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) |
-                                   (box ? SELECT_BOX : 0) | (same_type ? SELECT_SAME_TYPE : 0);
+                                   (box ? SELECT_BOX : 0) | (same_type ? SELECT_SAME_TYPE : 0) | (all ? SELECT_ALL : 0);
             bool const repeat_group = same_type && (flags & SELECT_ADD);
+            edict_t *const kept = (flags & SELECT_ADD) && ncand == 1 ? G_GetMainSelectedUnit(client) : NULL;
             nnext = G_SelectRules(client, cand, ncand, flags, next);
             FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
             FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
-            edict_t *ordered[1];
-
-            /* Warsmash chooses the first unit after its priority/level/rawcode
-             * sort as the primary selection.  Use the same unit for default
-             * focus and the initial selection acknowledgement. */
-            if (G_GetOrderedSelectedUnits(client, ordered, sizeof(ordered) / sizeof(ordered[0]))) {
-                G_FocusSelectedUnit(client, ordered[0]);
-                voice = ordered[0];
-            } else {
-                voice = NULL;
-            }
+            /* The panel's first unit answers, also when a Shift-click leaves another one active; which one does in
+             * 1.29.2 then is not measured. */
+            voice = G_FocusNewSelection(client, kept, cand[0]);
             if (G_UnitCanControl(client, voice))
                 G_QueueSelectionSound(voice, G_SelectionMembershipUnchanged(client, old_selection, old_count) ? false : true);
             else if (voice && voice->s.player == PLAYER_NEUTRAL_PASSIVE)
@@ -1035,7 +1015,7 @@ CLIENTCOMMAND(Select) {
              * drag over one unit is a click (0x5f9b40 hands one candidate to the click rule), "box" or not. */
             uint32_t number;
             edict_t *clicked = same_type ? same_type_anchor
-                : argc == 2u + box && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
+                : argc == 2u + box + all && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
             if (!repeat_group && clicked && G_IsEntitySelected(client, clicked) &&
                 G_SelectionListContains(old_selection, old_count, clicked))
                 G_PublishSelectionEvent(client, clicked, true);
@@ -3677,6 +3657,7 @@ clientCommand_t clientCommands[] = {
     { "herobutton", CMD_HeroButton },
     { "herokey", CMD_HeroKey },
     { "idleworker", CMD_IdleWorker },
+    { "selectarmy", CMD_SelectArmy },
     { "point", CMD_Point },
     { "quickcast", CMD_QuickCast },
     { "-quickcast", CMD_QuickCastRelease },

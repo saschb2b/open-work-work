@@ -59,8 +59,8 @@ before `begin` and at each change; `G_UserinfoCommand` (`hud/hud_game_timer.c`) 
 [custom keys](custom-keys.md#where-it-is-read)), so it needs Custom Keyboard Shortcuts on, which the Hotkeys page turns
 on with every change; under the Classic layout every spell follows the option.
 
-The state is three per-player arrays in `g_quick_cast.c`, transient like the cursor area itself: not saved, not in
-`edict_t`; the option is sent again before each `begin`. A release without a held press does nothing, so a key let
+The state is three arrays by [machine](coop-campaign.md#options-of-each-machine) in `g_quick_cast.c`, transient like the
+cursor area itself: not saved, not in `edict_t`; the option is sent again before each `begin`. A release without a held press does nothing, so a key let
 go after the option was turned off, or after a cancel, is harmless.
 
 ## Tests

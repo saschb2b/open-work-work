@@ -124,5 +124,6 @@ BZ_ABILITY_PROC(CAbilityCyclone) {
     }
     slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     unit_status_enabletargetart(target->entity, slot, NULL);
+    G_StunBegins(target->entity, ent);
     return true;
 }

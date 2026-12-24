@@ -8,6 +8,7 @@
  * so a slot nobody plays raises nothing. See docs/games/warcraft-3/selection-and-control.md#jass-selection-events.
  */
 #include "player/script_selection.h"
+#include "player/selection_focus.h"
 #include "skills/s_skills.h"
 
 /* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
@@ -52,15 +53,18 @@ void G_ScriptDropHidden(edict_t *unit) {
  * it for the rest of the frame. */
 void G_ScriptSelectUnit(player_t const *player, edict_t *unit, bool selected) {
     uint32_t const mask = script_selection_mask(player), old = unit->selected;
+    uint32_t changed;
     bool const hidden = selected && S_MirrorImageHides(unit);
     bool was[MAX_CLIENTS] = { false };
     if (selected && !hidden && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN)) return;
     FOR_LOOP(i, MIN(game.max_clients, MAX_CLIENTS)) was[i] = G_IsEntitySelected(&game.clients[i], unit);
     if (!hidden) unit->selected = selected ? unit->selected | mask : unit->selected & ~mask;
-    script_selection_changed(old ^ unit->selected);
+    script_selection_changed(changed = old ^ unit->selected);
     FOR_LOOP(i, MIN(game.max_clients, MAX_CLIENTS)) {
         gameClient_t *const client = &game.clients[i];
         if (!script_selection_client(client, mask)) continue;
+        /* Fix (#3330): nobody was made the active unit here, so the panel's first was it once the card was drawn. */
+        FOR_SELECTING_VIEWS(client, changed) G_FocusAddedUnit(client, unit);
         bool const now = hidden || G_IsEntitySelected(client, unit);
         if (selected ? now : was[i] && !now) G_PublishSelectionEvent(client, unit, selected);
     }

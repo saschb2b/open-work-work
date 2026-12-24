@@ -27,10 +27,8 @@ ubertip: "Generates a corpse within the Meat Wagon every \<Aexh,Dur1\> seconds."
 Wiki text that says "Crypt Fiend" is wrong for stock `AbilityData`; Neoseeker and
 the SLK agree on Ghoul (`ugho`). AbilityMetaData / ubertip / brief beat wiki.
 
-`Agyd` (Graveyard Create Corpse) shares DataA=5 + UnitID=ugho and uses `Cool=15`
-as its interval; `DataB`/`Gyd2` supplies the gravestone/spawn radius while `DataC`/`Gyd3`
-supplies the nearby-corpse count radius. Open Work Work implements that producer through the
-shared corpse lifecycle. Exhume stores its interval in `Dur` instead.
+`Agyd` ([Graveyard Create Corpse](corpse-mechanics.md#graveyard-create-corpse-agyd)) shares DataA=5 + UnitID=ugho
+and keeps its interval in `Cool`, Exhume in `Dur`.
 
 ## Meat Wagon cargo
 

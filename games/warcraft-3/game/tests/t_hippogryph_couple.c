@@ -157,9 +157,9 @@ TEST(wc3_spell, hippogryph_couple_acoa_mounts_into_rider) {
 	edict_t *rider;
 	couple_setup(&fix, COUPLE_MOUNT_SLK, BZ_ACOA, BZ_HPEA, BZ_HFOO);
 	T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ACOA, fix.partner));
-	/* Execute frees both inputs; spent Cost is observed only on reject paths. */
-	T_ASSERT(!fix.caster->inuse);
-	T_ASSERT(!fix.partner->inuse);
+	/* Execute uses up both inputs; spent Cost is observed only on reject paths. */
+	T_ASSERT(M_IsDead(fix.caster));
+	T_ASSERT(M_IsDead(fix.partner));
 	T_EQ(couple_count(BZ_OGRU, 0), 2); /* fixture wrong-type unit + new rider */
 	rider = NULL;
 	FILTER_EDICTS(ent, ent->inuse && ent->class_id == BZ_OGRU && ent->s.player == 0 && ent != fix.wrong)
@@ -174,8 +174,8 @@ TEST(wc3_spell, hippogryph_couple_acoh_picks_up_into_rider) {
 	edict_t *rider = NULL;
 	couple_setup(&fix, COUPLE_MOUNT_SLK, BZ_ACOH, BZ_HFOO, BZ_HPEA);
 	T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ACOH, fix.partner));
-	T_ASSERT(!fix.caster->inuse);
-	T_ASSERT(!fix.partner->inuse);
+	T_ASSERT(M_IsDead(fix.caster));
+	T_ASSERT(M_IsDead(fix.partner));
 	T_EQ(couple_count(BZ_OGRU, 0), 2);
 	FILTER_EDICTS(ent, ent->inuse && ent->class_id == BZ_OGRU && ent->s.player == 0 && ent != fix.wrong)
 		rider = ent;
@@ -206,9 +206,9 @@ TEST(wc3_spell, hippogryph_pickup_order_chooses_nearest_valid_archer) {
 	G_SelectEntity(controller->client, fix.caster);
 	S_AbilityCommand(controller, S_AbilityItem(BZ_ACO3).ability);
 	T_ASSERT(!controller->client->menu.on_entity_selected);
-	T_ASSERT(!fix.caster->inuse);
-	T_ASSERT(!fix.partner->inuse);
-	T_ASSERT(far_archer->inuse);
+	T_ASSERT(M_IsDead(fix.caster));
+	T_ASSERT(M_IsDead(fix.partner));
+	T_ASSERT(!M_IsDead(far_archer));
 	FILTER_EDICTS(ent, ent->inuse && ent->class_id == BZ_OGRU && ent->s.player == 0 && ent != fix.wrong)
 		rider = ent;
 	T_ASSERT(rider);
@@ -225,9 +225,9 @@ TEST(wc3_spell, archer_mount_order_chooses_nearest_valid_hippogryph) {
 	far_hippogryph->targtype = TARG_GROUND;
 	far_hippogryph->health.value = far_hippogryph->health.max_value = 300;
 	T_ASSERT(S_CastNearestCouplePartner(fix.caster, BZ_ACOA));
-	T_ASSERT(!fix.caster->inuse);
-	T_ASSERT(!fix.partner->inuse);
-	T_ASSERT(far_hippogryph->inuse);
+	T_ASSERT(M_IsDead(fix.caster));
+	T_ASSERT(M_IsDead(fix.partner));
+	T_ASSERT(!M_IsDead(far_hippogryph));
 	couple_done(&fix);
 }
 
@@ -243,7 +243,7 @@ TEST(wc3_spell, couple_instant_hippogryph_command_picks_nearest_archer) {
 		"C;Y2;X7;K\"500\"\nC;Y2;X8;K\"hpea\"\nC;Y2;X9;K\"1\"\n"
 		"C;Y2;X10;K\"ogru\"\nE\n";
 	coupleFix_t fix;
-	edict_t *far_archer, *approach = NULL;
+	edict_t *far_archer;
 	edict_t *controller;
 	couple_setup(&fix, instant_slk, BZ_ACO3, BZ_HFOO, BZ_HPEA);
 	far_archer = alloc_test_unit(BZ_HPEA, 80, 0);
@@ -262,22 +262,20 @@ TEST(wc3_spell, couple_instant_hippogryph_command_picks_nearest_archer) {
 	spell_cmd(controller);
 	T_ASSERT(!controller->client->menu.on_entity_selected);
 	T_ASSERT(!controller->client->menu.on_location_selected);
-	T_ASSERT(fix.caster->inuse);
-	T_ASSERT(fix.partner->inuse);
-	T_ASSERT(far_archer->inuse);
+	T_ASSERT(!M_IsDead(fix.caster));
+	T_ASSERT(!M_IsDead(fix.partner));
+	T_ASSERT(!M_IsDead(far_archer));
 	T_EQ(couple_count(BZ_OGRU, 0), 1);
 	T_ASSERT(fix.caster->goalentity == fix.partner);
-	T_ASSERT(move_is_active_order_walk(fix.caster));
+	T_ASSERT(S_CoupleActive(fix.caster) && fix.caster->currentmove->travel);
+	T_EQ((int)S_CoupleResult(fix.caster), (int)BZ_OGRU);
 	T_ASSERT(S_SpellCooldownReady(fix.caster, BZ_ACO3));
 	/* Arrival is the only point that executes the merge. */
-	FILTER_EDICTS(ent, ent->inuse && ent->think == S_CoupleInstantApproachThink && ent->owner == fix.caster)
-		approach = ent;
-	T_ASSERT(approach);
 	fix.caster->s.origin2 = MAKE(vec2_t, 40, 0);
-	if (approach) S_CoupleInstantApproachThink(approach);
-	T_ASSERT(!fix.caster->inuse);
-	T_ASSERT(!fix.partner->inuse);
-	T_ASSERT(far_archer->inuse);
+	fix.caster->currentmove->think(fix.caster);
+	T_ASSERT(M_IsDead(fix.caster));
+	T_ASSERT(M_IsDead(fix.partner));
+	T_ASSERT(!M_IsDead(far_archer));
 	T_EQ(couple_count(BZ_OGRU, 0), 2);
 	couple_done(&fix);
 }
@@ -310,7 +308,7 @@ TEST(wc3_spell, hippogryph_couple_adec_dismounts_into_companions) {
 	before_a = couple_count(BZ_HPEA, 0);
 	before_b = couple_count(BZ_HFOO, 0);
 	T_ASSERT(S_CastNoTargetSpell(fix.caster, BZ_ADEC));
-	T_ASSERT(!fix.caster->inuse);
+	T_ASSERT(M_IsDead(fix.caster));
 	T_EQ(couple_count(BZ_HPEA, 0), before_a + 1);
 	T_EQ(couple_count(BZ_HFOO, 0), before_b + 1);
 	FILTER_EDICTS(ent, ent->inuse && ent->class_id == BZ_HPEA && ent->s.player == 0) archer = ent;

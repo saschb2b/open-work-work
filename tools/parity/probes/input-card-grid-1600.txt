@@ -1,0 +1,10 @@
+# input-card-grid.txt for --size 1600x1200, where a pixel is 0.0005 of the canvas.
+wait 2
+move 800 240
+console s1; wait 4; shot 1-hero
+move 1273 975; wait 1; hold left; wait 1; shot 2-held-move; move 800 240; wait 0.5; release left; wait 1
+move 1124 1038; wait 1; hold left; wait 1; shot 3-held-item; move 800 240; wait 0.5; release left; wait 1
+console s2; wait 4; shot 4-shop
+console s3; wait 4; shot 5-autocast
+console s4; wait 4; shot 6-backpack
+console s5; wait 8; shot 7-hold

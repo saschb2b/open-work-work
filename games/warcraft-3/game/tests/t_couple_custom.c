@@ -87,9 +87,14 @@ static uint32_t cc_count(uint32_t class_id) {
     return n;
 }
 
+static bool cc_walks(edict_t const *unit) {
+    return S_CoupleActive(unit) && unit->currentmove->travel;
+}
+
+/* The pairs on their way: each has one unit that walks. */
 static uint32_t cc_orders(void) {
     uint32_t n = 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->think == S_CoupleInstantApproachThink) n++;
+    FILTER_EDICTS(ent, ent->inuse && cc_walks(ent)) n++;
     return n;
 }
 
@@ -132,30 +137,30 @@ TEST(wc3_couple_custom, custom_instant_copy_merges_for_a_player) {
     hipp = cc_unit(CC_HIPP, 400, 0, 0, NULL);
     cc_press(arch, CC_XCI1);
     T_EQ(cc_orders(), 1);
-    T_ASSERT(arch->goalentity == hipp && move_is_active_order_walk(arch));
+    T_ASSERT(arch->goalentity == hipp && cc_walks(arch));
     cc_run();
-    T_ASSERT(!arch->inuse && !hipp->inuse);
+    T_ASSERT(M_IsDead(arch) && M_IsDead(hipp));
     T_EQ(cc_count(CC_RIDE), 1);
     cc_done();
 }
 
-/* Aco2 leaves "Move To Partner" at 0: the Archer orders the mount and its Hippogryph comes to it. */
+/* Aco2 leaves "Move To Partner" at 0: the Archer orders the mount and its Hippogryph comes to it. The rider appears where
+ * the Hippogryph stands then, as in 1.29.2 (#3079); it did where the unit with the order stood. */
 TEST(wc3_couple_custom, stock_archer_row_sends_the_hippogryph) {
     edict_t *arch, *hipp;
-    vec2_t start;
     cc_setup();
     arch = cc_unit(CC_ARCH, 0, 0, 0, &cc_aco2);
     hipp = cc_unit(CC_HIPP, 400, 0, 0, &cc_aco3);
-    start = arch->s.origin2;
     cc_press(arch, CC_ACO2);
     T_EQ(cc_orders(), 1);
-    T_ASSERT(hipp->goalentity == arch && move_is_active_order_walk(hipp));
-    T_ASSERT(!move_is_active_order_walk(arch));
+    T_ASSERT(hipp->goalentity == arch && cc_walks(hipp));
+    T_ASSERT(!cc_walks(arch));
     cc_run();
-    T_ASSERT(!arch->inuse && !hipp->inuse);
+    T_ASSERT(M_IsDead(arch) && M_IsDead(hipp));
     T_EQ(cc_count(CC_RIDE), 1);
     FILTER_EDICTS(ride, ride->inuse && ride->class_id == CC_RIDE)
-        T_FEQ(Vector2_distance(&ride->s.origin2, &start), 0.0f, 1.0f);
+        T_FEQ(Vector2_distance(&ride->s.origin2, &hipp->s.origin2), 0.0f, 1.0f);
+    T_FEQ(Vector2_distance(&arch->s.origin2, &hipp->s.origin2), 54.0f, 15.0f); /* 1.29.2's merged 64 to 88 apart */
     cc_done();
 }
 
@@ -167,8 +172,8 @@ TEST(wc3_couple_custom, stock_hippogryph_row_walks_itself) {
     hipp = cc_unit(CC_HIPP, 400, 0, 0, &cc_aco3);
     cc_press(hipp, CC_ACO3);
     T_EQ(cc_orders(), 1);
-    T_ASSERT(hipp->goalentity == arch && move_is_active_order_walk(hipp));
-    T_ASSERT(!move_is_active_order_walk(arch));
+    T_ASSERT(hipp->goalentity == arch && cc_walks(hipp));
+    T_ASSERT(!S_CoupleActive(arch));
     cc_run();
     T_EQ(cc_count(CC_RIDE), 1);
     cc_done();
@@ -182,7 +187,7 @@ TEST(wc3_couple_custom, custom_targeted_copy_merges_with_nearest_partner) {
     far = cc_unit(CC_HIPP, 90, 0, 0, NULL);
     near = cc_unit(CC_HIPP, 60, 0, 0, NULL);
     cc_press(arch, CC_XCA1);
-    T_ASSERT(!arch->inuse && !near->inuse && far->inuse);
+    T_ASSERT(M_IsDead(arch) && M_IsDead(near) && !M_IsDead(far));
     T_EQ(cc_count(CC_RIDE), 1);
     cc_done();
 }
@@ -193,7 +198,7 @@ TEST(wc3_couple_custom, custom_dismount_copy_splits_the_rider) {
     cc_setup();
     ride = cc_unit(CC_RIDE, 0, 0, 0, &cc_xdc1);
     cc_press(ride, CC_XDC1);
-    T_ASSERT(!ride->inuse);
+    T_ASSERT(M_IsDead(ride));
     T_EQ(cc_count(CC_RIDE), 0);
     FILTER_EDICTS(ent, ent->inuse && (ent->class_id == CC_ARCH || ent->class_id == CC_HIPP)) T_EQ(ent->s.player, 0);
     T_EQ((int)S_SpellDataId(CC_XDC1, 1, 1), (int)CC_ARCH);
@@ -210,7 +215,7 @@ TEST(wc3_couple_custom, computer_merges_with_a_custom_copy) {
     T_ASSERT(!G_BotMergeUnits(&game.clients[CC_BOT].ps, 1, CC_ARCH, CC_HIPP, CC_RIDE));
     T_EQ(cc_orders(), 1);
     cc_run();
-    T_ASSERT(!arch->inuse && !hipp->inuse);
+    T_ASSERT(M_IsDead(arch) && M_IsDead(hipp));
     T_ASSERT(G_BotMergeUnits(&game.clients[CC_BOT].ps, 1, CC_ARCH, CC_HIPP, CC_RIDE));
     cc_done();
 }

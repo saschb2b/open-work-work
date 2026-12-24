@@ -1511,5 +1511,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .PollAsyncLoads = R_PollAsyncLoads,
         .FlushAsyncLoads = R_FlushAsyncLoads,
         .CancelAsyncLoads = R_CancelAsyncLoads,
+        .HealthBarColor = R_HealthBarColor,
     };
 }

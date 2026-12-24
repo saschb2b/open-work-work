@@ -31,6 +31,9 @@
 //   s63 neutral hostile Healing Ward, level 0   s64 neutral victim's Paladin  s65 neutral victim's Goblin Merchant
 //   s66 enemy Footman, the player's name ""     s67 Footman of an empty slot that the script names "Player 3"
 //   s68 neutral hostile gold mine               s69 neutral extra's gold mine s70 hostile Guard Tower, level 1
+// Of input-hover-mines.txt, for the cursor's colour (#3091):
+//   s71 own Entangled Gold Mine                 s72 ally's Haunted Gold Mine  s73 own Farm with the mine's ability
+//   s74 item, the Footman beside it with his Attack button
 // globals
 //     real hl_x = 0.0
 //     real hl_y = 0.0
@@ -61,7 +64,7 @@ function Scene_Stage takes nothing returns nothing
     call HL_Ally(bj_ALLIANCE_UNALLIED)
     if (n >= 4 and n <= 6) or n == 23 then
         call HL_Ally(bj_ALLIANCE_ALLIED_VISION)
-    elseif n == 33 then
+    elseif n == 33 or n == 72 then
         call HL_Ally(bj_ALLIANCE_ALLIED_VISION)
     elseif n == 17 or n == 34 then
         call HL_Ally(bj_ALLIANCE_ALLIED_ADVUNITS)
@@ -104,7 +107,7 @@ function Scene_Stage takes nothing returns nothing
         call HL_Make(Player(PLAYER_NEUTRAL_PASSIVE), 'nvil')
     elseif n == 13 then
         call HL_Make(Player(PLAYER_NEUTRAL_PASSIVE), 'ngol')
-    elseif n == 14 then
+    elseif n == 14 or n == 74 then
         call IP_Item('phea', hl_x, hl_y)
     elseif n == 15 then
         set hl_gate = CreateDestructable('LTg1', hl_x, hl_y, 270.0, 1.0, 0)
@@ -211,6 +214,13 @@ function Scene_Stage takes nothing returns nothing
         call HL_Make(Player(bj_PLAYER_NEUTRAL_EXTRA), 'ngol')
     elseif n == 70 then
         call HL_Make(Player(PLAYER_NEUTRAL_AGGRESSIVE), 'hgtw')
+    elseif n == 71 then
+        call HL_Make(Player(0), 'egol')
+    elseif n == 72 then
+        call HL_Make(Player(1), 'ugol')
+    elseif n == 73 then
+        call HL_Make(Player(0), 'hhou')
+        call UnitAddAbility(hl_it, 'Agld')
     elseif n == 62 then
         call HL_Make(Player(0), 'hhou')
         call SetUnitInvulnerable(hl_it, true)
@@ -220,7 +230,9 @@ function Scene_Stage takes nothing returns nothing
         call UnitAddAbility(IP_Make(Player(PLAYER_NEUTRAL_PASSIVE), 'hhou', hl_x - 250.0, hl_y + 300.0, "farm"), 'Avul')
     endif
     set hl_foot = IP_Make(Player(0), 'hfoo', hl_x - 450.0, hl_y - 100.0, "foot")
-    call UnitRemoveAbility(hl_foot, 'Aatk')
+    if n != 74 then
+        call UnitRemoveAbility(hl_foot, 'Aatk')
+    endif
     call SelectUnit(hl_foot, true)
     call SetCameraPosition(hl_x, hl_y)
 endfunction

@@ -10,6 +10,9 @@ it for two reasons (`SCR_CommandButtonIsLit`, `client/cl_scrn.c`):
 - the command frame's `stat` is the ability of the selected unit's running move, `entityState_t.ability`, as for Move,
   Attack, Patrol and Repair
 
+The client knows only one unit's move, that of the first selected entity. With several units selected the server says it
+all with the flag, and every `stat` is the sentinel below ([Several units](../command-card-layout.md#several-units)).
+
 Construction and training rawcodes have no ability-table entry, so `GetAbilityIndex(NULL)`
 produces the byte sentinel `255`. Idle units likewise publish `entityState_t.ability = 255`.
 The client must exclude that sentinel before comparing the two; equality alone lit every construction choice while the

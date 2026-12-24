@@ -218,7 +218,7 @@ TEST(wc3_destructable, blight_point_noop_skips_destructable_rescan) {
 
     G_SetBlightPoint(&point, false);
     T_ASSERT(!G_IsPointBlighted(&point));
-    T_ASSERT(G_GetDestructable(late)->blighted); /* one-way tint */
+    T_ASSERT(G_GetDestructable(late)->blighted); /* one way */
     after_clear = make_blight_test_probe(point.x, point.y);
     G_SetBlightPoint(&point, false);
     T_ASSERT(!G_GetDestructable(after_clear)->blighted);
@@ -265,43 +265,93 @@ TEST(wc3_destructable, blight_rect_noop_skips_destructable_rescan) {
     T_ASSERT(G_GetDestructable(probe)->blighted);
 }
 
-static uint32_t blight_image_index_calls;
+#define BLIGHT_TEST_TREE "ReplaceableTextures\\LordaeronTree\\LordaeronSummerTree"
 
-static int blight_test_image_index(cstring_t path) {
-    (void)path;
-    blight_image_index_calls++;
-    return 99;
+static int blight_test_image_index(cstring_t path) { return strcmp(path, BLIGHT_TEST_TREE "Blight.blp") ? 98 : 99; }
+
+/* 1.29.2's archives hold a dead texture for the trees and for the mushroom, none for a cliff. */
+static bool blight_test_probe(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    (void)io;
+    return mode == GAME_ASSET_PROBE && (!strcmp(path, BLIGHT_TEST_TREE "Blight.blp") ||
+                                        !strcmp(path, "ReplaceableTextures\\Mushroom\\MushroomTreeBlight.blp"));
 }
 
-TEST(wc3_destructable, blight_presentation_is_initial_and_one_way) {
-    static DestructableData_t const data = {
-        .textureFile = "ReplaceableTextures\\Cliff\\Cliff1.tga",
+/* On Blight 1.29.2 puts "Blight" at the end of a destructable's texFile and shows that texture where there is one, with
+ * no tint (input-tree-blight.j, #3142): the summer tree turns dead, a mushroom ("MushroomTree.tga") and a cliff keep
+ * theirs. A dead tree stays dead when the Blight goes, and after a load, which numbers the textures anew. */
+TEST(wc3_destructable, blight_shows_the_dead_texture_where_there_is_one) {
+    static DestructableData_t const rows[] = {
+        { .file = "Tree", .textureFile = BLIGHT_TEST_TREE },
+        { .file = "Tree", .textureFile = "ReplaceableTextures\\Mushroom\\MushroomTree.tga" },
+        { .file = "Tree", .textureFile = "ReplaceableTextures\\Cliff\\Cliff1.tga" },
+        { .file = "Tree", .textureFile = "_" },
+        { .file = "Tree" },
     };
-    vec2_t point = { 32.0f, 32.0f };
-    int (*old_image_index)(cstring_t) = game_test_media.ImageIndex;
+    static uint32_t const shown[] = { 99, 42, 42, 42, 42 }, loaded[] = { 99, 98, 98, 0, 0 };
+    vec2_t const point = { 32.0f, 32.0f };
+    struct game_import const saved = gi;
+    gameTestMedia_t const media = game_test_media;
     edict_t *tree;
 
-    setup_test_world();
-    tree = make_test_destructable(100.0f, 32.0f, 32.0f);
-    tree->data.DestructableData = &data;
-    tree->s.image = 42;
-    G_SetBlightPoint(&point, true);
-    T_ASSERT(G_IsPointBlighted(&point));
-    T_ASSERT(G_IsDestructable(tree));
-    blight_image_index_calls = 0;
+    gi.AccessAsset = blight_test_probe;
     game_test_media.ImageIndex = blight_test_image_index;
-    G_BlightInitializeDestructable(tree);
-    game_test_media.ImageIndex = old_image_index;
-    T_ASSERT(G_GetDestructable(tree)->blighted);
-    T_ASSERT(G_UnitHasFlag(tree, UNIT_FLAG_VERTEX_COLOR_SET));
-    T_EQ(tree->vertex_color.r, 120);
-    T_EQ(tree->vertex_color.g, 185);
-    T_EQ(tree->vertex_color.b, 72);
-    T_EQ(tree->vertex_color.a, 255);
-    T_EQ(tree->s.image, 42);
-    T_EQ(blight_image_index_calls, 0);
-    G_SetBlightPoint(&point, false);
-    T_ASSERT(G_GetDestructable(tree)->blighted);
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        reset_entities();
+        setup_test_world();
+        tree = make_test_destructable(100.0f, point.x, point.y);
+        tree->data.DestructableData = &rows[i];
+        tree->s.image = 42;
+        G_SetBlightPoint(&point, true);
+        T_ASSERT(G_GetDestructable(tree)->blighted);
+        T_ASSERT(!G_UnitHasFlag(tree, UNIT_FLAG_VERTEX_COLOR_SET));
+        T_EQ(tree->s.image, shown[i]);
+        G_SetBlightPoint(&point, false);
+        T_ASSERT(G_GetDestructable(tree)->blighted);
+        T_EQ(tree->s.image, shown[i]);
+        tree->s.image = 7;
+        G_RestoreDestructableData(tree);
+        T_EQ(tree->s.image, loaded[i]);
+    }
+    gi = saved, game_test_media = media;
+}
+
+/* Which destructables a spread of Blight turns dead in 1.29.2 goes by their own point, not by the ground they block or
+ * the ground it blackens (input-tree-blight.j, the trees of its s1 and s3): the four tiles round a lone corner, the
+ * round radius of a circle, a rectangle between the corners nearest to its own. One made later asks its ground. */
+TEST(wc3_destructable, blight_reaches_the_destructables_within_its_own_area) {
+    static struct {
+        uint16_t width, height;
+        color32_t map[64];
+    } wide = { .width = 8, .height = 8 };
+    static struct {
+        vec2_t at;
+        bool corner, circle, rect;
+    } const rows[] = {
+        { { 96, 96 }, true, true, true },
+        { { -96, 96 }, true, true, false },
+        { { 160, 32 }, false, true, true },
+        { { 64, 192 }, false, true, true },
+        { { 64, 256 }, false, false, true }, /* 264 from the middle: green on black ground */
+        { { 64, 400 }, false, false, false },
+    };
+    vec2_t const middle = { 0.0f, 0.0f };
+    box2_t const box = { { -40.0f, 40.0f }, { 200.0f, 340.0f } }; /* its nearest corners: 0, 0 and 256, 384 */
+
+    FOR_LOOP(i, 64) wide.map[i] = MAKE(color32_t, 0, 0, 255, 255);
+    FOR_LOOP(way, 3) FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        bool const dead = way == 0 ? rows[i].corner : way == 1 ? rows[i].circle : rows[i].rect;
+        reset_entities();
+        setup_test_world();
+        edict_t *tree = make_test_destructable(100.0f, rows[i].at.x, rows[i].at.y);
+        tree->pathtex = G_GetDestructable(tree)->alive_pathtex = (pathTex_t *)&wide;
+        if (way == 0) G_SetBlightPoint(&middle, true);
+        else if (way == 1) G_SetBlightRadius(&middle, 300.0f, true);
+        else G_SetBlightRect(&box, true);
+        T_EQ(G_GetDestructable(tree)->blighted, dead);
+        G_BlightInitializeDestructable(tree);
+        T_EQ(G_GetDestructable(tree)->blighted, dead || G_IsPointBlighted(&rows[i].at));
+        if (way == 1 && i == 4) T_ASSERT(G_IsPointBlighted(&rows[i].at));
+    }
 }
 
 static edict_t *make_destructable_test_attacker(float x, float y) {
@@ -407,6 +457,10 @@ TEST(wc3_destructable, hidden_nonsolid_placement_is_not_targetable) {
 }
 
 TEST(wc3_destructable, generated_script_reuses_and_activates_hidden_placement) {
+    /* The type needs a row: CreateDestructable makes none without one (#3054). */
+    slkTestData_t *rows = parse_slk_string("ID;PWXL;N;E\nC;Y1;X1;K\"ID\"\nC;Y1;X2;K\"file\"\n"
+                                           "C;Y2;X1;K\"B00X\"\nC;Y2;X2;K\"Test\"\nE\n");
+    slkTestData_t *const old = G_SetSLKRows("DestructableData", rows);
     doodad_t placement = { .flags = 0, .treeLife = 100, .unitID = 77 };
     edict_t *dest, *created;
     uint32_t count;
@@ -428,6 +482,8 @@ TEST(wc3_destructable, generated_script_reuses_and_activates_hidden_placement) {
     T_FEQ(dest->health.value, dest->health.max_value, 0.01f);
     T_FEQ(dest->s.origin2.x, 64.0f, 0.01f);
     T_FEQ(dest->s.origin2.y, 96.0f, 0.01f);
+    G_SetSLKRows("DestructableData", old);
+    free_slk_rows(rows);
 }
 
 TEST(wc3_destructable, instant_kill_cheat_makes_gate_damage_lethal) {

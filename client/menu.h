@@ -147,6 +147,11 @@ typedef struct {
     cstring_t (*Cvar_String)(cstring_t name, cstring_t fallback);
     void (*Cvar_Set)(cstring_t name, cstring_t value);
     void (*Cvar_Register)(cstring_t name, cstring_t default_value, uint32_t flags); /* Declare a menu-owned preference without replacing an existing value */
+    /* The player's key bindings, for a page that shows and changes them (client/keys.h) */
+    cstring_t (*Key_GetBinding)(int key, uint32_t mods);
+    void (*Key_SetBinding)(int key, uint32_t mods, cstring_t binding);
+    bool (*Key_OfCommand)(cstring_t binding, int *key, uint32_t *mods);
+    bool (*Key_Label)(int key, uint32_t mods, string_t out, uint32_t size);
     cstring_t (*GetConfigString)(uint32_t index);
     void (*LAN_RefreshServers)(void);
     uint32_t (*LAN_NumServers)(void);

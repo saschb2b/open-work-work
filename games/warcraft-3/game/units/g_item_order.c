@@ -161,6 +161,21 @@ static bool G_ItemCarriedBy(edict_t *unit, edict_t *item) {
            G_InventoryItem(unit, rec->inventory_slot) == item;
 }
 
+/* Does `caster` still have the item its cast came from? True for a cast from none. */
+bool G_CastItemCarried(edict_t const *caster, edict_t const *item, uint32_t spawn_time) {
+    item_t const *rec = G_ItemState(item);
+    if (!item) return true;
+    return item->inuse && item->spawn_time == spawn_time && rec && !rec->pending_use_removal && rec->carrier == caster;
+}
+
+/* A cast from an item spends it once it is over. Fix (#3064): its use events come after ENDCAST, under the slot's order,
+ * read no charge and find the item in its slot, as in 1.29.2 (stock-items-3.j) and as a potion's do. They came between
+ * the effect and FINISH, with no order, the item already gone. */
+void G_SpendCastItem(edict_t *caster, edict_t *item, uint32_t spawn_time) {
+    if (item && caster->inuse && !G_IsDeferredFree(caster) && G_CastItemCarried(caster, item, spawn_time))
+        G_SpendItemUse(caster, item);
+}
+
 /* Runs the click and answers its prompt with `aim` while `unit` is the client's only selected unit. A prompt-less
  * use was taken when it spent the item, a charge, or started the item's cooldown group. */
 static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spellTarget_t const *aim, uint32_t code) {
@@ -234,15 +249,30 @@ void G_PublishItemSlotOrder(edict_t *unit, int32_t slot, spellTarget_t const *st
     else G_PublishIssuedImmediateOrder(unit, id, unit->s.player, NULL);
 }
 
+/* The slot's order of an item that asks for a unit or a point, given without one. Fix (#3064): 1.29.2 uses nothing, but
+ * takes the order of a ready item the unit can pay for: its event fires, and a walking Hero stops with no order at all
+ * (stock-items.j), as for a spell ordered so (G_TakeBareSpellOrder). It refused a Monster Lure without the mana. Ours
+ * answered true for each of them and gave no order. */
+static bool item_order_bare(edict_t *unit, edict_t *item, uint32_t code) {
+    uint32_t const group = G_ItemCooldownCode(item, code);
+    if (!G_InventoryCanUseItems(unit) || S_SpellOrdersLocked(unit) || (group && !S_SpellCooldownReady(unit, group)) ||
+        !S_SpellCanActivate(unit, code, S_SpellLevel(unit, code), true)) return false;
+    bool const hold = G_OrderHoldsAcquire(unit);
+    if (!G_CutChannelForOrder(unit) || !G_ItemCarriedBy(unit, item)) return false;
+    G_ClearUnitOrderQueue(unit);
+    G_PublishItemSlotOrder(unit, G_ItemState(item)->inventory_slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+    return G_StandFromOrder(unit, hold);
+}
+
 /* What common.j's UnitUseItem answers (#1525, tools/parity/probes/unit-use-item-salve.j): whether the use was taken for
- * an item whose ability takes nothing, and true without using it for one that takes a unit or a point (a Healing
- * Salve, a Wand of Lightning Shield, a Flare Gun), as 1.29.2 does. It answered false for those. An item the unit does
- * not carry, one with nothing to use and one no script may order (AB_NO_SCRIPT_ORDER, #710) stay false. */
+ * an item whose ability takes nothing, and whether the order was for one that takes a unit or a point (a Healing Salve,
+ * a Wand of Lightning Shield, a Flare Gun), which stays unused. An item the unit does not carry, one with nothing to use
+ * and one no script may order (AB_NO_SCRIPT_ORDER, #710) stay false. */
 bool G_ScriptUseItem(edict_t *unit, edict_t *item) {
     ability_t const *ability;
     uint32_t code = 0;
     if (G_ItemCarriedBy(unit, item) && (ability = G_ItemUseAbility(item, &code)) &&
         !(ability->flags & AB_NO_SCRIPT_ORDER) && !G_ItemUseFits(ability, code, SPELL_TARGET_NONE))
-        return true;
+        return item_order_bare(unit, item, code);
     return G_OrderUseItem(unit, item, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
 }

@@ -1,8 +1,10 @@
 #include "g_local.h"
 #include "script/handle_ids.h"
 #include "skills/s_skills.h"
+#include "skills/s_immolation.h"
 #include "jass/jass.h"
 #include "units/inventory_size.h"
+#include "units/item_ground.h"
 #include "units/script_order.h"
 #include "units/stock.h"
 #include "common/w3_models.h"
@@ -263,6 +265,7 @@ static uint32_t G_InventoryRequiredUpgrade(uint32_t ability_id) {
  * player-tech table chooses whether that ability is unlocked. */
 void G_RefreshInventoryAfterTechChange(gameClient_t const *owner, uint32_t techid) {
     if (!owner || !techid || !globals.edicts) return;
+    S_RelightFires(owner->ps.number); /* any research does (#3216, fire-return.j) */
     if (techid != MAKEFOURCC('R','h','p','m') &&
         techid != MAKEFOURCC('R','o','p','m') &&
         techid != MAKEFOURCC('R','e','p','m') &&
@@ -798,10 +801,23 @@ static void G_StopPickupOrder(edict_t *unit) {
     }
 }
 
+/* On its way to an item, to a drop's point, to a recipient or to a shop. */
+bool G_ItemWalkActive(edict_t const *unit) { return unit->currentmove && unit->currentmove->proc == CAbilityInventory; }
+
+/* A step of that way; false where it is blocked. Fix (#3019): the carrier looked for its way as a point without a size,
+ * so it went for the gaps between standing units and turned back at each one: 7.5 s where 1.29.2 needs 4. */
+static bool G_ItemWalkStep(edict_t *unit, float distance) {
+    if (move_is_blocked(unit, distance, unit_movedistance(unit))) return false;
+    if (S_MoveYieldStand(unit)) return true;
+    float const before = unit->facing;
+    unit_changeangle(unit);
+    S_MoveChaseStep(unit, before);
+    return true;
+}
+
 static void G_PickupItemThink(edict_t *unit) {
     edict_t *item = unit->goalentity;
     float distance;
-    float move_distance;
 
     /* Tech or an ability override may revoke player pickup permission while
      * the carrier is walking. Recheck at execution, not just at order issue. */
@@ -824,14 +840,7 @@ static void G_PickupItemThink(edict_t *unit) {
         G_StopPickupOrder(unit);
         return;
     }
-
-    move_distance = unit_movedistance(unit);
-    if (move_is_blocked(unit, distance, move_distance)) {
-        G_StopPickupOrder(unit);
-        return;
-    }
-    unit_changeangle(unit);
-    unit_moveindirection(unit);
+    if (!G_ItemWalkStep(unit, distance)) G_StopPickupOrder(unit);
 }
 
 static umove_t item_move_pickup = { "walk", G_PickupItemThink, NULL, CAbilityInventory, .travel = true };
@@ -857,7 +866,6 @@ bool G_OrderPickupItem(edict_t *unit, edict_t *item) {
 static bool G_DropItemAtInternal(edict_t *unit, uint32_t slot, vec2_t const *position, bool play_sound) {
     edict_t *item;
     item_t *rec;
-    vec2_t drop_position;
 
     if (!unit || !position || slot >= (uint32_t)G_InventoryCapacity(unit)) {
         return false;
@@ -868,26 +876,15 @@ static bool G_DropItemAtInternal(edict_t *unit, uint32_t slot, vec2_t const *pos
         rec->in_world) {
         return false;
     }
-
-    /* Warsmash finishes a point drop through setPointAndCheckUnstuck rather
-     * than assigning the requested coordinates blindly. Reuse Open Work Work's
-     * deterministic WC3 unstuck search so blocked terrain resolves to a legal
-     * nearby position while preserving the requested point as its fallback. */
-    drop_position = *position;
-    G_FindUnitUnstuckPosition(item, position, &drop_position);
-
     G_ApplyItemStats(unit, item, false);
     unit->inventory->slots[slot] = NULL;
     rec->carrier = NULL;
     rec->inventory_slot = -1;
     rec->in_world = true;
-    item->s.origin.x = drop_position.x;
-    item->s.origin.y = drop_position.y;
-    item->s.origin.z = CM_GetHeightAtPoint(drop_position.x, drop_position.y);
-    item->s.origin2 = drop_position;
     item->s.renderfx &= ~RF_HIDDEN;
     item->svflags &= ~SVF_NOCLIENT;
-    gi.LinkEntity(item);
+    /* Fix (#3251): the unit search ran for the item, which left closed ground as well; 1.29.2's drops stay there. */
+    G_LayItem(item, position);
     G_RefreshInventoryUI(unit);
     if (play_sound) G_QueueOwnerSoundAlias(unit, "ItemDrop");
     return true;
@@ -915,11 +912,15 @@ bool G_DropItem(edict_t *unit, uint32_t slot) {
     return G_DropItemAt(unit, slot, &unit->s.origin2);
 }
 
+/* What the dying drop lies where they themselves would find room: 1.29.2 put the item of a Paladin killed on closed
+ * ground or a tower at the first spot three cells wide, not at the first open cell as his drop (item-ground2.j). */
 void G_DropInventoryOnDeath(edict_t *unit) {
     uint32_t capacity;
     bool default_drop;
+    vec2_t at;
 
     if (!unit) return;
+    G_FindUnitUnstuckPosition(unit, &unit->s.origin2, &at);
     default_drop = G_InventoryDropsItemsOnDeath(unit);
     capacity = G_InventoryCapacity(unit);
     FOR_LOOP(slot, capacity) {
@@ -927,7 +928,7 @@ void G_DropInventoryOnDeath(edict_t *unit) {
         item_t *rec = G_ItemState(item);
         if (!rec || G_ItemAbilitiesPreventDrop(unit, item)) continue;
         if (rec->drop_on_death_set ? rec->drop_on_death : default_drop)
-            G_DropItemAtInternal(unit, slot, &unit->s.origin2, false);
+            G_DropItemAtInternal(unit, slot, &at, false);
     }
 }
 
@@ -975,7 +976,6 @@ static void G_DropItemThink(edict_t *unit) {
     edict_t *destination = unit ? unit->goalentity : NULL;
     item_t *rec = G_ItemState(item);
     float distance;
-    float move_distance;
     int32_t slot;
 
     if (!unit || !destination || !rec || rec->carrier != unit || rec->in_world) {
@@ -1005,14 +1005,7 @@ static void G_DropItemThink(edict_t *unit) {
         G_StopDropItemOrder(unit);
         return;
     }
-
-    move_distance = unit_movedistance(unit);
-    if (move_is_blocked(unit, distance, move_distance)) {
-        G_StopDropItemOrder(unit);
-        return;
-    }
-    unit_changeangle(unit);
-    unit_moveindirection(unit);
+    if (!G_ItemWalkStep(unit, distance)) G_StopDropItemOrder(unit);
 }
 
 static umove_t item_move_drop = {
@@ -1052,7 +1045,7 @@ static bool G_CanGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipie
 static void G_GiveItemThink(edict_t *source) {
     edict_t *item = source && source->orders ? source->orders->item_drop : NULL;
     edict_t *recipient = source ? source->goalentity : NULL;
-    float distance, move_distance;
+    float distance;
 
     if (!G_CanGiveItemTarget(source, item, recipient)) {
         G_StopDropItemOrder(source);
@@ -1074,13 +1067,7 @@ static void G_GiveItemThink(edict_t *source) {
         G_StopDropItemOrder(source);
         return;
     }
-    move_distance = unit_movedistance(source);
-    if (move_is_blocked(source, distance, move_distance)) {
-        G_StopDropItemOrder(source);
-        return;
-    }
-    unit_changeangle(source);
-    unit_moveindirection(source);
+    if (!G_ItemWalkStep(source, distance)) G_StopDropItemOrder(source);
 }
 
 static umove_t item_move_give = {

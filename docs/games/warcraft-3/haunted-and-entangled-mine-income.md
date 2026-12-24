@@ -24,7 +24,7 @@ seconds. With stock data that is 10 gold every 5 s for one Acolyte, down to ever
 records the first successful slot claim on an empty mine, then the last payment. A later arrival changes the rate
 without restarting the interval. Using the last idle mine update as the start paid one frame early when the
 worker ran before the mine. `wc3_mine_entry_clock.*` checks both entity orders, the worker's position, the
-player's balance and the parent mine's reserve through two payments.
+player's balance and the mine's gold through two payments.
 
 To check a repeated order, repeat `IssueTargetOrder(probe_w[5], "harvest", probe_mine[2])` at 6.00 s in
 `econ-trip.j`. In 1.29.2 it returned false and the Acolyte stayed at (-890, 6766). Gold still arrived at
@@ -71,7 +71,44 @@ across the idle tick. At 50 ms resolution the four 1.29.2 entries were at 1.15, 
 First payments came at 6.20, 6.55, 6.90 and 7.25 s. Native payments moved from 5.15, 6.15, 6.15 and
 7.15 s to 6.15, 6.55, 6.85 and 7.25 s. Both paid again exactly 5 s later. Native in-range orders
 still board immediately. The engine tests in `t_wisp_first_gold.inc` check both entity orders and the
-parent mine's balance, including a second arrival during the first interval.
+mine's gold, including a second arrival during the first interval.
+
+## Its own gold
+
+Either mine has a count of its own, `resources` of its edict
+([#3338](https://github.com/saschb2b/open-work-work/issues/3338),
+[#3214](https://github.com/saschb2b/open-work-work/issues/3214)). It is a copy of the covered Gold Mine's when the mine
+is made (`S_MineOverlayBind`), for a Haunted one that an Acolyte builds from the first moment of construction. From then
+on income, `GetResourceAmount`, `SetResourceAmount` and `AddResourceAmount` change the one unit they name. Killing or
+removing the covered mine leaves the other working. Here the covered mine held the gold for both.
+
+| | 1.29.2 |
+|---|---|
+| The mine dies, is removed or its construction is cancelled | the Gold Mine is back in that frame with the mine's own gold |
+| The mine has 0 gold then | the Gold Mine dies with it, hidden, and keeps its number |
+| The last load of an Entangled one | it dies at once |
+| The last load of a Haunted one | its Acolytes stop, it loses 50 life and 50 more each second, so a whole one dies 18 s later |
+| A script sets 0 while Acolytes or Wisps work | the same as after the last load, once the next one is due |
+| 0 gold and no worker | either stands on |
+| A Wisp sent into one with 0 gold | it goes in, the mine stands and pays nothing, also with gold again later |
+| `CreateUnit` of a `ugol` on open ground | 0 gold and nothing under it. It works once a script gives it gold |
+
+`CreateBlightedGoldmine` makes a Haunted Mine with 12500 and a hidden Gold Mine of its own, where `CreateUnit` puts a
+structure: off the grid it snaps, and on a Gold Mine, an earlier Haunted one or a Farm it stands beside it, up to 420 away
+([structure places](create-structure-snap.md)). The Gold Mine asked for is not touched. `BlightGoldMineForPlayer`
+removes that one first, so a melee start's Haunted Mine has its exact place, and a mine removed in the same frame does not
+block the next. Here the native covered the standing mine at the asked point and answered with the player's earlier
+Haunted Mine there.
+
+The Gold Mine that is back closes its ground. In 1.29.2 a Footman made on the middle of an Entangled Mine 0.1 s after a
+script removed that mine stands at the edge of the Gold Mine (`hold-over-building.j`, #3299). Here the ground stayed
+open until the next building was placed or went, because the bake leaves out a hidden mine and none followed its return
+(`S_MineOverlayRelease`).
+
+The numbers are in `tools/parity/probes/covered-mine-gold.j`, `mine-own-gold.j`, `mine-hand-back.j`, `mine-in-place.j`,
+`mine-runs-out.j`, `mine-wisp-empty.j`, `mine-last-gold.j`, `mine-last-life.j` and `hold-over-building.j`. The tests are
+`games/warcraft-3/game/tests/t_mine_own_gold.c`, `t_overlay_resource_amount.c` and `wc3_goldmine_retail.*`. Left as it is:
+a dead mine lies some seconds longer here, and `IssueBuildOrderById(acolyte, 'ugol', x, y)` answers false in 1.29.2.
 
 ## Before #1680
 

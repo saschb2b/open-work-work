@@ -2078,7 +2078,7 @@ TEST(wc3_jass_map, victory_continue_runs_blizzard_continuation_while_paused) {
     T_ASSERT(run_test_jass(
         "function CustomVictoryOkBJ takes nothing returns nothing\n"
         "  call PauseGame(false)\n"
-        "  call ChangeLevel(\"Maps\\Campaign\\Human03.w3m\", false)\n"
+        "  call ChangeLevel(\"Maps\\\\Campaign\\\\Human03.w3m\", false)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "endfunction\n"

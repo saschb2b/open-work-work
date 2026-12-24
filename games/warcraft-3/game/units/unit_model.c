@@ -9,6 +9,6 @@
 int G_UnitModel(UnitUI_t const *ui) {
     PATHSTR path;
     uint32_t const edition = atoi(gi.CvarString("fs_expansion", "0")) != 0;
-    W3_UnitModel(&MAKE(w3UnitModel_t, ui->id, ui->modelFile, ui->fileVerFlags, edition), Game_FileExists, path, sizeof(path));
+    W3_UnitModel(&MAKE(w3UnitModel_t, ui->modelFile, ui->fileVerFlags, edition), Game_FileExists, path, sizeof(path));
     return G_RegisterModel(path);
 }

@@ -42,6 +42,7 @@ static void agr_begin(cstring_t script) {
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
     mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), 512, 576);
     mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+    mine->svflags |= SVF_MONSTER;
     mine->data.UnitAbilities = &agr_gold;
     mine->resources = 10000;
     T_ASSERT(run_test_jass(

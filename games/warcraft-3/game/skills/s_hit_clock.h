@@ -10,6 +10,7 @@ static inline uint32_t S_CastTime(void) { return level.timer_at ? level.timer_at
 void S_CollectFrameHits(void);
 void S_QueueFrameMove(edict_t *unit);
 void S_QueueFrameBlight(edict_t *source);
+void S_QueueFrameFire(edict_t *unit);
 bool S_NextFrameHit(uint64_t *remaining);
 void S_RunFrameHit(void);
 bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining);

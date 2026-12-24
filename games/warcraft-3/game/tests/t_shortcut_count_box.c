@@ -48,6 +48,7 @@ TEST(wc3_shortcut_count_box, counts_sit_in_an_overlay_box_with_an_overlay_digit)
     int (*old_image)(cstring_t) = game_test_media.ImageIndex;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
     edict_t *mage, *paladin, *worker; /* two fixture Paladins standing for retail's Archmage and Paladin */
+    UnitProfile_t const profile = { .art = "TestUI\\Textures\\solid_white.blp" }; /* the box belongs to a drawn button */
     uiFrame_t const *box, *digit;
     cstring_t const counts[] = { "3", "1" }; /* the Archmage's points, the one idle worker */
 
@@ -58,6 +59,7 @@ TEST(wc3_shortcut_count_box, counts_sit_in_an_overlay_box_with_an_overlay_digit)
     mage = scb_unit(MAKEFOURCC('H','p','a','l'), 64.0f);
     paladin = scb_unit(MAKEFOURCC('H','p','a','l'), 128.0f);
     worker = scb_unit(MAKEFOURCC('h','p','e','a'), 192.0f);
+    mage->data.UnitProfile = paladin->data.UnitProfile = &profile;
     mage->unit_state->hero.level = 4, mage->unit_state->hero.skillpoints = 3;
     paladin->unit_state->hero.level = 3, paladin->unit_state->hero.skillpoints = 0;
     worker->stand = unit_stand;

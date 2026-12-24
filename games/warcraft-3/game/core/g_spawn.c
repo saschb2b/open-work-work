@@ -12,12 +12,14 @@
 #include "script/region_walk.h"
 #include "units/hero_names.h"
 #include "units/moving_building.h"
+#include "world/g_destructable.h"
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
 #include "skills/s_move_crowd.h"
 #include "script/jass_ability_presentation.h"
 #include "hud/card_order.h"
 #include "hud/chat_lines.h"
+#include "player/player_machine.h"
 #include "player/player_name.h"
 #include "core/map_control.h"
 
@@ -166,6 +168,7 @@ void G_InitJassHost(void) {
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
         .GetPlayerByNumber = G_GetLanePlayer,
+        .PlayerHasMachine = G_PlayerHasMachine,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
@@ -462,8 +465,8 @@ static void SP_SpawnDoodad(edict_t *edict) {
     loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;
     if (loop && (edict->s.sound = (uint16_t)G_SoundLabelIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
     else if (loop) fprintf(stderr, "WC3 doodad %.4s: soundLoop '%s' names no sound\n", (char const *)&row->id, loop);
-    /* Frame zero may show portrait-only geometry. Start the authored world sequence. */
-    G_DoodadSetAnimation(edict, "stand", false);
+    /* Frame zero may show portrait-only geometry. Start one of the stands, drawn as in 1.29.2: a geyser bursts (#2977). */
+    G_DoodadSetAnimation(edict, "stand", true);
 }
 
 static void SP_SpawnDestructable(edict_t *edict) {
@@ -472,18 +475,10 @@ static void SP_SpawnDestructable(edict_t *edict) {
     DestructableData_t const *row = edict->data.DestructableData;
     cstring_t path_tex = row->pathingTexture;
     float radius = row->radius;
-    PATHSTR buffer;
-    cstring_t tex = row->textureFile;
-    /* texFile may include an extension; "_" means the model has no replacement texture. */
-    edict->s.image = W3_AssetPath(tex) ? GI_ImageIndex(&gi, tex) : 0;
-    /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
-    buffer[0] = '\0';
-    W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
-                   sizeof(buffer));
-    edict->s.model = G_RegisterModel(buffer);
     /* "Art - Tinting Color" (Castle Fight's red lane walls); the columns were read and never applied. */
     G_InitializeAuthoredVertexColor(edict, (int32_t const[3]){ row->colorR, row->colorG, row->colorB });
     dstr = G_AddDestructable(edict);
+    G_SetDestructableModel(edict);
     dstr->occluder_height = row->occluderHeight;
     dstr->alive_pathtex = M_LoadPathTex(path_tex);
     dstr->death_pathtex = M_LoadPathTex(row->deathPathingTexture);
@@ -1306,6 +1301,7 @@ void G_SetDestructableScriptBinding(bool enabled) {
  * generated script variable's editor creation ID. */
 edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, float facing, float scale, uint32_t variation) {
     DestructableData_t const *row = G_DestructableData(class_id);
+    if (!row->id) return NULL; /* as 1.29.2, which has none of a type its tables do not list (#3054) */
     /* 1.29.2 turns a gate, tree, wall or bridge its own way whatever the script asks; the script's facing used to count,
      * so a gate stood across its pathing texture and its shadow. */
     if (row->id && row->fixedRot >= 0) facing = DEG2RAD(row->fixedRot);
@@ -1340,15 +1336,7 @@ edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, floa
 
         if (best) {
             G_GetDestructable(best)->script_bound = true;
-
-            G_ActivateScriptedDestructable(best,
-                                           x,
-                                           y,
-                                           z,
-                                           facing,
-                                           scale,
-                                           variation);
-
+            G_ActivateScriptedDestructable(best, x, y, z, facing, scale, variation);
             CM_BakeStaticObstacles();
             return best;
         }

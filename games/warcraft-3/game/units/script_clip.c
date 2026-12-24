@@ -17,7 +17,6 @@
 
 #define CLIP_QUEUE_SIZE 256  // bytes; every name a unit has queued, as text. Maps queue one or two
 #define CLIP_QUEUE_BREAK '\n' // parts the names of a queue; no clip's name holds one
-#define CLIP_INDEX_MARK '#'  // leads the saved request of a clip given by its place in the model, as in "#10"
 
 /* The idle and the ready stand, and Hold Position's two. An ability's own stand has its procedure and is not replaced. */
 static bool clip_stands(umove_t const *move) {
@@ -49,9 +48,10 @@ bool G_StoppedUnitStands(edict_t *unit) {
     return true;
 }
 
-static animation_t const *clip_named(edict_t const *unit, cstring_t name, bool rare) {
+/* The first of the clips a script's words stand for. */
+static animation_t const *clip_named(edict_t const *unit, cstring_t name) {
     cstring_t const authored = unit->data.UnitProfile ? unit->data.UnitProfile->animProps : NULL;
-    return G_ScriptAnimation(unit->s.model, name, authored, rare);
+    return G_ScriptAnimation(unit->s.model, name, authored);
 }
 
 /* A unit that walks keeps its walk, and one that could walk does not take that clip from a script by name. */
@@ -69,24 +69,28 @@ static void clip_play(edict_t *unit, cstring_t request, animation_t const *clip)
     G_SetMovementLoopSound(unit, G_AnimationHasPrimary(clip, "walk"));
 }
 
-void G_ScriptSetClip(edict_t *unit, cstring_t name, bool rare) {
+/* `draw` is the script's RARITY_RARE or RARITY_FREQUENT, which holds for every loop of the clip. The first variant stood
+ * for FREQUENT, also where a model's first is not its likeliest, and RARE drew among all of them. */
+void G_ScriptSetClip(edict_t *unit, cstring_t name, clipDraw_t draw) {
     animation_t const *clip;
+    char marked[CLIP_QUEUE_SIZE];
     if (!name || !*name) return;
     /* A corpse shows the clip until its next stage of decay. Which of its tags count in 1.29.2 is not measured. */
     if (M_IsDead(unit)) {
         G_SetUnitAnimation(unit, name);
         return;
     }
-    if (!clip_taken(unit, clip = clip_named(unit, name, rare), true)) return;
+    if (!clip_taken(unit, clip = clip_named(unit, name), true)) return;
     unit->queued_animation = "";
-    clip_play(unit, name, clip);
+    snprintf(marked, sizeof(marked), "%c%s", draw, name);
+    clip_play(unit, draw == CLIP_ANY ? name : marked, G_DrawVariant(unit, clip, draw));
 }
 
 void G_ScriptSetClipIndex(edict_t *unit, int32_t index) {
     animation_t const *clip = index < 0 ? NULL : G_ModelAnimation(unit->s.model, (uint32_t)index);
     char request[16];
     if (M_IsDead(unit) || !clip_taken(unit, clip, false)) return;
-    snprintf(request, sizeof(request), "%c%d", CLIP_INDEX_MARK, index);
+    snprintf(request, sizeof(request), "%c%d", CLIP_INDEX, index);
     unit->queued_animation = "";
     clip_play(unit, request, clip);
 }
@@ -104,11 +108,11 @@ void G_ScriptQueueClip(edict_t *unit, cstring_t name) {
     unit->queued_animation = G_InternAnimationName(queue);
 }
 
-/* The clip of a loaded unit, whose model pointer is not saved. */
+/* The clip of a loaded unit or doodad, whose model pointer is not saved: of the request's variants the one it was in. */
 animation_t const *G_SavedUnitClip(edict_t *unit) {
     cstring_t const name = unit->animation_request;
-    if (!G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP)) return G_GetUnitAnimation(unit, name);
-    return *name == CLIP_INDEX_MARK ? G_ModelAnimation(unit->s.model, (uint32_t)atoi(name + 1)) : clip_named(unit, name, false);
+    if (G_ClipDraw(name) == CLIP_INDEX) return G_ModelAnimation(unit->s.model, (uint32_t)atoi(name + 1));
+    return G_VariantAtFrame(unit, G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP) ? clip_named(unit, name) : G_GetUnitAnimation(unit, name));
 }
 
 /* Starts the next queued clip the unit takes. */
@@ -120,8 +124,8 @@ static bool clip_next(edict_t *unit) {
         strlcpy(name, unit->queued_animation, sizeof(name));
         if (rest) name[rest - unit->queued_animation] = '\0';
         unit->queued_animation = rest ? G_InternAnimationName(rest + 1) : "";
-        if (!clip_taken(unit, clip = clip_named(unit, name, false), true)) continue;
-        clip_play(unit, name, clip);
+        if (!clip_taken(unit, clip = clip_named(unit, name), true)) continue;
+        clip_play(unit, name, G_DrawVariant(unit, clip, CLIP_ANY));
         return true;
     }
     return false;
@@ -139,7 +143,8 @@ bool G_StandingClipEnds(edict_t *unit) {
     }
     if (clip_next(unit)) return true;
     if (!G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP) && !clip_stopped(unit)) return false;
-    unit->s.frame = (clip->flags & 1) && clip->interval[1] > clip->interval[0] ? clip->interval[1] - 1 : clip->interval[0];
+    if ((clip->flags & 1) && clip->interval[1] > clip->interval[0]) unit->s.frame = clip->interval[1] - 1;
+    else G_RestartClip(unit);
     return true;
 }
 

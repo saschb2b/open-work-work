@@ -65,6 +65,25 @@ TEST(wc3_fog_effect_leak, art_on_an_invisible_enemy_hides_with_it) {
     G_FowShutdown();
 }
 
+/* ShowUnit(unit, false) takes the unit's art along (#3133). Without the unit in the scene the art stood on the ground for
+ * the unit's own player. */
+TEST(wc3_fog_effect_leak, art_on_a_hidden_unit_hides_with_it) {
+    edict_t *own, *art;
+    fel_begin();
+    own = fel_unit(0, 0, FEL_SIGHT);
+    art = G_SpawnModelEffect(FEL_MODEL, NULL, own, "overhead", false);
+    T_NOT_NULL(art);
+    G_FowUpdate();
+    T_ASSERT(globals.CanSeeEntity(0, art));
+    own->s.renderfx |= RF_HIDDEN;
+    T_ASSERT(!globals.CanSeeEntity(0, art));
+    T_ASSERT(!globals.CanSeeEntity(BZ_REPLAY_OBSERVER, art));
+    T_ASSERT(unit_addtimedstatus(own, "Binv", 1, 10.0f));
+    T_ASSERT(globals.CanSeeEntity(0, art)); /* the same flag also means invisible, which its player sees through */
+    own->s.renderfx &= ~RF_HIDDEN;
+    G_FowShutdown();
+}
+
 /* The mark is in the raw edict record (save version 256): a loaded game's art stays nobody's. */
 TEST(wc3_fog_effect_leak, effects_stay_unowned_through_a_save) {
     cstring_t filename = Test_TempPath("wc3-fog-effect-leak.bin");

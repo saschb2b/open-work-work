@@ -4,6 +4,7 @@
 #include "server/game.h"
 
 void G_CreepCampJoin(edict_t *creep);
+bool G_CreepInCamp(edict_t const *creep);
 bool G_CreepsStandTogether(edict_t const *creep, edict_t const *other);
 void G_CreepSawEnemy(edict_t *finder, edict_t *enemy);
 void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker, bool dies);

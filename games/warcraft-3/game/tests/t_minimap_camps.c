@@ -8,6 +8,7 @@
 #include "t_utils.h"
 #include "../g_local.h"
 #include "../g_minimap_markers.h"
+#include "../units/creep_camp.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/game_datagram.h"
 #include "common/peers.h"
@@ -130,9 +131,11 @@ static edict_t *mmc_mine(float x, float y) {
     return mine;
 }
 
+/* A creep joins its camp as it is made (G_CreepGuardInit), which alloc_test_unit leaves out. */
 static edict_t *mmc_creep(UnitBalance_t const *balance, float x, float y) {
     edict_t *creep = mmc_unit(MAKEFOURCC('n','f','r','p'), PLAYER_NEUTRAL_AGGRESSIVE, x, y);
     creep->data.UnitBalance = balance;
+    G_CreepCampJoin(creep);
     return creep;
 }
 
@@ -242,9 +245,9 @@ TEST(wc3_minimap_camps, each_camp_is_one_marker_coloured_by_its_total_level) {
 
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 3);
-    weak = mmc_contact_at(0, -550.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
-    middle = mmc_contact_at(0, 500.0f, -500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
-    tough = mmc_contact_at(0, 650.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
+    weak = mmc_contact_at(0, -600.0f, 500.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
+    middle = mmc_contact_at(0, 500.0f, -600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
+    tough = mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
     T_NOT_NULL(weak); T_NOT_NULL(middle); T_NOT_NULL(tough);
 
     T_ASSERT(G_MinimapMarkerTint(weak, &tint) && mmc_color_is(tint, 1, 201, 2));
@@ -306,28 +309,30 @@ TEST(wc3_minimap_camps, a_cleared_camp_leaves_the_minimap_once_its_spot_is_seen)
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 150.0f;
-    scout->s.origin.x = scout->s.origin.y = 650.0f;
+    scout->s.origin.x = scout->s.origin.y = 600.0f;
     mmc_frame();
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 0);
     mmc_end(&f);
 }
 
-/* Creeps far apart are separate camps; ones within the link distance are one, even chained. */
-TEST(wc3_minimap_camps, creeps_within_the_pathing_cell_distance_form_one_camp) {
+/* A camp reaches CreepCampPathingCellDistance from its leader and does not chain from creep to creep (#3254). This test
+ * used to expect one disc at the middle of the first three. */
+TEST(wc3_minimap_camps, a_camp_reaches_from_the_creep_that_began_it) {
     static UnitBalance_t b1 = { .level = 1 };
     mmcFixture_t f;
 
     mmc_begin(&f);
     mmc_scout(0);
-    /* 10 cells of 32 units: 300 apart chains, 400 apart does not. */
+    /* 10 cells of 32 units: 300 from the leader is in, 400 and 600 are not. */
     mmc_creep(&b1, -700.0f, 0.0f);
     mmc_creep(&b1, -400.0f, 0.0f);
     mmc_creep(&b1, -100.0f, 0.0f);
     mmc_creep(&b1, 300.0f, 0.0f);
     mmc_frame();
-    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 2);
-    T_NOT_NULL(mmc_contact_at(0, -400.0f, 0.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 3);
+    T_NOT_NULL(mmc_contact_at(0, -700.0f, 0.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    T_NOT_NULL(mmc_contact_at(0, -100.0f, 0.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
     T_NOT_NULL(mmc_contact_at(0, 300.0f, 0.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
     mmc_end(&f);
 }
@@ -388,19 +393,23 @@ TEST(wc3_minimap_camps, markers_stay_out_of_saves_and_come_back_after_a_load) {
 /* A camp's marker stands for creeps out of sight (#848). Measured 2026-12-13 in 1.29.2 (probes mc1 to mc3: three
  * paused creeps 300 apart, a FOG_OF_WAR_VISIBLE modifier over some of them): the disc stayed while the second or the
  * third creep was in sight, went while the first one made was, alone or with others, and came back under fog. With
- * fog off there are no discs (FogEnable(false) makes every unit seen). We sent the disc whatever the player saw. */
-TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
+ * fog off there are no discs (FogEnable(false) makes every unit seen). We sent the disc whatever the player saw.
+ * #3254 (camp-disc-sight.j): it is the first creep's place that counts and not that creep. Ours showed the disc over a
+ * spot in sight once the first creep was dead, and hid it while that one was seen elsewhere. */
+TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_spot_is_in_sight) {
     static UnitBalance_t b3 = { .level = 3 };
     mmcFixture_t f;
-    edict_t *scout;
+    edict_t *scout, *first;
 
     mmc_begin(&f);
     scout = mmc_scout(0);
     scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 150.0f;
-    FOR_LOOP(i, 3) mmc_creep(&b3, 300.0f + 200.0f * (float)i, 300.0f); /* one camp; the first made at x 300 */
+    first = mmc_creep(&b3, 300.0f, 300.0f);
+    mmc_creep(&b3, 450.0f, 300.0f);
+    mmc_creep(&b3, 600.0f, 300.0f);
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
-    scout->s.origin.x = 700.0f, scout->s.origin.y = 420.0f; /* sees the third creep only */
+    scout->s.origin.x = 650.0f, scout->s.origin.y = 400.0f; /* sees the third creep only */
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     scout->s.origin.x = 300.0f; /* sees the first */
@@ -409,10 +418,23 @@ TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
     scout->s.origin.x = scout->s.origin.y = -900.0f; /* back under fog */
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+
+    first->s.origin.x = first->s.origin.y = -900.0f; /* the first creep beside the scout, its old place in the fog */
+    mmc_frame();
+    T_ASSERT(G_FowPlayerCanSeeEntity(0, first));
+    T_NOT_NULL(mmc_contact_at(0, 300.0f, 300.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    mmc_kill(first);
+    scout->s.origin.x = 300.0f, scout->s.origin.y = 400.0f; /* the spot without a creep, the others 150 and 300 off */
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 0);
+    scout->s.origin.x = scout->s.origin.y = -900.0f; /* two creeps live, so the disc is not forgotten */
+    mmc_frame();
+    T_NOT_NULL(mmc_contact_at(0, 300.0f, 300.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
     mmc_end(&f);
 }
 
 #include "t_minimap_camp_memory.inc"
 #include "t_minimap_camp_memory_save.inc"
 #include "t_minimap_camp_rank.inc"
+#include "t_minimap_camp_spots.inc"
 #endif
