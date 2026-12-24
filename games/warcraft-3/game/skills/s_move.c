@@ -2841,85 +2841,6 @@ edict_t *Waypoint_add(vec2_t const *spot) {
     return waypoint;
 }
 
-/* Spawn maps order whole waves to one point every few seconds; private waypoints for each unit wrapped the ring
- * within one wave, and recycled slots sent attack-moving units to another order's destination. A waypoint at the
- * identical spot shares its flow field anyway. Slots within the last quarter before recycling are not reused, so
- * a shared waypoint always has most of the ring's lifetime ahead of it. Group moves keep private slot waypoints
- * (their shared_goal is set), and those are never handed out here. */
-edict_t *Waypoint_addShared(vec2_t const *spot) {
-    G_InitWaypoints();
-    for (uint32_t age = 1; age <= level.waypoints.count * 3 / 4; age++) {
-        uint32_t const slot = (level.waypoints.cursor + level.waypoints.count - age) % level.waypoints.count;
-        edict_t *waypoint = g_edicts + level.waypoints.base + slot;
-        if (waypoint->route && !waypoint->route->shared_goal && waypoint->route->serial &&
-            waypoint->s.origin.x == spot->x && waypoint->s.origin.y == spot->y)
-            return waypoint;
-    }
-    return Waypoint_add(spot);
-}
-
-static int move_harvest_path_debug_level(void) {
-    cstring_t value;
-    value = gi.CvarString("wc3_harvest_path_debug", "0");
-    return value ? atoi(value) : 0;
-}
-
-uint32_t M_RefreshHeatmapForMover(edict_t const *mover, edict_t *self, float radius) {
-    edict_t *route = self && self->route && self->route->shared_goal ? self->route->shared_goal : self;
-    uint8_t const blocked_flags = M_UnitStaticPathingFlags(mover);
-    bool radius_matches;
-    bool cached = false;
-    uint32_t generation;
-
-    if (!route)
-        return 0;
-
-    if (!route->route) route->route = G_AllocRoute();
-    radius_matches = fabsf(route->route->radius - radius) < 0.01f;
-    if (radius_matches && route->route->field)
-        cached = CM_ActivateCachedFlowForFlags(route->route->field, blocked_flags);
-
-    /* Fixed waypoints never move, so a still-cached field remains valid until
-     * static pathing invalidates the routing cache. */
-    if (cached && !(route->svflags & SVF_MONSTER))
-        return route->route->field;
-
-    if (cached && (route->svflags & SVF_MONSTER)) {
-        float const target_movement = Vector2_distance(&route->s.origin2, &route->route->origin);
-        float const refresh_distance = mover
-            ? Vector2_distance(&mover->s.origin2, &route->s.origin2) * 0.1f
-            : 64.0f;
-        bool const moved = target_movement > refresh_distance;
-        bool const stale = (uint32_t)(level.time - route->route->time) >= 400;
-        if (!moved || !stale)
-            return route->route->field;
-    }
-
-    /* Cache misses are resumable in common/routing.c.  Return the old field for
-     * a moving target while its replacement is being built; fixed goals with
-     * no field simply wait until a later tick instead of steering straight into
-     * the obstacle that caused routing to be needed. */
-    generation = CM_RequestHeatmapForMoverFlags((edict_t *)mover, route, radius, blocked_flags);
-    if (!generation)
-        return cached ? route->route->field : 0;
-
-    route->route->field = generation;
-    route->route->origin = route->s.origin2;
-    route->route->time = level.time;
-    route->route->radius = radius;
-
-    if (move_harvest_path_debug_level() >= 2 && route->targtype == TARG_TREE) {
-        fprintf(stderr,
-                "WC3_HARVEST_PATH heatmap target=%d reason=ready generation=%u radius=%.1f\n",
-                route->s.number, route->route->field, radius);
-    }
-    return route->route->field;
-}
-
-uint32_t M_RefreshHeatmap(edict_t *self, float radius) {
-    return M_RefreshHeatmapForMover(NULL, self, radius);
-}
-
 static cstring_t M_UnitMoveTypeName(edict_t const *self) {
     return self && self->data.UnitData ? self->data.UnitData->moveTypeName : NULL;
 }
@@ -4479,8 +4400,8 @@ void order_move(edict_t *self, edict_t *target) {
 
 /* A player's group move or attack-move ("smart", "move" or "attack") to a point: every selected unit that can walk gets
  * its slot round the point, and the group walks in formation while the player's preference says so. 1.29.2 treats both
- * orders alike (#792): an attack-moving group walked at its slowest member's speed and ended in the move's slots. A
- * group's move shares one route field to the point.
+ * orders alike (#792): an attack-moving group walked at its slowest member's speed and ended in the move's slots. The
+ * group shares one route field to the point (S_GroupRoute).
  * Fix (#3004): a move that did not wait behind Shift walked the unit here and skipped the point order, so it raised no
  * issued-order event, GetUnitCurrentOrder read 0 on the way and a transforming unit set off at once. 1.29.2 issues
  * every player's walk as an order with the click as its point (input-order-events.j). */
@@ -4491,7 +4412,6 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
     bool const queued = clent->client->menu.order_queued;
-    edict_t *route_waypoint;
 
     if (num_units == 0) {
         return false;
@@ -4513,7 +4433,7 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
         group_id = ++level.next_group_move_id;
         if (!group_id) group_id = ++level.next_group_move_id;
     }
-    route_waypoint = num_units > 1 && !queued && strcmp(order, "attack") ? Waypoint_add(location) : NULL;
+    edict_t *const route = num_units > 1 ? S_GroupRoute(units[0], location) : NULL;
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
@@ -4543,7 +4463,7 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
          * resolved per-unit slot and speed in the unit's own FIFO. */
         issued |= unit_issue_point_order(ent, order, &MAKE(pointOrderParams_t, .point = &target, .queue = queued,
             .issuer_player = clent->client->ps.number, .group_speed = group_speed, .group_move_id = group_id,
-            .group_goal = location, .shared_route = route_waypoint));
+            .group_goal = location, .shared_route = route));
     }
     return issued;
 }
@@ -4598,6 +4518,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     speed = move_group_speed(units, n);
     group_id = ++level.next_group_move_id;
     if (!group_id) group_id = ++level.next_group_move_id;
+    edict_t *const route = S_GroupRoute(units[0], point);
     FOR_LOOP(i, n) {
         vec2_t const preferred = move_formation_slot(&form, units, i);
         uint8_t const flags = M_UnitStaticPathingFlags(units[i]);
@@ -4609,7 +4530,8 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
         }
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
         any |= unit_issue_point_order(units[i], name, &MAKE(pointOrderParams_t, .point = &target, .issuer_player = units[i]->s.player,
-            .group_speed = speed, .group_move_id = group_id, .group_goal = point, .movement_event_id = captains ? order : 0)) && !captains;
+            .group_speed = speed, .group_move_id = group_id, .group_goal = point, .shared_route = route,
+            .movement_event_id = captains ? order : 0)) && !captains;
     }
     return any;
 }

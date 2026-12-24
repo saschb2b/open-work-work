@@ -388,8 +388,9 @@ Nearby detours do not wait for that whole field. `CM_FindPathWaypoint()` runs a 
 ### Many walkers to points of their own
 
 Fields are built one at a time, oldest request first, so walkers that each need a field of their own wait for all
-the ones before them. `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 100 units, 128 apart and 20 to a row,
-1200 north of themselves, past an unwalkable band 64 deep and 2560 wide, 500 ahead
+the ones before them. A group on one order goes by one field to the point it is sent to
+([setting out](formation-movement.md#setting-out)). `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 100
+units, 128 apart and 20 to a row, 1200 north of themselves, past an unwalkable band 64 deep and 2560 wide, 500 ahead
 ([#1455](https://github.com/saschb2b/open-work-work/issues/1455)):
 
 | Expansion cap | Last first step | Units still standing at 1 s |
