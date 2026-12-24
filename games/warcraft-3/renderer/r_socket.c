@@ -6,7 +6,8 @@
  * first word asked for. Of those that do, the one with the earlier words wins, then the one with fewer words that nobody
  * asked for, then the first in the file: "Hand" is a Footman's right hand, and "Chest" a Knight's rider, not the horse
  * his "Chest Mount Ref" names before it. Art without such a point shows nowhere on a unit. On a building it hangs on the
- * first point of the file, whichever that is. One of several arts of a buff takes only the point with exactly its words.
+ * first point of the file, whichever that is, and so does art on anything for which the data names no point. One of
+ * several arts of a buff takes only the point with exactly its words.
  * (tools/parity/probes/input-effect-points.j, input-effect-words.j, input-effect-first.j; Warcraft III.exe 0x9630f0)
  * This compared the name with the beginning of a point's, and art without a point stood at the unit's own place.
  */
@@ -85,6 +86,7 @@ mdxAttachment_t const *MDLX_FindSocket(mdxModel_t const *model, cstring_t name) 
     uint32_t asked[SOCKET_ASKED_MAX] = { 0 }, count = 0, all = 0, best_rank = 0, best_spare = 0;
     bool const exact = *name == WC3_ATTACH_EXACT;
     mdxAttachment_t const *best = NULL;
+    if (*name == WC3_ATTACH_FIRST) return model->attachments;
     if (exact) name++;
     while (count < SOCKET_ASKED_MAX && socket_next_word(&name, asked + count)) all |= asked[count++];
     FOR_EACH_LIST(mdxAttachment_t, point, model->attachments) {
@@ -125,12 +127,14 @@ static bool socket_shown(renderEntity_t const *parent, mdxAttachment_t const *po
     return shown >= EPSILON;
 }
 
+/* Art that names no point stays at the unit's own place on a model without any; what 1.29.2 does there is not known. */
 void R_HideUnplacedArt(viewDef_t *viewdef) {
     FOR_LOOP(i, viewdef->num_entities) {
         renderEntity_t *art = viewdef->entities + i;
         renderEntity_t const *parent = socket_parent(art);
         mdxAttachment_t const *point = parent ? socket_of(art, parent) : NULL;
-        if (parent && (!point || !socket_shown(parent, point))) art->flags |= RF_HIDDEN;
+        if (!parent || (!point && *art->attachment_name == WC3_ATTACH_FIRST)) continue;
+        if (!point || !socket_shown(parent, point)) art->flags |= RF_HIDDEN;
     }
 }
 

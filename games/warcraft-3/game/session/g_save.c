@@ -345,9 +345,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 201 has what a sleeping script thread has open, down to the middle of an expression (native 341). */
 /* Browser version 202 has a mark before a clip's request that says how its variants are drawn (native 342). */
 /* Browser version 203 has each creep camp's place and the machines a message is not for (native 343). */
-/* Browser version 204 has where a computer's captain is called to and when a unit last called for help (native 344). */
-/* Browser version 205 no longer has the clock of a computer's look for Heroes that should run (native 345). */
-static uint32_t const save_version = 205;
+/* Browser version 204 has the order that a stunned unit goes on with afterwards (native 344). */
+/* Browser version 205 has whose chat and minimap signals a player hides and the Heroes' numbers (native 345). */
+/* Browser version 206 has where a computer's captain is called to and when a unit last called for help (native 346). */
+/* Browser version 207 no longer has the clock of a computer's look for Heroes that should run (native 347). */
+static uint32_t const save_version = 207;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -629,9 +631,12 @@ static uint32_t const save_version = 205;
 /* Version 342 has a mark before edict_t.animation_request that says how a clip's variants are drawn (clipDraw_t, #3228). */
 /* Version 343 has edict_t.camp_spot, a creep camp's place, and campMemory_t.camp, a remembered camp's name (#3254), and
  * messageLine_t.hidden, the machines of a player that do not show a message (#3303). */
-/* Version 344 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
-/* Version 345 no longer has bot_t.flee_policy_last_scan: a computer's Hero runs from a hit, as its other units do (#3395). */
-static uint32_t const save_version = 345;
+/* Version 344 adds heldOrder_t.own: the order a stunned unit goes on with, whose event comes again (#3368). */
+/* Version 345 adds gameClient_t.chat's squelched and hides_signals: whom a player does not hear (#2969), and has
+ * unitState_t.hero_row and level.heroes_made in place of hero_order: the numbers Hero buttons are placed by (#3147). */
+/* Version 346 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
+/* Version 347 no longer has bot_t.flee_policy_last_scan: a computer's Hero runs from a hit, as its other units do (#3395). */
+static uint32_t const save_version = 347;
 
 #endif
 
@@ -1144,6 +1149,7 @@ static field_t const level_fields[] = {
     F(level_locals, fires_out, F_INT),
     F(level_locals, next_group_move_id, F_INT),
     F(level_locals, edict_serial, F_INT),
+    F(level_locals, heroes_made, F_INT),
     F(level_locals, group_ids.last, F_INT),
     F(level_locals, group_ids.num_free, F_INT),
     FC(level_locals, group_ids.free, F_INT, GROUP_IDS_FREE_MAX, NULL, group_ids.num_free),
@@ -1727,7 +1733,7 @@ static field_t const unit_state_fields[] = {
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
-    TF(unitState_t, hero_order, F_INT),
+    TF(unitState_t, hero_row, F_INT),
     TF(unitState_t, statuses, F_STRUCT, MAX_UNIT_STATUSES, status_fields),
     /* Derived from the authoritative status records after loading. */
     TF(unitState_t, timed_status_update_mask, F_IGNORE, 0, FIELD_RUNTIME),

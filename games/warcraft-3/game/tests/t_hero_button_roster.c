@@ -68,16 +68,25 @@ static void hbr_draw(void) {
     G_ClearUnitShortcutVitals(hbr_clent->client);
 }
 
-/* A Hero with one point to spend, so a live one's button shows the number. */
-static edict_t *hbr_hero(uint32_t player) {
-    edict_t *hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 64.0f + 64.0f * hbr_count, 64.0f);
+/* With an icon and one point to spend, so a live one's button shows the number. */
+static edict_t *hbr_add(edict_t *hero) {
     hbr_profile = *hero->data.UnitProfile;
     hbr_profile.art = "TestUI\\Textures\\solid_white.blp";
     hero->data.UnitProfile = &hbr_profile;
-    hero->svflags |= SVF_MONSTER, hero->s.player = player;
     hero->unit_state->hero.skillpoints = 1;
-    hero->spawn_time = G_Time();
     return hbr_heroes[hbr_count++] = hero;
+}
+
+static edict_t *hbr_hero(uint32_t player) {
+    edict_t *hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 64.0f + 64.0f * hbr_count, 64.0f);
+    hero->svflags |= SVF_MONSTER, hero->s.player = player;
+    hero->spawn_time = G_Time();
+    return hbr_add(hero);
+}
+
+/* A Hero as CreateUnit makes him, who takes the next number of his player. */
+static edict_t *hbr_made(uint32_t player) {
+    return hbr_add(SP_SpawnAtLocation(MAKEFOURCC('H','p','a','l'), player, &(vec2_t){ 64.0f + 64.0f * hbr_count, 320.0f }));
 }
 
 /* Player 0 watches; player 1 is his ally and shares what `grant` says. */
@@ -89,6 +98,12 @@ static void hbr_begin(uint32_t grant) {
     level.time = 100000;
     level.alliances[0][1] = 1u << ALLIANCE_PASSIVE;
     level.alliances[1][0] = 1u << ALLIANCE_PASSIVE | grant;
+}
+
+/* Removes the Heroes, as a scene does before its next stage. */
+static void hbr_clear(void) {
+    FOR_LOOP(i, hbr_count) G_FreeEdict(hbr_heroes[i]);
+    hbr_count = 0;
 }
 
 static void hbr_end(void) {
@@ -262,11 +277,84 @@ TEST(wc3_hero_button_roster, a_given_hero_goes_to_the_end) {
     hbr_end();
 }
 
-/* An altar's Hero exists here from the order on, hidden; his place is that of the moment he comes out, as 1.29.2 makes
- * him then. */
-TEST(wc3_hero_button_roster, a_trained_hero_joins_when_he_comes_out) {
-    UnitProfile_t profile = { .trains = "Hpal" };
+/* 1.29.2 counts each player's Heroes as they are made, and a Hero keeps his number with a new owner: he goes above the
+ * first one there with a higher number (#3147). The giver's last one, before whom no other player's Hero was made, goes
+ * to the end. These are s1 to s12 of input-hero-given.j in a row, for the numbers count on after the Heroes are gone. */
+TEST(wc3_hero_button_roster, a_given_hero_takes_the_place_of_his_number) {
     hbr_begin(0);
+    hbr_made(1), hbr_made(1), hbr_made(0), hbr_made(0), hbr_made(0);
+    HBR_EXPECT(2, 3, 4);
+    G_SetUnitPlayer(hbr_heroes[1], 0);
+    HBR_EXPECT(2, 3, 1, 4);
+    G_SetUnitPlayer(hbr_heroes[0], 0);
+    HBR_EXPECT(2, 3, 1, 4, 0);
+    hbr_clear();
+    hbr_made(1), hbr_made(1), hbr_made(0), hbr_made(0), hbr_made(0);
+    G_SetUnitPlayer(hbr_heroes[1], 0);
+    HBR_EXPECT(2, 1, 3, 4);
+    G_SetUnitPlayer(hbr_heroes[0], 0);
+    HBR_EXPECT(2, 1, 3, 4, 0);
+    hbr_clear();
+    hbr_made(0), hbr_made(0), hbr_made(0), hbr_made(1), hbr_made(1);
+    G_SetUnitPlayer(hbr_heroes[4], 0);
+    HBR_EXPECT(4, 0, 1, 2);
+    G_SetUnitPlayer(hbr_heroes[3], 0);
+    HBR_EXPECT(4, 0, 1, 2, 3);
+    hbr_end();
+}
+
+/* A player's next Hero goes by his number too, above one given to him with a higher one; the numbers go on in a loaded
+ * game. */
+TEST(wc3_hero_button_roster, a_new_hero_stands_above_a_given_one_with_a_higher_number) {
+    cstring_t const path = Test_TempPath("hero-button-numbers.bin");
+    hbr_begin(0);
+    FOR_LOOP(i, 4) hbr_made(1);
+    hbr_made(0), hbr_made(0);
+    G_SetUnitPlayer(hbr_heroes[3], 0);
+    HBR_EXPECT(4, 5, 3);
+    T_ASSERT(WriteGame(path));
+    T_ASSERT(ReadGame(path));
+    remove(path);
+    FOR_LOOP(i, hbr_count) hbr_heroes[i]->data.UnitProfile = &hbr_profile;
+    HBR_EXPECT(4, 5, 3);
+    hbr_made(0);
+    HBR_EXPECT(4, 5, 6, 3);
+    hbr_made(0), hbr_made(0);
+    HBR_EXPECT(4, 5, 6, 3, 7, 8);
+    G_SetUnitPlayer(hbr_heroes[1], 0);
+    HBR_EXPECT(4, 5, 1, 6, 3, 7, 8);
+    hbr_end();
+}
+
+/* A dead Hero is counted anew with his new owner (Warcraft III.exe 0xb3f760; the order is not measured). */
+TEST(wc3_hero_button_roster, a_dead_hero_gets_a_number_of_his_new_owner) {
+    hbr_begin(0);
+    hbr_made(1), hbr_made(1), hbr_made(0), hbr_made(0), hbr_made(0);
+    unit_die(hbr_heroes[1], NULL);
+    G_SetUnitPlayer(hbr_heroes[1], 0);
+    hbr_draw();
+    FOR_LOOP(i, 3) T_EQ(hbr_places[i].hero, hbr_heroes[2 + i]->s.number);
+    T_ASSERT(hbr_places[3].button && !hbr_places[3].hero);
+    hbr_end();
+}
+
+/* A Hero who goes from one ally to another keeps his place among the allied ones. */
+TEST(wc3_hero_button_roster, a_hero_given_among_allies_stays_where_he_was) {
+    uint32_t const shared = 1u << ALLIANCE_SHARED_CONTROL | 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    hbr_begin(shared);
+    level.alliances[0][2] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[2][0] = 1u << ALLIANCE_PASSIVE | shared;
+    hbr_made(1), hbr_made(2), hbr_made(1);
+    HBR_EXPECT(-1, -1, -1, 0, 1, 2);
+    G_SetUnitPlayer(hbr_heroes[0], 2);
+    HBR_EXPECT(-1, -1, -1, 0, 1, 2);
+    level.alliances[0][2] = level.alliances[2][0] = 0;
+    hbr_end();
+}
+
+/* Player 0's altar with a Paladin in training. */
+static edict_t *hbr_altar(void) {
+    static UnitProfile_t const profile = { .trains = "Hpal" };
     gameClient_t *client = hbr_clent->client;
     edict_t *altar = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 512.0f, 512.0f);
     altar->svflags |= SVF_MONSTER, altar->s.player = 0, altar->stand = unit_stand;
@@ -275,19 +363,43 @@ TEST(wc3_hero_button_roster, a_trained_hero_joins_when_he_comes_out) {
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 0;
     T_ASSERT(SP_TrainUnit(altar, MAKEFOURCC('H','p','a','l')));
+    T_ASSERT(altar->build && altar->currentmove && altar->currentmove->think);
+    return altar;
+}
+
+/* He comes out and joins hbr_heroes. */
+static void hbr_comes_out(edict_t *altar) {
+    gameClient_t *client = hbr_clent->client;
     edict_t *trained = altar->build;
-    T_NOT_NULL(trained);
-    T_ASSERT(altar->currentmove && altar->currentmove->think);
     if (!trained || !altar->currentmove || !altar->currentmove->think) return;
-    level.time += 1000, hbr_hero(0);
     client->cheat_instant_build = true;
     altar->currentmove->think(altar);
     client->cheat_instant_build = false;
     T_ASSERT(!G_UnitHasFlag(trained, UNIT_FLAG_TRAINING));
-    trained->data.UnitProfile = &hbr_profile, trained->unit_state->hero.skillpoints = 1;
-    hbr_heroes[hbr_count++] = trained;
-    HBR_EXPECT(0, 1);
+    hbr_add(trained);
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+}
+
+/* An altar's Hero exists here from the order on, hidden; his place is that of the moment he comes out, as 1.29.2 makes
+ * him then. */
+TEST(wc3_hero_button_roster, a_trained_hero_joins_when_he_comes_out) {
+    hbr_begin(0);
+    edict_t *altar = hbr_altar();
+    level.time += 1000, hbr_hero(0);
+    hbr_comes_out(altar);
+    HBR_EXPECT(0, 1);
+    hbr_end();
+}
+
+/* And so is his number: the order at the altar takes none. The given Hero's 2 is not above the second own one's 2. */
+TEST(wc3_hero_button_roster, a_trained_hero_is_counted_once) {
+    hbr_begin(0);
+    hbr_made(1), hbr_made(1);
+    hbr_comes_out(hbr_altar());
+    hbr_made(0), hbr_made(0);
+    HBR_EXPECT(2, 3, 4);
+    G_SetUnitPlayer(hbr_heroes[1], 0);
+    HBR_EXPECT(2, 3, 1, 4);
     hbr_end();
 }
 

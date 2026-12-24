@@ -378,7 +378,7 @@ static ability_t abilitylist[] = {
     { "AIso", CAbilitySoulTrap, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Soul Theft */
     { "Asou", CAbilitySoulTrapped, AB_PASSIVE },  /* Item Soul Possession */
     { "AIrc", CAbilityItemReincarnation, AB_PASSIVE },  /* Item Reincarnation: Ankh */
-    // TODO: AIrt a_item_recall  /* Item Recall */
+    { "AIrt", CAbilityItemRecall, AB_SPELL, SPELL_TARGET_POINT },  /* Amulet of Recall */
     { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
@@ -398,7 +398,7 @@ static ability_t abilitylist[] = {
     { "AIdc", CAbilityItemChainDispel, AB_SPELL, SPELL_TARGET_UNIT },  /* Wand of Neutralization */
     // TODO: AIri a_item_speed  /* Random Item */
     { "Ablp", CAbilityItemBlight, AB_SPELL, SPELL_TARGET_POINT }, /* Sacrificial Skull / Blight Placement */
-    // TODO: Aste a_figurine_rock_golem  /* Steal */
+    { "Aste", CAbilityItemManaSteal, AB_SPELL, SPELL_TARGET_UNIT },  /* Wand of Mana Stealing */
     { "AIpv", CAbilityItemVampirism, AB_SPELL | AB_ITEM },  /* Vampiric Potion */
     { "AIsr", CAbilityPassive, 0 },  /* Item Spell Damage Reduction */
     { "AIbl", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Castle */
@@ -426,7 +426,7 @@ static ability_t abilitylist[] = {
     { "AIrb", CAbilityItemRebirth, AB_ITEM | AB_POWERUP }, /* Rune of Rebirth */
     { "AUds", CAbilityDarkSummoning, AB_SPELL, SPELL_TARGET_POINT },  /* Diamond of Summoning */
     // AIdd, Defend (item): nothing to cast or carry; S_DamageTaken reads it (s_damage_taken.c)
-    // TODO: AIsh a_item_town_portal  /* Summon Headhunter */
+    { "AIsh", CAbilityItemHeadhunters, AB_SPELL | AB_ITEM },  /* Ancestral Staff */
 
     /* NeutralAbilityStrings.txt */
     { "ANic", CAbilityIncinerate, AB_PASSIVE },  /* Incinerate */

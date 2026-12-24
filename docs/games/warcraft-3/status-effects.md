@@ -18,9 +18,11 @@ Storm Bolt, Fire Bolt and the creeps' bolts deal their damage with the stun alre
 [hit for nothing](#the-hit-for-nothing-before-a-spell) that opens every spell at a unit. War Stomp deals damage
 before stunning and skips the initial zero. What takes the unit out of the fight keeps the caster and its spawn
 time on the status and sends a closing zero at natural expiry alone, after slot cleanup so the callback reads no buff
-and can reapply it: the bolts, War Stomp, Banish, Hex, Sleep, Entangling Roots, Purge and, with two, Cyclone
-(`tools/parity/probes/buff-expiry.j`, twenty-five buffs at once on an empty map). The other buffs end silently. The
-ability lists live in `skills/s_disable_events.c`. Run `wc3_disable_events.*` (#1788) and `wc3_spell_touch.*` (#3103).
+and can reapply it: the bolts, War Stomp, Cluster Rockets, Inferno, Banish, Hex, Sleep, Entangling Roots, Purge and, with
+two, Cyclone (`tools/parity/probes/buff-expiry.j`, twenty-five buffs at once on an empty map). The other buffs end
+silently, and so does a stun after which the unit goes on with an order: that one raises
+[the order's event](held-orders.md#what-a-stun-leaves-of-an-order) instead (`stun-events.j`, #3368). The ability lists
+live in `skills/s_disable_events.c`. Run `wc3_disable_events.*` (#1788) and `wc3_spell_touch.*` (#3103).
 
 Frost Wyrm Frost Breath (`Afrb`) sends its zero **after** each primary hit. In
 `tools/parity/probes/frost-breath-events.j` the first hit reads `Bfro` level 0 and

@@ -3,7 +3,8 @@
  * no event, the unit reads 851973, and the order is issued with its event once the stun is over. A paused unit refuses
  * every order but "stop", which waits for the unpause; without one the order it had goes on there and its event comes
  * again (tools/parity/probes/held-orders.j). Ours took or lost the stunned unit's orders at once and the paused unit's
- * too. Each order event appends o, p or t and its id. See docs/games/warcraft-3/held-orders.md. */
+ * too. A stun has an event as well, 851973, and the order that goes on after it its event again (#3368, stun-events.j,
+ * t_stun_orders.c). Each order event appends o, p or t and its id. See docs/games/warcraft-3/held-orders.md. */
 #include "t_utils.h"
 
 #define HO_STUN 1.0f // seconds; long enough for the script's checks inside it, short enough for a few frames
@@ -13,18 +14,28 @@ static cstring_t const ho_script =
     "  unit u = null\n"
     "  unit foe = null\n"
     "  string seen = \"\"\n"
+    "  integer stuns = 0\n"
     "endglobals\n"
     "function ho_order takes nothing returns nothing\n"
     "  local eventid e = GetTriggerEventId()\n"
     "  local string s = \"o\"\n"
-    /* the pause's own 851973 is issued-target-order-events.md's business, not this test's */
-    "  if GetTriggerUnit() != u or GetIssuedOrderId() == 851973 then\n"
+    "  if GetTriggerUnit() != u then\n"
+    "    return\n"
+    "  endif\n"
+    /* a stun's and a pause's own: the unit has that order already */
+    "  if GetIssuedOrderId() == 851973 then\n"
+    "    call BJassAssert(GetUnitCurrentOrder(u) == 851973, \"reads 851973 in its event\")\n"
+    "    set stuns = stuns + 1\n"
     "    return\n"
     "  endif\n"
     "  if e == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER then\n"
     "    set s = \"p\"\n"
     "  elseif e == EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER then\n"
     "    set s = \"t\"\n"
+    "  endif\n"
+    /* an order that comes after a stun or a pause reads itself, "undefend" too (stun-events.j, scene 9, #3368) */
+    "  if GetUnitCurrentOrder(u) == 851973 then\n"
+    "    set s = \"held \" + s\n"
     "  endif\n"
     "  set seen = seen + s + I2S(GetIssuedOrderId()) + \" \"\n"
     "endfunction\n"
@@ -94,6 +105,15 @@ static cstring_t const ho_script =
     "  call ho_check(\"\")\n"
     "  call ho_reads(0)\n"
     "endfunction\n"
+    "function ho_walk takes nothing returns nothing\n"
+    "  call BJassAssert(IssuePointOrder(u, \"move\", 400.0, 0.0), \"walks\")\n"
+    "  set seen = \"\"\n"
+    "endfunction\n"
+    "function ho_told takes nothing returns nothing\n"
+    "  call BJassAssert(stuns == 1, \"stuns \" + I2S(stuns))\n"
+    "  call ho_check(\"\")\n"
+    "  call ho_reads(851973)\n"
+    "endfunction\n"
     /* Lost Temple's Footman has Defend: its "undefend" comes at the pause and the unpause (#3199) */
     "function ho_walk_paused takes nothing returns nothing\n"
     "  call BJassAssert(GetUnitAbilityLevel(u, 'Adef') == 1, \"defends\")\n"
@@ -123,6 +143,16 @@ static cstring_t const ho_script =
     "endfunction\n"
     "function ho_after_walk takes nothing returns nothing\n"
     "  call ho_check(\"o852056 p851986 \")\n"
+    "  call ho_reads(851986)\n"
+    "endfunction\n"
+    "function ho_paused_follow takes nothing returns nothing\n"
+    "  call BJassAssert(IssueTargetOrder(u, \"move\", foe), \"follows\")\n"
+    "  call PauseUnit(u, true)\n"
+    "  set seen = \"\"\n"
+    "  call PauseUnit(u, false)\n"
+    "endfunction\n"
+    "function ho_after_paused_follow takes nothing returns nothing\n"
+    "  call ho_check(\"o852056 t851986 \")\n"
     "  call ho_reads(851986)\n"
     "endfunction\n";
 
@@ -257,6 +287,52 @@ TEST(wc3_held_orders, the_held_order_survives_a_save) {
         T_EQ(G_GetCurrentOrderId(ho_unit()), G_OrderId("move"));
         T_NULL(G_GetHeldOrder(ho_unit()));
     }
+    ho_end();
+}
+
+/* #3368: a walker that a spell stuns. The event has run when the spell is done. */
+static void ho_stunned_walker(void) {
+    ho_begin();
+    ho_call("ho_walk");
+    T_NOT_NULL(S_SpellApplyStun(ho_unit(), NULL, 0, HO_STUN));
+    ho_call("ho_told");
+}
+
+static void ho_stun_over(cstring_t after) {
+    ho_frames((uint32_t)(HO_STUN * 1000.0f / FRAMETIME) + 2);
+    ho_call(after);
+    ho_end();
+}
+
+TEST(wc3_held_orders, a_stunned_walker_is_told_of_both_ends) {
+    ho_stunned_walker();
+    ho_stun_over("ho_after_move");
+}
+
+/* The script's order goes ahead of the one the stun interrupted, whose event does not come. */
+TEST(wc3_held_orders, an_order_in_the_stun_takes_the_place_of_the_walk) {
+    ho_stunned_walker();
+    ho_call("ho_stunned_follow");
+    ho_stun_over("ho_after_follow");
+}
+
+TEST(wc3_held_orders, the_interrupted_order_survives_a_save) {
+    cstring_t const filename = Test_TempPath("stun-orders.bin");
+    ho_stunned_walker();
+    T_ASSERT(WriteGame(filename));
+    G_FreeHeldOrder(ho_unit());
+    T_ASSERT(ReadGame(filename));
+    remove(filename);
+    heldOrder_t const *held = G_GetHeldOrder(ho_unit());
+    T_ASSERT(held && held->own && held->order == G_OrderId("move"));
+    ho_stun_over("ho_after_move");
+}
+
+TEST(wc3_held_orders, a_paused_unit_goes_on_after_another_with_its_event) {
+    ho_begin();
+    ho_call("ho_paused_follow");
+    ho_frames(1);
+    ho_call("ho_after_paused_follow");
     ho_end();
 }
 

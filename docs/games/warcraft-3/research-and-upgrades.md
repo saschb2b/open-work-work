@@ -488,9 +488,13 @@ of each by position, a missing or empty level being 1. A map edits the same pair
 through the ability's `areq` / `arqa` fields (`g_ability_map.c`).
 `G_UnitAuthoredAbilityResearch` (`units/ability_requires.c`) resolves valid upgrade
 IDs from the profile when the ability is `checkDep` (or `Asal`, `Aesn`, `Aave`,
-which retail gates without the flag). In `[Afsh] Requires=hcas,Rhfs`, only
-`Rhfs` resolves as research. The unit's `Upgrades Used` list still controls `rlev`
+which retail gates without the flag). The unit's `Upgrades Used` list still controls `rlev`
 effects. An explicit dependency works without membership in that list.
+
+`Requires` may also name a unit type, which the player must own finished. The stock data
+has one: `[Alam] Requires=usap`, so an Acolyte's [Sacrifice](sacrifice.md) is dark until a
+Sacrificial Pit stands and lists it on hover (`input-held-cards.j`, #3368). Ours skipped
+what is no upgrade. Test: `wc3_research_passive_card_slots.a_building_opens_an_ability`.
 
 The 1.29.2 command card dims the Batrider's Liquid Fire (`Aliq`) and the
 Abomination's Cannibalize (`Acn2`) and lists the required research on hover.

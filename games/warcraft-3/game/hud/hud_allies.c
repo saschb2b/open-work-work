@@ -256,6 +256,7 @@ static void AlliesBeginDraft(edict_t *ent) {
  * replay does (0x50, bits 0-4). It set ALLIANCE_PASSIVE alone, and a player only passive to is neutral to spells. */
 #define ALLIES_ALLY_FLAGS ((1u << (ALLIANCE_SHARED_SPELLS + 1)) - 1) // alliance bits 0-4: passive, help request and
                                                                      // response, shared experience, shared spells
+#define ALLIES_UNITS_FLAGS (1u << ALLIANCE_SHARED_CONTROL | 1u << ALLIANCE_SHARED_ADVANCED_CONTROL) // alliance bits 6, 7
 
 static uint16_t AlliesToggleDraftAlliance(uint16_t mask, PLAYERALLIANCE type) {
     uint16_t const passive = (uint16_t)(1u << ALLIANCE_PASSIVE);
@@ -263,9 +264,10 @@ static uint16_t AlliesToggleDraftAlliance(uint16_t mask, PLAYERALLIANCE type) {
     uint16_t const basic = (uint16_t)(1u << ALLIANCE_SHARED_CONTROL);
     uint16_t const advanced = (uint16_t)(1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
 
+    /* Fix (#2924): Units ticked Ally and Vision along with itself. In 1.29.2 its box waits, grey, until both are set. */
     if (type == ALLIANCE_SHARED_CONTROL) {
         if (mask & (basic | advanced)) return mask & (uint16_t)~(basic | advanced);
-        return mask | basic | passive | vision;
+        return (mask & passive) && (mask & vision) ? mask | basic : mask;
     }
     if (type == ALLIANCE_PASSIVE)
         mask = mask & passive ? mask & (uint16_t)~ALLIES_ALLY_FLAGS : mask | (uint16_t)ALLIES_ALLY_FLAGS;
@@ -277,9 +279,11 @@ static uint16_t AlliesToggleDraftAlliance(uint16_t mask, PLAYERALLIANCE type) {
     return mask;
 }
 
+/* A box that takes no click is grey, as in 1.29.2. It looked open here (#2924). */
 static void AlliesSetCheckBox(frameDef_t *frame, bool checked, bool enabled, cstring_t command) {
     if (!frame) return;
     frame->CheckBox.Checked = checked;
+    UI_SetEnabled(frame, enabled);
     if (enabled && command) UI_SetOnClick(frame, "%s", command);
     else UI_SetOnClick(frame, "");
 }
@@ -365,9 +369,9 @@ static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t viewer, uint32_t t
                       controls_enabled, command);
     snprintf(command, sizeof(command), "allies_toggle %u %u", (unsigned)target,
              (unsigned)ALLIANCE_SHARED_CONTROL);
-    AlliesSetCheckBox(slot->UnitsCheckBox, (mask & ((1u << ALLIANCE_SHARED_CONTROL) |
-                                                      (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0,
-                      controls_visible && AlliesCanShareUnits(viewer, target), command);
+    AlliesSetCheckBox(slot->UnitsCheckBox, (mask & ALLIES_UNITS_FLAGS) != 0,
+                      controls_visible && AlliesCanShareUnits(viewer, target) &&
+                          AlliesToggleDraftAlliance(mask, ALLIANCE_SHARED_CONTROL) != mask, command);
 
     AlliesSetTradeControl(slot->GoldBackdrop, slot->GoldText, draft->trade_gold[target],
                           can_trade, target, "gold");

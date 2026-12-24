@@ -15,6 +15,7 @@
  * nobody.
  */
 #include "s_skills.h"
+#include "core/g_event_order.h"
 #include "units/leave_orders.h"
 #include "units/script_order.h"
 
@@ -42,6 +43,12 @@ bool S_UnitTakesWalk(edict_t const *unit) {
  * disarm; attack owns that separate check. */
 bool S_UnitCanTranslate(edict_t const *unit) { return S_UnitTakesWalk(unit) && !S_UnitIsBound(unit); }
 
+/* Whether the unit gathers, a walk there or back and the wait at a mine included. */
+static bool bind_gathers(edict_t const *unit) {
+    abilityProc_t const proc = unit->currentmove ? unit->currentmove->proc : NULL;
+    return proc == CAbilityHarvest || proc == CAbilityWispHarvest || proc == CAbilityAcolyteHarvest;
+}
+
 /* Whether the unit works at a place, a walk there or back and the wait at a mine aside, with the event that ends this
  * work. A miner at work is inside its mine, out of a spell's reach. */
 static bool bind_ends_work(edict_t *unit) {
@@ -52,23 +59,54 @@ static bool bind_ends_work(edict_t *unit) {
         G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
         return true;
     }
-    /* TODO: a builder that roots catch gets `stop` and `repair` first (net-on-workers.j). */
     if (proc == CAbilityRepair || proc == CAbilityRepairGeneric) return true;
-    if (proc != CAbilityHarvest && proc != CAbilityWispHarvest && proc != CAbilityAcolyteHarvest) return false;
+    if (!proc || !bind_gathers(unit)) return false;
     if (target) G_PublishIssuedTargetOrder(unit, G_GetIssuedOrderId(unit), target, unit->s.player, NULL);
     return true;
 }
 
-/* A net ends the work and the way to an enemy, and leaves every other order. */
-void S_NetEndsWork(edict_t *unit) {
-    if (!S_GoldMineWorkerIsInside(unit) && bind_ends_work(unit)) order_stop(unit);
-    else S_AttackNetEnds(unit);
+/* Fix (#3368): a computer sees to its unit in a net at once (ensnare-order.j). It gives it `stop` and the order it had
+ * again: a walker goes on with it, and a worker, which gathers nothing in there, stands until the net is gone. Ours
+ * treated it as a player's: no event, and the worker went back to its tree by itself. */
+static void bind_computers_orders(edict_t *unit) {
+    heldOrder_t const own = G_OwnOrder(unit), stop = { .order = G_OrderId("stop") };
+    G_PublishOrderEvents(unit, &stop);
+    if (own.order) G_PublishOrderEvents(unit, &own);
+    if (bind_gathers(unit)) order_stop(unit);
 }
 
-/* Entangling Roots leave no order; a Defend or Immolation of the unit issues its off order, as in a pause. */
+/* A net ends the work and the way to an enemy, and leaves every other order. */
+void S_NetEndsWork(edict_t *unit) {
+    if (S_GoldMineWorkerIsInside(unit)) return;
+    if (bind_ends_work(unit)) order_stop(unit);
+    else S_AttackNetEnds(unit);
+    if (S_UnitIsComputers(unit)) bind_computers_orders(unit);
+}
+
+/* A computer's unit that a net left without an order gets 851974 as the net goes, before its next job. */
+void S_NetGone(edict_t *unit) {
+    heldOrder_t const free = { .order = ORDER_ID_NAMELESS };
+    if (S_UnitIsComputers(unit) && !G_GetCurrentOrderId(unit)) G_PublishOrderEvents(unit, &free);
+}
+
+/* The building a Peasant puts up, NULL for one who helps or repairs. */
+static edict_t *bind_site(edict_t const *unit) {
+    umove_t const *const move = unit->currentmove;
+    bool const works = unit->build && move && !move->travel && move->proc == CAbilityRepair;
+    construction_t const *site = works ? G_GetConstruction(unit->build) : NULL;
+    return site && site->primary_builder == unit ? unit->build : NULL;
+}
+
+/* Entangling Roots leave no order; a Defend or Immolation of the unit issues its off order, as in a pause, and a Peasant
+ * at his building gets `stop` and a `repair` of it, which end with the rest (net-on-workers.j). */
 void S_RootsEndOrder(edict_t *unit) {
+    edict_t *const site = bind_site(unit);
     if (S_GoldMineWorkerIsInside(unit)) return;
     G_PublishLeaveOrders(unit);
+    if (site) {
+        G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+        G_PublishIssuedTargetOrder(unit, G_OrderId("repair"), site, unit->s.player, "repair");
+    }
     bind_ends_work(unit);
     order_stop(unit);
 }

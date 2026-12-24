@@ -906,7 +906,8 @@ struct client_s {
     edict_t *rally_indicator;
     playerMessage_t message;
     messageLog_t message_log;
-    struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
+    /* Enter's chatTo_t, a private line's player number, and what chat_squelch.c hides: signals, a bit per player. */
+    struct { uint8_t to, player, hides_signals; uint32_t squelched; } chat; /* saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
     wc3VolumeGroups_t volume_groups;
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
@@ -2594,7 +2595,7 @@ typedef struct {
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
-    uint32_t hero_order; /* a Hero's place among his owner's buttons, 0: his edict's serial (player/shortcuts.h) */
+    struct { uint32_t number, made, place; } hero_row; /* a Hero's button: his count at his first player, when he came, his place there (g_shortcuts.c) */
     heroability_t ranks[MAX_HERO_ABILITIES];
     heroabilitystatus_t statuses[MAX_UNIT_STATUSES];
     /* Derived index of occupied timed statuses; rebuilt after spawn/load. */
@@ -3224,6 +3225,7 @@ struct level_locals {
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     groupIds_t group_ids; /* saved */
     uint32_t edict_serial; /* last edict_t.serial given out; saved, so a reused slot never repeats a loaded handle's */
+    uint32_t heroes_made[MAX_PLAYERS]; /* the last hero_row.number each player's Heroes got; saved */
     uint32_t minimap_terrain_image; /* BlzChangeMinimapTerrainTex: image configstring index overriding war3mapMap */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;

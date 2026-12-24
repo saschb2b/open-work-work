@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "player/chat_squelch.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/player_colors.h"
@@ -269,6 +270,7 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_EXTRA_EFFECTS;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *recipient = game.clients + i;
+        if (G_SignalsHidden(recipient, client)) continue;
         if (recipient == client || G_GetPlayerAlliance(&client->ps, &recipient->ps, ALLIANCE_PASSIVE))
             G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, flags);
     }

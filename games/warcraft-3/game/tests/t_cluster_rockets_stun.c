@@ -61,6 +61,7 @@ TEST(wc3_cluster_rockets_stun, one_stun_from_the_first_rocket) {
         }
         life = foe->health.value;
         stunned = unit_hasstatusstate(foe, WC3_STATUS_STATE_STUNNED);
+        if (stunned) T_ASSERT(unit_findstatus(foe, MAKEFOURCC('B','N','c','s'))->source == caster); /* who closes it (#3368) */
         if (stunned && !stun_on) stun_on = level.time;
         if (!stunned && stun_on && !stun_off) stun_off = level.time;
     }

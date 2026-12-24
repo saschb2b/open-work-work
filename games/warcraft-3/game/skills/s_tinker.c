@@ -312,6 +312,19 @@ void tinker_rockets_think(edict_t *pulse) {
         { float const scale = max_damage > 0.0f && total > max_damage ? max_damage / total : 1.0f;
           float budget = max_damage > 0.0f ? max_damage : FLT_MAX;
           FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, level, &pulse->s.origin2, pulse->collision)) {
+              /* Fix (#1832): one stun a volley, Dur from the first rocket that hits the unit; 1.29.2 let the later
+               * rockets land on a stunned unit without renewing it. The engine restarted it with every rocket. It
+               * lies before that rocket's damage (stun-events.j, #3368); ours came after it. */
+              cstring_t buff = S_SpellBuffId(code, level);
+              if (!buff || strlen(buff) < 4) buff = "BNcs";
+              if (!G_UnitIsStructure(target) && !unit_findstatus(target, FS_SLKKey(buff))) {
+                  unit_applystatus(target, &(status_application_t){
+                      .buff = buff, .level = level,
+                      .duration = S_SpellResistantDuration(code, level, target),
+                      .source = caster, .source_ability = code, .state_mask = WC3_STATUS_STATE_STUNNED
+                  });
+                  G_StunBegins(target, caster);
+              }
               /* Fix (#1991): every wave deals DataA itself, fractions included: 1.29.2 logged 11.25 / 18.75 / 27.50
                * on each unit and wave. The engine rounded each wave to whole points so the cast still summed right
                * (11, 12, 11, 11). */
@@ -320,17 +333,6 @@ void tinker_rockets_think(edict_t *pulse) {
                   float const hit = MIN(budget, raw);
                   S_SpellDamage(target, caster, hit);
                   budget -= hit;
-              }
-              /* Fix (#1832): one stun a volley, Dur from the first rocket that hits the unit; 1.29.2 let the later
-               * rockets land on a stunned unit without renewing it. The engine restarted it with every rocket. */
-              cstring_t buff = S_SpellBuffId(code, level);
-              if (!buff || strlen(buff) < 4) buff = "BNcs";
-              if (!M_IsDead(target) && !G_UnitIsStructure(target) && !unit_findstatus(target, FS_SLKKey(buff))) {
-                  unit_applystatus(target, &(status_application_t){
-                      .buff = buff, .level = level,
-                      .duration = S_SpellResistantDuration(code, level, target),
-                      .source_ability = code, .state_mask = WC3_STATUS_STATE_STUNNED
-                  });
               }
           }
         }

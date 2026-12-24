@@ -124,7 +124,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Delay between Replenish casts,I2181,2181,2026-12-14,2026-12-15,2632,2026-12-15,2646
 2026-12-14,Map scripts,Instant spell effect relative to order event,I2184,2184,2026-12-14,2026-12-14,2327,2026-12-14,2327
 2026-12-14,Gameplay,Spiked Carapace after setting armor to zero,I2187,2187,2026-12-14,2026-12-14,2332,2026-12-14,2332
-2026-12-14,Gameplay,Footman hit count against idle unarmed units,I2188,2188,2026-12-14,,,,
+2026-12-14,Gameplay,Footman hit count against idle unarmed units,I2188,2188,2026-12-14,2026-12-15,2706,,
 2026-12-14,Gameplay,Camp exits near doodads,I2191,2191,2026-12-14,2026-12-15,2708,2026-12-15,2708
 2026-12-14,Gameplay,Chemical Rage hold length,I2193,2193,2026-12-14,2026-12-15,2646,2026-12-15,2646
 2026-12-14,Gameplay,Robo-Goblin reversion with trigger armor,I2194,2194,2026-12-14,2026-12-15,2531,2026-12-15,2531

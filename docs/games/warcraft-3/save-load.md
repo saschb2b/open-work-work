@@ -254,12 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 345 (browser 205) no longer has `bot_t.flee_policy_last_scan`. A computer's Heroes [run from a hit](ai-unit-flee.md)
+Version 347 (browser 207) no longer has `bot_t.flee_policy_last_scan`. A computer's Heroes [run from a hit](ai-unit-flee.md)
 and not on a look every quarter second (#3395). Regressions for the rest of that record:
 `wc3_bot_save.a_computers_next_mine_and_home_stand_after_a_load` and
 `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
 
-Version 344 (browser 204) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
+Version 346 (browser 206) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
 knows `BOT_HOMING_LED`, a walk that several were sent on together. `botCaptain_t` has whether its script has sent the captain
 to die (`suicide`), whether its town has called it and to which place (`called`, `call`), until when it waits for its units
 to set out before it (`late`), and of its enemy whether it fought him before he struck the town (`early`) and whether nobody
@@ -268,6 +268,17 @@ could hurt him then (`immune`). `edict_t.call_time` is when a unit last
 `defend_player_active` are gone. Regressions: `wc3_home_army.survives_a_save`,
 `wc3_captain_step.who_met_him_first_decides_where_they_go` and
 `wc3_captain_step.an_invulnerable_attacker_of_the_town_stays_the_enemy`.
+
+Version 345 (browser 205) has `gameClient_t.chat.squelched` and `.hides_signals`, whose chat and minimap signals a
+player [does not want to see](chat.md#squelch) (#2969). Regression: `wc3_save.a_squelch_round_trips`. It also has
+`unitState_t.hero_row` in place of `hero_order`, and `level.heroes_made`: the numbers that place
+[a Hero who changes hands](unit-shortcuts.md#a-hero-who-changes-hands) (#3147). Regression:
+`wc3_hero_button_roster.a_new_hero_stands_above_a_given_one_with_a_higher_number`.
+
+Version 344 (browser 204) has `heldOrder_t.own`, which tells the unit's own order that
+[a stun interrupts](held-orders.md#what-a-stun-leaves-of-an-order) from one that a script gave it meanwhile (#3368). The
+first has only its event raised again when the stun is over, the second is issued. Regression:
+`wc3_held_orders.the_interrupted_order_survives_a_save`.
 
 Version 343 (browser 203) has `edict_t.camp_spot`, the place where the creep that began a creep's camp was made, which is
 where [the camp's minimap disc](minimap-markers.md#strategic-markers-mines-neutral-buildings-and-creep-camps) stands, and

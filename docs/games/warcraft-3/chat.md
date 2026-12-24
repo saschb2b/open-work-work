@@ -74,6 +74,34 @@ The prompts and tags are GlobalStrings texts (`COLON_MESSAGE_ALL`, `_ALLIES`, `_
 `COLON_MESSAGE_SINGLEPLAYER`; `CHAT_RECIPIENT_*`). `COLON_MESSAGE_PLAYER` is spliced at its `%s`, never used as a
 format string.
 
+## Squelch
+
+`/squelch NAME` hides a player for the rest of the game (#2969, `player/chat_squelch.c`). It went out as a chat line
+here. Measured on 2026-12-24 in a LAN game of two 1.29.2 machines (`tools/oww.py retail --lan`, players "Anna" and
+"Ben Two" on a map that logs its chat events) and read from the program: the table of commands at `0xe92640`, its
+handler at `0x5f1900`, the test before a line is shown at `0x5ee27f` and the one before a signal at `0x4d60f8`.
+
+| What | 1.29.2 |
+|---|---|
+| Commands | `/squelch` and `/ignore`, `/unsquelch` and `/unignore`, `/hideminimapsignals`, `/showminimapsignals`, small letters only: `/SQUELCH anna` went out as a line |
+| When they are read | as the line is entered, so nobody gets it and no chat event fires |
+| The name | the first word after the command, compared whole and without case: `/squelch anna and more` took Anna, `/squelch ann` nobody |
+| An unknown name, or one squelched already | swallowed without a word |
+| The notice | `SQUELCH_PLAYER_NOTIFY`, "Ignoring chat from Anna.", and `UNSQUELCH_PLAYER_NOTIFY`, in white among the chat lines for as long as one, on this screen alone and not in the Chat History |
+| The other player | is told nothing |
+| Its lines | of every kind stay off the screen, and stand in the Chat History all the same |
+| A map's chat triggers | run as before |
+| Its minimap signals | are hidden too. `/hideminimapsignals` hides everybody's but one's own |
+| How long | a flag of the running game |
+
+Ours does the same, with two additions. The whole rest of the line counts as the name before its first word does,
+because "Ben Two" could not be squelched in 1.29.2. The squelch is saved with the player (save version 345).
+
+The same table holds `/mapname`, `/fps`, `/apm` and `/ping`, which go out as chat lines here.
+
+Whether a replay of 1.29.2 shows the hidden lines was not tried. A replay of ours holds what its player was sent, so
+they are missing from it.
+
 ## In-game chat lines
 
 In `input-hud.j` stage 11 at 1024×768, 1.29.2 shows the game text at x 67 and four chat lines starting at x 8.
@@ -152,6 +180,8 @@ Root causes fixed in #2760:
 - `wc3_chat_cheats.other_lines_stay_chat`: a single-player chat line is tagged `[All]`.
 - `wc3_chat_message_stack.*`: separate authored frames, chat after a script clear, placement, pause and fade,
   transmission, readback after a save/load, and viewer/HUD reset.
+- `wc3_chat_squelch.*` in `game/tests/t_chat_squelch.c`: each kind of line, the name, the words that are no command, a
+  map's trigger, signals and the way back. `wc3_save.a_squelch_round_trips`: it survives a save.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.
@@ -172,4 +202,5 @@ Root causes fixed in #2760:
   an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
 - The name's colour is the default palette's RGB, so a player on `r_player_colors` Classic sees Reforged's shade of
   it (1.29.2 has one palette). The pause lines keep player colours in every mode (not measured).
-- Squelch.
+- 1.29.2 colours the colon behind the name along with it, and writes every name in the Chat History in gold
+  (`fed312`), not in its player's colour (LAN game of 2026-12-24).

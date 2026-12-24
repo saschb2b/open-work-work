@@ -101,7 +101,7 @@ static void starfall_strike(edict_t *area, edict_t *caster, edict_t *target) {
     S_SpellDamageUltimate(target, caster, damage, false);
     if (S_AreaChannelContinues(area, serial) && target->inuse && target->serial == victim &&
         !G_IsDeferredFree(target) && art && strlen(art) >= 4)
-        G_SpawnAbilityEffectTarget(FS_SLKKey(art), WC3_EFFECT_TARGET, 0, target, "origin", true);
+        G_SpawnAbilityEffectTarget(FS_SLKKey(art), WC3_EFFECT_TARGET, 0, target, NULL, true);
 }
 
 /* Whether the unit is another cast's: 1.29.2 lets only the first Death and Decay, and only the first Starfall, hurt a unit

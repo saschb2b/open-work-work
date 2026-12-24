@@ -93,6 +93,7 @@ static icFix_t ic_install(void) {
     info = (mapInfo_t *)level.mapinfo; /* players in the game, so that they are each other's enemies */
     info->players[IC_HUMAN].playerType = info->players[IC_ENEMY].playerType = kPlayerTypeHuman;
     info->players[IC_BOT].playerType = kPlayerTypeComputer;
+    game.clients[IC_BOT].jass.controller = 1; /* MAP_CONTROL_COMPUTER, which a map's load makes of the type */
     memset(level.alliances, 0, sizeof(level.alliances));
     f.old_abil = G_SetSLKRows("AbilityData", f.abil);
     f.old_units = G_SetSLKRows("UnitData", f.units);
@@ -102,6 +103,7 @@ static icFix_t ic_install(void) {
 
 static void ic_restore(icFix_t f) {
     G_BotStop(IC_BOT);
+    game.clients[IC_BOT].jass.controller = 0;
     reset_entities();
     G_SetSLKRows("UnitData", f.old_units);
     G_SetSLKRows("AbilityData", f.old_abil);

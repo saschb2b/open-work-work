@@ -1,1 +1,0 @@
-- **The Blademaster stays selected through Mirror Image.** Every cast dropped him from your selection, so the next order went nowhere. While he is hidden he now also takes no damage and no orders, as in Warcraft III.

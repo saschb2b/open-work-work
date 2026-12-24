@@ -73,6 +73,8 @@ StringList {
     COLON_MESSAGE_OBSERVERS "Fixture To Observers:",
     COLON_MESSAGE_PLAYER "Fixture To %s:",
     COLON_MESSAGE_SINGLEPLAYER "Message:",
+    SQUELCH_PLAYER_NOTIFY "Fixture Ignoring %s.",
+    UNSQUELCH_PLAYER_NOTIFY "Fixture Resuming %s.",
     CHEATENABLED "Fixture Cheat enabled!",
     CHEATDISABLED "Fixture Cheat disabled!",
     REQUIRESTOOLTIP "|Cffffff00Requires:",

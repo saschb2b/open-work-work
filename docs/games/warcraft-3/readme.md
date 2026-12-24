@@ -125,7 +125,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
 - [Co-op campaign](coop-campaign.md): two machines share the one campaign player on LAN (owner decision), the Share Units row, what is left
-- [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each
+- [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each, `/squelch`
 - [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
 - [Arrow key events](arrow-key-events.md): `EVENT_PLAYER_ARROW_*` for each press and release, measured in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
@@ -202,6 +202,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
+- [Stock Items With A Spell Of Their Own](stock-item-spells.md): Wand of Mana Stealing, Amulet of Recall, Ancestral Staff and Wand of Neutralization, measured in 1.29.2, and uses it refuses.
 - [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [Orders Without A Target, And Orders Without A Name](bare-orders.md): who takes `move`, `attack`, `harvest` or `repair` without a target and stops, and the ids `OrderId2String` does not know.
 - [Orders To A Stunned Or Paused Unit](held-orders.md): a stunned unit's order waits for the stun's end, a paused unit refuses all but `stop`, and both read 851973.

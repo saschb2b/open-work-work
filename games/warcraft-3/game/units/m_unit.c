@@ -2528,7 +2528,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             if (status_replaced) S_HumanStatusApplied(ent, status);
             if (G_BuffHasLastingEffect(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-                G_SpawnStatusEffectTarget(status->code, ent, "origin");
+                G_SpawnStatusEffectTarget(status->code, ent, NULL);
             unit_refreshstatusflags(ent);
             unit_timed_status_log("refresh", ent, status);
             G_InvalidateUnitInfoPanel(ent);
@@ -2564,7 +2564,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
      * buff with only a loop sound carries an effect for it too (issue #756). */
     if (G_BuffHasLastingEffect(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-        G_SpawnStatusEffectTarget(slot->code, ent, "origin");
+        G_SpawnStatusEffectTarget(slot->code, ent, NULL);
     unit_refreshstatusflags(ent);
     unit_timed_status_log("add", ent, slot);
     G_InvalidateUnitInfoPanel(ent);

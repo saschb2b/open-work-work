@@ -40,11 +40,10 @@ ItemData and AbilityData rows.
   `G_AbilityCode(AIad)==AHad`, because the extracted alias reports
   `code=aura`. Owned-item discovery invalidates aura caches on inventory
   mutation and reads the concrete item alias's rank-one values.
-- `AIdc` and `Ache` are unit-target chain spells; `DataC` limits the number
-  of recipients, `Area` controls hop radius, and `DataA`/`DataB` govern
-  optional mana loss/summon damage. The implementation chooses nearest
-  eligible unvisited units deterministically. Exact retail chain selection
-  and whether the maximum counts the initial target need runtime comparison.
+- `AIdc` is a unit-target chain spell; `DataC` limits the number of recipients
+  with the first one, `Area` controls hop radius, and `DataA`/`DataB` govern
+  optional mana loss/summon damage. What it takes and where it goes next is
+  [measured in 1.29.2](stock-item-spells.md#wand-of-neutralization).
 - Spirit Link damage redistribution can exceed the original 64-recipient
   intermediate buffer when independent groups coexist. The patch scans up to
   `MAX_ENTITIES` while preserving original share and rounding logic.

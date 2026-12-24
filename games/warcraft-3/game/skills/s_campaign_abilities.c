@@ -80,7 +80,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellHurtsSide(spell->code, caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
         S_SpellDamage(target, caster, damage);
         if (!M_IsDead(target))
-            S_DisableSource(S_SpellApplyStun(target, S_SpellResistantDuration(spell->code, level, target)), caster, spell->code);
+            S_SpellApplyStun(target, caster, spell->code, S_SpellResistantDuration(spell->code, level, target));
     }
 }
 BZ_SIMPLE_SPELL_PROC(AbilityFeralSpiritCampaign) { S_SummonAbilityUnits(caster, spell->code, &st); }
@@ -483,15 +483,15 @@ static void ensnare_refresh(edict_t *unit) {
 
 /* A_STATUS_REMOVE: inverse while the expiring slot is still valid. Buff
  * expiry starts a gradual rise when DataA was non-zero; flight restores only
- * when no other Ensnare bind remains on the victim. */
-static void ensnare_remove(edict_t *unit, heroabilitystatus_t const *expiring) {
+ * when no other Ensnare bind remains on the victim. Returns whether none does. */
+static bool ensnare_remove(edict_t *unit, heroabilitystatus_t const *expiring) {
     float adjust, target;
-    if (!unit || !expiring) return;
-    if (M_IsDead(unit)) { G_FreeEnsnare(unit); return; }
+    if (!unit || !expiring) return false;
+    if (M_IsDead(unit)) { G_FreeEnsnare(unit); return false; }
     /* Web and Ensnare share one height transition: removing either cannot release the other. */
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *slot = unit->unit_state->statuses + i;
-        if (slot->level && slot != expiring && S_StatusIsEnsnare(slot->code)) return;
+        if (slot->level && slot != expiring && S_StatusIsEnsnare(slot->code)) return false;
     }
     if (ensnare_is_flyer(unit)) {
         ensnare_t *snare = G_GetEnsnare(unit);
@@ -507,6 +507,7 @@ static void ensnare_remove(edict_t *unit, heroabilitystatus_t const *expiring) {
         } else G_FreeEnsnare(unit);
     }
     ensnare_restore_flight(unit);
+    return true;
 }
 
 static void ensnare_bind(edict_t *target, abilityitem_t const *spell, uint32_t level) {
@@ -574,7 +575,7 @@ BZ_ABILITY_PROC(CAbilityEnsnare) {
     if (msg == A_UPDATE) { ensnare_update(ent); return true; }
     if (msg == A_STATUS_REFRESH) { ensnare_refresh(ent); return true; }
     if (msg == A_STATUS_REMOVE) {
-        if (call) ensnare_remove(ent, call->status.slot);
+        if (call && ensnare_remove(ent, call->status.slot) && call->status.reason != STATUS_REMOVE_REPLACED) S_NetGone(ent);
         return true;
     }
     if (msg == A_EXECUTE) {
