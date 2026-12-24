@@ -44,13 +44,15 @@ is separate from this shortcut subsystem.
   in the fourth place and the third stayed empty. Without own ones the first three were empty. The Heroes of several allies were sorted together by creation.
   A fourth own Hero pushed them down, and whoever fell off the seventh place had no button. Basic shared control gave
   none. Advanced control granted on top of basic showed them only at the next change of the row in 1.29.2, at once
-  here ([#3149](https://github.com/saschb2b/open-work-work/issues/3149)).
+  here. That stays so on purpose: the delay looks like a missing refresh and helps nobody (owner's decision of
+  2026-12-24, [#3149](https://github.com/saschb2b/open-work-work/issues/3149)).
 - **`SetReservedLocalHeroButtons(n)` sets how many places are reserved.** With 0 or 1 the allied Heroes followed the two
   own ones directly, with 5 they began in the sixth place. It was a stub here. A `GetLocalPlayer()` block sets it for
   one player, as any local native. The count is saved with the player (save version 300).
 - **F1-F5 select the Hero in that place**, and the key of an empty place does nothing. F6 is the quick save and F7
   selects nobody, here too. F5 of a player without a fifth Hero still [resets the zoom](camera-zoom.md#player-controls)
-  here, which was all it did ([#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
+  here, which was all it did (owner's decision of 2026-12-24,
+  [#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
 
 Hero slots follow the order the Heroes came into play, top first. Measured 2026-12-13 in 1.29.2
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
