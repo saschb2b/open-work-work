@@ -1,20 +1,21 @@
 # Attack reaction delay
 
-An Attack order on a unit does nothing for a random moment before it walks, turns or swings (#1511).
+An Attack order on a unit does nothing for a random moment before it walks, turns or swings (#1511), and so does a unit
+that takes an enemy on by itself ([below](#taking-an-enemy-on)).
 `Units\MiscData.txt` sets `ReactionDelay=0.25`, commented "max random reaction delay (seconds)"; the game reads it
 into `game.constants.reactionDelay` (`g_main.c`).
 
 ## In the engine
 
-- `S_OrderAttack` and `S_AttackIdle` share `attack_react` in `skills/s_attack.c`. It draws
-  `G_Rand() % (ReactionDelay ms + 1)` and stores
+- `S_OrderAttack` and `attack_take_up` (`S_AttackTakeUp`, `S_AttackCalled`, `attack_answer_hit`) share `attack_react` in
+  `skills/s_attack.c`. It draws `G_Rand() % (ReactionDelay ms + 1)` and stores
   `unitOrders_t.react_end` = the order's moment + the draw. The moment is `level.timer_at` when a script timer's
-  callback gave the explicit order (`g_timer.c` sets it around each expiry), else `level.time`. An idle
+  callback gave the order or dealt the hit (`g_timer.c` sets it around each expiry), else `level.time`. An idle
   scan always uses `level.time`, including a new scan at the end of a spell.
 - While `react_end` is ahead, the unit stands in `attack_move_react` (the stand pose, the Attack ability's proc).
-  An idle scan can also use this move for a zero draw until the first movement update below.
-- `ai_attack_walk` keeps a swing from being backdated before `react_end`, and the turn of the hand-over tick counts
-  only the movement updates after it (`unit_facefrom`, #1560).
+  A chase, and an idle shooter's shot, also use this move for a zero draw until the first movement update.
+- The tick in which the wait ends counts from the first movement update after it: the swing (`attack_walk_tick`), the
+  turn (`unit_facefrom`, #1560) and the walk (`move_chase_start`). An ordered chase used to begin with a whole step.
 - For explicit orders a zero draw, or one that ends within the order's tick, leaves the unit in `attack_move_walk`, and
   `S_AttackSwingNow` swings in the order call as before.
 - No draw when `ReactionDelay` is 0 (the test fixture has no MiscData), so seeded tests keep their random stream.
@@ -26,8 +27,40 @@ into `game.constants.reactionDelay` (`g_main.c`).
 | `smart` (right-click) on an enemy unit | yes | `attack-reaction-repeat.j` with `smart` |
 | An arrow's one-shot order (`flamingarrowstarg`, `blackarrow`, ...) | no | `arrow-spell-events.j`: CHANNEL at 0.00 s |
 | `attack` or `smart` on a destructable | no | not measured |
-| Standing acquisition | yes | `idle-clock.j` |
-| Retaliation, call for help, attack-move children | no | not measured |
+| An enemy a unit without a fight takes on: its own look, on Hold Position, patrol, follow and a player's attack-move too, a hit or a friend's call | yes | `idle-clock.j`, `chase-start.j` |
+| The same on the attack-move of a computer's or a Neutral Hostile unit | no | `chase-start.j` (walk) |
+| A unit in a fight that turns to another enemy | no | the program (`0xb1c9b0`) |
+
+### Taking an enemy on
+
+Every enemy a unit takes on by itself goes through `0xb1c9b0` in 1.29.2. Unless the unit's state (`+0x3a0`) is 1, it stands
+first for a random part of `ReactionDelay` (sub-order `d0163`), then walks, turns or swings. State 1 is a fight it has
+already taken up, and an attack-move of a unit with a computer's mind (`0xb222a7`; Neutral Hostile has one, `0x47e510`). A
+player's attack-move, a patrol and a follow are state 7, a standing unit is 0, so these wait.
+
+`chase-start.j` has an enemy out of reach in five ways and polls every 0.01 s. Times are seconds from the acquired event, or
+the order, to the first step, seven units each:
+
+| Taken on by | 1.29.2, player | 1.29.2, computer | Before | Now |
+|---|---|---|---|---|
+| its own look | 0.04 to 0.29, mean 0.17 | 0.04 to 0.28, mean 0.17 | the same wait | |
+| its look on an attack-move | 0.09 to 0.26, mean 0.16 | 0.02 to 0.04 | the tick lost, then a walk | the wait; a computer's goes on in the same tick |
+| an `Attack` order | 0.04 to 0.28, mean 0.12 | 0.01 to 0.16, mean 0.07 | the wait, then a whole step | the wait, then what the tick has left |
+| a hit | 0.05 to 0.23, mean 0.16 | 0.05 to 0.23, mean 0.15 | none | the wait |
+
+A script's timer runs before the units of its tick, so it reads our positions as of the tick before, up to 0.1 s (27 units
+of a Footman) old. 0.5 s after they were hit 1.29.2's Footmen had walked 96 on average and ours read 84, which is 111 by
+then. The same reading makes `taunt-reach-2.j` show a taunted Footman at 480 where 1.29.2 shows 461 after 0.1 s (#2319): no
+order can have moved it by the tick the script reads.
+
+```sh
+python3 tools/oww.py parity chase-start --ensure --timeout 300 --stock "$PWD/build/duel.w3x" \
+  --import Scripts/target-choice-computer.ai=tools/parity/probes/target-choice-computer.ai
+```
+
+The map is the one of [target choice](target-choice.md). Test: `t_attack_take_up.c`. A unit whose better target is
+nearer (`G_LookForBetter`) still loses the tick in which it turns: going on at once made the two whole blocks of
+`t_crowd_melee.c` step back and forth 99 times instead of 26 (1.29.2: 35).
 
 ### Standing acquisition
 
@@ -51,7 +84,7 @@ Keep the raw draw in `react_end`. Rounding it there also delayed a replacement a
 The scan phase and missile flight still affect first damage. In `unit-idle-acquire.j`, Slow's 1.4 s
 notification deals zero in both games. Positive damage follows at 3.6 s here and 3.7 s in retail.
 In `t_idle_reaction.c` a spell replaces a pending attack and its completion gets a fresh reaction.
-Stop cancels the pending shot. An ordinary melee approach starts on the first eligible tick.
+Stop cancels the pending shot. A melee swing counts from the first movement update after the wait as well.
 
 Pairs 0 and 1 request acquisition zero. Pairs 2 and 3 keep the default. Each position row gives
 x, y, facing and current order every 20 ms (#2336). Both engines already place pair 1's Footman
@@ -61,7 +94,8 @@ after the first update inside PropWindow. At 1.247 s a unit facing east at speed
 10.8 units by 1.300 s. Two turns into the window leave no walk update (`t_idle_chase_start.c`).
 With stock settings the first Mountain King travels 29 units by 0.5 s, down from 58. He still
 turns 52 degrees here versus zero in retail, where he acquired at 0.450 s. The second moves
-about 3 units here and stands still in retail. Explicit orders including Taunt keep their own start.
+about 3 units here and stands still in retail. Both games look first within 0.5 s of a unit's creation and then
+wait for the draw, so how far such a pair has come by a fixed moment is chance in either.
 An order of zero throughout does not rule out an automatic chase.
 
 ## Measured
@@ -147,4 +181,5 @@ read 0.1 s later.
 
 `games/warcraft-3/game/tests/t_attack_reaction_delay.c`: the draw spans the stock 0.25 s and a non-stock 0.5 s; the
 swing and the chase wait for `react_end` and come on its first tick; `smart` waits; an arrow does not; a save keeps
-the wait (save 230). `t_attack_order_swing.c` covers the in-call swing with `ReactionDelay` 0.
+the wait (save 230). `t_attack_order_swing.c` covers the in-call swing with `ReactionDelay` 0, `t_attack_take_up.c`
+who waits when a unit takes an enemy on by itself and from where the first tick counts.
