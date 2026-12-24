@@ -1,0 +1,1 @@
+- **F5 selects your fifth Hero.** With fewer than five Heroes it still puts the camera back to its usual distance.
