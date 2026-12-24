@@ -9,8 +9,10 @@
 //   - ow_step compares the armies. An even one it leaves alone in the open (ow_shuns) and fights at its own town. It
 //     attacks an enemy who is far weaker (ow_dares), which one often is after such a visit.
 //   - It leaves a fight that it would lose, by a Scroll of Town Portal if a Hero has one (ow_yields).
+//   - A Master's losses are replaced twice as fast. It spares no upkeep and fights and attacks sooner (ow_rich).
 globals
     player ow_me            = null
+    boolean ow_rich         = false     // a Master, whose workers bring in twice as much
 
     // The race, set once by ow_kit.
     integer ow_worker       = 0         // gathers gold
@@ -388,6 +390,7 @@ endfunction
 
 function ow_kit takes nothing returns nothing
     local race r = GetPlayerRace(ow_me)
+    set ow_rich = GetAIDifficulty(ow_me) == AI_DIFFICULTY_INSANE        // which a Hard one is not: it reads as Normal
     if r == RACE_HUMAN then
         call ow_kit_human()
     elseif r == RACE_ORC then
@@ -703,10 +706,10 @@ function ow_observe takes nothing returns nothing
         set i = i + 1
     endloop
 
-    // More than 50 food costs upkeep, so it has to be worth it.
+    // More than 50 food costs upkeep, so it has to be worth it. To a Master it always is.
     if ow_gold > 1800 then
         set ow_limit = 100
-    elseif ow_gold > 650 or ow_open > 1 then
+    elseif ow_rich or ow_gold > 650 or ow_open > 1 then
         set ow_limit = ow_max(ow_limit, 80)
     elseif ow_army_food < 25 then
         set ow_limit = 50
@@ -1387,7 +1390,8 @@ function ow_cover takes real x, real y returns real
 endfunction
 
 // Whether enemies about that place are too strong for a fight in the open. There both lose the same at even strength, and
-// even when ours is a third stronger, while an enemy who comes to our town leaves most of his army there.
+// even when ours is a third stronger, while an enemy who comes to our town leaves most of his army there. A Master's
+// losses are soon replaced, so it avoids only an army stronger than its own.
 function ow_shuns takes real x, real y returns boolean
     local integer i = 0
     local real sum = 0.0
@@ -1398,6 +1402,9 @@ function ow_shuns takes real x, real y returns boolean
         endif
         set i = i + 1
     endloop
+    if ow_rich then
+        return sum > 8.0 and sum > 1.1 * (ow_here + ow_side)
+    endif
     return sum > 8.0 and sum > 0.75 * (ow_here + ow_side)
 endfunction
 
@@ -1556,10 +1563,12 @@ endfunction
 
 // Whether the army is strong enough for an attack: far stronger, or as large as it gets and still stronger. An enemy at
 // home trains new soldiers all the while, and what he has there helps him. With thousands of gold in the bank it can
-// afford to lose.
+// afford to lose. A Master can from the start, and while it waits an Insane enemy, who earns as much, catches up.
 function ow_dares takes nothing returns boolean
     local real force = ow_able() + 0.8 * ow_band
-    if ow_level > 1 and ow_scrolls == 0 and ow_shopper != null and force < 2.0 * ow_foe then
+    if ow_rich and force >= 1.25 * ow_foe + 6.0 then
+        return true
+    elseif ow_level > 1 and ow_scrolls == 0 and ow_shopper != null and force < 2.0 * ow_foe then
         return false                                                    // a scroll saves half of an army that has met a stronger one
     endif
     if force >= ow_foe + 0.8 * ow_threat + 8.0 then

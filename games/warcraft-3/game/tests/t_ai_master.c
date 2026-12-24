@@ -159,8 +159,9 @@ static edict_t *omc_hall(uint32_t id, uint32_t player, float x) {
 /* This test's rows of UnitBalance and those they stand in for, from omc_begin to omc_end. */
 static slkTestData_t *omc_units, *omc_stock;
 
-/* A town of the race with a Hero and four soldiers, and an enemy who has a hall and two Footmen. */
-static bot_t *omc_begin(omcRace_t const *it) {
+/* A town of the race with a Hero and four soldiers for a Hard or a Master computer, and an enemy who has a hall and two
+ * Footmen. */
+static bot_t *omc_begin(omcRace_t const *it, uint32_t rank) {
     player_t *player = &game.clients[CAPT_BOT].ps;
     mapInfo_t *info;
     reset_entities();
@@ -174,7 +175,7 @@ static bot_t *omc_begin(omcRace_t const *it) {
     info->players[CAPT_FOE].playerType = kPlayerTypeHuman;
     game.clients[CAPT_BOT].mapplayer = info->players + CAPT_BOT;
     game.clients[CAPT_FOE].mapplayer = info->players + CAPT_FOE;
-    game.clients[CAPT_BOT].jass.ai_difficulty = WC3_AI_DIFFICULTY_MASTER;
+    game.clients[CAPT_BOT].jass.ai_difficulty = rank;
     player->race = it->race;
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = player->stats[PLAYERSTATE_RESOURCE_LUMBER] = 5000;
     player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
@@ -208,7 +209,7 @@ static omcRace_t const omc_races[] = {
 /* An error stops a computer's script and closes it, so one that is there after minutes has played without any. */
 TEST(wc3_ai_master, the_script_plays_every_race) {
     FOR_LOOP(i, sizeof(omc_races) / sizeof(*omc_races)) {
-        bot_t *bot = omc_begin(omc_races + i);
+        bot_t *bot = omc_begin(omc_races + i, WC3_AI_DIFFICULTY_MASTER);
         capt_run(10000);
         T_NOT_NULL(bot->vm);
         T_NOT_NULL(bot->hero_levels);
@@ -219,11 +220,25 @@ TEST(wc3_ai_master, the_script_plays_every_race) {
     }
 }
 
+/* A Master's losses are soon replaced. With one rule for both levels it set out minutes later, and an Insane one, which earns as much,
+ * caught up. All ten units of this town weigh 2, together 20, and four Footmen 8: enough for a Master, which needs 1.25 * 8 + 6, and
+ * too little for a Hard one, which needs 8 + 0.8 * 8 + 8. The script tells its allies what it sets out for. */
+TEST(wc3_ai_master, a_master_attacks_sooner_than_a_hard_one) {
+    for (uint32_t rank = WC3_AI_DIFFICULTY_HARD; rank <= WC3_AI_DIFFICULTY_MASTER; rank++) {
+        bot_t *bot = omc_begin(omc_races, rank);
+        FOR_LOOP(i, 2) omc_unit(CAPT_FOOT, CAPT_FOE, MAKE(vec2_t, OMC_TOWN, 200.0f + 64.0f * i));
+        capt_run(20000);
+        T_NOT_NULL(bot->vm);
+        T_EQ(G_BotGetAllianceTarget(&game.clients[CAPT_BOT].ps) != NULL, rank == WC3_AI_DIFFICULTY_MASTER);
+        omc_end();
+    }
+}
+
 /* GetUnitGoldCost and GetUnitWoodCost name a dead Hero's whole price, 425 and 100, but his revival costs a part of the gold and no
  * lumber. The script waited for that lumber: a Night Elf's army was gone from minute 14 to 19 of a game with 4156 gold. */
 TEST(wc3_ai_master, a_dead_hero_comes_back_without_lumber) {
     stbIniCache_t const misc = game.config.misc;
-    bot_t *bot = omc_begin(omc_races);
+    bot_t *bot = omc_begin(omc_races, WC3_AI_DIFFICULTY_MASTER);
     player_t *player = &game.clients[CAPT_BOT].ps;
     edict_t *altar = omc_hall(MAKEFOURCC('h','a','l','t'), CAPT_BOT, -OMC_TOWN - 400), *hero = NULL;
     game.config.misc = (stbIniCache_t){ 0 };
@@ -252,7 +267,7 @@ TEST(wc3_ai_master, a_dead_hero_comes_back_without_lumber) {
 /* Its clock, its groups and what it remembers of each unit travel with a saved game. */
 TEST(wc3_ai_master, the_script_goes_on_after_a_load) {
     cstring_t const file = Test_TempPath("ai-master.bin");
-    bot_t *bot = omc_begin(omc_races);
+    bot_t *bot = omc_begin(omc_races, WC3_AI_DIFFICULTY_MASTER);
     capt_run(30000);
     T_ASSERT(WriteGame(file));
     G_BotShutdown();
