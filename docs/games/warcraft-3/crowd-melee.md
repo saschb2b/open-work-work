@@ -6,67 +6,10 @@ units at the back wait, go round the line, or turn to an enemy they can reach, a
 forth. The code:
 
 - `games/warcraft-3/game/skills/s_move.c`: `move_leg_queue`, `move_chase_blocked`, `move_chase_hold`, `M_ChaseCrowded`.
-- `games/warcraft-3/game/skills/s_attack.c`: `attack_retarget_nearer`, `attack_retarget_in_crowd`.
-- `games/warcraft-3/game/units/g_ai.c`: `G_FindNearerEnemy`, `G_FindOpenEnemy`.
+- `games/warcraft-3/game/skills/s_attack.c`: `attack_retarget_in_crowd`.
+- `games/warcraft-3/game/units/target_choice.c`: `G_FindOpenEnemy`, `G_LookForBetter` ([target choice](target-choice.md)).
 
 The tests are in `games/warcraft-3/game/tests/t_crowd_melee.c`.
-
-## Choosing the first target
-
-Run `python3 tools/oww.py parity tools/parity/probes/acquire-fortified.j --record` on Lost Temple.
-Each Water Elemental reports its first `EVENT_UNIT_ACQUIRED_TARGET` before movement and damage can obscure
-the choice. A Footman at (350, 70) competes with one nearer unit at (200, -70). These are the winners in 1.29.2.
-
-| Attack removed from | Siege Engine | Farm | Guard Tower | Demolisher | Footman |
-|---|---|---|---|---|---|
-| Both | Far | Far | Far | Near | Near |
-| Near only | Far | Far | Far | Far | Far |
-| Far only | Near | Far | Near | Near | Near |
-| Neither | Far | Far | Far | Near | Near |
-| Neither, far paused | Near | Far | Near | Near | Near |
-
-To isolate armor, repeat with `--import war3map.w3u=FILE`. Use version 2 original-unit string modifications
-of `udty` to `large` for hmtt, hhou and hgtw and `fort` for ocat, hpea and hrif. The disarmed Siege Engine
-and Demolisher swap outcomes. Both buildings keep theirs. The armed Demolisher now loses to the active
-Footman too. This rules out a fixed preference against mechanical units or a sort on UnitData.prio.
-
-For attack-move, add `call IssuePointOrder(u,"attack",x+600,y)` immediately after registering the acquisition
-event in `PK_Test`. In 1.29.2 all 25 first choices stay the same. The old attack-move scan always chose the
-near unit, missing 13 pairs including the Farm beside a paused Footman (pair 21, zero-based).
-
-`ai_acquire_priority` models these choices within each existing bot or creep priority. Active ordinary units
-that can hit back come first. Unarmed or paused structures and Fortified targets come last. Distance decides
-within a group. Standing and attack-move scans share the ranking. Only standing scans add collision reach.
-Explicit target orders, chase retargeting and the choice of a distant structure to walk toward keep their own rules.
-
-In `ally-defend.j` (#2313), register `EVENT_UNIT_ACQUIRED_TARGET` on each N unit in `Ad_Scene` before
-comparing damage. With `ad_pick` 4 all three take the paused Footman first in both engines. With 7 all three
-take the Farm first. Retail N0 then takes the Footman at 4.304 s and hits it at 5.554 s. That second choice
-is missing here. The first Farm hit alone cannot diagnose the switch. With 5 retail logs no automatic pick
-before the scripted order at 10 s. Here N0 takes the Footman at 5 s.
-
-Logging positions every half second in scene 7 puts N0 at (−3918, −1287) at the retail switch,
-187 from the Farm and 305 from the Footman. Here N0 stays at (−3925, −1303) and swings at the
-Farm. The Footman is farther away in both games. A smaller distance margin cannot explain this switch.
-
-Check summon placement before changing priorities for #1834. In `hero-effects-human.j` round 4, register
-`EVENT_UNIT_ACQUIRED_TARGET` on the Water Elemental in `Sum`. In areas 0 and 1 it starts 272 ahead of the
-caster at Y −48 in retail and −16 here. Set `SetUnitY(u,-48)` in area 0 and `SetUnitY(u,-16)` in area 1
-in that callback. Both engines then take the Gryphon in area 0 and the Footman in area 1. In the unmodified
-`hero-effects-neutral2.j`, Bear and Quilbeast now each hit the ordinary Footman 41 times in area 0.
-
-For a switch after acquisition run `python3 tools/oww.py parity tools/parity/probes/acquire-swap.j --record`.
-The first target A moves from 200 to 450, 600, 750 or 900 at 1.5 s. B moves from 700 to 200.
-In both games the Witch Doctor and Berserker switch at 750 and 900, the Water Elemental switches
-at all four distances and an explicit Attack stays on A. The Water Elemental used to follow A at 450.
-The acquisition sequence matches on all 16 rows. Travel distances and some swing counts still differ.
-
-Set `sw_wind` to true to move A at the first attacked event and leave B alone. Read A's life at 2.3 s.
-The Witch Doctor hits through 750, the Water Elemental through 600 and the Berserker through 750.
-Both games miss at the next distance in each row. A mobile missile attack uses the weapon buffer
-while the shot is pending. Between shots it can reconsider an unreachable enemy at base range on its
-normal scan. Applying the windup change to stationary towers also cost two tower returns in
-`unit-detection.j`, so their existing range check stays separate.
 
 ## Approaching a stationary Hero
 
@@ -127,13 +70,13 @@ The fighters are the units that swung; deep and long are their spread across and
 
 | 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | after #1690 | now |
 |---|---|---|---|---|---|---|
-| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 | 7 |
+| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 | 4 |
 | Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 | 0 |
-| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 | 0, 2 |
-| Mean path walked | 670 | 1566 | 835 | 565 | 574 | 570 |
-| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 | 11 / 26 / 29 |
-| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 | 216, 889 |
-| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 | 95 |
+| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 | 0, 1 |
+| Mean path walked | 670 | 1566 | 835 | 565 | 574 | 645 |
+| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 | 11 / 27 / 32 |
+| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 | 350, 887 |
+| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 | 214 |
 
 How each engine plays it:
 
@@ -184,19 +127,14 @@ where 1.29.2 spreads the block over the move's grid on the way.
 
   The block widens to about 570 before it meets the enemy, so the front starts that wide instead of about 370.
 
-- **A chase the unit began itself takes an enemy clearly nearer** (`attack_retarget_nearer`). On its acquisition
-  interval (`G_ShouldAcquireThisFrame`, 500 ms), a chase whose target is out of reach takes the nearest enemy at least
-  `AI_RETARGET_MARGIN` (100) closer than the target (`G_FindNearerEnemy`), as a creep's chase does
-  ([neutral creep guard](neutral-creep-guard.md#when-the-target-runs-out-of-reach)), if that enemy stands within its
-  weapon's range and range buffer (340 for a Footman). That is the enemy it meets on the way. A unit whose target
-  fled does not drop it for another it would have to walk to: an Ogre whose Paladin was moved 1100 away kept chasing
-  it, though another Paladin stood 390 off (`wc3_bot_ward_timing`).
+- **A chase the unit began itself takes the better enemy** on the way: one second by one it
+  [looks round again](target-choice.md#when-a-unit-looks), and whom its weapon reaches weighs more than whom it walks
+  to, unless that one fights a friend or the unit itself and the near one does not. Before, ours took an enemy that
+  stood 100 nearer, a guess.
 - **Begun itself** means acquired while standing, on an attack-move, a patrol or a follow, or answering a hit:
-  `unitOrders_t.attack_ordered` is false (`attack_may_retarget`). An `Attack` order on a unit sets it
-  (`order_attack_internal`), and that chase keeps its target. The field is saved (version 244). A camp's creep keeps
-  its own rule, which takes its assailants first and never retargets a lured creep.
-
-- **A standing unit acquires to the enemy's edge**, a player's as a creep's (`ai_find_enemy` in `g_ai.c`): the
+  `unitOrders_t.attack_ordered` is false. An `Attack` order on a unit sets it (`order_attack_internal`), and that chase
+  keeps its target. The field is saved (version 244).
+- **A unit acquires to the enemy's edge** (`target_find` in `target_choice.c`): the
   acquisition range is measured between the two bodies' collision edges, not their centres
   ([neutral creep guard](neutral-creep-guard.md#walking-into-range)). `tools/parity/probes/acquire-walk-in-player.j`, a
   standing Footman of player 1 (acquisition 500, collision 31) and 30 Peasants (16) walking in from 700:
@@ -224,8 +162,15 @@ where 1.29.2 spreads the block over the move's grid on the way.
   stands until the next retry (`move_chase_hold`), facing as it was and keeping its order. That is retail's
   stop-start, not a pace.
 - **A chase the unit began itself turns to an enemy it can reach.** Every 0.8 s of a stall, the chase looks at its
-  target. If standing bodies shut the straight way to it, the chase takes the nearest enemy within acquisition range
+  target. If standing bodies shut the straight way to it, the chase takes the best enemy within acquisition range
   whose straight way is open (`G_FindOpenEnemy`, `M_ChaseCrowded`). An `Attack` order on a unit never switches.
+- **A new target's way round is looked for at once**, as a leg's is (`order_attack_internal` clears
+  `dynamic_retry_valid`), not after 0.8 s against the backs of the line.
+- **On its way round, a chaser leaves its target only for a heavier enemy** (`goes_round` in `target_choice.c`,
+  `BZ_COMPAT_GUESS`). 1.29.2 turns to one that is as good and nearer, wherever the chaser walks. Behind a line of its own
+  another enemy is the nearest every few steps: with the [look round](target-choice.md#when-a-unit-looks) alone, three
+  Footmen of the clash walked up and down behind it to the end (54 reversals, 44 of 48 swung), and one still did with
+  the way looked for at once (37, 46). With both nobody does (23, 48).
 - **What stays.** The turning, the speed-priority slide, standing aside ([move-yield.md](move-yield.md)), a group's
   regroup and a Move's arrival at a crowd are as they were. Only an Attack walking to a unit takes these rules.
 
@@ -241,8 +186,8 @@ Techniques from RTS and crowd-simulation work, and why they were taken or left:
 - **Stand when there is no way.** Taken. It is how Age of Empires' unit movement and 1.29.2 itself behave.
 - **Queue behind the unit ahead instead of overtaking it.** Taken for groupmates. It is what 1.29.2 does at the start
   of a group's walk, and a follow-the-leader rule cannot jitter: the follower either steps up or stands.
-- **Attack what you meet.** Taken for chases the unit began itself: a nearer enemy, by a clear margin, replaces a far
-  target. It keeps both fronts where they met, as in 1.29.2, and lets nobody walk past an enemy to reach another.
+- **Attack what you meet.** Taken for chases the unit began itself, by 1.29.2's own [weight](target-choice.md#the-weight).
+  It keeps both fronts where they met, as in 1.29.2, and lets nobody walk past an enemy to reach another.
 - **Committing to a side.** Already in `unit_desired_heading` (the held side, #686). It does not stop the pace,
   because each side really is blocked in turn; the stall rule does.
 - **Pushing idle allies, RVO/ORCA or boids separation.** Left out. They are the furthest from 1.29.2: retail units do
@@ -259,12 +204,12 @@ Sources: Dave Pottinger, "Coordinated Unit Movement" (Game Developer, 1999); the
 
 | 25 s of the probe | 1.29.2 | before | now |
 |---|---:|---:|---:|
-| Reversals, all 48 units | 35 | 75 | 29 |
-| Of those, 2.5 to 5 s, 5 to 7.5 s (the blocks meet) | 5, 17 | 53, 16 | 15, 10 |
-| Units with 5 or more, the worst unit | 2, 5 | 4, 7 | 1, 5 |
-| Units that swung by 5 / 10 / 15 / 20 s | 23 / 41 / 46 / 48 | 29 / 45 / 48 / 48 | 17 / 42 / 48 / 48 |
-| Front length, Player 0 and 1 | 1399, 1366 | 1136, 1176 | 1210, 1247 |
-| Fighters deep, Player 0 and 1 | 196, 331 | 311, 294 | 209, 211 |
+| Reversals, all 48 units | 35 | 75 | 23 |
+| Of those, 2.5 to 5 s, 5 to 7.5 s (the blocks meet) | 5, 17 | 53, 16 | 8, 10 |
+| Units with 5 or more, the worst unit | 2, 5 | 4, 7 | 0, 3 |
+| Units that swung by 5 / 10 / 15 / 20 s | 23 / 41 / 46 / 48 | 29 / 45 / 48 / 48 | 19 / 42 / 48 / 48 |
+| Front length, Player 0 and 1 | 1399, 1366 | 1136, 1176 | 1114, 1226 |
+| Fighters deep, Player 0 and 1 | 196, 331 | 311, 294 | 446, 463 |
 
 At the meeting 1.29.2's blocked Footman stands, 0.3 to 0.6 s, then walks one way round for several steps and turns
 in: the re-path that `path-requeue.j` measured for one walker
@@ -294,11 +239,8 @@ its detour as stalled left a chaser walled off by a ring walking round it for go
 ## Not matched yet
 
 - **The length of the front** in `crowd-melee.j`. 1.29.2's line reaches about 1100 across the lane, Open Work Work's
-  about 890, so 29 Footmen swing where 1.29.2's 33 do. In the clash it is 1210 against 1400, and the first contacts
-  come later (17 swung by 5 s against 23). Most of the gap is the standing halves of the blocks: 9 of
-  Player 0's 12 join 1.29.2's fight and 5 join Open Work Work's, whose fronts meet about 40 farther from them. Reaching
-  to the enemy's edge did not change that scene.
-- **The margin** `AI_RETARGET_MARGIN` is a guess shared with the creep's chase; no data file states it.
+  about 890, and it is less straight. In the clash it is 1110 and 1230 against 1400, and the first contacts come later
+  (19 swung by 5 s against 23).
 - **An `Attack` order on a walled-off unit** circles the wall, gaining a few units now and then, as before.
 
 ## Running it

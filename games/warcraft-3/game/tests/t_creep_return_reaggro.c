@@ -10,6 +10,7 @@
  * MaxGuardDistance hitting the creep as it comes inside does not make it stutter at the leash edge.
  */
 #include "test.h"
+#include "../skills/attack_lost.h"
 #include "../skills/s_skills.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -173,7 +174,7 @@ TEST(wc3_creep_return_reaggro, ranged_attacker_outside_the_leash_does_not_stutte
         crr_frame();
         turns += was && creep->orders->creep_guard_phase == CREEP_GUARD_COMBAT;
     }
-    reached = crr_attacks(creep, archer) && !S_AttackTargetOutOfRange(creep);
+    reached = crr_attacks(creep, archer) && S_AttackReaches(creep, archer);
     home = creep->orders->creep_guard_phase == CREEP_GUARD_IDLE && crr_home(creep) < 100.0f;
     T_ASSERT(turns <= 1);
     T_ASSERT(reached || home);

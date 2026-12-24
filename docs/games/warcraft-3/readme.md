@@ -167,6 +167,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Reinforcement streams](crowd-stream.md): units sent one after another to a point pack round it, not in a single file.
 - [Where a move ends](move-end-point.md): a Move and an Attack order to a point end on one spot, and where.
 - [Walkers standing aside](move-yield.md): a walker stands 0.6 s while a faster one of its owner steps round it.
+- [Target choice](target-choice.md): whom a unit attacks by itself, and when it turns to a better enemy.
 - [Crowd melee](crowd-melee.md): how a blob of melee units behind its own fighting front waits, goes round, or turns
   to an enemy it can reach, instead of pacing.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,

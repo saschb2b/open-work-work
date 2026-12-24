@@ -9,6 +9,8 @@
  * The engine compared each creep's home with the caller's, so half of a wide camp stayed behind.
  */
 #include "creep_camp.h"
+#include "units/target_choice.h"
+#include "skills/attack_lost.h"
 #include "skills/s_skills.h"
 #include "skills/s_ai_cast.h"
 #include "games/warcraft-3/common/w3_pathing.h"
@@ -80,9 +82,10 @@ static bool creep_can_answer(edict_t const *creep) {
         !G_UnitQueuedOrderCount(creep) && creep->currentmove && unit_has_attack(creep);
 }
 
-/* One creep hears of `enemy`. An idle or sleeping one goes for it, and one at war may throw its spell at it; a creep
- * under an order does neither. Nor does anyone for an invulnerable enemy (creep-flee.j, #2139): ours struck it for
- * nothing. True when it came. */
+/* One creep hears of `enemy`. An idle or sleeping one goes for it, and one at war may throw its spell at it and turns to
+ * it if it is the better target; a creep under an order does none of it. Nor does anyone for an invulnerable enemy
+ * (creep-flee.j, #2139): ours struck it for nothing. True when it came. Fix (#2979): one at war never turned; two of
+ * 1.29.2's four creeps on Lost Temple left the Barracks that a third had called them to within 0.1 s (camp-split.j). */
 static bool creep_answer(edict_t *creep, edict_t *enemy) {
     float const reach = CREEP_ANSWER_RANGE + MAX(0.0f, creep->collision) + MAX(0.0f, enemy->collision);
     bool const idle = creep->currentmove->think == ai_stand || G_UnitIsSleeping(creep);
@@ -90,6 +93,7 @@ static bool creep_answer(edict_t *creep, edict_t *enemy) {
     if (Vector2_distance(&creep->s.origin2, &enemy->s.origin2) > reach || S_UnitInvulnerable(enemy) ||
         !S_SpellIsEnemy(creep, enemy) || !S_AttackCanTarget(creep, enemy)) return false;
     if (idle) G_CreepGuardProvoke(creep, enemy);
+    else if (G_TurnsToHitter(creep, enemy)) S_AttackCalled(creep, enemy);
     bool const came = idle && S_UnitAttackTarget(creep) == enemy;
     if (came || !idle) S_TryCreepOpener(creep, enemy);
     return came;

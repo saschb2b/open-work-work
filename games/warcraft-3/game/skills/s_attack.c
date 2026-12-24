@@ -34,6 +34,7 @@
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
 #include "../units/script_order.h"
+#include "../units/target_choice.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -42,16 +43,16 @@ void attack_ranged(edict_t *ent);
 void attack_ranged_cooldown(edict_t *ent);
 void order_attack(edict_t *self, edict_t *target);
 /* Who chose an attack's target, for order_attack_internal: a player's or script's order, or the unit itself by
- * acquisition or by answering a hit. Only the unit's own choices fire EVENT_UNIT_ACQUIRED_TARGET (#1216). */
-typedef enum { ATTACK_ORDERED, ATTACK_ACQUIRED, ATTACK_RETALIATION } attackOrigin_t;
+ * acquisition, by answering a friend's call or a hit. Only the unit's own choices fire EVENT_UNIT_ACQUIRED_TARGET (#1216). */
+typedef enum { ATTACK_ORDERED, ATTACK_ACQUIRED, ATTACK_CALLED, ATTACK_RETALIATION } attackOrigin_t;
 static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t origin);
 
 static void ai_melee_cooldown(edict_t *ent);
 static void ai_ranged_cooldown(edict_t *ent);
-static bool attack_target_out_of_range(edict_t *ent);
 static bool attack_target_out_of_base_range(edict_t *ent);
 static bool attack_target_out_of_swing_range(edict_t *ent);
 static bool attack_target_too_close(edict_t *ent);
+static bool attack_answers_from(edict_t *ent, edict_t *hitter);
 static bool attack_is_cooling_down(edict_t const *ent);
 static bool attack_cooldown_elapsed(edict_t *ent);
 static bool attack_swing_again(edict_t *ent, void (*start)(edict_t *));
@@ -772,6 +773,9 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
     return true;
 }
 
+/* The attack does not go on this frame: its target is none any more, or the unit has just turned to a better one. */
+static bool attack_lets_go(edict_t *ent) { return attack_stop_if_target_invalid(ent) || G_LookForBetter(ent); }
+
 /* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
  * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
  * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
@@ -1294,7 +1298,9 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, u
      * (S_AttackFleeHit); it stood and took the hits. Not from a tick: 1.29.2's Footman stood under Envenomed Spears and
      * Phoenix Fire (tick-reaction.j). */
     if (idle && !(response & HIT_QUIET) && attack_flee_on_hit(target, attacker)) return;
-    if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker) && !S_WorkerYields(target, attacker)) {
+    /* Fix (#1834): a unit in a fight of its own changes for a better enemy that hits it; it stayed with its first. */
+    if ((can_attack(target) || G_TurnsToHitter(target, attacker)) && idle && S_SpellIsEnemy(target, attacker) &&
+        !S_WorkerYields(target, attacker) && attack_answers_from(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);
@@ -2146,10 +2152,7 @@ static void attack_run_windup(edict_t *ent, void (*hit)(edict_t *), void (*start
 
 static void ai_melee(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
-    if (attack_stop_if_target_invalid(ent)) {
-        return;
-    }
-    if (attack_once_done(ent)) return;
+    if (attack_lets_go(ent) || attack_once_done(ent)) return;
     /* Fix (#1149): a pending melee hit (wait > 0) lands while the target stays within range plus RngBuff1, as in
      * 1.29.2, where a target moved away after EVENT_UNIT_ATTACKED took the hit up to 380 with the stock buffer of 250
      * and not at 400, up to 240 with 100, up to 140 with 0 (centres apart, collisions 32 and 16, range 100). Here the
@@ -2180,10 +2183,7 @@ static void ai_melee(edict_t *ent) {
 
 static void ai_ranged(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
-    if (attack_stop_if_target_invalid(ent)) {
-        return;
-    }
-    if (attack_once_done(ent)) return;
+    if (attack_lets_go(ent) || attack_once_done(ent)) return;
     /* A pending ranged windup survives target movement up to range + RngBuff for mobile units and
      * immobile towers alike (Witch Doctor #2014; Cannon/Guard Tower and Mortar Team #2816).
      * Fix (#3083): and a target that is inside the minimum range by then. 1.29.2's Mortar Team fired in every scene of
@@ -2269,9 +2269,9 @@ static void attack_set_cooldown(edict_t *ent, float seconds) {
     ent->unit_state->attack_rate = attack_speed_divisor(ent); /* for S_AttackRateChanged */
 }
 
-/* Which reach an attack-range check uses: the weapon's range, that plus RngBuff while the weapon cools down (the
- * chase hysteresis), or that plus RngBuff always (a melee swing whose hit is still pending, #1149). */
-typedef enum { ATTACK_REACH_BASE, ATTACK_REACH_COOLDOWN, ATTACK_REACH_SWING } attackReach_t;
+/* Which reach an attack-range check uses: the weapon's range, or that plus RngBuff (a swing or a shot whose hit is still
+ * pending, #1149). */
+typedef enum { ATTACK_REACH_BASE, ATTACK_REACH_SWING } attackReach_t;
 
 #define ATTACK_REACH_MIN 32.0f // world units, one pathing cell; the least reach between collision edges 1.29.2 showed (attack-range-0.j)
 static bool attack_pressed_on(edict_t const *ent, edict_t const *target, float gap, vec2_t const *at);
@@ -2286,8 +2286,7 @@ static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *tar
      * took it for the reach of every one, so a netted Rifleman shot no further than that; 1.29.2's hits at 400 and a
      * Wind Rider at 400 (tools/parity/probes/net-range.j). */
     float range = MAX(MAX(attack->range, S_ArrowCastRange(ent)), S_EnsnareMeleeRange(ent));
-    if (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent)))
-        range += MAX(0.0f, attack->rangeBuffer);
+    if (reach == ATTACK_REACH_SWING) range += MAX(0.0f, attack->rangeBuffer);
     float const gap = attack_target_distance(ent, target, at);
     return gap > range && !(range < ATTACK_REACH_MIN * 2.0f && attack_pressed_on(ent, target, gap, at));
 }
@@ -2311,22 +2310,19 @@ float S_AttackReachGap(edict_t const *ent, edict_t const *target) {
     return attack_target_distance(ent, target, &ent->s.origin2) - attack_profile(ent, target)->range;
 }
 
+/* The unit's weapon reaches the target from where the unit stands. */
+bool S_AttackReaches(edict_t const *ent, edict_t const *target) {
+    return !attack_target_out_of_range_for_mode(ent, target, ATTACK_REACH_BASE);
+}
+
 /* The unit cannot leave its place, as a tower or under a net, and the target is out of its reach from there. */
 bool S_AttackHeldShort(edict_t const *ent, edict_t const *target) {
-    return (G_UnitStandsFast(ent) || S_UnitIsBound(ent)) && attack_target_out_of_range_for_mode(ent, target, ATTACK_REACH_BASE);
+    return (G_UnitStandsFast(ent) || S_UnitIsBound(ent)) && !S_AttackReaches(ent, target);
 }
 
 /* Steering needs the same unbuffered range as the first swing, evaluated at the end of the open line. */
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at) {
     return !attack_target_out_of_range_at(ent, ent->goalentity, ATTACK_REACH_BASE, at);
-}
-
-static bool attack_target_out_of_range_for(edict_t const *ent, edict_t const *target) {
-    return attack_target_out_of_range_for_mode(ent, target, ATTACK_REACH_COOLDOWN);
-}
-
-static bool attack_target_out_of_range(edict_t *ent) {
-    return !ent || attack_target_out_of_range_for(ent, ent->goalentity);
 }
 
 static bool attack_target_out_of_base_range(edict_t *ent) {
@@ -2337,10 +2333,25 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
     return !ent || attack_target_out_of_range_for_mode(ent, ent->goalentity, ATTACK_REACH_SWING);
 }
 
+#define ANSWER_RANGE 2000.0f // world units past the two edges; 1.29.2 leaves a hit from farther off unanswered (0x112d800)
+
+/* The unit stays where it is, on Hold Position too, and does not reach the target from there. */
+static bool attack_stays_short(edict_t const *ent, edict_t const *target) {
+    return S_AttackHeldShort(ent, target) || (ent->orders && ent->orders->holding_position && !S_AttackReaches(ent, target));
+}
+
+/* Whether somebody's hit is answered at all (0xb19e88, 0xb249c0). Not from too far off: a creep of 1.29.2's stood when
+ * somebody 5000 away hurt it by a script (f4 of target-choice.j), and ours set out for them. Nor with a shell that would
+ * catch too many friends: an idle Mortar Team came to a struck friend's call and shelled three others (m2). A rooted
+ * Ancient has its weapons for the answer alone, so it would weigh nobody. */
+static bool attack_answers_from(edict_t *ent, edict_t *hitter) {
+    return !attack_stays_short(ent, hitter) && attack_target_distance(ent, hitter, &ent->s.origin2) <= ANSWER_RANGE &&
+        (S_AncientHasRootAbility(ent) || G_TargetWeight(ent, hitter));
+}
+
 /* Movement-disabled attackers (ordinary towers/buildings) must not auto-acquire
  * something they can see but can never approach.  Mobile units still acquire
- * throughout uacq and chase normally; Hold Position keeps its separate
- * disable-chase lifecycle. */
+ * throughout uacq and chase normally. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     /* Script-hidden units (ShowUnit(u, false)) do not auto-acquire in 1.29.2 (Legion TD #2738); explicit orders stay live. */
     if (S_UnitIsDisarmed(attacker) || G_UnitHasFlag(attacker, UNIT_FLAG_SCRIPT_HIDDEN) ||
@@ -2357,17 +2368,15 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
      * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816).
      * Fix (#2139): nor can a unit under a net or in Purge's pause. 1.29.2's takes on the enemy beside it, and one it
-     * does not reach once it is free (net-acquire.j); ours turned to the far one and marched on the spot. */
-    if (S_AttackHeldShort(attacker, target)) return false;
+     * does not reach once it is free (net-acquire.j); ours turned to the far one and marched on the spot.
+     * Fix (#1834): nor one on Hold Position, which 1.29.2 counts among those that cannot walk (p3, c8 and k3 of
+     * target-choice.j). Ours took an enemy up to its acquisition range away and let go of it at once, again and again. */
+    if (attack_stays_short(attacker, target)) return false;
     /* Fix (#3083): nobody picks a target inside its minimum range. 1.29.2's idle Mortar Team leaves the Footman beside
      * it alone and fires at the one 600 or 900 away, as it does on an attack-move and on patrol (attack-misfit.j,
      * dead-zone.j). Only towers looked: a mobile one took the near Footman and backed off from it. */
     return !S_AttackTooClose(attacker, target);
 }
-
-/* Is the attacker's current target beyond its weapon's reach (range buffer included)? Read by the creep guard
- * (g_ai.c), which lets a creep leave a target it cannot hit for one it can. */
-bool S_AttackTargetOutOfRange(edict_t *ent) { return attack_target_out_of_range(ent); }
 
 /* Fix (#1560): a swing starts once the attacker faces its target within 0.2 rad, on the update its turn (turnRate a
  * 0.03 s update) brings it there. 1.29.2's arrows fired on update 1 + ceil((angle - 0.2) / turnRate) for turnRate 0.3
@@ -2462,10 +2471,7 @@ static void ai_melee_cooldown(edict_t *ent) {
     bool ready;
     int32_t lag;
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
-    if (attack_stop_if_target_invalid(ent)) {
-        return;
-    }
-    if (attack_once_done(ent)) return;
+    if (attack_lets_go(ent) || attack_once_done(ent)) return;
     /* Between two swings the attacker has its autocast turn, unless it attacks on an order (G_TryUnitSwingAutocast);
      * it used to get none until the target died. */
     if (G_TryUnitSwingAutocast(ent)) return;
@@ -2487,10 +2493,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
     bool ready;
     int32_t lag;
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
-    if (attack_stop_if_target_invalid(ent)) {
-        return;
-    }
-    if (attack_once_done(ent)) return;
+    if (attack_lets_go(ent) || attack_once_done(ent)) return;
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
@@ -2505,36 +2508,11 @@ static void ai_ranged_cooldown(edict_t *ent) {
  * whose way is open. Measured on Lost Temple (tools/parity/probes/crowd-melee.j, crowd-melee.md): 1.29.2's back ranks
  * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
  * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
- * and keeps as its parent order; an Attack order stays on its target. */
-/* A chase the unit began itself may change its target: acquired standing, on an attack-move, a patrol or a follow, or
- * answering a hit. An Attack order on a unit keeps it, and a camp's creep takes its next target by its own rule
- * (creep_guard_retarget: assailants first, never when lured). */
-static bool attack_may_retarget(edict_t const *ent) {
-    return !ent->orders->attack_ordered && !ent->orders->creep_guard_enabled;
-}
-
+ * and keeps as its parent order; an Attack order stays on its target, and a camp's creep only takes a better one. */
 static bool attack_retarget_in_crowd(edict_t *ent) {
     edict_t *alt;
-    if (!attack_may_retarget(ent)) return false;
+    if (ent->orders->attack_ordered || ent->orders->creep_guard_enabled) return false;
     if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
-    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
-    return true;
-}
-
-/* 1.29.2's blocks of Footmen (crowd-melee.md#the-front) stopped where they met: from 4 s on no Footman of either
- * side stood farther than 200 past the line, and the crowd spread along it, 1100 long. Open Work Work's chasers kept
- * the target they acquired at 500, walked round the enemy's flank or between its fighters to reach it, and the two
- * sides mixed into a clump 466 deep. A chase that may change its target (attack_may_retarget) and whose target is out
- * of reach takes, on its acquisition interval, an enemy clearly nearer (G_FindNearerEnemy) that stands within its
- * weapon's range and range buffer: the enemy it meets on the way, not one it would walk to instead of a fled target. */
-static bool attack_retarget_nearer(edict_t *ent) {
-    edict_t *alt;
-    if (!attack_may_retarget(ent) || !G_ShouldAcquireThisFrame(ent)) return false;
-    /* acquire-swap.j: a Water Elemental switches at 450 during cooldown. The range buffer kept it
-     * chasing until it could fire again. The caller already checked base range. */
-    if (ACTIVE_ATTACK(ent)->weapon != WPN_MISSILE && !S_AttackTargetOutOfRange(ent)) return false;
-    alt = G_FindNearerEnemy(ent, Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2));
-    if (!alt || attack_target_out_of_range_for_mode(ent, alt, ATTACK_REACH_SWING)) return false;
     order_attack_internal(ent, alt, ATTACK_ACQUIRED);
     return true;
 }
@@ -2568,10 +2546,7 @@ static bool attack_reached_look(edict_t *ent) {
 
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
-    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
-    if (attack_stop_if_target_invalid(ent)) {
-        return;
-    }
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent) || attack_lets_go(ent)) return;
     cooldown_ready = attack_cooldown_elapsed(ent);
     /* Fix: a caster had its first cast turn at its first swing, so a Mountain King walked up to his target before
      * throwing the Storm Bolt he could have thrown from 600 away, and a player's Priest swung before she healed. On
@@ -2586,9 +2561,6 @@ static void ai_attack_walk(edict_t *ent) {
             attack_finish_after_combat(ent, ent->goalentity, "immobile_target_out_of_range");
             return;
         }
-        /* Fix (#2139): a Footman that Purge caught on his way to an enemy he took on himself strikes the one that comes up
-         * beside him meanwhile (net-acquire.j); ours waited for the end of the pause. */
-        if (S_UnitIsBound(ent) && attack_retarget_nearer(ent)) return;
         if (S_WalkWaits(ent)) return;
         float const before = ent->facing;
         /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
@@ -2600,7 +2572,7 @@ static void ai_attack_walk(edict_t *ent) {
             unit_changeangle(ent);
         } else {
             /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
-            if (attack_retarget_nearer(ent) || (move_chase_blocked(ent) && attack_retarget_in_crowd(ent))) return;
+            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
             unit_changeangle_for_radius(ent, ent->collision);
         }
         if (S_AttackChaseIsOver(ent)) {
@@ -2707,11 +2679,15 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
     /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
-     * says nothing about this one. */
+     * says nothing about this one. Its first route counts the standing bodies at once, as a leg's does (#1307): a
+     * Footman behind a fighting front that looked round each second (G_LookForBetter) walked straight at every new
+     * target first and never got round the end of the line. */
     if (self->goalentity != target && self->movement)
-        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0,
+        self->movement->dynamic_retry_valid = false;
     self->goalentity = target;
     self->orders->attack_ordered = origin == ATTACK_ORDERED;
+    if (origin != ATTACK_ORDERED) G_TargetLookAfter(self, origin != ATTACK_ACQUIRED);
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit. Fix (#1558): the weapon cooldown is a
      * deadline of its own, which the walk waits for (ai_attack_walk), so the order clears the wait during it too. A
@@ -2724,6 +2700,9 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
 }
 
 void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
+void S_AttackCalled(edict_t *self, edict_t *target) {
+    if (attack_answers_from(self, target)) order_attack_internal(self, target, ATTACK_CALLED);
+}
 
 /* Fix (#1511): an Attack order on a unit, a player's or a script's, "attack" or "smart", waits a random part of
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
@@ -2745,7 +2724,7 @@ static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAtt
 /* A net ends the way to an enemy: 1.29.2's Footman told to attack one, or after one he took on himself, has no order
  * under it, strikes what comes up beside him and looks for an enemy again once he is free (net-acquire.j, #2139). Ours
  * kept its target and no eye for anybody else. A computer's unit gets its order again there (ensnare-order.j), and a
- * camp's creep takes its next target by its own rule (creep_guard_retarget). */
+ * camp's creep keeps its target until its next look round (G_LookForBetter). */
 void S_AttackNetEnds(edict_t *unit) {
     if ((unit->currentmove != &attack_move_walk && unit->currentmove != &attack_move_react) || !unit->goalentity ||
         unit->orders->creep_guard_enabled || S_UnitIsComputers(unit) || !S_AttackHeldShort(unit, unit->goalentity)) return;

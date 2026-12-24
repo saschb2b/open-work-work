@@ -124,8 +124,9 @@ static edict_t *bhh_hero(uint32_t player, float life, float gap, unitAttack_t co
 
 /* `unit` made a Peasant, no Hero, that keeps its inventory: pot6 and pot7 gave their Peasants AInv by UnitAddAbility. */
 static edict_t *bhh_peasant(edict_t *unit) {
+    static UnitBalance_t const balance = { .speed = 190 };
     unit->class_id = MAKEFOURCC('h','p','e','a');
-    unit->data.UnitBalance = NULL;
+    unit->data.UnitBalance = &balance;
     T_ASSERT(!G_UnitIsHero(unit) && G_InventoryCapacity(unit) > 0);
     return unit;
 }

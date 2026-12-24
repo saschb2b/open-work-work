@@ -10,6 +10,7 @@ static edict_t *acq_fort_unit(uint32_t type, float x, bool armed) {
     unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .damageBase = 10,
         .cooldown = 1.5f, .targetsAllowed = WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_STRUCTURE);
     if (!armed) unit->data.UnitWeapons = NULL;
+    unit->runtime.acquisition_range = 500; /* an idle creep is left alone from farther than it would come itself */
     gi.LinkEntity(unit);
     return unit;
 }

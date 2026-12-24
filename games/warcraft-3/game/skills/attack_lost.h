@@ -3,8 +3,11 @@
 
 #include "g_local.h"
 
-/* How far (world units) the target is beyond the attacker's weapon reach; s_attack.c. */
+/* How far (world units) the target is beyond the attacker's weapon reach, and whether it is within; s_attack.c. */
 float S_AttackReachGap(edict_t const *ent, edict_t const *target);
+bool S_AttackReaches(edict_t const *ent, edict_t const *target);
+/* A friend's or a camp's call for help, answered as a hit is: the unit's own look round comes when it was due. */
+void S_AttackCalled(edict_t *self, edict_t *target);
 /* An Attack order whose target died or was removed out of reach (#1737): whether its attacker walks on to it, and the
  * start of that walk. */
 bool S_AttackWalksOn(edict_t const *ent, edict_t const *target);

@@ -5,6 +5,8 @@
 #include "units/call_for_help.h"
 #include "units/creep_camp.h"
 #include "units/script_clip.h"
+#include "units/target_choice.h"
+#include "skills/attack_lost.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
@@ -127,57 +129,6 @@ void ai_idle(edict_t *self) {
 
 void order_attack(edict_t *self, edict_t *target);
 
-#define MAX_SIGHT_ENTITIES 256
-#define AI_DEFENSE_FORT 3u // UnitBalance.defType index for Fortified
-#define CREEP_STRUCTURE_RANGE 1472.0f // world units, centre to centre; 1.29.2's Neutral Hostile Footman made after
-                                      // main() walked at a Town Hall or Farm from 1470, never from 1475, by day and
-                                      // at night (#1181); creep_structure_walk's reach
-
-static edict_t *ai_current_entity = NULL;
-static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
-
-static bool filter_sight(edict_t const *ent) {
-    if (!(ent->svflags & SVF_MONSTER) || !ai_current_entity ||
-        ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
-        ent->s.player == ai_current_entity->s.player)
-        return false;
-    /* Friend/enemy is the acquiring player's directional PASSIVE alliance.
-     * Shared vision/control/XP alone must never suppress hostile acquisition. */
-    if (G_PlayerTreatsPlayerAsAlly(ai_current_entity->s.player, ent->s.player))
-        return false;
-    if (ent->svflags & SVF_DEADMONSTER)
-        return false;
-    if (S_UnitIsHiddenFromPlayer(ent, ai_current_entity->s.player))
-        return false;
-    /* Warsmash excludes invulnerable units from automatic attack acquisition;
-     * explicit orders still perform their own target validation. */
-    if (G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE) || unit_hasstatusstate(ent, WC3_STATUS_STATE_INVULNERABLE))
-        return false;
-    if (S_UnitAbilityEvent((edict_t *)ent, A_NO_ACQUIRE))
-        return false;
-    /* Retail creep idle-acquisition exceptions apply only to autonomous
-     * Neutral Hostile guarding. Retaliation and explicit scripted orders use
-     * the ordinary attack-target checks instead. A grounded (Ensnared) flyer
-     * is no longer a flyover. */
-    if (ai_current_entity->orders && ai_current_entity->orders->creep_guard_enabled &&
-        ai_current_entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (ent->aiflags & AI_FLYING))
-        return false;
-    /* Attack-capable units filter acquisition through the Attack ability's
-     * authored target mask.  Structures are ordinary unit targets here; the
-     * attack data decides whether they are legal instead of AI excluding every
-     * building globally. */
-    if (unit_has_attack(ai_current_entity)) {
-        if (!S_AttackCanAutoAcquire(ai_current_entity, ent))
-            return false;
-    } else if (ent->runtime.flags & UNIT_BALANCE_BUILDING) {
-        /* Preserve the old non-combat sight behavior: callers without an
-         * ordinary weapon do not gain building candidates merely because
-         * armed units may now attack structures. */
-        return false;
-    }
-    return true;
-}
-
 /* Does this unit have an attack to acquire targets with? */
 bool unit_has_attack(edict_t const *self) {
     return S_CargoAttacksEnabled(self) &&
@@ -220,127 +171,6 @@ float G_AcquisitionRange(edict_t const *self) {
     return self->runtime.acquisition_range;
 }
 
-static bool ai_has_siege_attack(edict_t const *self) {
-    return self && ((S_UnitAttackSlotEnabled(self, 0) && self->unit_state->attack1.type == ATK_SIEGE) ||
-                    (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.type == ATK_SIEGE));
-}
-
-/* Melee AI policy setters affect automatic target acquisition, not explicit player/script
- * attack orders. Target Heroes gives legal Heroes priority over ordinary targets. Smart
- * Artillery gives siege-capable AI units structures priority; distance still chooses within
- * a category. */
-/* Retail reports a distinct injured-unit/Hero preference for level 7+
- * creeps. Exact weights are undocumented; rank these two documented traits
- * ahead of distance, without affecting lower-level creeps or bot policy. */
-static uint32_t ai_creep_target_priority(edict_t const *self, edict_t const *target) {
-    bool injured, hero;
-    if (!self || !target || (!self->orders || !self->orders->creep_guard_enabled) ||
-        self->s.player != PLAYER_NEUTRAL_AGGRESSIVE || !self->data.UnitBalance ||
-        self->data.UnitBalance->level < 7) return 2;
-    injured = target->health.max_value > 0 && target->health.value < target->health.max_value;
-    hero = G_UnitIsHero(target);
-    return injured && hero ? 0 : (injured || hero ? 1 : 2);
-}
-
-static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *target) {
-    bot_t const *bot;
-    if (!self || !target || self->s.player >= MAX_PLAYERS) return 0;
-    bot = &level.bots[self->s.player];
-    if (!bot->vm) return 0;
-    if ((bot->flags & BOT_SMART_ARTILLERY) && ai_has_siege_attack(self))
-        return G_UnitIsBuilding(target->class_id) ? 0 : 1;
-    if (bot->flags & BOT_TARGET_HEROES)
-        return G_UnitIsHero(target) ? 0 : 1;
-    return 0;
-}
-
-/* acquire-fortified.j (#1834): a disarmed Siege Engine loses to a farther disarmed Footman, but wins with
- * large armor. An armed tower beats a disarmed or paused Footman, yet loses to an active one. */
-static uint32_t ai_acquire_priority(edict_t const *self, edict_t const *target) {
-    bool const fortified = G_UnitIsStructure(target) ||
-        (target->unit_state && target->unit_state->defense_type == AI_DEFENSE_FORT);
-    if (!unit_has_attack(target) || G_UnitHasFlag(target, UNIT_FLAG_PAUSED))
-        return fortified ? 2 : 1;
-    return fortified || !S_AttackCanTarget(target, self) ? 1 : 0;
-}
-
-#define AI_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be than the chase's
-
-/* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
- * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
-static edict_t *ai_find_enemy(edict_t *self, float radius, float limit, bool (*skip)(edict_t *, edict_t *)) {
-    /* A standing unit in 1.29.2 acquires on contact between the two collision edges (#1114).
-     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. Fix: only a camp's
-     * creep took the edges; a player's standing Footman measured centres, 491 at most where 1.29.2's took Peasants
-     * walking in up to 536 away (acquire-walk-in-player.j), so a crowd's back rank stood out of the fight
-     * (crowd-melee.md). */
-    bool const guard = self->currentmove && self->currentmove->think == ai_stand && radius > 0;
-    /* Attack-move used distance alone. Its first picks match all 25 standing pairs in acquire-fortified.j.
-     * Keep the standing collision reach separate and leave an ongoing chase to its own retarget rules. */
-    bool const acquiring = guard || S_AttackMoveWalking(self);
-    /* A camp alert can send a guard past a building it can already attack (#1916). The chase used
-     * the smaller of two centre distances and missed the Barracks even with its edge in scan range.
-     * Keep the required improvement over the old target separate from the acquisition radius. */
-    bool const buildings = limit < FLT_MAX && radius > 0;
-    float const reach = guard || buildings ? radius + self->collision : radius;
-    ai_current_entity = self;
-    box2_t const sightbox = {
-        { self->s.origin2.x - reach, self->s.origin2.y - reach },
-        { self->s.origin2.x + reach, self->s.origin2.y + reach },
-    };
-    uint32_t numents = gi.BoxEdicts(&sightbox, sight_entities, MAX_SIGHT_ENTITIES, filter_sight);
-    edict_t *best = NULL;
-    float best_dist = FLT_MAX;
-    uint32_t best_priority = UINT32_MAX;
-    FOR_LOOP(i, numents) {
-        edict_t *ent = sight_entities[i];
-        /* Retry a failed automatic chase later; explicit target Attack never
-         * consults this acquisition path and remains allowed immediately. */
-        if (self->orders && self->orders->failed_chase_target == ent &&
-            self->orders->failed_chase_target_spawn == ent->spawn_time &&
-            (int32_t)(self->orders->failed_chase_retry_at - level.time) > 0)
-            continue;
-        float const d = Vector2_distance(&ent->s.origin2, &self->s.origin2);
-        bool const edges = guard || (buildings && G_UnitIsStructure(ent));
-        if (edges ? d > reach + ent->collision : d >= radius) continue;
-        if (buildings && d >= (edges ? limit : limit - AI_RETARGET_MARGIN)) continue;
-        /* A long-range tower can use its player's shared sight, but checking invisibility alone let it fire
-         * into fog. Neutral owners have no sight grid (G_FowTerrainViewers). */
-        if (self->s.player < PLAYER_NEUTRAL_AGGRESSIVE && !G_FowPlayerCanHoverEntity(self->s.player, ent)) continue;
-        uint32_t priority = self->orders && self->orders->creep_guard_enabled &&
-            self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
-            ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
-        if (acquiring) priority = priority * 3 + ai_acquire_priority(self, ent);
-        if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
-            best_priority = priority;
-            best_dist = d;
-            best = ent;
-        }
-    }
-    return best;
-}
-
-/* Fix (#2990): nobody for a unit that acquires no enemy itself. A Blademaster attack-moving under Wind Walk turned on the
- * enemies on his way and broke it; 1.29.2's walked past a Footman to the order's end (wind-walk-fade.j). */
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
-    return S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE) ? NULL : ai_find_enemy(self, radius, FLT_MAX, NULL);
-}
-
-/* Not the chase's own target, and not one whose way is shut by standing bodies. */
-static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }
-
-/* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
- * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
-edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, FLT_MAX, ai_enemy_shut); }
-
-/* The nearest enemy in acquisition range at least AI_RETARGET_MARGIN closer than the chase's target, or NULL: the
- * margin keeps two enemies at about the same distance from swapping the chase on every acquisition interval. A
- * creep's chase (creep_guard_retarget) and an attack-move's (attack_retarget_nearer, crowd-melee.md) take it. */
-edict_t *G_FindNearerEnemy(edict_t *self, float limit) {
-    limit = MIN(G_AcquisitionRange(self), limit - AI_RETARGET_MARGIN);
-    return limit > 0.0f ? G_FindNearestEnemy(self, limit) : NULL;
-}
-
 void ai_stand(edict_t *self) {
     if (!self || (self->svflags & SVF_DEADMONSTER) || !(self->svflags & SVF_MONSTER))
         return;
@@ -372,29 +202,7 @@ void ai_stand(edict_t *self) {
     G_GuardReturn(self); /* a fight that ended another way than in attack_finish_after_combat */
 }
 
-/* Fix (#1181): 1.29.2's Neutral Hostile units made after main() (camp_tier 0), with nobody to acquire, attack-moved at
- * the nearest enemy structure within CREEP_STRUCTURE_RANGE on their acquisition scan, never at a unit that far; a creep
- * made inside main() never did (build/probe attacknhA to attacknhF). Only this walk excludes camps. Filtering
- * buildings out of sight also stopped a Lost Temple guard taking a Barracks inside acquisition range (#1916). */
-static bool creep_structure_walk(edict_t *self) {
-    edict_t *best = NULL;
-    float best_dist = CREEP_STRUCTURE_RANGE;
-    if (self->s.player != PLAYER_NEUTRAL_AGGRESSIVE || self->camp_tier) return false;
-    ai_current_entity = self;
-    box2_t const box = {
-        { self->s.origin2.x - CREEP_STRUCTURE_RANGE, self->s.origin2.y - CREEP_STRUCTURE_RANGE },
-        { self->s.origin2.x + CREEP_STRUCTURE_RANGE, self->s.origin2.y + CREEP_STRUCTURE_RANGE },
-    };
-    uint32_t const count = gi.BoxEdicts(&box, sight_entities, MAX_SIGHT_ENTITIES, filter_sight);
-    FOR_LOOP(i, count) {
-        edict_t *ent = sight_entities[i];
-        float const d = Vector2_distance(&ent->s.origin2, &self->s.origin2);
-        if ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && d < best_dist) best = ent, best_dist = d;
-    }
-    return best && unit_issueorder(self, "attack", &best->s.origin2);
-}
-
-/* An idle unit's acquisition turn: autocast, else the nearest enemy within acquisition range, else an idle cast.
+/* An idle unit's acquisition turn: autocast, else the best enemy within acquisition range (target_choice.c), else an idle cast.
  * ai_stand takes it at the staggered cadence; a cast's end takes it at once, as 1.29.2 acquired 2 to 10 ms after a
  * cast's order ended (spell_cast_end, #1247). */
 void G_UnitAcquire(edict_t *self) {
@@ -417,7 +225,7 @@ void G_UnitAcquire(edict_t *self) {
     bool const fight = unit_has_attack(self) && !G_UnitIsWorker(self);
     edict_t *best = fight ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
     if (!best) {
-        if (fight && creep_structure_walk(self)) return;
+        if (fight && G_CreepStructureWalk(self)) return;
         if (S_TryUnitAIIdleCast(self)) G_BotIdleCast(self);
         return;
     }
@@ -536,7 +344,7 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
     if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
     if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) return;
     S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
-    order_attack(creep, target);
+    S_AttackCalled(creep, target);
     if (creep->goalentity == target && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
         G_CreepGuardAutoCombat(creep);
 }
@@ -548,8 +356,9 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
  * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
  * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
  * that player's idle units within the radius the attack their own idle scan would give them, the way back
- * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
- * gathering or building worker all have another move and are left alone. One fan-out per call, never recursive.
+ * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order and a gathering or
+ * building worker all have another move and are left alone. Fix (#1834): so was a unit in a fight of its own, which
+ * turns when the attacker is the better target (0xb249c0). One fan-out per call, never recursive.
  * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner
  * asks that ally for help and the ally answers it (G_PlayerAnswersCall); an idle worker (UNIT_TYPE_PEON) never
  * answers; a unit whose acquisition range a script set to 0 answers. The engine had called the victim's own units
@@ -582,23 +391,22 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
         if (ally == victim || !ally->inuse || !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
-            !ally->currentmove || ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) ||
-            M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
-            G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
+            !ally->currentmove || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) ||
+            G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) || G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             (captain && G_BotCaptainOf(ally) == captain) ||
             S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
             S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
         /* Fix (#1378): a unit that picks no target itself (Wind Walk) answers no call either. 1.29.2's wind-walking
          * Blademaster left his Footmen's fight alone for 8 s (build/retail/windwalk3.j); he used to join it. */
-        /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
-        ai_current_entity = ally;
-        if (!filter_sight(attacker)) continue;
+        /* The attacker must be a target this unit's own idle scan would take. */
+        if (!G_MayAcquire(ally, attacker)) continue;
         /* And one its player sees (0xb1a100): 1.29.2's stood still while one struck beside them out of the fog, and ours went
          * for him wherever he was (ai-home-army.j, scene 17). A shot shows where it came from before it lands (S_RevealShot). */
         if (!G_FowPlayerCanHoverEntity(ally->s.player, attacker)) continue;
-        S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
-        order_attack(ally, attacker);
+        if (ally->currentmove->think == ai_stand) S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
+        else if (!G_TurnsToHitter(ally, attacker)) continue;
+        S_AttackCalled(ally, attacker);
     }
 }
 
@@ -684,7 +492,7 @@ void G_CreepGuardLure(edict_t *lure, float radius) {
 
 /* True while the unit's attack target is a living Monster Lure ward. The ward is what drew the creep out of its
  * camp, from up to the ability's Area away, so the camp leash must not undo the pull while the ward stands. */
-static bool creep_guard_lured(edict_t const *unit) {
+bool G_CreepGuardLured(edict_t const *unit) {
     edict_t const *lure = unit->goalentity;
     ability_t const *made = lure && lure->inuse && !M_IsDead(lure) ? S_AbilityItem(lure->summon_ability).ability : NULL;
     return made && made->proc == CAbilityMonsterLure;
@@ -742,7 +550,7 @@ static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent) {
 
 /* The end of one attack is not the end of the fight. Retail sends a creep home for distance and time only ([Misc]
  * GuardDistance, MaxGuardDistance, GuardReturnTime: it returns after chasing "without getting attacked by anyone"),
- * so a creep whose target died or was lost first takes the next enemy: the nearest one its own acquisition scan
+ * so a creep whose target died or was lost first takes the next enemy: the one its own acquisition scan
  * finds, else the nearest enemy still attacking it or its camp. The second group is who retaliation and the call
  * for help would send it against at the next hit; neither reaches a creep that is already walking home. An idle
  * enemy beyond the acquisition range stays ignored, and the leash timers are not reset, so the tick still ends a
@@ -764,39 +572,6 @@ static bool creep_guard_reacquire(edict_t *unit) {
     }
     if (best) order_attack(unit, best);
     return best && unit->goalentity == best && unit->currentmove && unit->currentmove->proc == CAbilityAttack;
-}
-
-/* Fix: a creep's automatic attack only ever chased its first target (retaliation never retargets a unit that is
- * already attacking), so one unit kept out of reach held a melee creep while the rest of the army hit it. Pulling a
- * unit back makes a retail creep take the next one; [Misc] says only when it gives up and goes home. On its
- * acquisition interval a creep chasing a target out of its reach now takes, from the groups creep_guard_reacquire
- * uses, the nearest enemy attacking it or its camp, else the nearest one its acquisition scan finds, if that enemy
- * is clearly closer than the target. Never mid-swing (only the chase move travels), never for a lure or a queued
- * order; an explicit order leaves the combat phase, so the tick never gets here. The leash timers stay as they are.
- * BZ_COMPAT_GUESS: the rule and its margin are not in any data file; they keep two enemies at about the same
- * distance from swapping the chase on every acquisition interval. */
-static void creep_guard_retarget(edict_t *unit) {
-    edict_t *cur = unit->goalentity, *best = NULL;
-    float dist, limit;
-    if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
-        G_UnitQueuedOrderCount(unit) || creep_guard_lured(unit) || !S_AttackTargetOutOfRange(unit) ||
-        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return;
-    float const distance = Vector2_distance(&cur->s.origin2, &unit->s.origin2);
-    limit = distance - AI_RETARGET_MARGIN;
-    FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
-        if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i)) continue;
-        dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
-        if (dist >= limit) continue;
-        limit = dist;
-        best = g_edicts + i;
-    }
-    /* The southern Berserker changes buildings with less than 100 between their distances.
-     * Stationary buildings cannot trade places as two moving chase targets can. */
-    if (!best && G_UnitIsStructure(cur))
-        best = ai_find_enemy(unit, G_AcquisitionRange(unit), distance, NULL);
-    else if (!best && limit > 0.0f)
-        best = G_FindNearestEnemy(unit, MIN(G_AcquisitionRange(unit), limit));
-    if (best) order_attack(unit, best);
 }
 
 bool G_CreepGuardCombatEnd(edict_t *unit) {
@@ -879,7 +654,6 @@ void G_CreepGuardTick(edict_t *unit) {
         return;
     }
     if (unit->currentmove->proc != CAbilityAttack) return;
-    creep_guard_retarget(unit);
     now = level.time;
     if (distance <= game.constants.guardDistance) {
         unit->orders->creep_guard_outside_ms = 0;
@@ -887,7 +661,7 @@ void G_CreepGuardTick(edict_t *unit) {
     }
     /* A lured creep is past MaxGuardDistance before it reaches the ward and nothing hits it on the way: both
      * leashes below sent it straight home. They wait while the ward is its target. */
-    if (creep_guard_lured(unit)) {
+    if (G_CreepGuardLured(unit)) {
         unit->orders->creep_guard_outside_ms = 0;
         return;
     }

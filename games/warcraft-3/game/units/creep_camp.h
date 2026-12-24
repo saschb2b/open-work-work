@@ -14,5 +14,6 @@ float G_CreepGuardMisc(cstring_t key, float fallback);
 void G_CreepGuardProvoke(edict_t *creep, edict_t *target);
 void G_CreepGuardDamaged(edict_t *);
 bool G_CreepGuardReturnHit(edict_t const *unit, edict_t const *attacker);
+bool G_CreepGuardLured(edict_t const *unit);
 
 #endif

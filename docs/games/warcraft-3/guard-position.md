@@ -85,9 +85,10 @@ the melee alliances set) gets the attack its own idle scan (`ai_stand`) would gi
 
 Who answers:
 
-- **Idle only**: the unit's current move thinks with `ai_stand`. Hold Position (its own stand move), a running or
-  Shift-queued order, a unit already attacking, one on its way back and a worker that is gathering,
-  returning resources or building all have another move and are never overridden.
+- **Idle, or in a fight of its own for a worse target**: the unit's current move thinks with `ai_stand`, or it
+  [turns to the attacker](target-choice.md#when-a-unit-looks) as it would after a hit (#1834). Hold Position (its own
+  stand move), a running or Shift-queued order, one on its way back and a worker that is gathering, returning resources or
+  building all have another move and are never overridden.
 - **Not a computer's attack group for one of its own**: its captain decides
   ([its orders](player-ai-captain-fight.md#its-orders)).
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
@@ -99,7 +100,7 @@ Who answers:
   range of 0 keeps a unit from acquiring by itself, not from answering. (A script cannot set one: 1.29.2 refuses a
   `SetUnitAcquireRange` of 50 or less, see [neutral creep guard](neutral-creep-guard.md), so the measured row below
   is a Footman that kept its 500.)
-- **The attacker is a target its idle scan would take**: `filter_sight`, the same filter `G_FindNearestEnemy` uses:
+- **The attacker is a target its idle scan would take**: `G_MayAcquire`, the same filter `G_FindNearestEnemy` uses:
   an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons
   (`S_AttackCanAutoAcquire`: target flags, the Magic-attack and spell-immunity rule of
   [attack damage](attack-damage.md)).
@@ -109,8 +110,8 @@ Who answers:
   (`S_RevealShot`), so units answer it.
 
 The call is one fan-out and never recursive: a helper is not a victim, so the radius is measured from the
-unit that was hit only. The scan is one pass over the edicts whose first tests are the owner and the idle move, so
-a hit on a unit in the middle of a battle (everyone already fighting) costs two comparisons per edict.
+unit that was hit only. The scan is one pass over the edicts whose first test is the owner. A unit near the victim that
+fights already has two targets weighed, which a unit in a battle causes once in 3 s.
 
 **Measured in 1.29.2** (2026-12-13), with the method of [pathing footprint](pathing-footprint.md#measured-in-1292):
 a scripted flat map (five players: the user, a computer player and three empty slots) had a Rifleman of player 2,
@@ -162,8 +163,7 @@ documented retail-compatibility limits. No per-tick world scan is added: only a 
 
 ### Stage C: retail creep acquisition special cases (2026-10-10)
 
-- Autonomous Neutral Hostile guard scans omit airborne flyovers and finished buildings; explicit attacks, retaliation and provoked construction attacks still use the normal legal-target checks. A ground-bound flyer is not filtered by the flyover exception.
-- Level 7+ guard scans rank wounded Heroes first, then wounded units or Heroes, then other eligible targets, using distance as a tie-breaker. This is a documented approximation of retail preference, **not** a verified exact retail scoring algorithm.
+- Which enemy a guard scan takes, what a creep of level 7 asks more and which flyers it lets pass is in [target choice](target-choice.md). Explicit attacks, retaliation and provoked construction attacks use the normal legal-target checks.
 - Real building construction start invokes a one-shot guard-anchor-bounded notification using the map-overridable `BuildingPlacementNotifyRadius` Misc key (600 fallback). The notification does not occur for previews, progress ticks or pre-existing buildings.
 - A completed sale at a neutral building notifies the guards within that kind of sale's `[Misc]` range of the shop (`UnitSaleAggroRange` 600, `ItemSaleAggroRange` 0, `AbilSaleAggroRange` 0 in 1.29.2), and they attack the buyer: hiring a unit provokes a camp, buying an item does not. `NeutralUseNotifyRadius` (900) stays unread, since nothing in the data says what uses it. See [Neutral building sales](neutral-creep-guard.md#neutral-building-sales). Do not convert proximity or purchase UI clicks into blanket creep aggression.
 - Test manually with flying scout, Ensnare/Web grounded flyer, nearby completed building versus newly started construction, low-level and level-7 mixed targets, and campaign script-ordered creeps. No automatic compilation or runtime validation has been performed.

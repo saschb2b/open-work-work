@@ -2480,6 +2480,7 @@ typedef struct {
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
     uint32_t chase_unreachable_since; /* temporary unreachable child, not parent completion */
     uint32_t react_end; /* ms; an Attack order on a unit acts from here, a ReactionDelay draw after it (#1511) */
+    uint32_t target_look; /* ms; when a unit in a fight of its own next looks round for a better target (G_LookForBetter) */
 
     bool holding_position;
     /* An instant cast or a toggle ended the unit's order: it acquires nothing itself until its next ordinary order,
@@ -2694,7 +2695,7 @@ struct edict_s {
     uint32_t group_id; /* what a group sorts units of one type by (units/group_id.h); 0 for a queued trainee */
     /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
-     * creep made later walks at enemy structures (creep_structure_walk, #1181). */
+     * creep made later walks at enemy structures (G_CreepStructureWalk, #1181). */
     uint8_t camp_tier;
     /* The place in the camp, the serial of the creep that began it, 0 for a unit that never was a creep, and where that
      * one was made (units/creep_camp.c): a fight calls the whole camp (#2267), its minimap disc stands there (#3254). */
@@ -5042,7 +5043,6 @@ bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
 uint32_t S_UnitWeaponsOn(edict_t const *attacker);
 bool S_UnitHasWeapon(edict_t const *ent);
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target);
-bool S_AttackTargetOutOfRange(edict_t *ent);
 void order_move(edict_t *, edict_t *);
 bool move_is_active_order_walk(edict_t const *);
 void move_start_displacement(edict_t *, vec2_t const *);
@@ -5191,7 +5191,6 @@ bool move_is_blocked(edict_t *, float, float);
 bool move_chase_blocked(edict_t *);
 bool M_ChaseCrowded(edict_t *, edict_t *);
 edict_t *G_FindOpenEnemy(edict_t *, float);
-edict_t *G_FindNearerEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);

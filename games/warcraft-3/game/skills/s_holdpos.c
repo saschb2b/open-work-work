@@ -8,8 +8,7 @@ static void ai_holdpos_stand(edict_t *self) {
     /* Hold used to start a fight even for a worker, which stays passive in 1.29.2. */
     if (!G_ShouldAcquireThisFrame(self) || G_UnitIsWorker(self))
         return;
-    /* Hold Position still detects hostile units at the data-defined acquisition
-     * radius; the order controls the post-acquisition chase, not perception. */
+    /* It looks round as far as an idle unit, but takes only whom its weapon reaches (S_AttackCanAutoAcquire). */
     edict_t *enemy = G_FindNearestEnemy(self, G_AcquisitionRange(self));
     if (enemy) {
         order_attack(self, enemy);
