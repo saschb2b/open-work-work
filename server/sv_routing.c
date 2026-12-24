@@ -259,26 +259,6 @@ bool CM_FlowReachedGoal(uint32_t generation, float x, float y) {
     return false;
 }
 
-bool CM_FlowCanReach(uint32_t generation, float x, float y) {
-    vec2_t n;
-    int cx, cy;
-
-    if (!generation || !pathmap.width || !pathmap.height)
-        return false;
-
-    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
-        if (heatmap_cache[i].generation != generation || !heatmap_cache[i].prices)
-            continue;
-        n = CM_GetNormalizedMapPosition(x, y);
-        cx = (int)floorf(n.x * pathmap.width);
-        cy = (int)floorf(n.y * pathmap.height);
-        if (cx < 0 || cy < 0 || cx >= (int)pathmap.width || cy >= (int)pathmap.height)
-            return false;
-        return heatmap_cache[i].prices[cx + cy * pathmap.width] != INT_MAX;
-    }
-    return false;
-}
-
 static void rebuild_static_obstacle_prefix(void) {
     uint32_t const stride = pathmap.width + 1;
 
@@ -379,6 +359,32 @@ static int const gv[] = {10, 10, 10, 10, 14, 14, 14, 14};
 /* The straight distance from cell (x, y) to cell t, in the flood's price units (gv[0] per cell). */
 static float cell_price_to(int x, int y, point2_t t) { return gv[0] * hypotf((float)(x - t.x), (float)(y - t.y)); }
 
+/* How far a mover at `at` has to go by this field to where it ends, in world units. FLT_MAX from where it does not lead
+ * there, and for a field that is not kept any more. */
+float CM_FlowDistance(uint32_t generation, vec2_t const *at) {
+    vec2_t n;
+    int cx, cy, price;
+
+    if (!generation || !pathmap.width || !pathmap.height)
+        return FLT_MAX;
+
+    FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
+        if (heatmap_cache[i].generation != generation || !heatmap_cache[i].prices)
+            continue;
+        n = CM_GetNormalizedMapPosition(at->x, at->y);
+        cx = (int)floorf(n.x * pathmap.width);
+        cy = (int)floorf(n.y * pathmap.height);
+        if (cx < 0 || cy < 0 || cx >= (int)pathmap.width || cy >= (int)pathmap.height)
+            return FLT_MAX;
+        price = heatmap_cache[i].prices[cx + cy * pathmap.width];
+        return price == INT_MAX ? FLT_MAX : price * CM_PathCellWorldSize() / gv[0];
+    }
+    return FLT_MAX;
+}
+
+bool CM_FlowCanReach(uint32_t generation, float x, float y) {
+    return CM_FlowDistance(generation, &MAKE(vec2_t, x, y)) < FLT_MAX;
+}
 
 
 inline static pathMapCell_t *path_node(uint32_t x, uint32_t y) {

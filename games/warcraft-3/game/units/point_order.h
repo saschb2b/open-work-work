@@ -11,9 +11,13 @@ typedef struct {
     vec2_t const *group_goal;
     uint32_t movement_event_id;
     vec2_t const *point;
-    edict_t *shared_route; /* a group's move: the waypoint whose route field its members walk by */
+    edict_t *shared_route; /* a group's walk: the waypoint whose route field its members go by (S_GroupRoute) */
 } pointOrderParams_t;
 
 bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t const *params);
+
+/* skills/s_move_route.c */
+edict_t *S_GroupRoute(edict_t const *unit, vec2_t const *point);
+edict_t *Waypoint_addRouted(vec2_t const *spot, edict_t *route);
 
 #endif
