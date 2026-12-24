@@ -70,7 +70,7 @@ static inline botCaptain_t *capt_captain(void) { return level.bots[CAPT_BOT].cap
 static inline void capt_formed(void) {
     botCaptain_t *captain = capt_captain();
     ARRAY_COUNT(captain->strays) = 0;
-    G_BotCaptainOrder(&level.bots[CAPT_BOT], &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
+    G_BotCaptainOrder(captain, &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
 }
 
 /* The computer's four Footmen near the origin with their captain, hostile to CAPT_FOE, sent at the goal: SetGroupsFlee,

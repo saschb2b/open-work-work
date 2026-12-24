@@ -180,6 +180,6 @@ enemy that is removed, turned invulnerable or given up.
 | the Player 1 Footman | 3.40 s | 2.0 s | 4.9 s |
 
 The computer's idle Footmen go to the attacked ally's Farm or unit, not to the ally's start location, and keep
-attack-moving after each kill. Ours walked them to their guard point and never helped. Now they answer a hit on an
-allied building as 1.29.2's do: see [an ally's building is hit](player-ai-unit-homing.md#an-allys-building-is-hit),
-measured with a clean scene per game (#1627).
+attack-moving after each kill. Ours walked them to their guard point and never helped. They are the defence captain's: it
+goes to the attacker with [all the units at home](player-ai-home-army.md#the-towns-attacker), as it does for its own town.
+[An ally's building is hit](player-ai-unit-homing.md#an-allys-building-is-hit) has a clean scene per game (#1627).

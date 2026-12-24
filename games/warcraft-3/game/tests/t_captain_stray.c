@@ -175,7 +175,7 @@ TEST(wc3_captain_stray, at_rest_they_get_the_captains_last_order) {
     FOR_LOOP(i, 2) {
         capt_run(3000);
         if (!i) T_Damage(foe, NULL, CAPT_LASTS);
-        else G_BotCaptainReturn(&level.bots[CAPT_BOT], BOT_CAPTAIN_RETURNING);
+        else G_BotCaptainReturn(capt_captain(), BOT_CAPTAIN_RETURNING);
         capt_run(3000);
         T_ASSERT(capt_captain()->state == BOT_CAPTAIN_IDLE && !capt_captain()->foe);
         capt_put(cst_member(2), capt_captain()->at.x + CST_LOST, 0);

@@ -71,6 +71,9 @@ last one. A net, Entangling Roots and Purge do not stun: [units held where they 
   `G_ScriptTargetOrder`). A stunned unit keeps the order in its `heldOrder_t` component and answers true. A unit under
   `PauseUnit` refuses all but `stop`, which it keeps. The order the native was given is kept: its id, its point or its
   target by edict number and spawn time. A later order replaces it.
+- `G_HoldCaptainOrder` does the same for the order of a [computer's captain](player-ai-captain-group.md) to its group, and
+  keeps it for a paused unit as well. 1.29.2 gathered a paused Footman with the others, and his `AImove` came as the pause
+  ended (`ai-gather-held.j`, scene 2).
 - `G_StunBegins` raises the event of a stun and notes the order the unit had in the same component (`own`). `S_SpellApplyStun`
   calls it for the spell stuns, with the unit that stuns. Cyclone, Impale, Sleep, Aerial Shackles and the Staff of
   Sanctuary have a buff of their own and call it themselves.

@@ -42,7 +42,7 @@ static void ccb_sleep(edict_t *creep) {
 }
 
 /* A hit by `foe`, as the damage path reports one that `unit` survives. */
-static void ccb_hit(edict_t *unit, edict_t *foe) { G_BotFleeHit(unit, foe, unit->health.value); }
+static void ccb_hit(edict_t *unit, edict_t *foe) { G_BotCaptainHit(unit, foe); }
 
 /* Whether the captain fights `foe` and every member was told to attack at his place and goes for him. */
 static bool ccb_all_at(edict_t const *foe) {

@@ -1,6 +1,6 @@
 /*
- * g_bot_captain.c -- the fight of a computer's attack captain: whom it takes, what its group is told then and what ends
- * it (#2139, #1734, #1633, #1621, #1622).
+ * g_bot_captain.c -- the fight of a computer's captain: whom it takes, what its group is told then and what ends it (#2139,
+ * #1734, #1633, #1621, #1622, #3391).
  *
  * 1.29.2, measured on Plunder Isle (docs/games/warcraft-3/player-ai-captain-fight.md): the captain fights, not each of
  * its units. Every half second it looks for an enemy in reach, and one that hits a member counts however far off it is.
@@ -9,10 +9,12 @@
  * on to the goal. Ours let every unit attack-move by itself and asked whether one of them had ever fought somebody who
  * still lived, so a script that waits for the end of a fight (common.ai's SleepInCombat) could wait for good.
  *
- * It turns home from a fight it is losing (SetGroupsFlee): g_bot_captain_odds.c.
+ * The attack captain turns home from a fight it is losing (SetGroupsFlee): g_bot_captain_odds.c. The defence captain fights
+ * in the same way, but how long it keeps to an enemy is the town's to say: g_bot_threat.c, g_bot_home_army.c.
  */
 #include "ai/bot_captain.h"
 #include "ai/bot_release.h"
+#include "ai/bot_threat.h"
 #include "ai/bot_units.h"
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
@@ -20,6 +22,7 @@
 
 #define BOT_CAPTAIN_OWN 310.0f // world units; how near an enemy a member takes instead of the captain's or after a kill: 301, not 339
 #define BOT_CAPTAIN_PATIENCE 5500 // ms of game time; without a blow of its group's it lets an enemy go at a look after 5.5 to 6 s
+#define BOT_CAPTAIN_HUNTERS 3 // units; fewer do not look where the town's attacker went
 
 /* The enemy the captain fights while that lives, or NULL. */
 edict_t *G_BotCaptainFoe(botCaptain_t const *captain) {
@@ -27,7 +30,9 @@ edict_t *G_BotCaptainFoe(botCaptain_t const *captain) {
     return foe && foe->spawn_time == captain->foe_born && G_BotUnitAlive(foe) && !G_IsDeferredFree(foe) ? foe : NULL;
 }
 
-static void captain_set_foe(botCaptain_t *captain, edict_t *foe) {
+void G_BotCaptainSetFoe(botCaptain_t *captain, edict_t *foe) {
+    if (captain->foe != foe || captain->foe_born != foe->spawn_time)
+        captain->early = false, captain->immune = S_UnitInvulnerable(foe);
     captain->foe = foe;
     captain->foe_born = foe->spawn_time;
     captain->foe_at = foe->s.origin2;
@@ -48,15 +53,20 @@ static edict_t *captain_fought(botCaptain_t const *captain) {
     return best;
 }
 
+/* Whether somebody in the group could strike this unit. */
+bool G_BotCaptainCanHit(botCaptain_t const *captain, edict_t *foe) {
+    FOR_EACH_ARRAY(edict_t *const, member, captain->units)
+        if (G_BotUnitAlive(*member) && S_AttackCanTarget(*member, foe)) return true;
+    return false;
+}
+
 /* Whether the captain fights this unit: an enemy that somebody in its group can see and hit, a building or a paused one
  * too. An invulnerable one it left at once, a Farm at its goal (1.29.2), and a Gryphon Rider that hit its Footmen. */
 static bool captain_can_fight(botCaptain_t const *captain, edict_t *foe) {
     edict_t *lead = G_BotCaptainLead(captain);
-    if (!lead || !foe || !foe->inuse || !(foe->svflags & SVF_MONSTER) || !G_BotUnitAlive(foe) || G_IsDeferredFree(foe) ||
-        !S_SpellIsEnemy(lead, foe) || S_UnitInvulnerable(foe) || S_UnitIsHiddenFromPlayer(foe, lead->s.player)) return false;
-    FOR_EACH_ARRAY(edict_t *const, member, captain->units)
-        if (G_BotUnitAlive(*member) && S_AttackCanTarget(*member, foe)) return true;
-    return false;
+    return lead && foe && foe->inuse && (foe->svflags & SVF_MONSTER) && G_BotUnitAlive(foe) && !G_IsDeferredFree(foe) &&
+        S_SpellIsEnemy(lead, foe) && !S_UnitInvulnerable(foe) && !S_UnitIsHiddenFromPlayer(foe, lead->s.player) &&
+        G_BotCaptainCanHit(captain, foe);
 }
 
 /* The nearest enemy the captain takes from where it is, a building too. It looks half as far as its group may spread: 1.29.2's
@@ -87,35 +97,55 @@ static bool captain_join(edict_t *unit, edict_t *foe, float reach) {
     return seen || own;
 }
 
-/* The captain takes `foe`: everybody who does not fight already goes at him. A hit takes it out of its run home. */
-static void captain_take(bot_t *bot, edict_t *foe) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
-    captain_set_foe(captain, foe);
+/* Everybody in the group who does not fight already goes at the captain's enemy, where he stands now. */
+void G_BotCaptainStrike(botCaptain_t *captain) {
+    edict_t *foe = G_BotCaptainFoe(captain);
+    if (foe) captain->foe_at = foe->s.origin2;
+    G_BotCaptainOrder(captain, &MAKE(botCaptainOrder_t, .id = G_OrderId("attack"), .to = captain->foe_at, .who = BOT_CAPTAIN_FREE));
+    FOR_EACH_ARRAY(edict_t *, member, captain->units) captain_join(*member, foe, G_AcquisitionRange(*member));
+}
+
+/* The captain takes `foe`, and all of them with it. A hit takes it out of its run home. */
+static void captain_take(botCaptain_t *captain, edict_t *foe) {
+    G_BotCaptainSetFoe(captain, foe);
     captain->turned = level.time;
     captain->apart = captain->homeward = captain->weak = false;
     if (captain->state == BOT_CAPTAIN_RETREATING) captain->state = BOT_CAPTAIN_RETURNING;
-    G_BotCaptainOrder(bot, &MAKE(botCaptainOrder_t, .id = G_OrderId("attack"), .to = captain->foe_at, .who = BOT_CAPTAIN_FREE));
-    FOR_EACH_ARRAY(edict_t *, member, captain->units) captain_join(*member, foe, G_AcquisitionRange(*member));
+    G_BotCaptainStrike(captain);
     captain->blow = captain_fought(captain) ? level.time : 0;
+    G_BotArmyTook(captain);
 }
 
 /* The fight is over. After its last kill a captain that is on its way, out or home, runs home, whether its script called it
  * or not (#1622). It goes on when its foe is gone some other way, when AttackMoveKill's target still lives or when there
  * is another enemy, in its reach or in a member's hands, which it takes at its next look. At rest it goes back to where it
  * stood, also when its script has moved its home meanwhile (ai-captain-new-home.j, scene 4). One with too weak a group
- * runs home whatever is left. A group that the fight has torn apart meets at the captain first. */
-static void captain_end_fight(bot_t *bot, bool killed) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+ * runs home whatever is left. A group that the fight has torn apart meets at the captain first.
+ * The defence captain's gathers again where it was, or goes on to the town's attacker (ai-home-army.j, scenes 13 and 15).
+ * When he is the one it has lost, a melee script's goes on to his last place and stays there until it finds nobody. One that
+ * a script has removed is forgotten by whom he met first: a captain that had fought him before he struck the town still
+ * goes there, one that its town had called goes back at once (ai-captain-step.j, scenes 1 and 5; ai-home-late.j, scene 6).
+ * Fewer than three turn home either way (0xacd360, 0xacb210). */
+static void captain_end_fight(botCaptain_t *captain, bool killed) {
+    bot_t *bot = G_BotCaptainBot(captain);
+    edict_t const *foe = captain->foe;
+    bool const guards = G_BotCaptainDefends(captain), hunted = bot->threat.melee && bot->threat.unit == foe;
     bool const out = captain->state == BOT_CAPTAIN_ACTIVE, rests = captain->state <= BOT_CAPTAIN_GATHERING;
-    bool const done = killed && !rests && !G_BotCaptainTarget(captain);
+    bool const removed = !foe->inuse || foe->spawn_time != captain->foe_born || G_IsDeferredFree(foe);
+    if (hunted && (captain->early || !removed)) captain->goal = captain->foe_at;
+    if (hunted) G_BotThreatOver(bot, foe);
+    edict_t const *target = G_BotCaptainTarget(captain);
+    bool const done = killed && !rests && !guards && !target;
+    if (captain->called && target) captain->goal = target->s.origin2;
     captain->foe = NULL;
-    captain->apart = false;
-    if (G_BotCaptainGivesUp(bot) || (done && !captain_prey(captain))) {
-        G_BotCaptainReturn(bot, BOT_CAPTAIN_RETREATING);
+    captain->apart = captain->called = false;
+    if (G_BotCaptainGivesUp(captain) || (done && !captain_prey(captain))) {
+        G_BotCaptainReturn(captain, BOT_CAPTAIN_RETREATING);
         return;
     }
-    if (!out) captain->state = BOT_CAPTAIN_GATHERING;
-    if (out || captain->home_valid) G_BotCaptainMarch(bot, BOT_CAPTAIN_ALL);
+    captain->state = guards || hunted || out ? BOT_CAPTAIN_ACTIVE : BOT_CAPTAIN_GATHERING;
+    if (out || captain->home_valid) G_BotCaptainMarch(captain, BOT_CAPTAIN_ALL);
+    if (hunted && G_BotCaptainSize(captain) < BOT_CAPTAIN_HUNTERS) G_BotCaptainReturn(captain, BOT_CAPTAIN_RETURNING);
 }
 
 /* #1737, #1734. Those who fought the lost enemy report it in that tick, also during their backswing: 851974, then "attack"
@@ -142,14 +172,20 @@ static bool captain_report_loss(botCaptain_t *captain, edict_t *foe, float reach
     return more;
 }
 
+/* It lets its enemy go: those who fought him say so, and the fight is over. */
+void G_BotCaptainLetGo(botCaptain_t *captain) {
+    if (G_BotCaptainFoe(captain)) captain_report_loss(captain, captain->foe, 0);
+    if (captain->foe) captain_end_fight(captain, false);
+}
+
 /* One of a captain's own is dead or off the map and leaves him in that instant. A Hero that was revived came back into our
  * group and was called over the whole map; 1.29.2's belonged to nobody (ai-captain-regroup.j, scene 10). Away from home the
  * others may be too few now and run there, whether they fought or not (ai-captain-losses.j). Ours only asked that after a
  * kill of theirs: the last two of a wave went on into the enemy's base, and when they had died their captain did. */
 static void captain_lose_member(edict_t *unit) {
-    botCaptain_t const *captain = G_BotCaptainOf(unit);
+    botCaptain_t *captain = G_BotCaptainOf(unit);
     G_BotLeaveCaptains(unit);
-    if (captain) G_BotCaptainReconsider(&level.bots[unit->s.player]);
+    if (captain) G_BotCaptainReconsider(captain);
 }
 
 /* A unit is lost: killed (unit_die, its life already 0), taken off the map by a script or no longer to be hurt. The
@@ -160,50 +196,53 @@ static void captain_lose_member(edict_t *unit) {
 void G_BotCaptainLost(edict_t *foe, bool killed) {
     if (!foe || !(foe->svflags & SVF_MONSTER)) return;
     if (!G_BotUnitAlive(foe) || G_IsDeferredFree(foe)) captain_lose_member(foe), G_BotHallLost(foe);
-    FOR_LOOP(i, MAX_PLAYERS) {
-        bot_t *bot = &level.bots[i];
-        botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+    FOR_LOOP(i, MAX_PLAYERS * BOT_CAPTAIN_COUNT) {
+        botCaptain_t *captain = level.bots[i / BOT_CAPTAIN_COUNT].captains + i % BOT_CAPTAIN_COUNT;
         if (captain->foe != foe || captain->foe_born != foe->spawn_time) continue;
         captain->blow = level.time;
+        captain->foe_at = foe->s.origin2;
         edict_t *next = captain_report_loss(captain, foe, BOT_CAPTAIN_OWN) && captain->foe ? captain_fought(captain) : NULL;
-        if (next && !G_BotCaptainGivesUp(bot)) captain_set_foe(captain, next);
-        else if (captain->foe) captain_end_fight(bot, killed);
+        if (next && !G_BotCaptainGivesUp(captain)) {
+            G_BotThreatOver(G_BotCaptainBot(captain), foe);
+            G_BotCaptainSetFoe(captain, next);
+            G_BotArmyTook(captain);
+        } else if (captain->foe) {
+            captain_end_fight(captain, killed);
+        }
         G_RunEventsNow();
     }
 }
 
-/* The attack captain whose group `unit` is in, or NULL. */
+/* The captain whose group `unit` is in, or NULL. */
 botCaptain_t *G_BotCaptainOf(edict_t const *unit) {
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
-    if (!bot) return NULL;
-    FOR_EACH_ARRAY(edict_t *const, member, bot->captains[BOT_CAPTAIN_ATTACK].units)
-        if (*member == unit) return &bot->captains[BOT_CAPTAIN_ATTACK];
+    FOR_LOOP(i, bot ? BOT_CAPTAIN_COUNT : 0) if (G_BotCaptainLeads(bot, i, unit)) return bot->captains + i;
     return NULL;
 }
 
-/* An attack of `attacker`'s hit `unit`, which lives (G_BotFleeHit, after the damage). The captain whose group struck stays
- * in its fight. The one whose group was struck takes the attacker, on its way home too, but not on its run home while it
+/* An attack of `attacker`'s hit `unit`, which lives and may have begun to step back. The captain whose group struck stays in
+ * its fight. The one whose group was struck takes the attacker, on its way home too, but not on its run home while it
  * is still away from there. In a fight away from home it turns round when its group is too weak for it. A group without a
- * fighter goes home at any hit there, as if its script had called it: ours stood and died (0xacdd93). */
+ * fighter goes home at any hit there, as if its script had called it: ours stood and died (0xacdd93). The defence captain
+ * takes him however weak its group is. */
 void G_BotCaptainHit(edict_t *unit, edict_t *attacker) {
     botCaptain_t *striker = G_BotCaptainOf(attacker), *captain = G_BotCaptainOf(unit);
     if (striker && striker->foe && S_SpellIsEnemy(attacker, unit)) striker->blow = level.time;
     if (!captain || level.time - captain->turned < BOT_CAPTAIN_TURN) return;
-    bot_t *bot = &level.bots[unit->s.player];
-    bool const away = G_BotCaptainAway(captain), flees = away && (bot->flags & BOT_GROUPS_FLEE);
+    bool const away = !G_BotCaptainDefends(captain) && G_BotCaptainAway(captain);
+    bool const flees = away && (G_BotCaptainBot(captain)->flags & BOT_GROUPS_FLEE);
     if (away && captain->state == BOT_CAPTAIN_RETREATING) return;
-    if (flees && captain->foe && captain->weak) G_BotCaptainReturn(bot, BOT_CAPTAIN_RETREATING);
-    else if (flees && !G_BotCaptainFighters(bot)) G_BotCaptainReturn(bot, BOT_CAPTAIN_RETURNING);
-    else if (!captain->foe && captain_can_fight(captain, attacker)) captain_take(bot, attacker);
+    if (flees && captain->foe && captain->weak) G_BotCaptainReturn(captain, BOT_CAPTAIN_RETREATING);
+    else if (flees && !G_BotCaptainFighters(captain)) G_BotCaptainReturn(captain, BOT_CAPTAIN_RETURNING);
+    else if (!captain->foe && captain_can_fight(captain, attacker)) captain_take(captain, attacker);
 }
 
 /* The captain is where its script sent it in the middle of a fight. After CaptainGoHome the group, which went along, is
  * told to attack the same enemy again. */
-void G_BotCaptainRejoin(bot_t *bot) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+void G_BotCaptainRejoin(botCaptain_t *captain) {
     edict_t *foe = G_BotCaptainFoe(captain);
     captain->apart = false;
-    if (captain->state == BOT_CAPTAIN_RETURNING && foe) captain_take(bot, foe);
+    if (captain->state == BOT_CAPTAIN_RETURNING && foe) captain_take(captain, foe);
 }
 
 /* Those who have nobody at a look go for an enemy too: for the captain's when another one fights already, 706 away in
@@ -216,25 +255,25 @@ static void captain_join_all(botCaptain_t *captain) {
         FOR_EACH_ARRAY(edict_t *, member, captain->units)
             captain_join(*member, fought ? G_BotCaptainFoe(captain) : NULL, G_AcquisitionRange(*member));
         if (fought || !(fought = captain_fought(captain))) break;
-        if (!captain->apart) captain_set_foe(captain, fought);
+        if (!captain->apart) G_BotCaptainSetFoe(captain, fought);
     }
     if (fought && !captain->blow) captain->blow = level.time;
 }
 
 /* The captain's look round each half second. It takes the nearest enemy, but for its run home, and goes with the one its
- * group is on. One that is gone or has taken no blow for a while it lets go. */
-void G_BotCaptainLook(bot_t *bot) {
-    botCaptain_t *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+ * group is on. One that is gone or has taken no blow for a while it lets go. When the defence captain does is
+ * G_BotThreatTick's to say. */
+void G_BotCaptainLook(botCaptain_t *captain) {
+    bool const guards = G_BotCaptainDefends(captain);
     edict_t *fought = captain->foe ? captain_fought(captain) : NULL, *prey;
     if (!captain->foe) {
-        if (captain->state != BOT_CAPTAIN_RETREATING && (prey = captain_prey(captain))) captain_take(bot, prey);
+        if (captain->state != BOT_CAPTAIN_RETREATING && (prey = captain_prey(captain))) captain_take(captain, prey);
         return;
     }
-    if (fought && !captain->apart) captain_set_foe(captain, fought);
-    if (G_BotCaptainLead(captain) && (fought || G_BotCaptainFoe(captain))) {
+    if (fought && !captain->apart) G_BotCaptainSetFoe(captain, fought);
+    if ((guards || G_BotCaptainLead(captain)) && (fought || G_BotCaptainFoe(captain))) {
         captain_join_all(captain);
-        if (level.time - (captain->blow ? captain->blow : captain->turned) < BOT_CAPTAIN_PATIENCE) return;
-        if (G_BotCaptainFoe(captain)) captain_report_loss(captain, captain->foe, 0);
+        if (guards || level.time - (captain->blow ? captain->blow : captain->turned) < BOT_CAPTAIN_PATIENCE) return;
     }
-    if (captain->foe) captain_end_fight(bot, false);
+    G_BotCaptainLetGo(captain);
 }

@@ -2,8 +2,9 @@
 
 `TownThreatened()` is the AI native that Blizzard's melee scripts and most custom AI scripts ask before they launch an
 attack, keep pursuing one or choose what to build. It answers whether an enemy's **hit** threatens the computer's
-town right now. Implementation: `ai/g_bot_threat.c` (`G_BotTownHit` from `attack_hit_reacts`, `G_BotThreatTick` from
-the AI frame). Tests: `t_town_threatened.c`.
+town right now. The same hit sends [the units at home](player-ai-home-army.md) to him, and a serious one the wave too.
+Implementation: `ai/g_bot_threat.c` (`G_BotTownHit` from `attack_hit_reacts`, `G_BotThreatTick` from the AI frame). Tests:
+`t_town_threatened.c`, `t_home_army.c`, `t_home_army_alarm.c`.
 
 Until [#2908](https://github.com/saschb2b/open-work-work/issues/2908) the engine answered true while any enemy had an
 attack order on any unit of the computer. In a 30-minute Footman Frenzy game that was 67% of the time, against 4.9% in
@@ -20,13 +21,16 @@ player's name every 0.01 s and the map script logged each change.
 | An enemy with an attack order, or standing in the town | no; the hit itself turns it true within 0.02 s |
 | What damage | any hit, attack or scripted, also a lethal one, and one of 0 damage, which ours drops ([#2953](https://github.com/saschb2b/open-work-work/issues/2953)) |
 | Whose | an enemy's or a Neutral Hostile unit's, from any distance; not its own, an ally's or Neutral Passive's |
-| Hits on an ally of the computer | no |
+| Which hits count | each unit calls for help once in 3 s, one of a computer whose script runs once in 0.5 s (0x67e330). The hits between two calls count for nothing |
 | A building, a worker or a unit the script does not lead | true anywhere on the map |
 | The computer's army | true only near one of those |
+| A unit of an ally that asks for help | the same: true near something of the computer's own town, whatever the ally has there ([#2954](https://github.com/saschb2b/open-work-work/issues/2954), `ally-defend.j`) |
+| A building of an ally without a script | true anywhere on the map after `SetDefendPlayer(true)` ([the answer](player-ai-unit-homing.md#an-allys-building-is-hit)) |
 
 **The army** is every unit a captain took with `AddAssault`. Once the script has called `StopGathering`, as
 `common.ai`'s `InitAI` does, it is also every unit made since, workers apart. A unit older than the script and in no
-captain is not army. Without `StopGathering` a new Footman counted wherever it was hit.
+captain is not army. Without `StopGathering` a new Footman counted wherever it was hit. A unit that the script released with
+`RemoveGuardPosition` is nobody's (0xac6ae0).
 
 **Near** means within about 899 of the collision (`UnitBalance.collision`) of a living building, worker or other unit
 outside the army, measured to the centre of the unit hit:
@@ -56,18 +60,17 @@ lasts until the third look after it. `StartMeleeAI` alone does not do this.
 The attacker's death or removal ends it at once. While the army fights the attacker within its weapons' reach, the
 answer stays. An attacker 900 away held it once the army stood at it, one that the army still walked to did not.
 
+The looks are the defence captain's, which has [the attacker for its enemy](player-ai-home-army.md#when-it-lets-go) from the
+first of them on, with or without an army. It keeps to him for three looks after each hit on the town, and for six after it took
+an enemy by itself. That explains the answers that lasted longer in the first recordings: each further hit held it for another
+three looks, a hit on the army shifted the end, and campaign defenders that hunted an attacker far away once held it for 56 s.
+
 ## Open
 
 Tracked in [#2952](https://github.com/saschb2b/open-work-work/issues/2952).
 
-- A melee computer with no army or a single Footman sometimes kept the answer until the attacker died, from the second
-  hit that a look saw. It did not happen with three Footmen. Ours always ends it.
-- After a hit on the army the end shifts by up to 2 s, also for later answers. Ours keeps to the table.
 - A second `CreateCaptains` call ended answers 1.2 to 3.9 s after the hit. Ours counts from the first call.
-- Campaign defenders hunting an attacker far away once held the answer for 56 s.
 - Without `StopGathering` a computer's first Hero was army without a captain in one run. Ours is not.
-- Units released with `RemoveGuardPosition` by a script that called `StopGathering` are not measured. Ours no longer
-  counts them as army.
 
 ## Reproduce
 

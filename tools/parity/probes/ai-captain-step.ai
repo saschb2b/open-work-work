@@ -1,0 +1,50 @@
+// Imported by ai-captain-step.j. The answers go out as lumber: 1 for CaptainInCombat(true), 2 for CaptainInCombat(false).
+globals
+    real cs_x = 0.0
+    real cs_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 0
+        if CaptainInCombat(true) then
+            set n = n + 1
+        endif
+        if CaptainInCombat(false) then
+            set n = n + 2
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    call InitAI()
+    call SetMeleeAI()
+    call SetUnitsFlee(true)
+    call CreateCaptains()
+    set cs_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set cs_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, cs_x - 500.0, cs_y + 250.0)
+    call TeleportCaptain(cs_x - 500.0, cs_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(GetLastData(), 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(cs_x - 2300.0, cs_y + 450.0)
+            elseif c == 3 then
+                call InitAssault()
+                call SetCaptainHome(3, cs_x - 500.0, cs_y + 250.0)
+                call TeleportCaptain(cs_x - 500.0, cs_y + 250.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

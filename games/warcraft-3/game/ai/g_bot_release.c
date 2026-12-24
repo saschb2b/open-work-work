@@ -22,6 +22,16 @@ bool G_BotUnitFree(bot_t const *bot, edict_t const *unit) {
     return !G_BotCaptainHasUnit(bot, unit) && !G_BotGuardRemoved(unit);
 }
 
+bool G_BotHoldsPost(bot_t const *bot, edict_t const *unit) {
+    FOR_EACH_ARRAY(botGuardPost_t const, post, bot->guards) if (post->unit == unit) return true;
+    return false;
+}
+
+/* Whether the guard post has its unit. */
+bool G_BotPostHeld(bot_t const *bot, botGuardPost_t const *post) {
+    return G_BotUnitAlive(post->unit) && post->unit->s.player == bot - level.bots && post->unit->class_id == post->class_id;
+}
+
 /* A unit that no harvest pass and no building request takes. In 1.29.2 a worker hidden with ShowUnit, released, or on
  * a script's Move, Patrol or Attack stays with it, and is taken once it is shown, recycled or done; Stop and Hold
  * Position are done at once. The passes took all of these: the hidden Wisps that AMAI sends out to measure its paths
