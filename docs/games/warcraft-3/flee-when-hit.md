@@ -64,9 +64,9 @@ An idle worker runs from the enemy that hit it, armed or not (#3001). Ours fough
 
 The class decides, not Harvest: `S_WorkerYields` (`skills/s_attack_flee.c`) asks `G_UnitIsWorker` on both sides and
 wants the hit unit under `ai_stand`. The order comes before the damage callback, like every flight. A computer's
-worker takes `G_BotFleeGuard`'s step. A computer with a running AI script sends its worker 300 on, which is not
-measured. Neither is a worker on a patrol or an attack-move: it turns on its attacker, as a Footman does.
-Test: `wc3_idle_worker_hit.*`.
+worker takes `G_BotFleeGuard`'s step, and that of a computer with a running AI script [the same](ai-unit-flee.md): a
+Peasant 190 from a Footman and a Wisp too (`ai-hit-step.j`). Ours sent it 300 on. A worker on a patrol or an attack-move is
+not measured: it turns on its attacker, as a Footman does. Test: `wc3_idle_worker_hit.*`.
 
 ## A job comes first
 
@@ -112,15 +112,17 @@ Still different in that probe: the item rows
 When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). That function refuses in these cases:
 
 - UnitData `canFlee` is 0. Only `ospm` and `uobs` have that in 1.29.2's tables, in ROC and TFT alike.
-- The unit cannot move (`AI_IMMOBILE`).
+- The unit cannot move (`AI_IMMOBILE`), is paused, stunned or asleep.
 - It is on Hold Position.
 - It is channelling or casting.
 - Its owner cannot see the attacker (`S_SpellCasterSees`). The neutral owners have no fog and see everybody.
 - A net, roots or Purge's pause holds it ([units held where they are](bound-units.md)).
 
-**The step (#2014, #2139).** Two kinds of unit take `S_FleeStep` instead of the 300: Move (851986) straight away from the
-attacker by the range of its primary weapon plus 100, if that weapon can hit the unit. A Neutral Hostile creep stays at
-its end (`creep_flee`). A computer's spawn guard without an AI script goes back (`G_BotFleeGuard`, `ai/g_bot_home.c`): at
+**The step (#2014, #2139, #3395).** Three kinds of unit take `S_FleeStep` instead of the 300: Move (851986) straight away
+from the attacker by the range of its weapon for the unit plus 100. A Hero with less than 200 life or a third of his maximum
+goes 1200, and from an attacker without a weapon it is 300 for all of them. A Neutral Hostile creep stays at its end
+(`creep_flee`). A unit of a computer whose script runs [goes back to its captain](ai-unit-flee.md) (`scripted_flee`), unless
+the script has released it. A computer's spawn guard without an AI script goes back (`G_BotFleeGuard`, `ai/g_bot_home.c`): at
 the end of that move a non-Hero attack-moves to its original post. In ours only an unarmed guard did, though an armed one
 hit by an invulnerable enemy does the same in 1.29.2 (`creep-flee.j`, scene 8).
 `BOT_HOMING_STEP` records the flee destination so a replacement move cancels the return.
@@ -134,12 +136,12 @@ as defender kept the Move and return. Reversing owners or removing the guard gav
 ordinary 300-unit Attack. The Guard Tower in [unit-detection.j](invisibility.md#why-the-detection-rows-cycle-on-lost-temple)
 sent the Shade 800. These controls do not establish a rule for secondary weapons.
 
-Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983; a worker a Move) to the point
-`ATTACK_HELD_HIT_BACK` (300) straight away from the attacker. A unit an instant cast holds answers its hit with the
-same order ([The hold after an instant cast](instant-cast-acquire-hold.md), #1594). That is the ordinary point
-Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `GetUnitCurrentOrder` reads 851983 until the unit
-stands. An armed unit that does hit back retaliates as before:
-no event, and its current order reads 0. Both games agree on that.
+Otherwise `S_AttackHitBack` (`skills/s_attack_flee.c`) gives the unit an Attack order (851983; a worker a Move) to the point
+`FLEE_RUN` (300) straight away from the attacker. Hit from its own spot it goes the way it looks. A unit an instant cast
+holds answers its hit with the same order ([The hold after an instant cast](instant-cast-acquire-hold.md), #1594). That is
+the ordinary point Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `GetUnitCurrentOrder` reads 851983 until
+the unit stands. An armed unit that does hit back retaliates as before: no event, and its current order reads 0. Both games
+agree on that.
 
 ### A Cargo Hold disarms
 

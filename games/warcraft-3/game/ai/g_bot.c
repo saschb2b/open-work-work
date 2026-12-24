@@ -21,13 +21,7 @@
 #define BOT_BUILD_GRID 32.0f // world units; WC3 structures snap to this placement-cell interval
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
-#define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
-#define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
-#define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
-                                  // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
-#define BOT_FLEE_BAND_FIRST 200.0f // hit points; the lowest of the hundreds above which a hit also steps a unit back
-#define BOT_FLEE_BAND_LAST 600.0f // hit points; the highest: 1.29.2 stepped at 600 and 605, never at 700 to 1909
-#define BOT_FLEE_BAND_WIDTH 10.0f // hit points above the hundred; stepped at 409.9 and 605, never at 410 or 610
+#define BOT_DANGER_RADIUS 800.0f // world units; how near an enemy keeps a computer's units from resting with their items (BZ_COMPAT_GUESS)
 #define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
 #define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
@@ -1595,25 +1589,12 @@ void G_BotRefreshPeonsRepair(player_t *player) {
     G_BotApplyRepairPolicy(bot);
 }
 
-/* SetUnitsFlee/SetHeroesFlee expose retail engine policy rather than script orders: may `unit` flee under the policy
- * for Heroes (`hero_policy`) or for the other units? Its life decides when (G_BotFleeHit, G_BotUpdateIndividualFlee). */
-static bool G_BotIndividualFleeCandidate(edict_t *unit, bool hero_policy) {
-    bool is_hero;
-    if (!G_BotUnitAlive(unit) || !(unit->svflags & SVF_MONSTER) ||
-        G_UnitIsBuilding(unit->class_id) || unit->health.max_value <= 0.0f) return false;
-    is_hero = G_UnitIsHero(unit);
-    if (is_hero != hero_policy) return false;
-    if (!is_hero && (G_ActorHasSkill(unit, "Ahar") ||
-        (unit->unit_state->attack1.type == ATK_NONE && unit->unit_state->attack2.type == ATK_NONE))) return false;
-    return true;
-}
-
-/* Is an enemy within BOT_INDIVIDUAL_FLEE_DANGER_RADIUS of `unit`; with `seen`, one that can see it (not an invisible
- * unit it has not detected)? */
+/* Is an enemy within BOT_DANGER_RADIUS of `unit`; with `seen`, one that can see it (not an invisible unit it has not
+ * detected)? */
 bool G_BotHostileNear(player_t *player, edict_t *unit, bool seen) {
     FILTER_EDICTS(enemy, G_BotUnitAlive(enemy) && (enemy->svflags & SVF_MONSTER) &&
         G_BotIsHostile(player, enemy) &&
-        Vector2_distance(&unit->s.origin2, &enemy->s.origin2) <= BOT_INDIVIDUAL_FLEE_DANGER_RADIUS &&
+        Vector2_distance(&unit->s.origin2, &enemy->s.origin2) <= BOT_DANGER_RADIUS &&
         (!seen || !S_UnitIsInvisibleToPlayer(unit, enemy->s.player)))
         return true;
     return false;
@@ -1640,60 +1621,6 @@ bool G_BotReadingPortal(edict_t const *unit) {
     channel_t const *cast = G_GetChannel(unit);
     abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
     return item.ability && item.ability->proc == CAbilityMassTeleport;
-}
-
-/* The enemy within BOT_INDIVIDUAL_FLEE_DANGER_RADIUS that `unit` flees from: the nearest that attacks it, else the
- * nearest; NULL when none is near. */
-static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
-    edict_t *best = NULL;
-    float best_d = 0.0f;
-    bool best_hits = false;
-    FILTER_EDICTS(enemy, G_BotUnitAlive(enemy) && (enemy->svflags & SVF_MONSTER) && G_BotIsHostile(player, enemy)) {
-        float const d = Vector2_distance(&unit->s.origin2, &enemy->s.origin2);
-        bool const hits = enemy->goalentity == unit;
-        if (d > BOT_INDIVIDUAL_FLEE_DANGER_RADIUS || best_hits > hits || (best && best_hits == hits && d >= best_d))
-            continue;
-        best = enemy, best_d = d, best_hits = hits;
-    }
-    return best;
-}
-
-/* Fix (#868): 1.29.2 steps a computer's unit back in the frame of each hit it takes under BOT_FLEE_UNIT_LIFE (its
- * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
- * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250.
- * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
- * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); its code compares with those numbers
- * (0xba94a0). */
-void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
-    bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
-    float const hundred = floorf(life / 100.0f) * 100.0f;
-    bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
-        life - hundred < BOT_FLEE_BAND_WIDTH);
-    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || !flee || !attacker || !attacker->inuse ||
-        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
-        !G_BotIndividualFleeCandidate(unit, false)) return;
-    G_BotFleeStep(unit, attacker);
-}
-
-/* A Hero under BOT_FLEE_HERO_FRACTION of its life with an enemy near flees from it (G_BotFleeFrom); a Hero already
- * walking away from that enemy keeps its move. Other units step back from the hits themselves (G_BotFleeHit). */
-void G_BotUpdateIndividualFlee(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    uint32_t now;
-    if (!bot || !(bot->flags & BOT_HEROES_FLEE)) return;
-    now = G_Time();
-    if ((uint32_t)(now - bot->flee_policy_last_scan) < BOT_INDIVIDUAL_FLEE_SCAN_MS) return;
-    bot->flee_policy_last_scan = now;
-
-    FILTER_EDICTS(unit, unit->s.player == PLAYER_NUM(player) && G_BotIndividualFleeCandidate(unit, true) &&
-        unit->health.value < unit->health.max_value * BOT_FLEE_HERO_FRACTION) {
-        edict_t *const foe = G_BotFleeFrom(player, unit);
-        if (!foe) continue;
-        if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
-            unit->goalentity->inuse && Vector2_distance(&unit->goalentity->s.origin2, &foe->s.origin2) >
-            Vector2_distance(&unit->s.origin2, &foe->s.origin2)) continue;
-        G_BotFleeStep(unit, foe);
-    }
 }
 
 /* The item class of an item ability's rawcode, or NULL. */
@@ -2110,7 +2037,6 @@ void G_BotRunFrame(void) {
         G_BotApplyRepairPolicy(bot);
         G_BotCaptainWalk(bot);
         if (!G_BotStep(player)) continue;
-        G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotUpdateSalves(bot->player);
         G_BotUpdateHealingWards(bot->player);

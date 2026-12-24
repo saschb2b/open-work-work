@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
-#include "t_utils.h"
+#include "t_step_rows.h"
+#include "../ai/bot_hit.h"
 
 /* #1372. The movement itself was visible, but neither trigger received the step's point. */
 static edict_t *flee_point_world(edict_t **foe) {
@@ -13,7 +14,8 @@ static edict_t *flee_point_world(edict_t **foe) {
     unit->s.player = 2;
     (*foe)->s.player = 1;
     unit->health.value = 409;
-    unit->unit_state->attack1.type = ATK_NORMAL;
+    step_rows(unit, false);
+    step_rows(*foe, false);
     return unit;
 }
 
@@ -39,7 +41,7 @@ static void flee_point_hit(bool rooted) {
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId("move"));
     vec2_t point;
     T_ASSERT(G_GetIssuedOrderPoint(unit, &point));
-    T_FEQ(point.x, 689, 0.01f);
+    T_FEQ(point.x, 690, 0.01f);
     T_FEQ(point.y, 0, 0.01f);
 }
 
@@ -53,7 +55,7 @@ static void flee_point_finish(bool replace) {
     ARRAY_COUNT(bot->homing) = 1;
     *bot->homing = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time, .state = BOT_HOMING_FIGHT,
                        .foe = foe, .foe_born = foe->spawn_time);
-    G_BotFleeHit(unit, foe, 409);
+    T_ASSERT(G_BotFleeHit(unit, foe));
     G_BotGatherHome(bot);
     T_EQ(bot->homing->foe, foe);
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId("move"));

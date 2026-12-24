@@ -346,7 +346,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 202 has a mark before a clip's request that says how its variants are drawn (native 342). */
 /* Browser version 203 has each creep camp's place and the machines a message is not for (native 343). */
 /* Browser version 204 has where a computer's captain is called to and when a unit last called for help (native 344). */
-static uint32_t const save_version = 204;
+/* Browser version 205 no longer has the clock of a computer's look for Heroes that should run (native 345). */
+static uint32_t const save_version = 205;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -629,7 +630,8 @@ static uint32_t const save_version = 204;
 /* Version 343 has edict_t.camp_spot, a creep camp's place, and campMemory_t.camp, a remembered camp's name (#3254), and
  * messageLine_t.hidden, the machines of a player that do not show a message (#3303). */
 /* Version 344 has edict_t.call_time, BOT_HOMING_LED and botCaptain_t's suicide, called, call, late, early, immune (#3391). */
-static uint32_t const save_version = 344;
+/* Version 345 no longer has bot_t.flee_policy_last_scan: a computer's Hero runs from a hit, as its other units do (#3395). */
+static uint32_t const save_version = 345;
 
 #endif
 

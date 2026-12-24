@@ -10,7 +10,7 @@
 #include "t_home_army_fixture.h"
 
 #define CSB_LIFE 100.0f // hit points; under the 150 from which on a blow steps nobody back
-#define CSB_STEP 189.0f // world units; the length of the step
+#define CSB_STEP 190.0f // world units; the length of the step, 100 beyond the enemy's reach
 #define CSB_NEAR 150.0f // world units west of the home, where an enemy stands beside those there
 
 /* A blow, and the points its orders are told apart by. */
@@ -76,6 +76,7 @@ static edict_t *csb_reload(edict_t const *unit) {
     T_ASSERT(WriteGame(file));
     T_ASSERT(ReadGame(file));
     remove(file);
+    FILTER_EDICTS(footman, footman->class_id == CAPT_FOOT) capt_rows(footman);
     return g_edicts + number;
 }
 

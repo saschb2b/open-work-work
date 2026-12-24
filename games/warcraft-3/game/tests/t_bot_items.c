@@ -10,6 +10,7 @@
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
 #include "shared/test.h"
+#include "t_step_rows.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 slkTestData_t *parse_slk_string(char const *slk_text);
@@ -226,6 +227,17 @@ TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
 #include "bot_nonhero_portal.inc"
 #include "bot_portal_hit.inc"
 
+/* A blow at a computer's Hero with a fifth of his life left, which sends him far away (ai-unit-flee.md), and what comes of
+ * it `frames` later. */
+static bool bi_struck(edict_t *hero, edict_t *foe, uint32_t frames) {
+    step_rows(hero, true);
+    step_rows(foe, false);
+    hero->health.value = BI_LIFE * 0.2f;
+    if (!bi_run(1)) return false;
+    S_ResolveAttackHit(foe, hero, 1);
+    return bi_run(frames);
+}
+
 /* The hero-flee policy walks a badly hurt hero away from the enemy, here toward its hall (#868). With a Town Portal
  * scroll in its pack it still walks and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its
  * hall with four Ogres at it. */
@@ -236,8 +248,7 @@ TEST(wc3_bot_items, fleeing_hero_keeps_its_town_portal_scroll) {
 
     T_NOT_NULL(scroll);
     T_NOT_NULL(foe);
-    hero->health.value = BI_LIFE * 0.2f;
-    T_ASSERT(bi_run(30));
+    T_ASSERT(bi_struck(hero, foe, 30));
     T_ASSERT(!G_GetChannel(hero) || !G_GetChannel(hero)->code);
     T_NOT_NULL(hero->currentmove);
     if (hero->currentmove) T_EQ(hero->currentmove->proc, CAbilityMove);
@@ -254,8 +265,7 @@ TEST(wc3_bot_items, fleeing_hero_without_a_scroll_walks_away) {
     edict_t *hall = bi_hall(-800, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
 
     T_NOT_NULL(foe);
-    hero->health.value = BI_LIFE * 0.2f;
-    T_ASSERT(bi_run(3));
+    T_ASSERT(bi_struck(hero, foe, 3));
     T_NOT_NULL(hero->currentmove);
     if (hero->currentmove) T_EQ(hero->currentmove->proc, CAbilityMove);
     T_NOT_NULL(hero->goalentity);
@@ -272,8 +282,7 @@ TEST(wc3_bot_items, fleeing_hero_at_home_keeps_its_scroll) {
 
     T_NOT_NULL(hall);
     T_NOT_NULL(foe);
-    hero->health.value = BI_LIFE * 0.2f;
-    T_ASSERT(bi_run(3));
+    T_ASSERT(bi_struck(hero, foe, 3));
     T_ASSERT(bi_carries(hero, scroll));
     T_ASSERT(!G_GetChannel(hero) || !G_GetChannel(hero)->code);
     T_NOT_NULL(hero->currentmove);

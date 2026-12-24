@@ -410,8 +410,8 @@ autocast path, so authored target categories, alliances, acquisition range, reso
 rules remain authoritative. Existing dirty-policy reconciliation applies changes to current units, and unit-ready handling
 applies the policy to newly trained or created workers.
 
-`SetUnitsFlee` steps a unit 189 straight away from the enemy whose attack lands on it under 150 life, and
-`SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)).
+`SetUnitsFlee` and `SetHeroesFlee` have a wounded unit and a wounded Hero step out of the reach of the enemy that hits
+them, as the hit lands ([when a computer's unit steps back](ai-unit-flee.md)).
 `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by `ItemData.prio`;
 `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already within an accessible
 shop's activation range. A Hero checks carried potions and keeps its Town Portal scroll whatever these two settings say
@@ -871,8 +871,8 @@ Both require a running computer script.
 - **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk on a hit under `BOT_HERO_LAST_LIFE` (100) hit points:
   retail's Mountain King and Archmage drank it at 87.5 and 90 though they missed more than it gives long before,
   and a Paladin at 90 on the first hit, never while it only attacked or stood quiet.
-- **Town Portal.** `SetHeroesFlee` walks a Hero below 30% life away from an enemy near
-  (`G_BotUpdateIndividualFlee`) with its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
+- **Town Portal.** `SetHeroesFlee` has a Hero with little life [run from a hit](ai-unit-flee.md) (`G_BotFleeHit`) with
+  its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
   engine read the scroll at that moment until #580's measurement. The walk order breaks no teleport already begun
   (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
   In #1653's seated TFT control, place a Hall at the computer start and give separated Paladins at
@@ -1112,7 +1112,7 @@ this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than r
 
 With `BOT_GROUPS_FLEE` the captain weighs both sides twice a second while it fights (`G_BotCaptainWeigh` in
 `ai/g_bot_captain_odds.c`), and what it found last counts when an attack hits a member (`G_BotCaptainHit` in
-`ai/g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the damage) or when its enemy
+`ai/g_bot_captain.c`, which `attack_hit_reacts` calls after the damage event) or when its enemy
 is lost, away from its home. The rule is [measured](player-ai-captain-measured.md#group-retreat) and read in 1.29.2's code
 ([#3390](https://github.com/saschb2b/open-work-work/issues/3390)). The captain enters `BOT_CAPTAIN_RETREATING` before
 homeward orders are issued, so the next JASS event pass observes the state. Retreat clears live members' combat targets and
