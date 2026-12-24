@@ -1,1 +1,0 @@
-- **A Peasant caught in a net between two chops no longer crashes the game.**
