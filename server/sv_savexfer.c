@@ -2,25 +2,25 @@
  * sv_savexfer.c - a stored file sent to the machines of some clients (docs/architecture/network.md, "Save
  * transfer"): a multiplayer save the game copies to its players' machines with SendStorage, as 1.29.2 wrote the
  * host's save on every machine and a guest's on that guest's alone, and the game's replay, which 1.29.2's guests
- * recorded for themselves. The file is read once, when offered, and its
+ * recorded for themselves. The file is read and packed once, when offered, and its
  * bytes are shared by every offer of it, so the game may delete the host's copy at once. Each client fetches its
- * offer with connectionless "getsave" requests, answered as "getmap" is (sv_lan.c), and says "saveready <crc>" once
+ * offer with connectionless "getsave" requests, answered as "getmap" is (sv_xfer.c), and says "saveready <crc>" once
  * it holds the file, which lets the host forget it.
  */
 
 #include "server.h"
 
-#include <zlib.h>
+#include <stdlib.h>
 
 #define REPLAY_EXIT_WAIT_MS 2000 // ms an exit waits for guests still fetching the replay, every screen black; about 4 MB
                                  // on a good LAN, and a guest that gets no further keeps the recording it made itself
 
-/* One file's bytes and the number of offers that still hold them. */
+/* One file, packed, and the number of offers that still hold it. */
 typedef struct {
-    uint32_t refs, size, crc;
+    uint32_t refs;
     gameStorageKind_t kind;
     PATHSTR name;
-    uint8_t bytes[];
+    xferPack_t pack;
 } svStoredFile_t;
 
 /* The file each client is offered, by client index, with the address it was offered to: a getsave is connectionless,
@@ -32,7 +32,7 @@ static struct {
 
 static void SV_ClearOffer(uint32_t i) {
     svStoredFile_t *file = sv_offers[i].file;
-    if (file && !--file->refs) MemFree(file);
+    if (file && !--file->refs) free(file->pack.bytes), MemFree(file);
     memset(&sv_offers[i], 0, sizeof(sv_offers[i]));
 }
 
@@ -55,10 +55,14 @@ void SV_StorageTransferDrop(client_t const *client) {
     if (client >= svs.clients && client < svs.clients + MAX_CLIENTS) SV_ClearOffer((uint32_t)(client - svs.clients));
 }
 
-/* The multiplayer save or replay named, whole; NULL (logged) when it cannot be read or no transfer could carry it. */
+/* The multiplayer save or replay named, whole and packed; NULL (logged) when it cannot be read or no transfer could
+ * carry it. A save went out as it lies on disk, 39 to 58 MB that pack to a fortieth of it: 41 MB took 20 s even from
+ * one program to another on the same machine (#3030). */
 static svStoredFile_t *SV_ReadStoredFile(gameStorageKind_t kind, cstring_t name) {
     PATHSTR path;
     svStoredFile_t *file = NULL;
+    uint8_t *bytes = NULL;
+    xferPack_t pack;
     long size = 0;
     FILE *disk;
 
@@ -69,16 +73,16 @@ static svStoredFile_t *SV_ReadStoredFile(gameStorageKind_t kind, cstring_t name)
         return NULL;
     }
     if (!fseek(disk, 0, SEEK_END) && (size = ftell(disk)) > 0 && (unsigned long)size <= BZ_MAPXFER_MAX_SIZE &&
-        !fseek(disk, 0, SEEK_SET) && (file = MemAlloc((long)sizeof(*file) + size)) &&
-        fread(file->bytes, 1, (size_t)size, disk) == (size_t)size) {
-        file->refs = 0, file->size = (uint32_t)size, file->kind = kind;
-        file->crc = (uint32_t)crc32(crc32(0, NULL, 0), file->bytes, (uInt)size);
-        snprintf(file->name, sizeof(file->name), "%s", name);
-    } else {
+        !fseek(disk, 0, SEEK_SET) && (bytes = malloc((size_t)size)) &&
+        fread(bytes, 1, (size_t)size, disk) == (size_t)size) {
+        if (SV_XferPack(&pack, bytes, (uint32_t)size)) {
+            file = MemAlloc(sizeof(*file));
+            file->refs = 0, file->kind = kind, file->pack = pack;
+            snprintf(file->name, sizeof(file->name), "%s", name);
+        }
+    } else
         fprintf(stderr, "SV_SendStorage: cannot read %s (%ld bytes)\n", path, size);
-        if (file) MemFree(file);
-        file = NULL;
-    }
+    free(bytes);
     fclose(disk);
     return file;
 }
@@ -116,7 +120,9 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
         MSG_WriteByte(msg, svc_save_offer);
         MSG_WriteByte(msg, kind);
         MSG_WriteString(msg, name);
-        fprintf(stderr, "SV_SendStorage: offering %s (%u bytes) to %s\n", name, (unsigned)file->size, client->name);
+        SV_XferOffer(msg, &file->pack);
+        fprintf(stderr, "SV_SendStorage: offering %s (%u bytes, %u packed) to %s\n", name, (unsigned)file->pack.raw,
+                (unsigned)file->pack.size, client->name);
         sent++;
     }
     return sent;
@@ -126,14 +132,12 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
 void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset) {
     if (!from || !SV_ClientForAddress(from)) return;
     FOR_LOOP(i, MAX_CLIENTS) {
-        svStoredFile_t const *file = sv_offers[i].file;
-        if (!file || !NET_CompareAdr(from, &sv_offers[i].to)) continue;
-        uint32_t const want = offset < file->size ? MIN(NET_MapXferPace(from->type).window, file->size - offset) : 0;
-        SV_XferSend(from, &(xferWindow_t){ BZ_SAVEXFER_TAG, file->size, file->crc, offset, want, file->bytes + MIN(offset, file->size) });
+        if (!sv_offers[i].file || !NET_CompareAdr(from, &sv_offers[i].to)) continue;
+        SV_XferAnswer(from, BZ_SAVEXFER_TAG, &sv_offers[i].file->pack, offset);
         return;
     }
     fprintf(stderr, "SV_StorageTransfer: %s asks for a save it is not offered\n", NET_AdrToString(from));
-    SV_XferSend(from, &(xferWindow_t){ .tag = BZ_SAVEXFER_TAG });
+    SV_XferAnswer(from, BZ_SAVEXFER_TAG, &(xferPack_t){ 0 }, 0);
 }
 
 /* "saveready <crc>": the client holds the file it was offered, its CRC-32 as it stored it. */
@@ -142,9 +146,9 @@ void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv) {
     svStoredFile_t const *file = i < MAX_CLIENTS ? sv_offers[i].file : NULL;
 
     if (!file || argc < 2) return;
-    if ((uint32_t)strtoul(argv[1], NULL, 16) != file->crc) {
+    if ((uint32_t)strtoul(argv[1], NULL, 16) != file->pack.crc) {
         fprintf(stderr, "SV_StorageTransfer: %s stored %s with crc %s, not %08x\n", client->name, file->name, argv[1],
-                (unsigned)file->crc);
+                (unsigned)file->pack.crc);
         return;
     }
     gameStorageKind_t kind = file->kind;

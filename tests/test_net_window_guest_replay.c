@@ -20,10 +20,13 @@ static void IgnoreRequest(NETSOURCE src, int size, void const *bytes, netadr_t t
 }
 
 static void ReceiveRecording(void) {
-    uint8_t bytes[128];
+    uint8_t bytes[128], packed[64];
+    uLongf size = sizeof(packed);
+    uint32_t const crc = (uint32_t)crc32(0, (void const *)"game", 4);
     sizeBuf_t msg;
     PATHSTR dir;
     cstring_t root = Test_TempPath("local-replay");
+    T_EQ(compress(packed, &size, (void const *)"game", 4), Z_OK);
     T_EQ(Test_FreshDir(root), 0);
     T_ASSERT(snprintf(dir, sizeof(dir), "%s/replays", root) < (int)sizeof(dir));
     T_EQ(Test_FreshDir(dir), 0);
@@ -33,17 +36,17 @@ static void ReceiveRecording(void) {
     SZ_Init(&msg, bytes, sizeof(bytes));
     MSG_WriteByte(&msg, GAME_STORAGE_REPLAY);
     MSG_WriteString(&msg, "LastReplay");
+    MSG_WriteLong(&msg, (int)size); MSG_WriteLong(&msg, 4); MSG_WriteLong(&msg, (int)crc);
     NET_SetPacketHook(IgnoreRequest);
     CL_ParseSaveOffer(&msg, true);
     NET_SetPacketHook(NULL);
     SZ_Clear(&msg);
     MSG_WriteLong(&msg, -1);
     MSG_Write(&msg, BZ_SAVEXFER_TAG, BZ_MAPXFER_TAG_SIZE);
-    MSG_WriteLong(&msg, 4);
-    MSG_WriteLong(&msg, crc32(0, (void const *)"game", 4));
+    MSG_WriteLong(&msg, (int)size); MSG_WriteLong(&msg, (int)crc);
     MSG_WriteLong(&msg, 0);
-    MSG_WriteShort(&msg, 4);
-    MSG_Write(&msg, "game", 4);
+    MSG_WriteShort(&msg, (int)size);
+    MSG_Write(&msg, packed, (uint32_t)size);
     T_ASSERT(CL_MapTransferPacket(&cls.netchan.remote_address, &msg));
     T_ASSERT(CL_ReceivedReplay());
 }

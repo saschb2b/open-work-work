@@ -208,6 +208,7 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 void SV_ClientConnect(void);
 client_t *SV_AllocClientSlot(uint32_t *clientnum);
 #include "sv_reconnect.h"
+#include "sv_xfer.h"
 void SV_InitGame(void);
 void SV_ReapZombieClients(void);
 void SV_DropClient(client_t *cl);
@@ -222,21 +223,7 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
 void SV_LanInfoText(char *out, size_t size);
 uint64_t SV_RandomId(void);
 void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name);
-/* LAN map transfer (sv_lan.c). */
-void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);
-void SV_MapTransferReset(void);
-/* One window of a file sent in the map transfer's pieces (sv_lan.c): the tag, the whole file's size and CRC-32, the
- * window's offset and length, and its bytes. */
-typedef struct { cstring_t tag; uint32_t size, crc, offset, length; uint8_t const *bytes; } xferWindow_t;
-void SV_XferSend(netadr_t const *to, xferWindow_t const *win);
 client_t *SV_ClientForAddress(netadr_t const *from);
-// sv_savexfer.c
-uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients);
-void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);
-void SV_StorageTransferDrop(client_t const *client);
-void SV_StorageTransferReset(void);
-bool SV_ReplayTransferPending(uint32_t since);
-void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv);
 bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);

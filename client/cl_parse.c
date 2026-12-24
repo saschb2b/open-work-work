@@ -318,33 +318,6 @@ static void CL_ReadPacketEntities(sizeBuf_t *msg) {
     }
 }
 
-static void CL_ParseConfigString(sizeBuf_t *msg) {
-    static PATHSTR last_world;
-    PATHSTR olds;
-    int const index = MSG_ReadShort(msg);
-    if (index < 0 || index >= MAX_CONFIGSTRINGS) {
-        Com_Error(ERR_DROP, "configstring %d > MAX_CONFIGSTRINGS", index);
-    }
-    olds[0] = '\0';
-    if (index == CS_STATUSBAR) {
-        if (!MSG_Read(msg, cl.configstrings[index], sizeof(*cl.configstrings))) {
-            Com_Error(ERR_DROP, "Truncated binary configstring %d", index);
-        }
-    } else {
-        snprintf(olds, sizeof(olds), "%s", cl.configstrings[index]);
-        MSG_ReadString(msg, cl.configstrings[index]);
-    }
-    if (index >= CS_GENERAL && index < CS_GENERAL + CS_MAX_NAMES / ENT_NAMES_PER_CS)
-        entity_name_pool_decode(cl.configstrings[index]);
-    if (cl.refresh_prepped)
-        CL_UpdateConfigString(index, olds);
-    if (index == CS_WORLD && cl.configstrings[index][0] &&
-        strcmp(last_world, cl.configstrings[index])) {
-        strlcpy(last_world, cl.configstrings[index], sizeof(last_world));
-        CL_BeginLoadingMap(cl.configstrings[index]);
-    }
-}
-
 static void CL_ParseBaseline(sizeBuf_t *msg) {
     uint32_t bits = 0;
     uint32_t index = MSG_ReadEntityBits(msg, &bits);
@@ -1473,6 +1446,11 @@ static void CL_ParseMusic(sizeBuf_t *msg) {
     }
 }
 
+static void CL_ParseSoundBusGain(sizeBuf_t *msg) {
+    int const bus = MSG_ReadByte(msg), gain = MSG_ReadByte(msg);
+    if (bus >= 0 && bus < S_GAIN_COUNT && gain >= 0) CL_SetSoundBusGain(bus, gain);
+}
+
 static void CL_ParseUIWindow(sizeBuf_t *msg) {
     char window_id[64];
     MSG_ReadStringN(msg, window_id, sizeof(window_id));
@@ -1530,12 +1508,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_sound_control:
                 CL_ParseSoundControl(msg);
                 break;
-            case svc_sound_bus_gain: {
-                int const bus = MSG_ReadByte(msg);
-                int const gain = MSG_ReadByte(msg);
-                if (bus >= 0 && bus < S_GAIN_COUNT && gain >= 0) CL_SetSoundBusGain(bus, gain);
+            case svc_sound_bus_gain:
+                CL_ParseSoundBusGain(msg);
                 break;
-            }
             case svc_music:
                 CL_ParseMusic(msg);
                 break;
@@ -1562,6 +1537,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 break;
             case svc_save_offer: /* a replay recorded the offer but has no host to fetch it from */
                 CL_ParseSaveOffer(msg, !CL_ReplayActive());
+                break;
+            case svc_start_data:
+                CL_ParseStartData(msg, !CL_ReplayActive());
                 break;
             case svc_fogofwar:
                 CL_ParseFogOfWar(msg);
@@ -1602,7 +1580,6 @@ done:
     CL_RecordMessageEnd();
     SCR_RefreshLayoutHover();
     cl_frame_discard = false; /* a discarded frame never reaches into the next message */
-    return;
 }
 
 #if defined(BZ_TESTS) && defined(BZ_CLIENT_WORLD)

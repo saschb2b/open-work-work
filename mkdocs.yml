@@ -98,6 +98,7 @@ nav:
     - Server: architecture/server.md
     - Network: architecture/network.md
     - LAN Games over a Lossy Link: architecture/lossy-start.md
+    - Start Data: architecture/start-data.md
     - Internet Rejoin: architecture/internet-rejoin.md
     - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md

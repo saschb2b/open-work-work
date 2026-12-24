@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 82 // v82: the game datagram's BZ_GAME_DATAGRAM_PEERS section shows other players' pointers,
+#define BZ_PROTOCOL_VERSION 83 // v83: svc_start_data and "getstart" bring the configstrings and baselines as one packed
+                               // block (#3029); svc_save_offer states a size, and a save's pieces are packed (#3030).
+                               // v82: the game datagram's BZ_GAME_DATAGRAM_PEERS section shows other players' pointers,
                                // plans and selections, from the BZ_INPUT_POINTER their clients send; a v81 client
                                // would count the flag as 4096 weather effects.
                                // v81: entityState_t.look_at names what a tower's head points at (#2900).
@@ -284,8 +286,13 @@ static inline mapXferPace_t NET_MapXferPace(netadrtype_t type) {
 }
 /* A stored file the host sends one client (a multiplayer save, docs/games/warcraft-3/multiplayer-save-load.md): the
  * reliable svc_save_offer names it, the client asks "getsave <protocol> <offset>" and the host answers with pieces of
- * the map transfer's shape under this tag, paced the same; "saveready <crc>" then lets the host forget it. */
+ * the map transfer's shape under this tag, paced the same; "saveready <crc>" then lets the host forget it. The pieces
+ * are the file packed with zlib: their size is the packed one, their CRC-32 the file's own (#3030). */
 #define BZ_SAVEXFER_TAG "savedata"
+/* A game's start data (server/sv_startdata.c): svc_start_data offers it, "getstart <protocol> <offset>" asks for it, and
+ * the pieces under this tag are packed as a save's. */
+#define BZ_STARTXFER_TAG "gamedata"
+#define BZ_STARTXFER_MAX (16 * 1024 * 1024) // bytes unpacked; every configstring and entity slot full is 6 MB; a client refuses more
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 /* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect

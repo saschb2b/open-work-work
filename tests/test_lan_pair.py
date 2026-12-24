@@ -165,28 +165,27 @@ class ReplayToGuest(unittest.TestCase):
         `guest_flags`. Only Yes on the guest replaces its named file."""
         host = instance(run)
         guest = lan_pair.Instance("Guest1", "native", run, argparse.Namespace(slow_guest=0, keep=False))
-        (host.dir / "log.txt").write_text("SV_SendStorage: offering LastReplay (4 bytes) to Guest1\n",
+        (host.dir / "log.txt").write_text("SV_SendStorage: offering LastReplay (4 bytes, 12 packed) to Guest1\n",
                                           encoding="utf-8", newline="\n")
         (guest.dir / "log.txt").write_text("Replay: saved /h/replays/LastReplay.owr (3 s)\n"
-                                           "CL_SaveTransfer: received /h/replays/LastReplay.owr (4 bytes, crc 0)\n",
-                                           encoding="utf-8", newline="\n")
+                                           "CL_SaveTransfer: received /h/replays/LastReplay.owr (4 bytes, 12 packed, "
+                                           "crc 0)\n", encoding="utf-8", newline="\n")
         for inst, data in ((host, b"game"), (guest, guest_bytes)):
             (inst.dir / "home" / "warcraft-3" / "replays").mkdir(parents=True)
             (inst.dir / "home" / "warcraft-3" / "replays" / "LastReplay.owr").write_bytes(data)
         own = guest.dir / "home/warcraft-3/replays/Autosaved/Multiplayer/Replay_2026_12_13_0901.owr"
         own.parent.mkdir(parents=True)
         own.write_bytes(struct.pack("<4I", 0x5052574F, 2, 1, guest_flags))
-        taken = []
+        taken = {host.name: [], guest.name: []}
 
         def game_runs(seconds):
-            if (host.dir / "cmd").exists():
-                taken.append((host.dir / "cmd").read_text(encoding="utf-8").splitlines())
-                (host.dir / "cmd").unlink()
-            cmd = guest.dir / "cmd"
-            if cmd.exists():
-                lines = cmd.read_text(encoding="utf-8").splitlines()
+            for inst in (host, guest):
+                cmd = inst.dir / "cmd"
+                if not cmd.exists():
+                    continue
+                taken[inst.name].append(cmd.read_text(encoding="utf-8").splitlines())
                 cmd.unlink()
-                if lines == ["click_at 548 429"]:
+                if taken[inst.name][-1] == ["click_at 548 429"]:
                     (guest.dir / "home/warcraft-3/replays/GuestOnly.owr").write_bytes(guest_bytes)
         results = []
         with mock.patch.object(lan_pair.time, "sleep", side_effect=game_runs):
@@ -195,11 +194,12 @@ class ReplayToGuest(unittest.TestCase):
         return results, taken
 
     def test_the_guest_holds_the_hosts_replay(self):
-        """--replay: the host ends the game to the score screen, and the guest's file must be the host's."""
+        """--replay: both players end their game to the score screen, and the guest's file must be the host's."""
         with tempfile.TemporaryDirectory() as tmp:
             results, taken = self.run_replay(Path(tmp), b"game")
             self.assertEqual(results, [True, True, True, True, True, True, True])
-            self.assertEqual(taken, [["cmd gameresult_quit"]])
+            self.assertEqual(taken["Host"], [["cmd gameresult_quit"]])
+            self.assertEqual(taken["Guest1"][0], ["cmd gameresult_quit"])
 
     def test_another_replay_on_the_guest_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
