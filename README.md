@@ -49,7 +49,7 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
    Throne, then **Play**.
 
 <p align="center">
-  <img src="docs/images/v0.3.0/launcher-after.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, and the Editor and Change Folder buttons" />
+  <img src="web/assets/launcher-tft.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, the Editor and Change Folder buttons, and the news of version 0.23.0" />
 </p>
 
 To try it without installing anything, the experimental [browser build](https://saschb2b.github.io/open-work-work/play/)
@@ -152,9 +152,13 @@ It also does what the original never did:
   [internet rejoin](docs/architecture/internet-rejoin.md)).
 - A friend can play your campaign missions with you on LAN, hosted from the campaign screen, and follows you into
   the next mission ([co-op campaign](docs/games/warcraft-3/coop-campaign.md)).
-- Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
+- Two more computer opponents wait in the lobby. Hard gathers what you gather, and Master beats Insane
+  ([how they play](docs/games/warcraft-3/master-computer.md)).
+- Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view. A search
+  finds replays by map, player, race or day ([the replay list](docs/replay-list.md)).
 - In a team game you see your allies' cursors, next orders, planned buildings and selections
-  ([ally plans](docs/games/warcraft-3/ally-plans.md)).
+  ([ally plans](docs/games/warcraft-3/ally-plans.md)). You choose whose chat you see, and `/mute` hides a player for
+  good ([chat](docs/games/warcraft-3/chat.md#whose-chat-is-shown)).
 - Reforged 2.0's game timer, gold mine worker counts and Deny Indicator are on from the start. Options turns each of
   them off, and has health bars by side, a drag box without workers, Quick Cast, and a hotkey editor with a Grid
   layout, item keys and a key for the whole army ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
