@@ -24,11 +24,18 @@ edict_t *S_SiteBuilder(edict_t const *building) {
     return builder && S_RepairWorkerAdvancingHumanConstruction(builder, building) ? builder : NULL;
 }
 
-static void site_count(edict_t const *building) {
+/* The client runs the bar in the info panel at the speed it was last sent (G_GetBuildQueue). */
+static void site_speed(edict_t *building, float speed) {
+    construction_t *site = G_GetConstruction(building);
+    if (site->speed != speed) G_InvalidateUnitInfoPanel(building);
+    site->speed = speed;
+}
+
+static void site_count(edict_t *building) {
     float speed = 1.0f;
     FILTER_EDICTS(ent, S_RepairHelps(ent, building))
         speed += G_AbilityData(G_GetBuildwork(ent)->ability)->level[0].data[3].number;
-    G_GetConstruction(building)->speed = speed;
+    site_speed(building, speed);
 }
 
 void S_SiteJoin(edict_t *ent, edict_t *building) {
@@ -38,7 +45,7 @@ void S_SiteJoin(edict_t *ent, edict_t *building) {
     work->look = level.time + SITE_LOOK;
     work->primary = site && (!builder || builder == ent);
     if (work->primary) {
-        site->primary_builder = ent, site->speed = 1.0f;
+        site->primary_builder = ent, site_speed(building, 1.0f);
         S_RepairBuilderChanged(building);
     } else if (site) site_count(building);
 }
@@ -49,7 +56,7 @@ void S_SiteLeave(edict_t *ent, edict_t *building) {
     bool const worked = work->look != 0, first = work->primary;
     work->look = 0, work->primary = false;
     if (!site || !worked) return;
-    if (first && site->primary_builder == ent) site->primary_builder = NULL, site->speed = 0.0f;
+    if (first && site->primary_builder == ent) site->primary_builder = NULL, site_speed(building, 0.0f);
     if (first || !S_SiteBuilder(building)) return;
     site_count(building);
     S_RepairHelperLeft(building);

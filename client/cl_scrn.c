@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_clock.h"
 #include "cl_health_bar.h"
 #include "cl_peers.h"
 #include "cl_replay.h"
@@ -1412,7 +1413,7 @@ void SCR_LayoutUpdateBuildQueue(uiFrame_t const *frame, rect_t const *screen) {
         }
         if (cl.time < item.endtime) {
             float dur  = item.endtime - item.starttime;
-            float elap = cl.time > item.starttime ? (float)(cl.time - item.starttime) : 0;
+            float elap = CL_AgeAt(cl.time, item.starttime); /* a start before time 0 has wrapped */
             float prog = MAX(0, MIN(dur > 0 ? elap / dur : 1, 1));
             if (buildtimer) buildtimer->value  = prog;
             if (firstitem)  firstitem->tex.index = item.image;

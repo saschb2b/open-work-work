@@ -1303,7 +1303,7 @@ typedef uint16_t RESOURCE;
 typedef struct {
     uint16_t image;
     uint16_t flags;
-    uint32_t starttime;
+    uint32_t starttime; /* server ms; wraps below 0 when more of the item is done than the game is old */
     uint32_t endtime;
     float progress; /* normalized authoritative progress; used directly when paused */
 } uiBuildQueueItem_t;

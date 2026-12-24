@@ -1318,15 +1318,13 @@ static float G_ConstructionQueueProgress(edict_t const *build, construction_t co
         ? site->duration_ms
         : (build->data.UnitBalance ? (float)MAX(0, build->data.UnitBalance->buildTime) * 1000.0f : 0.0f);
     float progress = dur > 0.0f ? MAX(0.0f, MIN(site->progress / dur, 1.0f)) : 1.0f;
-    bool paused = G_UnitHasFlag(build, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(build);
-    if (site->type == CONSTRUCTION_HUMAN) {
-        paused = paused || !S_SiteBuilder(build);
-        *duration = (uint32_t)dur;
-    } else {
-        float const rate = MAX(1.0f, G_PlayerWorkRate(build->s.player));
-        paused = paused || site->paused;
-        *duration = dur > 0.0f ? MAX(1u, (uint32_t)(dur / rate)) : 0;
-    }
+    bool const human = site->type == CONSTRUCTION_HUMAN;
+    bool const paused = G_UnitHasFlag(build, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(build) ||
+                        (human ? !S_SiteBuilder(build) : site->paused);
+    /* The client runs the bar on by itself between two layouts, so it needs the site's own speed. Fix: a Human site was
+     * sent with one worker's, and its bar fell behind when others helped. site_speed sends a new layout. */
+    float const rate = MAX(1.0f, human ? site->speed : G_PlayerWorkRate(build->s.player));
+    *duration = dur > 0.0f ? MAX(1u, (uint32_t)(dur / rate)) : 0;
     if (paused) *flags |= UI_BUILDQUEUE_ITEM_PAUSED;
     return progress;
 }
@@ -1352,7 +1350,7 @@ uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue)
         UI_CopyString(queue[0].art, sizeof(queue[0].art),
                       G_BuildCommandButton(ent, GetClassName(study->upgrade), false, 0, &button)
                       ? button.art : G_UnitArtPath(NULL, study->upgrade));
-        queue[0].starttime = elapsed <= cursor ? cursor - elapsed : cursor;
+        queue[0].starttime = cursor - elapsed;
         queue[0].endtime = queue[0].starttime + duration;
         queue[0].progress = progress;
         if (producer_paused) queue[0].flags |= UI_BUILDQUEUE_ITEM_PAUSED;
@@ -1402,8 +1400,9 @@ uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue)
             queue[count].starttime = 0;
             queue[count].endtime = 0;
         } else if (duration > 0) {
-            uint32_t const elapsed = (uint32_t)(duration * progress);
-            queue[count].starttime = count == 0 && elapsed <= cursor ? cursor - elapsed : cursor;
+            /* Fix: a site with helpers can be further on than the game is old. Its bar begins before time 0 then, which
+             * wraps, and the client counts across that (CL_AgeAt). Ours let it begin now, so it was empty. */
+            queue[count].starttime = cursor - (uint32_t)(duration * progress);
             queue[count].endtime = queue[count].starttime + duration;
             cursor = queue[count].endtime;
         } else {

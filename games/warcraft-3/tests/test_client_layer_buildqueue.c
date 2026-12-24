@@ -92,6 +92,26 @@ TEST(client_screen, buildqueue_clamps_to_full_when_clock_reaches_endtime) {
     T_ASSERT(bqc_find_draw(5u, NULL));
 }
 
+/* Fix: helpers bring a building site further on than a young game is old. Its bar began before time 0, and the client
+ * took that start, which has wrapped, for one still to come: the bar was empty. */
+TEST(client_screen, buildqueue_counts_from_a_start_before_the_game) {
+    uiBuildQueueItem_t item = { .image = 5, .starttime = 12000u - 30000u, .endtime = 82000, .progress = 0.3f };
+    float bar_uv = -1.0f;
+
+    test_client_stubs_init();
+    cl.pics[1] = (texture_t *)(uintptr_t)1;
+    cl.pics[5] = (texture_t *)(uintptr_t)5;
+    re.DrawImage = bqc_draw_image;
+    cl.time = 12000;
+    bqc_run_queue(&item, 1);
+    T_ASSERT(bqc_find_draw(1u, &bar_uv));
+    T_FEQ(bar_uv, 0.3f, 0.005f);
+    cl.time = 32000;
+    bqc_run_queue(&item, 1);
+    T_ASSERT(bqc_find_draw(1u, &bar_uv));
+    T_FEQ(bar_uv, 0.5f, 0.005f);
+}
+
 TEST(client_screen, buildqueue_paused_head_keeps_waiting_slots_visible) {
     uiBuildQueueItem_t items[2] = {
         { .image = 3, .flags = UI_BUILDQUEUE_ITEM_PAUSED, .starttime = 1000, .endtime = 3000, .progress = 0.4f },
