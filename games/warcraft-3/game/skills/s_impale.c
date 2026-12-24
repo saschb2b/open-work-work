@@ -204,6 +204,7 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
         if (status) {
             status->state_mask |= WC3_STATUS_STATE_STUNNED;
             if (state->ability == MAKEFOURCC('A','U','i','m')) S_DisableSource(status, caster, state->ability);
+            G_StunBegins(target, caster);
         }
     }
     {

@@ -6,7 +6,8 @@ itself until [#2139](https://github.com/saschb2b/open-work-work/issues/2139) and
 somebody who still lived. A Footman that its own Blood Mage's Flame Strike had burnt was in a fight for the rest of the
 game then, and common.ai's `SleepInCombat` waited for the end of it. Where the captain is and what its natives answer is in
 [its walk](player-ai-captain-walk.md), whom it calls back to the others in [its group](player-ai-captain-group.md), when it
-is outweighed in [the captain, measured](player-ai-captain-measured.md).
+is outweighed in [the captain, measured](player-ai-captain-measured.md). The defence captain, which
+[leads the units at home](player-ai-home-army.md), fights by the same rules.
 
 ## Measured in 1.29.2
 
@@ -29,6 +30,9 @@ header.
   trigger's own `move` has sent away, `AImove` calls that one back.
 - While the captain walks, a member without an order gets 851974 and an order on the captain itself in that tick or 0.1 s
   later, `AImove` on the way out and `move` on the way home, and goes along. Once he rests nobody is called.
+- In a fight a member whose order has ended gets 851974 and `attack` at the enemy's place in that instant, or `move` on the
+  captain if it is not near him (0xad8830). That is how [a wounded one](ai-unit-flee.md#what-follows-a-step) comes back from
+  its step.
 
 ### Whom it takes
 
@@ -107,17 +111,15 @@ his hit and the fight went on (`ai-captain-stray.j`, scene 9), but one that nobo
   (`blow`), when the captain took him or turned home (`turned`), whether its script sent it away from the fight
   (`apart`), whether it has turned home since (`homeward`) and whether its side is the weaker one (`weak`). A running
   AI's captain is [saved](save-load.md) with them.
-- `CaptainInCombat(false)` still asks whether a member of the defence captain fights an enemy.
+- `CaptainInCombat(false)` answers for the fight of [the defence captain](player-ai-home-army.md#when-it-lets-go).
 
 Tests: `t_captain_combat.c`, `t_captain_goal_cleared.c`, `t_captain_losses.c`, `t_captain_odds.c`, `t_captain_retreat.c`,
-`t_captain_target_loss.c`, `wc3_group_attack_spread.a_group_on_aimove_stands_in_the_same_grid` and
+`t_captain_step.c`, `t_captain_target_loss.c`, `wc3_group_attack_spread.a_group_on_aimove_stands_in_the_same_grid` and
 `wc3_bot_save.a_captain_fights_on_after_a_load`.
 
 ## Left open
 
-- The defence captain calls its units and takes enemies much as this one does (`ai-captain-combat.j`, scenes 15 to 17):
-  a far hit gave all its units `AImove` and then `attack`. Ours leaves it to the units.
-- A member that a flyer hits at home runs 549 from it in 1.29.2 with `move` (`ai-captain-creeps.j`, scene 7: a Footman
-  and a Gryphon Rider). Ours goes 300 with `attack`.
 - A member left a paused enemy at once for one that can fight. Ours stays at the first until he is dead.
-- An enemy in reach that nobody can get at is taken again every 6 s in ours. 1.29.2 was not measured there.
+- 1.29.2's attack captain counts its looks without a blow only while its enemy can move and is over 800 from it, and only
+  for units that fight hand to hand (0xacd941). A building or an enemy in reach that nobody can get at therefore holds it
+  for good, in the code. Ours lets him go after 5.5 s without a blow wherever he is, and takes him again.

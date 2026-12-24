@@ -72,14 +72,20 @@ static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) 
     return true;
 }
 
+/* Whether client's player sees a point of the map (game_export.CanSeePoint). A client still signing on has no player
+ * yet and sees none. */
+bool SV_ClientSeesPoint(client_t const *client, vec3_t const *point) {
+    if (client->full_vision) return ge->CanSeePoint(BZ_REPLAY_OBSERVER, point);
+    return client->edict && ge->CanSeePoint(client->edict->client->ps.number, point);
+}
+
 /* Whether a world sound (no CHAN_OWNER) goes to client: one on an entity while the entity is in its snapshot, one at a
- * point while its player sees the point (game_export.CanSeePoint), one with neither (a map's 2D sound) always. Every
- * world sound went to every client, so a death, an impact or a spell in the fog told each machine what happened there
- * and where (#2203, docs/architecture/fog-leaks.md). */
+ * point while its player sees the point, one with neither (a map's 2D sound) always. Every world sound went to every
+ * client, so a death, an impact or a spell in the fog told each machine what happened there and where (#2203,
+ * docs/architecture/fog-leaks.md). */
 bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t const *origin) {
     if (ent) return SV_CanClientSeeEntity(client, ent);
-    if (!origin) return true;
-    return ge->CanSeePoint(client->full_vision ? BZ_REPLAY_OBSERVER : client->edict->client->ps.number, origin);
+    return !origin || SV_ClientSeesPoint(client, origin);
 }
 
 /* A visible edict's place in the snapshot's ranking: its tier from the camera and ownership, its distance squared. */

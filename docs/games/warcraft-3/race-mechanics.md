@@ -164,6 +164,7 @@ restoration.
 of them are in it 0.1 to 0.2 s after it is done (`tools/parity/probes/wisp-mine-wait.j`). Ours can lose its place in a
 crowd: the finished mine's footprint puts a Wisp within 16 of the core at a corner 360 off (`G_TeleportBuildingOccupants`).
 It walks in again from there. Until #2139 it kept the waiting move, which has no movement record, and the game crashed.
+Left open: a Wisp without an order at (0, -140) from the mine's centre stays there in 1.29.2, and ours is put at (16, -176).
 
 `IssuePointOrder` refuses Move while a hidden Wisp is harvesting inside its Entangled Mine (#2488).
 The script still reads Harvest and receives no point-order event. Release restores normal Move handling.

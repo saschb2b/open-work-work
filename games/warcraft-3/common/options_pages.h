@@ -39,19 +39,23 @@ typedef struct {
 
 #define OPT_LINE(ID, FLAGS) { OPTL_CONTROL, NULL, &options_controls[ID], FLAGS }
 
-/* Interface: what this client shows and how it casts. */
+/* Interface: what this client shows, and what the player's own box, selection and spell hotkeys do. */
 static optionsLine_t const interface_lines[] = {
     { OPTL_HEADING, "Show during a game:" },
     OPT_LINE(OPTC_GAME_TIMER, 0),
     OPT_LINE(OPTC_MINE_WORKERS, 0),
     OPT_LINE(OPTC_DENY_INDICATOR, 0),
     { OPTL_HEADING, "Appearance:" },
+    OPT_LINE(OPTC_HEALTH_BAR_COLORS, 0),
     OPT_LINE(OPTC_MODERN_HUD, 0),
-    OPT_LINE(OPTC_REFORGED_COLORS, 0),
-    { OPTL_HEADING, "Quick Cast:" },
+    OPT_LINE(OPTC_REFORGED_COLORS, OPTF_BESIDE),
+    { OPTL_HEADING, "Selecting and casting:" },
+    OPT_LINE(OPTC_SELECT_24, 0),
+    OPT_LINE(OPTC_BOX_ARMY, 0),
     OPT_LINE(OPTC_QUICK_CAST, 0),
 };
-/* Multiplayer: what allies see of each other's plans (docs/games/warcraft-3/ally-plans.md). */
+/* Multiplayer: what allies see of each other's plans (docs/games/warcraft-3/ally-plans.md) and whose chat is shown
+ * (docs/games/warcraft-3/chat.md). */
 static optionsLine_t const multiplayer_lines[] = {
     { OPTL_HEADING, "Show me what my allies are planning:" },
     OPT_LINE(OPTC_ALLY_CURSORS, 0),
@@ -60,6 +64,10 @@ static optionsLine_t const multiplayer_lines[] = {
     { OPTL_HEADING, "Show my allies what I am planning:" },
     OPT_LINE(OPTC_SHARE_PLANS, 0),
     { OPTL_NOTE, "Enemies and observers see none of it." },
+    { OPTL_HEADING, "Chat during a game:" },
+    OPT_LINE(OPTC_CHAT_FROM, 0),
+    OPT_LINE(OPTC_MUTED_PLAYERS, OPTF_MENU),
+    { OPTL_NOTE, "Type /mute and a name to mute a player for good." },
 };
 /* Video: the display, below retail's Gamma row (and the main menu's Display row). */
 static optionsLine_t const video_lines[] = {

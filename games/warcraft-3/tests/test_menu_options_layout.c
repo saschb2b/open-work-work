@@ -233,7 +233,8 @@ TEST(menu_options_layout, a_change_on_a_control_sets_its_cvar) {
         frameDef_t *control = want ? OptionsPage_Control(mol_panel(&options_pages[p]), want) : NULL, *menu, *title;
         char action[64];
         T_ASSERT(!want || control);
-        if (!control || !strcmp(want->cvar, "s_device")) continue; /* a list of its own: test_menu_fdf.c */
+        /* Lists of this machine's own names: Output Device in test_menu_fdf.c, Muted Players in test_menu_options_cancel.c. */
+        if (!control || (want->kind == OPT_CHOICE && !want->items)) continue;
         mol_cvar[0][0] = mol_cvar[1][0] = '\0';
         if (want->kind == OPT_CHOICE) {
             menu = UI_PopupMenuFrame(control), title = UI_PopupTitleTextFrame(control);
@@ -246,13 +247,15 @@ TEST(menu_options_layout, a_change_on_a_control_sets_its_cvar) {
                 if (want->items[k].value == (int32_t)want->fallback) T_STREQ(title ? title->Text : "", menu->Menu.Items[k].text);
             }
         } else if (want->kind <= OPT_UNCHECK) {
-            T_ASSERT(!!(control->ui_flags & UIFLAG_CHECKED) == ((want->fallback != 0) == (want->kind == OPT_CHECK)));
+            /* "Select up to 24 units at once" writes 12 or 24, every other checkbox 0 or 1. */
+            int32_t const plain[] = { want->kind != OPT_CHECK, want->kind == OPT_CHECK };
+            T_ASSERT(!!(control->ui_flags & UIFLAG_CHECKED) == OptionsCheck_Ticked(want, want->fallback));
             FOR_LOOP(click, 2) {
                 bool const ticked = !(control->ui_flags & UIFLAG_CHECKED);
                 control->ui_flags ^= UIFLAG_CHECKED;
                 optionsMenuScreen.refresh(0);
                 T_STREQ(mol_cvar[0], want->cvar);
-                T_STREQ(mol_cvar[1], ticked == (want->kind == OPT_CHECK) ? "1" : "0");
+                T_EQ(atoi(mol_cvar[1]), want->items ? want->items[ticked].value : plain[ticked]);
             }
         } else {
             T_FEQ(control->Slider.InitialValue, want->fallback * control->Slider.MaxValue, 0.001f);

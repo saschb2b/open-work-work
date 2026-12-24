@@ -75,3 +75,21 @@ TEST(server_sound_fog, a_sound_with_neither_unit_nor_spot_reaches_everyone) {
     T_ASSERT(ssf_got(0));
     T_ASSERT(ssf_got(1));
 }
+
+/* MULTICAST_PVS is for who sees the spot: an Earthquake's shaking ground (#2206). It went to every machine with the
+ * spot in it. MULTICAST_ALL still does. */
+TEST(server_sound_fog, a_multicast_for_who_sees_a_spot_reaches_only_them) {
+    vec3_t const west = { SSF_SEEN_X - 200.0f, 0, 0 };
+    ssf_setup();
+    svs.num_clients = 3, svs.clients[2].state = cs_connected; /* signing on: no player of the game yet, so no sight */
+    SZ_Init(&svs.clients[2].netchan.message, svs.clients[2].netchan.message_buf, MAX_MSGLEN);
+    MSG_WriteByte(&sv.multicast, svc_temp_entity);
+    SV_Multicast(&west, MULTICAST_PVS);
+    T_ASSERT(ssf_got(0));
+    T_ASSERT(!ssf_got(1));
+    T_ASSERT(!ssf_got(2));
+    T_EQ(sv.multicast.cursize, 0u);
+    MSG_WriteByte(&sv.multicast, svc_temp_entity);
+    SV_Multicast(&west, MULTICAST_ALL);
+    FOR_LOOP(i, 3) T_ASSERT(ssf_got(i));
+}

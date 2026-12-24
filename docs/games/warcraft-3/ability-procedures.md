@@ -279,8 +279,8 @@ the owning ability.
 Use the same rule for future consolidation:
 
 - unit-target projectile families share authored MissileArt, source/player/team presentation, source/target-incarnation tracking, homing movement, and projectile presentation through `S_SpawnUnitTargetSpellMissile()` plus `S_SpellProjectileOwner()` / `S_SpellProjectileTarget()`; Death Coil and Thunder/Fire Bolt keep their own impact validation and heal/damage/stun effects. The save/load suite round-trips a live shared-contract missile so owner/target generations, movement state, speed, and ability identity stay coupled;
-- chain/bounce families share candidate eligibility and synchronous visited-array checks through
-  `S_SpellBounceTargetAllowed()` and `S_SpellTargetVisited()`. Forked Lightning uses its caster-to-target cone
+- chain/bounce families share candidate eligibility through `S_SpellBounceTargetAllowed()`. The Wand of
+  Neutralization's chain has [a missile and a rule of its own](stock-item-spells.md). Forked Lightning uses its caster-to-target cone
   and capped closest-target selection. Healing Wave keeps synchronous friendly healing and progression.
   In `skills/s_chain_lightning.c`, the first bolt launches at EFFECT. Until the first visit marker exists,
   the thinker strikes only the ordered unit with its captured spawn time. Later jumps search for the nearest

@@ -11,6 +11,7 @@
 #define WC3_ATTACH_KEY 4 // letters of a word that count
 #define WC3_ATTACH_EXACT '=' // first letter of an asked name that only a point with these words and no others answers
 #define WC3_ATTACH_UNKNOWN "?" // an asked first word 1.29.2 does not know, which no point answers
+#define WC3_ATTACH_FIRST '*' // the whole asked name of art whose data names no point: the first one of the model's file
 
 static cstring_t const wc3_attach_words[] = {
     "chest", "feet", "foot", "hand", "head", "origin", "overhead", "sprite", "weapon", "alternate", "left", "right",

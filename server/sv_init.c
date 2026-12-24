@@ -104,7 +104,7 @@ static bool SV_TestNamedSaveWrite(cstring_t path) {
     return fclose(file) == 0;
 }
 
-TEST(server_session, named_save_vetoes_or_commits_without_presentation) {
+TEST(server_session, named_save_vetoes_or_commits_without_a_transition) {
     struct game_export api = {
         .SaveGame = SV_TestNamedSaveWrite,
         .Checkpoint = SV_TestNamedSaveCheckpoint,
@@ -129,27 +129,27 @@ TEST(server_session, named_save_vetoes_or_commits_without_presentation) {
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "B");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
 
     sv_named_save_veto = false;
     sv_named_save_fail = true;
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BW");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
 
     sv_named_save_fail = false;
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BWA");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
     T_ASSERT(FS_DeleteSave(name));
 
     Cvar_Set("dedicated", "1");
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BWA");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
     T_ASSERT(FS_DeleteSave(name));
 
     Cvar_Set("dedicated", dedicated ? "1" : "0");
@@ -187,6 +187,13 @@ TEST(server_session, multiplayer_save_writes_its_own_folder) {
     ge = old_game;
     sv.state = old_state;
 }
+/* The tests run in a dedicated server, which starts no client and so had no "quit": a script that wrote one into its
+ * com_cmdfile (tools/oww_match.py, once a game is decided) got an unknown command, and the server ran on. */
+TEST(server_session, a_dedicated_server_can_be_told_to_quit) {
+    T_EQ(Cvar_Integer("dedicated", 0), 1);
+    T_ASSERT(Cmd_Exists("quit"));
+}
+
 /* A console load clears the live groups before reloading this sidecar.
  * Exercise that sequence without starting a second world inside this fixture. */
 static void SV_TestReloadGroups_f(void) {
@@ -222,8 +229,7 @@ TEST(server_session, committed_control_groups_are_visible_to_the_next_command) {
     T_EQ(cl.groups[2].num_selected, 1);
     T_EQ(cl.groups[2].entity_nums[0], 7);
 
-    /* A full cinematic queue cannot discard a committed group snapshot. */
-    FOR_LOOP(i, 16) SV_RequestSession(SESSION_MOVIE, "test-movie");
+    /* A second save replaces the committed group snapshot. */
     cl.groups[2].num_selected = 1;
     cl.groups[2].entity_nums[0] = 19;
     SV_RequestSession(SESSION_SAVE_NAMED, slot);

@@ -1,0 +1,12 @@
+# The stages of input-board-places.j at 1600x1200, one picture each. The dialog comes last, as it takes the keyboard.
+wait 2
+move 300 300
+console s1; wait 2; shot f1
+console s2; wait 2; shot f2
+console s3; wait 2; shot f3
+console s4; wait 2; shot f4
+console s5; wait 2; shot f5
+console s6; wait 2; shot f6
+console s7; wait 2; shot f7
+console s8; wait 2; shot f8
+console s9; wait 2; shot f9

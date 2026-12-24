@@ -46,6 +46,8 @@ TEST(wc3_inferno_impact, passive_pulses_on_landing_and_only_pause_is_public) {
         G_RunEntities();
         S_RunAbilityUpdates(summon);
         T_FEQ(target->health.value, 459, 0.001f);
+        heroabilitystatus_t const *stun = unit_findstatus(target, MAKEFOURCC('B','s','t','u'));
+        T_ASSERT(stun && stun->source_ability == code && S_StatusExpirySource(stun)); /* it closes with a zero (#3368) */
         level.time += 10;
         S_RunAbilityUpdates(summon);
         T_FEQ(target->health.value, 452, 0.001f);

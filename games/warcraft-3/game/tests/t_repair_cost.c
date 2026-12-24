@@ -106,9 +106,18 @@ static bool rcost_works(rcost_t const *w) { return w->worker->build == w->buildi
 static void rcost_frames(uint32_t count) {
     if (!level.started) {
         level.started = level.scriptsStarted = true;
-        T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
+        T_ASSERT(run_test_jass("function rc_pause takes unit u, boolean on returns nothing\n  call PauseUnit(u, on)\nendfunction\n"
+                               "function main takes nothing returns nothing\nendfunction\n"));
     }
     FOR_LOOP(i, count) level.time += FRAMETIME, globals.RunFrame();
+}
+
+/* A map's PauseUnit, once the script machine runs. */
+static void rcost_pause(edict_t *unit, bool on) {
+    jass_pushfunction(level.vm, jass_functionbyname(level.vm, "rc_pause"));
+    jass_pushlighthandle(level.vm, unit, "unit");
+    jass_pushboolean(level.vm, on);
+    jass_call(level.vm, 2);
 }
 
 /* Frames until the worker leaves the building, `most` at the most. */
@@ -444,20 +453,184 @@ TEST(wc3_repair_cost, the_others_pay_on_when_a_helper_leaves) {
     rcost_end(&w);
 }
 
-/* When the first builder leaves, a helper takes over and pays no more. The other one begins anew. */
+/* When the first builder leaves, a helper takes over a full second after he began and pays no more. Until then nobody
+ * pays. The other one begins anew with a gold and a lumber, by the 1.0 the building goes up with then: a gold every
+ * 2.917 s (repair-takeover.j, #3355). Ours took over at once and went on at 1.6. */
 TEST(wc3_repair_cost, a_new_first_builder_starts_the_payments_over) {
-    static rcostPaid_t const after[] = { { 1, 497, 497 }, { 18, 497, 497 }, { 19, 496, 497 } };
+    static rcostPaid_t const after[] = { { 4, 498, 498 }, { 5, 497, 497 }, { 34, 497, 497 }, { 35, 496, 497 } };
     rcost_t w;
     rcost_begin(&w, &rcost_farm, 64.0f);
     construction_t *site = rcost_site(&w);
     T_ASSERT(rcost_order(&w));
     rcost_money(&w, 500, 500);
-    rcost_join(&w, 0, 48);
+    edict_t *first = rcost_join(&w, 0, 48);
+    rcost_frames(3);
     rcost_join(&w, 0, -48);
-    rcost_frames(5);
+    rcost_frames(2);
     T_ASSERT(unit_issueimmediateorder(w.worker, "stop"));
     rcost_rhythm(&w, after, sizeof(after) / sizeof(*after));
-    T_ASSERT(site->primary_builder && site->primary_builder != w.worker);
+    T_ASSERT(site->primary_builder == first);
+    rcost_end(&w);
+}
+
+/* #3355: each helper of a building site looks every full second of his own work whether it has its first builder, and the
+ * first to find none is it from then on. Without one the building stands still. */
+TEST(wc3_repair_cost, a_helper_takes_over_at_his_next_full_second) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    rcost_frames(3);
+    edict_t *helper = rcost_join(&w, 0, 48); /* at 0.3 s, so he looks at 1.3 s and at 2.3 s */
+    rcost_frames(11);
+    T_FEQ(site->progress, 300.0f + 1100.0f * 1.6f, 1.0f);
+    T_ASSERT(unit_issueimmediateorder(w.worker, "stop"));
+    float const progress = site->progress, life = w.building->health.value;
+    rcost_frames(8);
+    T_FEQ(site->progress, progress, 0.01f);
+    T_FEQ(w.building->health.value, life, 0.01f);
+    T_NULL(site->primary_builder);
+    T_ASSERT(helper->build == w.building);
+    rcost_frames(1);
+    T_ASSERT(site->primary_builder == helper && G_GetBuildwork(helper)->primary);
+    rcost_frames(10);
+    T_FEQ(site->progress, progress + 1000.0f, 1.0f);
+    rcost_end(&w);
+}
+
+/* RemoveUnit takes the first builder away at once, also for a helper who looks in the same frame (repair-leader.j). */
+TEST(wc3_repair_cost, a_removed_first_builder_is_missed_in_the_same_frame) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    edict_t *helper = rcost_join(&w, 0, 48);
+    rcost_frames(9);
+    level.time += FRAMETIME;
+    G_DeferScriptUnitRemoval(w.worker);
+    globals.RunFrame();
+    T_ASSERT(site->primary_builder == helper && G_GetBuildwork(helper)->primary);
+    rcost_end(&w);
+}
+
+/* The speed is counted as a helper comes or leaves, not as a first builder begins: that is 1.0 whoever helps. */
+TEST(wc3_repair_cost, the_speed_is_counted_as_helpers_come_and_go) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    T_FEQ(site->speed, 1.0f, 0.001f);
+    edict_t *first = rcost_join(&w, 0, 48);
+    rcost_frames(1);
+    edict_t *second = rcost_join(&w, 0, -48);
+    rcost_frames(1);
+    rcost_join(&w, 64, 90);
+    T_FEQ(site->speed, 2.8f, 0.001f);
+    T_ASSERT(unit_issueimmediateorder(w.worker, "stop"));
+    T_FEQ(site->speed, 0.0f, 0.001f);
+    rcost_frames(8);
+    T_ASSERT(site->primary_builder == first);
+    T_FEQ(site->speed, 1.0f, 0.001f);
+    rcost_frames(15); /* the two left over look again and find him */
+    T_FEQ(site->speed, 1.0f, 0.001f);
+    T_ASSERT(unit_issueimmediateorder(second, "stop"));
+    T_FEQ(site->speed, 1.6f, 0.001f);
+    T_ASSERT(rcost_order(&w)); /* the old first builder helps now */
+    T_FEQ(site->speed, 2.2f, 0.001f);
+    T_ASSERT(site->primary_builder == first && !G_GetBuildwork(w.worker)->primary);
+    rcost_end(&w);
+}
+
+/* Two who began in the same moment look in the same moment, and both begin anew: the second one helps the first and pays
+ * one gold and one lumber (repair-takeover.j, `tower` and `hall`). */
+TEST(wc3_repair_cost, two_who_look_at_once_both_begin_anew) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    edict_t *first = rcost_join(&w, 0, 48), *second = rcost_join(&w, 0, -48);
+    rcost_frames(5);
+    T_ASSERT(unit_issueimmediateorder(w.worker, "stop"));
+    rcost_frames(4);
+    T_ASSERT(rcost_left(&w, 498, 498) && !site->primary_builder);
+    rcost_frames(1);
+    T_ASSERT(site->primary_builder == first && second->build == w.building);
+    T_FEQ(site->speed, 1.6f, 0.001f);
+    T_ASSERT(rcost_left(&w, 497, 497));
+    rcost_end(&w);
+}
+
+/* A pause takes the first builder off the building: a helper takes over, and the other one helps him after it, for a gold
+ * and a lumber (repair-takeover-more.j). Ours kept his place, and the building went on by the helper alone. */
+TEST(wc3_repair_cost, a_paused_first_builder_comes_back_as_a_helper) {
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    edict_t *helper = rcost_join(&w, 0, 48);
+    rcost_frames(2);
+    rcost_pause(w.worker, true);
+    float const progress = site->progress;
+    rcost_frames(7);
+    T_FEQ(site->progress, progress, 0.01f);
+    rcost_frames(1);
+    T_ASSERT(site->primary_builder == helper);
+    T_ASSERT(rcost_left(&w, 499, 499));
+    rcost_pause(w.worker, false);
+    rcost_frames(1);
+    T_ASSERT(rcost_works(&w) && !G_GetBuildwork(w.worker)->primary);
+    T_FEQ(site->speed, 1.6f, 0.001f);
+    T_ASSERT(rcost_left(&w, 498, 498));
+    rcost_end(&w);
+}
+
+/* The one who builds alone goes on for nothing after his pause, and one who mends pays anew (work-held-events.j). */
+TEST(wc3_repair_cost, a_paused_worker_begins_anew) {
+    FOR_LOOP(mends, 2) {
+        rcost_t w;
+        rcost_begin(&w, &rcost_farm, 64.0f);
+        construction_t *site = mends ? NULL : rcost_site(&w);
+        rcost_money(&w, 500, 500);
+        T_ASSERT(rcost_order(&w));
+        rcost_frames(5);
+        rcost_pause(w.worker, true);
+        float const life = w.building->health.value;
+        rcost_frames(20);
+        T_FEQ(w.building->health.value, life, 0.01f);
+        T_ASSERT(mends ? rcost_left(&w, 499, 499) : rcost_left(&w, 500, 500) && !site->primary_builder);
+        rcost_pause(w.worker, false);
+        rcost_frames(2);
+        T_ASSERT(w.building->health.value > life && rcost_works(&w));
+        T_ASSERT(mends ? rcost_left(&w, 498, 498) : rcost_left(&w, 500, 500) && site->primary_builder == w.worker);
+        rcost_end(&w);
+    }
+}
+
+TEST(wc3_repair_cost, a_save_keeps_a_sites_speed_and_its_helpers_next_look) {
+    cstring_t const path = Test_TempPath("repair-site.bin");
+    rcost_t w;
+    rcost_begin(&w, &rcost_farm, 64.0f);
+    construction_t *site = rcost_site(&w);
+    T_ASSERT(rcost_order(&w));
+    rcost_money(&w, 500, 500);
+    rcost_frames(3);
+    edict_t *helper = rcost_join(&w, 0, 48);
+    rcost_frames(3);
+    uint32_t const look = G_GetBuildwork(helper)->look;
+    T_ASSERT(WriteGame(path));
+    T_ASSERT(unit_issueimmediateorder(helper, "stop"));
+    T_ASSERT(!G_GetBuildwork(helper)->look);
+    T_ASSERT(ReadGame(path));
+    remove(path);
+    site = G_GetConstruction(w.building);
+    T_ASSERT(site && site->primary_builder == w.worker);
+    if (site) T_FEQ(site->speed, 1.6f, 0.001f);
+    T_EQ(G_GetBuildwork(helper)->look, look);
     rcost_end(&w);
 }
 

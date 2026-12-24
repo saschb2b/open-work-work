@@ -18,11 +18,15 @@ bool run_test_jass(cstring_t src);
 
 static uint32_t gtm_clock_frames; /* frames bound to UI_STAT_GAME_CLOCK_TEXT in the last console write */
 static uint32_t gtm_consoles; /* the consoles the server sent of itself: each has the minimap's frame */
+static uint32_t gtm_notices; /* the upkeep notices in them: the only text as wide as the screen */
+static float gtm_clock_top, gtm_notice_bottom; /* where the last of each began and ended, FDF units down from the top */
 
 static void gtm_write(pfWriteType_t type, void const *value) {
     uiFrame_t const *frame = type == PF_UIFRAME ? value : NULL;
     if (!frame) return;
-    gtm_clock_frames += frame->stat == UI_STAT_GAME_CLOCK_TEXT;
+    float const top = -frame->points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE;
+    if (frame->stat == UI_STAT_GAME_CLOCK_TEXT) gtm_clock_frames++, gtm_clock_top = top;
+    if (frame->flags.type == FT_STRING && frame->size.width == UI_BASE_WIDTH) gtm_notices++, gtm_notice_bottom = top + frame->size.height;
     gtm_consoles += frame->flags.type == FT_MINIMAP;
 }
 static void gtm_unicast(edict_t *ent) { (void)ent; }
@@ -87,6 +91,44 @@ TEST(wc3_game_timer, an_open_window_hides_the_timer) {
         T_EQ(gtm_consoles, 1u);
         T_EQ(gtm_clock_frames, shut ? 1u : 0u);
     }
+    G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "0" });
+}
+
+/* 1.29.2 names a new upkeep tier for 13 seconds right under the clock, where the timer hangs, and the time stood in the
+ * middle of its letters. The timer goes below it in both consoles and is back in its place once it has faded. The game
+ * sends each of these consoles by itself. */
+TEST(wc3_game_timer, the_timer_makes_room_for_a_new_upkeep_tier) {
+    static struct { uint32_t after, notices; } const moments[] = { { 0, 1 }, { 11500, 1 }, { 13000, 0 } }; /* new, fading, gone */
+    edict_t *ent = gtm_setup();
+    __typeof__(gi.Write) const write = gi.Write;
+    __typeof__(gi.unicast) const unicast = gi.unicast;
+    G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "1" });
+    T_EQ(gtm_console(ent), 1u);
+    T_FEQ(gtm_clock_top, TIME_OF_DAY_HOVER_Y + TIME_OF_DAY_HOVER_H, 0.0001f);
+    FOR_LOOP(modern, 2) {
+        UI_SetClientModernHud(ent->client, modern != 0);
+        level.time = modern ? 60000 : 1000;
+        T_ASSERT(run_test_jass(modern ? "function main takes nothing returns nothing\n"
+                                        "  call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED, 81)\nendfunction\n"
+                                      : "function main takes nothing returns nothing\n"
+                                        "  call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED, 51)\nendfunction\n"));
+        FOR_LOOP(i, sizeof(moments) / sizeof(*moments)) {
+            level.time += moments[i].after - (i ? moments[i - 1].after : 0);
+            gi.Write = gtm_write, gi.unicast = gtm_unicast, gtm_clock_frames = gtm_consoles = gtm_notices = 0;
+            G_UpdateClientResourceBars();
+            gi.Write = write, gi.unicast = unicast;
+            T_EQ(gtm_consoles, 1u);
+            T_EQ(gtm_clock_frames, 1u);
+            T_EQ(gtm_notices, moments[i].notices);
+            if (moments[i].notices) {
+                T_ASSERT(gtm_notice_bottom >= 0.0708f); /* where its letters end in 1.29.2 */
+                T_ASSERT(gtm_clock_top >= gtm_notice_bottom - 0.0001f);
+            } else {
+                T_FEQ(gtm_clock_top, TIME_OF_DAY_HOVER_Y + TIME_OF_DAY_HOVER_H, 0.0001f);
+            }
+        }
+    }
+    UI_SetClientModernHud(ent->client, false);
     G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "0" });
 }
 

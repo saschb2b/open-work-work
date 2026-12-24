@@ -24,7 +24,7 @@ Take the page whose question the setting answers. The buttons stand in this orde
 |---|---|
 | Gameplay | How do I play? Scrolling, tooltips, how orders work, hotkeys. Retail's own page |
 | Interface | What do I see over the battlefield, and how does the HUD look? |
-| Multiplayer | What do my allies and I see of each other? |
+| Multiplayer | What do the other players and I see and read of each other? |
 | Video | How does the picture get to my screen? Window, brightness, frame rate, HDR |
 | Image Quality | How good does the picture look, and what does it cost? |
 | Sound | What do I hear? |
@@ -33,14 +33,14 @@ A setting stands on one page only. If two pages fit, take the one a player opens
 concerns other players goes to Multiplayer, even if it only draws something on the battlefield.
 
 Gameplay is full and stays as retail made it. A new setting about how to play goes to Interface, under a heading that
-says what it is about. Quick Cast is there for that reason.
+says what it is about. "Selecting and casting:" is there for that reason.
 
 ## The order on a page
 
 1. sliders
 2. pop-ups
 3. checkboxes
-4. groups under a [heading](../components/heading-and-note.md), each with its own checkboxes
+4. groups under a [heading](../components/heading-and-note.md), each in the same order again
 
 Within a kind, what people change most comes first. A setting that needs another one stands right below it, as FSR 1
 Upscaling below Render Scale. A page starts with a slider, a checkbox, a heading or a note, never with a pop-up.
@@ -51,11 +51,12 @@ Upscaling below Render Scale. A page starts with a slider, a checkbox, a heading
 |---|---|---|
 | Where the pages are | their buttons stay beside the page | a list, which the page replaces |
 | OK and Cancel | for all pages, back to the main menu | for this page, back to the list |
-| Only here | Game Port, Display, Output Device | Game Speed, Difficulty, HDR Calibration |
+| Only here | Game Port, Display, Output Device, Muted Players | Game Speed, Difficulty, HDR Calibration |
 
 A setting stands in one screen only if the other one can't do it. Game Port and Display would restart what the game is
-using. The server writes the in-game dialog and can't know the player's sound devices (`OPTF_MENU`). Speed and
-difficulty belong to the game that is running.
+using. The server writes the in-game dialog and can't know the player's sound devices. The names a player muted are
+nobody else's business, so it isn't told those either, and in a game `/unmute` does what the list does. Both have
+`OPTF_MENU`. Speed and difficulty belong to the game that is running.
 
 A page behind a [button](../components/button.md) at the end of a row leads back to the page with the row: HDR
 Calibration to Video, Hotkeys to Gameplay ([what a visit is](../behaviors/changes-and-undo.md#what-a-visit-is)).
@@ -64,12 +65,12 @@ Calibration to Video, Hotkeys to Gameplay ([what a visit is](../behaviors/change
 
 There is room for six buttons, in the list as in the main menu's box. All six are taken, so there is no seventh page.
 
-What a page still had room for on 2026-12-22, counted in checkboxes. A row with a pop-up or slider takes a third more.
+What a page still had room for on 2026-12-24, counted in checkboxes. A row with a pop-up or slider takes a third more.
 
 | Page | Main menu | In a game |
 |---|---|---|
-| Interface | 3 | 4 |
-| Multiplayer | 5 | 6 |
+| Interface | none | 1 |
+| Multiplayer | 1 | 3 |
 | Video | 5 | 7 |
 | Image Quality | none | 1 |
 | Sound | none | 1 |
@@ -106,11 +107,16 @@ their own and no cvar row: Game Port and Display in the main menu, Game Speed an
 | Interface | Show during a game: "Denied" over denied units | checkbox | on | `cl_deny_indicator` |
 | Interface | Appearance: Modern HUD | checkbox | off | `ui_hud_mode` |
 | Interface | Appearance: Reforged Player Colors | checkbox | off | `r_player_colors` |
-| Interface | Quick Cast: Spell hotkeys cast at the cursor | checkbox | off | `cl_quick_cast` |
+| Interface | Appearance: Health Bars | pop-up: By life left, By side, Blue and orange | By life left | `r_health_bar_colors` |
+| Interface | Selecting and casting: Select up to 24 units at once | checkbox | on | `cl_selection_limit` |
+| Interface | Selecting and casting: A drag box leaves workers out | checkbox | off | `cl_box_army` |
+| Interface | Selecting and casting: Spell hotkeys cast at the cursor | checkbox | off | `cl_quick_cast` |
 | Multiplayer | Show me what my allies are planning: Their cursors | checkbox | on | `cl_ally_cursors` |
 | Multiplayer | Show me what my allies are planning: Their next orders and buildings | checkbox | on | `cl_ally_orders` |
 | Multiplayer | Show me what my allies are planning: What they have selected | checkbox | on | `cl_ally_selections` |
 | Multiplayer | Show my allies what I am planning: My cursor, orders and selections | checkbox | on | `cl_share_plans` |
+| Multiplayer | Chat during a game: Chat From | pop-up: All, Allied Only, None | All | `cl_chat_from` |
+| Multiplayer | Chat during a game: Muted Players | pop-up: the players muted by name | nobody | `cl_muted_players` |
 | Video | Gamma | slider | 1.0 | `r_gamma` |
 | Video | FPS Limit | pop-up: 30, 60, 64, 120, 144, 165, 240, Unlimited | 64 | `com_maxfps` |
 | Video | FPS Display | pop-up: Off, Simple, Medium, Full | Off | `scr_showfps` |

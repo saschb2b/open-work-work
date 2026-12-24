@@ -7,6 +7,7 @@
 #include "t_utils.h"
 #include "../g_local.h"
 #include "../core/g_strings.h"
+#include "../hud/hud_local.h"
 #include "../player/player_name.h"
 #include "../script/jass_item_text.h"
 
@@ -413,6 +414,34 @@ TEST(wc3_hover_label, pool_cuts_at_a_character_and_reports_a_full_table) {
     T_EQ(G_NameConfigstring("one more label that does not fit into the pool"), 0);
     T_STREQ(hol_pool_text(G_NameConfigstring("Two slots for the label number 0000")), "Two slots for the label number 0000");
     hol_clear_pool();
+}
+
+static uiNameTag_t hol_tag; /* the label's payload in the last written hover layout */
+
+static void hol_write(pfWriteType_t type, void const *data) {
+    uiFrame_t const *frame = data;
+    if (type == PF_UIFRAME && frame->flags.type == FT_NAMETAG) hol_tag = *(uiNameTag_t const *)frame->buffer.data;
+}
+
+static void hol_unicast(edict_t *ent) { (void)ent; }
+static int hol_font(cstring_t name, uint32_t size) { (void)name; return (int)size; } /* a font's index is its size */
+
+/* 1.29.2 at 1600x1200 writes the lines at MiscUI.txt's UnitTipUnitName height, 31.5 px apart, in a box 46 px tall for one
+ * (#2987). Ours were a tenth smaller, in the HUD's font of 0.010. */
+TEST(wc3_hover_label, its_lines_have_the_height_and_the_distance_of_the_data) {
+    void (*write)(pfWriteType_t, void const *) = gi.Write;
+    void (*unicast)(edict_t *) = gi.unicast;
+    int (*font)(cstring_t, uint32_t) = game_test_media.FontIndex;
+    hol_world();
+    G_SetClientConnected(&g_edicts[0], true);
+    hol_tag = (uiNameTag_t){ 0 };
+    gi.Write = hol_write, gi.unicast = hol_unicast, game_test_media.FontIndex = hol_font;
+    UI_WriteHoverLayout(&g_edicts[0]);
+    gi.Write = write, gi.unicast = unicast, game_test_media.FontIndex = font;
+    float const line = hol_tag.text.lineheight / (float)UI_FRAMEPOINT_SCALE;
+    T_EQ(hol_tag.text.font, 12u); /* the fixture's 0.012 */
+    T_FEQ(line, 0.01575f, 0.0001f);
+    T_FEQ(line + 2.0f * hol_tag.padding_y, 0.023f, 0.0001f);
 }
 
 #endif

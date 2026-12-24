@@ -162,6 +162,8 @@ extern struct server {
     bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
+    uint32_t answers;            /* bit per svs.clients index: owed a packet once this frame's reading is done
+                                  * (SV_SendAnswers) */
     struct { edict_t *ent; int32_t view; } unicast_view; /* game_import.UnicastView: unicasts to ent reach its view's
                                                           * machine only; ent NULL while the game names none */
     client_t *command_client;    /* client whose ClientCommand is running now; NULL outside SV_ExecuteUserCommand */
@@ -306,7 +308,7 @@ bool SV_Delayed(client_t const *cl);
 sizeBuf_t *SV_ClientMessage(client_t *cl, uint32_t size);
 sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size);
 void SV_StartBurst(client_t *cl);
-sizeBuf_t *SV_DelayConfigStrings(client_t *cl);
+sizeBuf_t *SV_DelayReliable(client_t *cl);
 uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
@@ -325,6 +327,7 @@ int SV_SoundIndex(cstring_t name);
 int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
+bool SV_ClientSeesPoint(client_t const *client, vec3_t const *point);
 bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t const *origin);
 /* Every spawned connection on the seat (game client edict) `seat`: a player may be played from several machines at once
  * (a LOBBY_TEAM_SHARED row), and each gets what the game sends that player. */
@@ -332,6 +335,7 @@ bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t cons
     for (client_t *cl = svs.clients; cl < svs.clients + svs.num_clients; cl++) \
         if (cl->state == cs_spawned && cl->edict == (seat))
 bool SV_SeatShared(client_t const *cl);
+void SV_EnterClientView(client_t *cl);
 void SV_ClientView(client_t const *cl, clientViewEvent_t event);
 bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);
@@ -384,7 +388,7 @@ void SV_ReplayFrame(void);
 void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size);
 snapshotMemo_t *SV_ReplayMemo(client_t const *client);
 void SV_ReplayDropClient(client_t const *client);
-bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size);
+bool SV_ReplayComputerEvents(edict_t const *ent, sizeBuf_t const *msg, vec3_t const *seen);
 void SV_ReplayConfigString(uint32_t index);
 void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size);
 bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size);

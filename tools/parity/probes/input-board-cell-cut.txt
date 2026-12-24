@@ -1,0 +1,10 @@
+# The stages of input-board-cell-cut.j at 1600x1200, one picture each.
+wait 2
+move 300 300
+console s1; wait 1.5; shot k1
+console s2; wait 1.5; shot k2
+console s3; wait 1.5; shot k3
+console s4; wait 1.5; shot k4
+console s5; wait 1.5; shot k5
+console s6; wait 1.5; shot k6
+console s7; wait 1.5; shot k7

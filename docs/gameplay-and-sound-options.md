@@ -6,8 +6,8 @@ are in [Video and Image Quality options](video-and-graphics-options.md). How a p
 [How the Options pages are built](options-pages.md).
 
 Every row sets one archived cvar that the client reads every frame, so a change applies at once. OK writes the config,
-Cancel and Escape put everything back. The in-game Esc dialog has the same rows except Game Port and Output Device
-([In-game Options](#in-game-options)).
+Cancel and Escape put everything back. The in-game Esc dialog has the same rows except Game Port, Output Device and
+Muted Players ([In-game Options](#in-game-options)).
 
 | Page | Row | Cvar | Values |
 |---|---|---|---|
@@ -19,18 +19,23 @@ Cancel and Escape put everything back. The in-game Esc dialog has the same rows 
 | Gameplay | Enable Formation Movement toggle | `cl_formation_toggle` | checkbox, on by default: holding Alt on a move order flips formation movement for that order ([Formation movement](games/warcraft-3/formation-movement.md)) |
 | Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game. The main menu's row has a Hotkeys button that opens the [hotkey editor](games/warcraft-3/hotkey-editor.md) |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
-| Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
+| Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2. The View Replay screen has the same setting with a third choice, `2`: names with the map and the players ([the replay list](replay-list.md#automatically-saved-replays)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Interface | Elapsed game time | `cl_game_timer` | checkbox, on by default: h:mm:ss under the day/night clock, as Reforged 2.0 added; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
 | Interface | Worker count over gold mines | `cl_mine_workers` | checkbox, on by default: how many of your workers harvest each of your mines, as Reforged 2.0 added ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | Interface | "Denied" over denied units | `cl_deny_indicator` | checkbox, on by default: a floating "Denied" over a unit killed by its own side, each player's own ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Interface | Modern HUD | `ui_hud_mode` | checkbox, off by default: Classic, 1.29.2's console ([UI canvas](architecture/ui-canvas.md)) |
 | Interface | Reforged Player Colors | `r_player_colors` | checkbox, off by default: 1.29.2's colours ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
-| Interface | Spell hotkeys cast at the cursor | `cl_quick_cast` | checkbox under "Quick Cast:", off by default, 1.29.2's confirming click: a targeted spell's hotkey casts at the cursor, an area spell when the key is let go. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
+| Interface | Health Bars | `r_health_bar_colors` | By life left (0, 1.29.2's green to red, the default), By side (1), Blue and orange (2, by side as well): the bars over units, not those of the HUD ([Health Bar Colors](games/warcraft-3/health-bar-colors.md)) |
+| Interface | Select up to 24 units at once | `cl_selection_limit` | checkbox under "Selecting and casting:", on by default, `24`; unticked `12`, 1.29.2's selection. Each player's own choice up to the host's `wc3_selection_limit`; `CVAR_USERINFO`, so the game decides ([Selection Limit](games/warcraft-3/selection-limit.md)) |
+| Interface | A drag box leaves workers out | `cl_box_army` | checkbox, off by default: a drag box that holds a fighting unit selects no workers, unless Ctrl is held as it ends; `CVAR_USERINFO` ([A box without workers](games/warcraft-3/selection-rules.md#a-box-without-workers)) |
+| Interface | Spell hotkeys cast at the cursor | `cl_quick_cast` | checkbox, off by default, 1.29.2's confirming click: a targeted spell's hotkey casts at the cursor, an area spell when the key is let go. The default for spells without a choice of their own on the [Hotkeys page](games/warcraft-3/hotkey-editor.md#quick-cast-of-one-ability); `CVAR_USERINFO`, so the game decides ([Quick Cast](games/warcraft-3/quick-cast.md)) |
 | Multiplayer | Their cursors | `cl_ally_cursors` | checkbox, on by default: where your allies point ([Ally Plans](games/warcraft-3/ally-plans.md)). This and the next three are `CVAR_USERINFO`, so the game decides |
 | Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, on by default: what each ally is about to order or to build, and where |
 | Multiplayer | What they have selected | `cl_ally_selections` | checkbox, on by default: a broken ring around what each ally has selected |
 | Multiplayer | My cursor, orders and selections | `cl_share_plans` | checkbox, on by default: off shows allies none of this player's |
+| Multiplayer | Chat From | `cl_chat_from` | All (0, the default), Allied Only (1), None (2): whose chat lines a game shows. One's own always, and the game's messages; `CVAR_USERINFO`, so the game decides ([Whose chat is shown](games/warcraft-3/chat.md#whose-chat-is-shown)) |
+| Multiplayer | Muted Players | `cl_muted_players` | the names muted with `/mute NAME`; a pick unmutes one. Main menu only ([Mute](games/warcraft-3/chat.md#mute)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |

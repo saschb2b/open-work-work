@@ -7,6 +7,7 @@
  * native answered true for nearly every unit it knew, read from common.ai's comment on that call.
  */
 #include "../g_local.h"
+#include "../core/g_event_order.h"
 #include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
@@ -219,7 +220,7 @@ TEST(wc3_ai_setproduce, a_new_hero_is_answered_like_any_unit) {
     spr_restore(f);
 }
 
-/* A building is accepted only when its worker is sent: none free, none at all or no gold refuses it. */
+/* A building is accepted only when its worker is sent: none free or none at all refuses it. */
 TEST(wc3_ai_setproduce, a_building_is_accepted_only_when_a_worker_takes_it) {
     sprFix_t f = spr_install();
     edict_t *worker;
@@ -231,6 +232,51 @@ TEST(wc3_ai_setproduce, a_building_is_accepted_only_when_a_worker_takes_it) {
     T_ASSERT(spr_answers(&f, SPR_ASK_TWO, SPR_FARM, false)); /* the first of the two is ordered all the same */
     T_EQ(worker->orders->build_project, SPR_FARM);
     T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, false));
+    spr_restore(f);
+}
+
+/* The orders a unit was given since event `from`, on a point, at a target or on neither, up to `count` of them. */
+static uint32_t spr_orders(edict_t const *unit, uint32_t from, int32_t *orders, uint32_t count) {
+    uint32_t found = 0;
+    for (uint32_t i = from; i < level.events.write; i++) {
+        gameEvent_t const *event = G_QueuedEvent(i);
+        if (event->edict != unit || event->type < EVENT_PLAYER_UNIT_ISSUED_ORDER ||
+            event->type > EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER) continue;
+        if (found < count) orders[found] = event->value;
+        found++;
+    }
+    return found;
+}
+
+/* #2983. 1.29.2 does not ask for the price (produce-unpaid.j): its Peasant heard the Farm, 851974 and its work again, and
+ * the answer was true at every ask. */
+TEST(wc3_ai_setproduce, a_building_without_the_money_is_ordered_and_comes_to_nothing) {
+    static UnitAbilities_t const store = { .abilList = "Argl" };
+    sprFix_t f = spr_install();
+    int32_t heard[4];
+
+    spr_unit(SPR_HALL, 1024, 1024)->data.UnitAbilities = &store;
+    edict_t *worker = spr_unit(SPR_PEASANT, 1024, 1024 - 200);
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    f.player->stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+    FOR_LOOP(ask, 2) {
+        uint32_t const from = level.events.write;
+        T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, true));
+        T_EQ(spr_orders(worker, from, heard, 4), 2); /* the map has no Gold Mine to go back to */
+        T_EQ(heard[0], SPR_FARM);
+        T_EQ(heard[1], ORDER_ID_NAMELESS);
+        T_EQ(worker->orders->build_project, 0);
+        T_EQ(f.player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000);
+    }
+    /* One with gold on its back brings that home. */
+    S_SetCarriedResource(worker, RETURN_RESOURCE_GOLD, 10);
+    uint32_t const from = level.events.write;
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, true));
+    T_EQ(spr_orders(worker, from, heard, 4), 3);
+    T_EQ(heard[0], SPR_FARM);
+    T_EQ(heard[1], ORDER_ID_NAMELESS);
+    T_EQ(heard[2], ORDER_ID_BRING_LUMBER);
+    T_EQ(spr_count(SPR_FARM), 0);
     spr_restore(f);
 }
 

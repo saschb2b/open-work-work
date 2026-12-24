@@ -8,6 +8,7 @@
  */
 #include "g_local.h"
 #include "g_tournament.h"
+#include "core/machine.h"
 #include "player/player_state.h"
 #include "player/selection_focus.h"
 #include "player/shortcuts.h"
@@ -27,8 +28,8 @@ typedef struct {
 } shortcutClick_t;
 
 static shortcutClick_t hero_shortcut_clicks[MAX_CLIENTS];
-/* Per-view idle-worker cycle state indexed by G_ClientViewBit slot so shared-seat co-op views cycle independently. */
-static shortcutClick_t idle_worker_cycles[sizeof(uint32_t) * CHAR_BIT];
+/* Idle-worker cycle state by machine, so the two of a shared co-op seat cycle independently. */
+static shortcutClick_t idle_worker_cycles[MAX_PEERS];
 
 void G_ResetUnitShortcutClicks(void) {
     memset(hero_shortcut_clicks, 0, sizeof(hero_shortcut_clicks));
@@ -54,16 +55,21 @@ static bool shortcut_hidden(edict_t const *ent) {
     return (ent->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(ent);
 }
 
+/* Any player's Hero who can have a button: not one still in an altar, an illusion or a type without one. */
+static bool shortcut_is_hero(edict_t const *ent) {
+    return ent->inuse && (ent->svflags & SVF_MONSTER) &&
+        ent->data.UnitBalance && ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
+        !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
+        G_UnitIsHero(ent) && !G_UnitIsHeroCorpse(ent);
+}
+
 /* A Hero has a button whatever becomes of him: hidden with ShowUnit, in a transport, trapped, split or dead
  * (#3047: the button of a hidden or split one went here and came back). So this asks whose he is, not whether he can
  * be controlled now. An ally's has one only with the advanced grant that also opens his resources: 1.29.2 shows none
  * for basic shared control (input-hero-buttons.j s11, s12). */
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
-    return client && ent && ent->inuse && (ent->svflags & SVF_MONSTER) &&
-        (ent->s.player == client->ps.number || G_CanViewTeamResources(client->ps.number, ent->s.player)) &&
-        ent->data.UnitBalance && ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-        !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
-        G_UnitIsHero(ent) && !G_UnitIsHeroCorpse(ent);
+    return client && ent && shortcut_is_hero(ent) &&
+        (ent->s.player == client->ps.number || G_CanViewTeamResources(client->ps.number, ent->s.player));
 }
 
 bool G_UnitIsIdleWorker(edict_t const *ent) {
@@ -136,32 +142,77 @@ edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after) {
     return NULL;
 }
 
-/* A place in creation order: the edict's serial, or a later number of the same counter once he changed hands. */
-static uint32_t shortcut_hero_order(edict_t const *hero) {
-    return hero->unit_state && hero->unit_state->hero_order ? hero->unit_state->hero_order : hero->serial;
+/* When a Hero came into play, which is the order of the allied ones, and his place among his owner's. Both count on
+ * from level.edict_serial. */
+static uint32_t shortcut_hero_made(edict_t const *hero) {
+    return hero->unit_state->hero_row.made ? hero->unit_state->hero_row.made : hero->serial;
 }
+
+static uint32_t shortcut_hero_place(edict_t const *hero) {
+    return hero->unit_state->hero_row.place ? hero->unit_state->hero_row.place : shortcut_hero_made(hero);
+}
+
+static int32_t shortcut_compare(uint32_t first, uint32_t second) { return first < second ? -1 : first > second; }
 
 /* Hero buttons and F1-F7 follow the order the Heroes came into play, as 1.29.2 does (measured 2026-12-13, #797): not
  * level, type or rawcode, and not the multiselect panel's order. A revived Hero keeps his edict and so his place. */
 int32_t G_CompareHeroShortcutOrder(edict_t const *a, edict_t const *b) {
-    uint32_t const first = shortcut_hero_order(a), second = shortcut_hero_order(b);
-    if (first != second) return first < second ? -1 : 1;
-    return a < b ? -1 : a > b;
+    return shortcut_compare(shortcut_hero_place(a), shortcut_hero_place(b));
 }
 
-/* 1.29.2 puts a Hero given with SetUnitOwner behind the new owner's others, also one taken away and given back
- * (input-hero-given.j); his spawn decided here. A trained Hero exists here from the order on, hidden, and counts from
- * when he comes out. TODO: some Heroes their giver made second land further up in 1.29.2; rule not found (#3147). */
+static bool shortcut_same_row(edict_t const *ent, edict_t const *hero) {
+    return ent != hero && ent->s.player == hero->s.player && shortcut_is_hero(ent);
+}
+
+/* Above the first of his owner's Heroes with a higher number, or last (Warcraft III.exe 0x638580). Those from there on
+ * move down by one; the serial counts too, so that no later Hero gets a place that is taken. */
+static void shortcut_row_insert(edict_t *hero) {
+    uint32_t const number = hero->unit_state->hero_row.number;
+    uint32_t place = ++level.edict_serial;
+    bool above = false;
+
+    FILTER_EDICTS(ent, shortcut_same_row(ent, hero) && ent->unit_state->hero_row.number > number)
+        place = MIN(place, shortcut_hero_place(ent)), above = true;
+    if (above) FILTER_EDICTS(ent, shortcut_same_row(ent, hero) && shortcut_hero_place(ent) >= place)
+        ent->unit_state->hero_row.place = shortcut_hero_place(ent) + 1;
+    hero->unit_state->hero_row.place = place;
+}
+
+/* A Hero is made: he gets the next number of his player, once. */
 void G_HeroShortcutJoins(edict_t *hero) {
-    if (hero && hero->unit_state && hero->data.UnitBalance && G_UnitIsHero(hero))
-        hero->unit_state->hero_order = ++level.edict_serial;
+    if (hero->unit_state->hero_row.number || !G_UnitIsHero(hero)) return;
+    hero->unit_state->hero_row.number = ++level.heroes_made[hero->s.player];
+    shortcut_row_insert(hero);
+    hero->unit_state->hero_row.made = level.edict_serial;
+}
+
+/* The order at an altar makes him here, hidden, and 1.29.2 when he comes out: only that counts. */
+void G_HeroShortcutWaits(edict_t *hero) {
+    if (!hero->unit_state->hero_row.number) return;
+    level.heroes_made[hero->s.player]--;
+    memset(&hero->unit_state->hero_row, 0, sizeof(hero->unit_state->hero_row));
+}
+
+/* Fix (#3147): every Hero given with SetUnitOwner went behind the new owner's others here. 1.29.2 has one list of all
+ * Heroes on each machine, its player's own on top (0x657640). One before whom no other player's Hero came stands right
+ * below them already and stays, so he is the last. Any other goes in by the number he has from his first player. A dead
+ * one is counted anew (0xb3f760). */
+void G_HeroShortcutChangesHands(edict_t *hero) {
+    if (!shortcut_is_hero(hero)) return;
+    if (M_IsDead(hero)) hero->unit_state->hero_row.number = ++level.heroes_made[hero->s.player];
+    FILTER_EDICTS(ent, ent->s.player != hero->s.player && shortcut_is_hero(ent) &&
+                       shortcut_hero_made(ent) < shortcut_hero_made(hero)) {
+        shortcut_row_insert(hero);
+        return;
+    }
+    hero->unit_state->hero_row.place = ++level.edict_serial;
 }
 
 /* Sorts a Hero into the row; whoever is behind a full one gets no place. */
-static void shortcut_place_hero(edict_t **row, edict_t *hero) {
+static void shortcut_place_hero(edict_t **row, edict_t *hero, uint32_t (*order)(edict_t const *)) {
     FOR_LOOP(i, WC3_HERO_BUTTONS) {
         edict_t *next = row[i];
-        if (next && G_CompareHeroShortcutOrder(next, hero) < 0) continue;
+        if (next && order(next) < order(hero)) continue;
         row[i] = hero;
         if (!(hero = next)) return;
     }
@@ -175,8 +226,10 @@ void G_HeroShortcutRoster(gameClient_t *client, edict_t *places[WC3_HERO_BUTTONS
                                                        : WC3_RESERVED_HERO_BUTTONS;
 
     memset(places, 0, WC3_HERO_BUTTONS * sizeof(*places));
-    FILTER_EDICTS(ent, G_UnitShowsHeroShortcut(client, ent))
-        shortcut_place_hero(ent->s.player == client->ps.number ? places : allied, ent);
+    FILTER_EDICTS(ent, G_UnitShowsHeroShortcut(client, ent)) {
+        if (ent->s.player == client->ps.number) shortcut_place_hero(places, ent, shortcut_hero_place);
+        else shortcut_place_hero(allied, ent, shortcut_hero_made);
+    }
     while (place < WC3_HERO_BUTTONS && places[place]) place++;
     for (uint32_t i = 0; place < WC3_HERO_BUTTONS && allied[i]; i++, place++) places[place] = allied[i];
 }
@@ -191,7 +244,7 @@ void G_SetReservedHeroButtons(int32_t player, int32_t places) {
 }
 
 /* Selects those of the units the player may select and control; additive toggles a single one. */
-static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
+bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
     gameClient_t *client;
     edict_t *able[WC3_SELECTION_MAX], *next[WC3_SELECTION_MAX];
     uint32_t bit, nable = 0, nnext = 0;
@@ -297,8 +350,7 @@ void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool a
     if (!clent || !(client = clent->client)) return;
     (void)hinted_number;
 
-    uint32_t const view = (uint32_t)__builtin_ctz(G_ClientViewBit(client));
-    shortcutClick_t *cycle = &idle_worker_cycles[view];
+    shortcutClick_t *cycle = &idle_worker_cycles[G_ClientMachine(client)];
     uint32_t const now = G_Time();
     uint32_t const after = cycle->entity && cycle->time <= now &&
         (uint32_t)(now - cycle->time) < WC3_IDLE_WORKER_CYCLE_MS ? cycle->entity : 0;

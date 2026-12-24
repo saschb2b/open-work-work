@@ -65,6 +65,7 @@ TEST(wc3_leaderboard_player_colours, rows_take_their_players_colour) {
     lpc_item(board, PLAYER_NEUTRAL_AGGRESSIVE, "hostile row", 66);
     lpc_item(board, 1, "scripted row", 77);
     board->items[3].label_color_set = true; board->items[3].label_color = (color32_t){ 100, 100, 100, 255 };
+    board->size_by_item_count = 4; /* room for each row, as LeaderboardResizeBJ makes it */
     G_SetPlayerLeaderboard(0, board);
     hud.leaderboard = (LeaderBoard_t){
         .Leaderboard = &root, .LeaderboardBackdrop = &backdrop,

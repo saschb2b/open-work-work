@@ -5025,11 +5025,14 @@ TEST(menu_fdf, lan_create_reads_selected_map_once) {
     mi = saved;
 }
 
-/* Localized Blizzard maps start their war3map.wts with the UTF-8 BOM re-encoded through CP1250, which hid
- * STRING 0 (the map name) and left the raw TRIGSTR_000 in the list. */
+/* Localized Blizzard maps start their war3map.wts with the UTF-8 BOM re-encoded through a Windows code page, which hid
+ * the first string (the map name) and left the raw TRIGSTR_000 in the list: the Polish maps' CP1250 first, then the
+ * German ones' CP1252. 80 maps of the German Frozen Throne begin so, and 39 of them with their own name, Twisted Meadows
+ * ("Wiesenwogen") among them. */
 TEST(menu_fdf, map_strings_survive_mangled_bom) {
     menuImport_t saved = mi;
     char mangled[] = "\xC4\x8F\xC2\xBB\xC5\xBCSTRING 0\r\n{\r\nGrabie\xC5\xBC\r\n}\r\n\r\nSTRING 1\r\n{\r\n1na1\r\n}\r\n";
+    char german[] = "\xC3\xAF\xC2\xBB\xC2\xBFSTRING 1\r\n{\r\nWiesenwogen\r\n}\r\n\r\nSTRING 2\r\n{\r\n1 gg. 1\r\n}\r\n";
     char real[] = "\xEF\xBB\xBFSTRING 0\r\n{\r\nName\r\n}\r\n";
     mapInfo_t info;
     char out[64];
@@ -5044,6 +5047,14 @@ TEST(menu_fdf, map_strings_survive_mangled_bom) {
     T_STREQ(out, "Grabie\xC5\xBC");
     UI_ResolveMapInfoString(&info, "TRIGSTR_001", out, sizeof(out));
     T_STREQ(out, "1na1");
+    UI_FreeMapInfo(&info);
+
+    memset(&info, 0, sizeof(info));
+    UI_ParseTrigStrings(german, &info);
+    UI_ResolveMapInfoString(&info, "TRIGSTR_001", out, sizeof(out));
+    T_STREQ(out, "Wiesenwogen");
+    UI_ResolveMapInfoString(&info, "TRIGSTR_002", out, sizeof(out));
+    T_STREQ(out, "1 gg. 1");
     UI_FreeMapInfo(&info);
 
     memset(&info, 0, sizeof(info));
@@ -5567,12 +5578,17 @@ static void test_pick_slot_popup_row(cstring_t row_name, cstring_t popup_name, c
 /* Custom Game's name popup offers retail's Open, Closed and a computer per AI level (GlobalStrings COMPUTER_NEWBIE,
  * _NORMAL, _INSANE), and the handicap popup PlayerSlot.fdf's PERCENT_100 ... PERCENT_50 rows; it used to offer only
  * Computer (Normal) and no handicap at all. Picking Computer (Insane) and 70% reaches Start's lobby_slot line, which
- * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. */
+ * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. Our own two, a Hard
+ * one with retail's word for it and a Master, stand among retail's where their strength puts them (#2139). */
 TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
     menuImport_t saved = mi;
     cstring_t const names[] = {
         "Fixture Open", "Fixture Closed", "Fixture Computer (Easy)", "Fixture Computer (Normal)",
-        "Fixture Computer (Insane)",
+        "Fixture Computer (Fixture Hard)", "Fixture Computer (Insane)", "Fixture Computer (Master)",
+    };
+    static struct { uint32_t row, level; cstring_t name; } const ours[] = {
+        { 4, WC3_AI_DIFFICULTY_HARD, "Fixture Computer (Fixture Hard)" },
+        { 6, WC3_AI_DIFFICULTY_MASTER, "Fixture Computer (Master)" },
     };
     unsigned f[9];
 
@@ -5603,7 +5619,7 @@ TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
         T_STREQ(handicap_menu->Menu.Items[3].text, "Fixture 70%");
         T_ASSERT(!UI_FindChildFrame(row, "HandicapMenu")->disabled);
 
-        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 4);
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 5);
         test_pick_slot_popup_row("CreateGamePlayerSlot1", "HandicapMenu", "HandicapPopupMenuMenu", 3);
         T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Insane)");
         T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "HandicapMenu"), "Fixture 70%");
@@ -5619,6 +5635,18 @@ TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
         T_EQ(f[8], 70);
         T_ASSERT(strstr(captured_command, "\"Fixture Computer (Insane)\"") != NULL); /* the game's player name */
         T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL);
+
+        FOR_LOOP(i, sizeof(ours) / sizeof(*ours)) {
+            test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", ours[i].row);
+            T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), ours[i].name);
+            captured_command[0] = '\0';
+            T_ASSERT(GameSetup_StartGame());
+            T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                        &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+            T_EQ(f[3], LOBBY_SLOT_COMPUTER);
+            T_EQ(f[7], ours[i].level);
+            T_ASSERT(strstr(captured_command, ours[i].name) != NULL);
+        }
 
         /* Easy, then back to Open: an Open slot keeps the W3I name and Normal. */
         test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 2);

@@ -32,7 +32,7 @@ killed the unit. A script's kill runs all of it before the native returns (`scri
 | End | Events in 1.29.2 |
 |---|---|
 | Reincarnation or an Ankh brings it back | the widget's death alone (`widget-death-rebirth.j`) |
-| A Phoenix turns into its egg | none of the three: a life limit and the order 852482 (`phoenix-egg.j`). Ours reports a [Phoenix's](phoenix.md) death |
+| A Phoenix [turns into its egg](phoenix.md#a-phoenix-turns-into-its-egg) | none of the three: a life limit and the order 852482 (`phoenix-egg.j`) |
 | Its corpse, wreck or body goes, or it exploded | nothing more (`widget-death-end.j`) |
 | `RemoveUnit` | after the script the widget's death with a life of 0, the off orders reading level 1, then 0, then the drop of each item |
 | `RemoveUnit` of a dying unit or a corpse | after the script the widget's death once more, the off order reading 0, then the items |

@@ -108,9 +108,18 @@ the ground too.
 
 ## A computer's units
 
-From `ensnare-order.j`. The computer gives a netted unit `stop` and its last order again. A walker goes on. A worker
-reads no order until the net ends, then gets `o 851974` and a new job. Ours has none of this: the unit keeps or loses its
-order as a player's does.
+From `ensnare-order.j`, the events as the net falls on a unit of a computer:
+
+| The unit | At the net | Under it and afterwards |
+|---|---|---|
+| Walks by `move` or an attack-move, or follows | `o stop`, then its order again: `p move`, `p attack`, `t move` | keeps the order and goes on |
+| Idle, or at a repair | `o stop` | no order |
+| Chops, or a Wisp at work | `t harvest`, then `o stop` | no order |
+| On its way to a tree | `o stop`, then `t harvest` | no order |
+| Brings its load home | `o stop`, then `t resumeharvesting` at the hall | no order |
+
+A unit without an order gets `o 851974` as the net ends, and the computer gives a worker a new job. Ours treated all of
+them as a player's units. Code: `S_NetEndsWork` and `S_NetGone` in `skills/s_bind.c`.
 
 ## Still different or not known
 

@@ -9,6 +9,7 @@ docs_dir: docs
 
 hooks:
   - tools/mkdocs_editor_nav.py
+  - tools/mkdocs_raw_paths.py
 
 validation:
   links:
@@ -38,6 +39,7 @@ nav:
   - Copy the Game Files From Another Launcher: launcher-lan-share.md
   - Usage Statistics: usage-statistics.md
   - The Map Browser: map-browser.md
+  - The Replay List: replay-list.md
   - The World Editor:
     # Filled from docs/editor.md's "Pages" table by tools/mkdocs_editor_nav.py (hooks: below): a new editor
     # page adds its row there, not a line here.
@@ -68,6 +70,7 @@ nav:
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
         - Server Tick Budget: games/warcraft-3/server-tick.md
         - Computer Against Computer: games/warcraft-3/match-runner.md
+        - Hard And Master, Our Own Computers: games/warcraft-3/master-computer.md
         - Snapshot Cost: games/warcraft-3/snapshot-cost.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
@@ -94,7 +97,7 @@ nav:
     - Cursor Confinement: architecture/cursor-confinement.md
     - Server: architecture/server.md
     - Network: architecture/network.md
-    - Start-up over a Lossy Link: architecture/lossy-start.md
+    - LAN Games over a Lossy Link: architecture/lossy-start.md
     - Internet Rejoin: architecture/internet-rejoin.md
     - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md
@@ -118,6 +121,7 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.22.0: releases/v0.22.0.md
       - Open Work Work 0.21.1: releases/v0.21.1.md
       - Open Work Work 0.21.0: releases/v0.21.0.md
       - Open Work Work 0.20.0: releases/v0.20.0.md

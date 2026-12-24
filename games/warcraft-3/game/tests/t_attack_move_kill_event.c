@@ -161,7 +161,7 @@ TEST(wc3_attack_move_kill_event, publishes_each_live_members_point_order_before_
     /* 1.29.2's AttackMoveKill turns a retreating group round, which is on its way home by then (#2139). */
     scene.target->health.value = 500.0f;
     G_BotSetCaptainHome(scene.player, 1, -300.0f, 0.0f);
-    G_BotCaptainReturn(&level.bots[CAPTAIN_KILL_BOT], BOT_CAPTAIN_RETREATING);
+    G_BotCaptainReturn(scene.captain, BOT_CAPTAIN_RETREATING);
     G_RunEventsNow();
     T_EQ(G_GetCurrentOrderId(scene.first), G_OrderId("move"));
     T_EQ(G_GetCurrentOrderId(scene.second), G_OrderId("move"));

@@ -75,6 +75,49 @@ own slot is the gap less 105.
 - **The speed holds.** The whole group walks the slowest member's speed throughout; `SetUnitMoveSpeed(f0, 100)` gave
   150 (the floor) and the group walked 150.
 
+### Through a gap
+
+Footmen six abreast and 80 apart, 500 before a wall 384 thick with a gap in it, every twelve of them on one
+`GroupPointOrderById` to a point 2200 behind it (`tools/parity/probes/group-gap.j`, December 2026,
+[#3397](https://github.com/saschb2b/open-work-work/issues/3397)). Seconds after the order until the first, the middle
+and the last one were through:
+
+| Footmen, gap, order | 1.29.2 | Open Work Work before | now |
+|---|---|---|---|
+| 12, 96, move | 5.9, 11.1, 14.7 | 4.1, 28.1, 35.0 | 3.8, 7.3, 8.8 |
+| 12, 128, move | 4.6, 8.1, 10.5 | 3.9, 7.8, 9.3 | 3.8, 5.1, 6.1 |
+| 24, 128, move | 4.4, 10.5, 15.4 | 5.2, 33.5, 38.3 | 3.7, 6.8, 12.2 |
+| 24, 128, AImove (a computer's captain gives it) | 5.2, 11.9, 16.0 | 4.9, 37.9, 46.2 | 3.9, 8.7, 12.7 |
+| 24, 192, move | 4.0, 9.1, 13.9 | 3.7, 6.0, 13.1 | 3.7, 5.8, 9.1 |
+| 12, 128, attack | 3.6, 6.1, 9.4 | 3.6, 8.1, 11.9 | 3.6, 5.0, 6.4 |
+
+- **1.29.2's file through without a break**, one every half second, though the first are more than 490 ahead of the
+  last by then.
+- **Ours stood still in the gap** for up to 17 s: whoever was in it waited for those behind, and they could not get past.
+  In a test with the walls elsewhere 5 of 24 came through and no more after that. A computer's army of 21 took 140 s for
+  the first 1000 out of its base, between two of its own buildings.
+
+### Setting out
+
+Footmen four abreast and 80 apart at a start location of (4)LostTemple, every twelve of them on one order to the next
+start location, far beyond sight (`tools/parity/probes/group-route.j`, December 2026,
+[#3397](https://github.com/saschb2b/open-work-work/issues/3397)). Seconds after the order until the first and the last
+one had walked 30, and how far the last one had come after 20 s:
+
+| Footmen, order | 1.29.2 | Open Work Work before | now |
+|---|---|---|---|
+| 12, AImove (a computer's captain gives it) | 0.7 to 1.3, 3198 | 8.2 to 10.6, 2059 | 1.0, 4216 |
+| 12, move | 0.5 to 1.2, 3351 | 0.7 to 10.2, 883 | 0.6 to 0.7, 4087 |
+| 12, attack | 0.5 to 1.7, 3921 | 3.3 to 5.5, 1369 | 0.8, 3959 |
+| 24, AImove | 0.2 to 1.4, 2937 | 0.2 to 6.5, 1754 | 0.2 to 0.9, 2737 |
+
+- **1.29.2's set out together.**
+- **Ours waited for route fields.** Only a player's Move and right click shared one. Everybody else in a group had a field
+  to their own place built, one after the other, and with more places than the router keeps fields (16) an army of two
+  dozen never had them all: computers' armies crawled, and so did a player's group on an attack-move.
+- **Those who shared one stopped at the point.** With a right click just before a wall, 9 of 12 Footmen got to their
+  places and the 3 behind the wall did not.
+
 ## How Open Work Work does it
 
 - **The preference** is per player and on at each map's start (`g_formation.c`, `G_FormationOn`, `G_SetFormationOn`,
@@ -90,16 +133,24 @@ own slot is the gap less 105.
 - **The move and the attack-move.** `S_MovePlayerGroupOrder` (`skills/s_move.c`), behind both `move_selectlocation`
   and the Attack button's ground click (`attackmove_selectlocation`, `skills/s_attack.c`), gives a group of two or more
   a group speed and group id only when `G_OrderKeepsFormation` says so. Off, each unit walks at its own speed with no
-  group, but still to its own slot round the point. A move's walk shares one route field to the point; an attack-move
-  goes through `G_IssueGroupPointOrder`, which publishes the clicked point as every unit's issued point. The cap holds
-  while a unit walks the leg (`move_on_group_leg`: a move's walk or `S_AttackMoveWalking`). A queued leg keeps what
-  its order decided.
+  group, but still to its own slot round the point. Every unit's issued point is the clicked one. The cap holds while a
+  unit walks the leg (`move_on_group_leg`: a move's walk or `S_AttackMoveWalking`). A queued leg keeps what its order
+  decided.
+- **One route for the group.** Every order for a group, a player's as well as a script's or a captain's
+  (`S_MoveScriptGroupOrder`), leads its members by one route field to the point (`S_GroupRoute`,
+  `skills/s_move_route.c`), and so does a leg behind Shift when it begins. A member goes by it until it is as near to the
+  point as its own slot is, by the field's own measure, and the rest by a way of its own, in most cases straight. One
+  whose slot is more than 1024 on foot from the point (`MOVE_SHARE_WALK`), behind a wall or below a cliff, has a way of
+  its own from the start.
 - **Waiting for a straggler.** `move_regroup` (`skills/s_move.c`), run by the 100 ms group refresh, makes a member
   whose leg began (`movement_t.leg_started`) at least `MOVE_REGROUP_AFTER` (3.5 s) ago stand while a groupmate within
   `MOVE_REGROUP_REACH` (1300) of it is more than `MOVE_REGROUP_GAP` (490) farther from its own slot. The stand is the
   walker's yield stand (`movement_t.yield_until`, [walkers standing aside](move-yield.md)), held one refresh at a
   time, so it ends on the first refresh that finds no laggard. A laggard blocked for a second (`blocked_frames`) is
-  not waited for: not measured, a guard so a member that cannot get on does not hold the group for good.
+  not waited for: not measured, a guard so a member that cannot get on does not hold the group for good. **Nobody waits
+  with a walker close behind** (`move_followed`, within `MOVE_REGROUP_ROOM`, 64 between their edges, of the same player
+  but of any group). The last members are looked at first, so a whole column moves on when its end does, and the front
+  of an open field still stands. One caught by the wait a step or two short of its place takes the place afterwards.
 - **The Options row.** Enable Formation Movement toggle is live on both Options pages (`OPTC_FORMATION_TOGGLE`,
   [Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 
@@ -114,6 +165,9 @@ own slot is the gap less 105.
   ([crowd melee](crowd-melee.md#the-march)), so a block files out row by row as 1.29.2's does.
 - Only a move's walk waits for a straggler; an attack-moving group does not, and 1.29.2's attack-move is not measured.
   Whether the 3.5 s is time or the distance walked (about 950 at 270) is not settled: every scene walked 270.
+- [Through a gap](#through-a-gap) ours are faster than 1.29.2's by 3 to 6 s for the last one: they follow each other
+  every 0.2 to 0.4 s, not every half second. Whether 1.29.2's front waits behind the wall is not measured, only when each
+  of them is through.
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
   executable) is not measured.
 
@@ -127,5 +181,9 @@ own slot is the gap less 105.
   attack-move leg keeps its group.
 - `games/warcraft-3/game/tests/t_group_regroup.c`: four Footmen wait 3.5 s into the walk for a fifth 1000 behind and
   walk on 589 ahead of it (1.29.2: 592), never for one 1500 behind, and a save keeps the leg's start.
+- `games/warcraft-3/game/tests/t_group_gap.c`: five of the probe's scenes, each through its gap within 6 s of 1.29.2's.
+- `games/warcraft-3/game/tests/t_group_route.c`: twelve Footmen set out within half a second of 1.29.2's last on each of
+  the script's and the player's orders, queued ones too; each gets to a place out of sight of the point; the ring of
+  waypoints may wrap on the way, and a save keeps the route.
 - `tests/test_net_formation_word.c`: the client's words for each mix of Shift, Alt and Ctrl and the two options.
 - `t_minimap_buttons.c` (the button's click), `t_options_gameplay.c` and `test_menu_fdf.c` (the Options rows).

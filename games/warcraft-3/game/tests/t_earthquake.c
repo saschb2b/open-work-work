@@ -5,6 +5,8 @@ static pfWriteType_t terrain_deform_capture_types[32];
 static int32_t terrain_deform_capture_values[32];
 static float terrain_deform_capture_floats[16];
 static uint32_t terrain_deform_capture_count, terrain_deform_capture_float_count;
+static multicast_t terrain_deform_capture_to;
+static vec3_t terrain_deform_capture_origin;
 
 static void terrain_deform_capture_write(pfWriteType_t type, void const *data) {
     uint32_t slot = terrain_deform_capture_count++;
@@ -18,7 +20,7 @@ static void terrain_deform_capture_write(pfWriteType_t type, void const *data) {
 }
 
 static void terrain_deform_capture_multicast(vec3_t const *origin, multicast_t to) {
-    (void)origin; (void)to;
+    terrain_deform_capture_origin = *origin, terrain_deform_capture_to = to;
 }
 
 TEST(wc3_spell, earthquake_waits_for_effect_delay_slows_ground_and_damages_structures_and_trees) {
@@ -150,6 +152,10 @@ TEST(wc3_spell, earthquake_emits_provisional_random_terrain_pulses_after_effect_
     T_EQ(terrain_deform_capture_types[15], PF_BYTE);
     T_EQ(terrain_deform_capture_values[12], 1000);
     T_EQ(terrain_deform_capture_values[14], 200);
+    /* Only who sees the middle gets it, as in 1.29.2 the ground in the fog stands still (#2206). */
+    T_EQ(terrain_deform_capture_to, MULTICAST_PVS);
+    T_FEQ(terrain_deform_capture_origin.x, 500, 0.001f);
+    T_FEQ(terrain_deform_capture_origin.y, 700, 0.001f);
     level.time = 1500; earthquake_think(thinker);
     T_EQ(terrain_deform_capture_count, 32);
     T_EQ(terrain_deform_capture_float_count, 16);

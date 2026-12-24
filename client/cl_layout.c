@@ -389,6 +389,19 @@ static cstring_t SCR_GetTimeOfDayValue(uiFrame_t const *frame) {
     return text;
 }
 
+/* The key the player put a button's command on, after the tip's first line: the server writes the tips and cannot know
+ * it. A shipped default is not named, as 1.29.2's tips name no key for an item. NULL when there is nothing to add. */
+static cstring_t SCR_OwnKeyTooltip(uiFrame_t const *frame, string_t out, uint32_t size) {
+    char command[128], key[32];
+    cstring_t const tip = frame->tooltip, line = strstr(tip, "|n");
+    int const first = (int)MIN(strcspn(tip, "\n"), line ? (size_t)(line - tip) : strlen(tip));
+    if (!frame->onclick || !*frame->onclick) return NULL;
+    snprintf(command, sizeof(command), "cmd %s", frame->onclick);
+    if (!Key_OwnLabel(command, key, sizeof(key))) return NULL;
+    snprintf(out, size, "%.*s (|cffffcc00%s|r)%s", first, tip, key, tip + first);
+    return out;
+}
+
 cstring_t SCR_GetTooltipText(uiFrame_t const *frame) {
     static char text[2048];
     cstring_t src, token, value, suffix;
@@ -402,7 +415,7 @@ cstring_t SCR_GetTooltipText(uiFrame_t const *frame) {
         suffix = token + strlen("{time}");
     } else {
         token = strstr(src, "{value}");
-        if (!token) return src;
+        if (!token) return (value = SCR_OwnKeyTooltip(frame, text, sizeof(text))) ? value : src;
         value = SCR_GetStringValue(frame);
         suffix = token + strlen("{value}");
     }
@@ -462,10 +475,10 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .icons = label->flags & UILABEL_ICONS ? cl.pics : NULL,
                 .lineHeight = 1.33,
                 .lineAdvance = label->lineheight / UI_FRAMEPOINT_SCALE,
-                /* FDF shadow offsets point up for positive y; the screen's y points down. */
-                .shadowOffset = MAKE(vec2_t, label->shadowx / UI_FRAMEPOINT_SCALE, -label->shadowy / UI_FRAMEPOINT_SCALE),
+                .shadowOffset = UI_SHADOW_OFFSET(label->shadowx / UI_FRAMEPOINT_SCALE, label->shadowy / UI_FRAMEPOINT_SCALE),
                 .shadowColor = label->shadow,
-                .flags = label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0,
+                .flags = (label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0) |
+                         (label->flags & UILABEL_KEEP_CROSSING ? DRAW_KEEP_CROSSING : 0),
                 .maxLines = (uint8_t)(label->flags >> UILABEL_LINES_SHIFT),
                 .textWidth = avl_width);
 }

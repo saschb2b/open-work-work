@@ -51,8 +51,11 @@
 #define SHADOW_TEXSIZE 2048 // texels per side of the real-time shadow depth map; about 1.5 world units a texel over the
                             // default camera's ground area, fine enough for a footman's legs; 16 MB of 32-bit depth
 #define MAX_TEAMS 28 // team colours; TeamColor00-27 as 1.29 ships them: 24 player colours, then the 4 neutral ones
-/* A team colour index the table holds; one past it (a script's ConvertPlayerColor(30)) draws as the first. */
-#define TEAM_INDEX(team) ((uint32_t)(team) < MAX_TEAMS ? (uint32_t)(team) : 0u)
+#define TEAM_NONE UINT32_MAX // renderEntity_t.team of a model nobody owns: its team textures draw plain white
+/* A team colour index the table holds; one past it (a script's ConvertPlayerColor(30)) draws as the first. No team at
+ * all stays outside the table, as MAX_TEAMS, so whoever looks a texture up has to answer for it. */
+#define TEAM_INDEX(team) ((uint32_t)(team) < MAX_TEAMS ? (uint32_t)(team) : \
+    (uint32_t)(team) == TEAM_NONE ? (uint32_t)MAX_TEAMS : 0u)
 #define PORTRAIT_SHADOW_SIZE 50
 #define MAX_SKIN_BONES 4
 #define BZ_BONE_PALETTE_MAX 128 // matrices; shared MDX/M2/M3 shader contract; bounds CPU-side palette storage
@@ -86,11 +89,6 @@ typedef enum render_phase_e {
 #include "r_profile.h"
 
 extern refImport_t ri;
-
-static inline bool R_ShouldRenderUberSplat(renderEntity_t const *entity) {
-    return entity && entity->splat && (entity->flags & RF_BUILDING) &&
-           !(entity->flags & RF_NO_UBERSPLAT);
-}
 
 static inline bool R_CvarEnabled(cstring_t name, cstring_t fallback) { return !ri.CvarString || atoi(ri.CvarString(name, fallback)); }
 static inline uint64_t R_PrimitiveTriangles(GLenum mode, uint32_t count, uint32_t instances) {

@@ -233,9 +233,9 @@ The NightElf07 regression starts at the logged stalled position with the tree-ce
 
 The movement validator is split accordingly: ordinary movement calls the full static + swept-unit check, while Harvest building legs exit after the static point/line checks. `SetUnitPathing(false)` remains the stronger existing override and still bypasses all collision. The Harvest policy does not mutate the shared pathmap, does not make buildings walkable, and does not alter Harvest/Return resource accounting.
 
-Mine/drop-off interaction legs route with the **worker's collision radius** even though live-unit collision is disabled.  This matters when static pathing changes after an order starts: a newly constructed Farm invalidates the shared field, the bounded mover-owned A* immediately seeks a collision-sized detour while the replacement field is built, and the resulting field cannot choose point-only gaps that the Peasant's physical step validator will reject.  Return-resource legs do not use the blocked drop-off centre as their normal endpoint: they choose the innermost collision-safe ring around the authored footprint and select the point on that ring nearest the worker's current side.  The bounded mover path can detour around a Farm to that point without making a worker coming from the left circle around to the right side of a Town Hall or Lumber Mill.  Because the collision-sized path grid is cell-centred, that innermost legal route endpoint can still sit slightly outside the continuous footprint+one-step deposit threshold.  Reaching that exact near-side endpoint is therefore an explicit Return Resources handoff, matching the existing `flow_goal_reached` rasterization escape rather than making the worker bounce across the same staging cell forever.
+Mine/drop-off interaction legs route with the **worker's collision radius** even though live-unit collision is disabled.  This matters when static pathing changes after an order starts: a newly constructed Farm puts the shared field out of date, the bounded mover-owned A* immediately seeks a collision-sized detour while the replacement field is built, and the resulting field cannot choose point-only gaps that the Peasant's physical step validator will reject.  Return-resource legs do not use the blocked drop-off centre as their normal endpoint: they choose the innermost collision-safe ring around the authored footprint and select the point on that ring nearest the worker's current side.  The bounded mover path can detour around a Farm to that point without making a worker coming from the left circle around to the right side of a Town Hall or Lumber Mill.  Because the collision-sized path grid is cell-centred, that innermost legal route endpoint can still sit slightly outside the continuous footprint+one-step deposit threshold.  Reaching that exact near-side endpoint is therefore an explicit Return Resources handoff, matching the existing `flow_goal_reached` rasterization escape rather than making the worker bounce across the same staging cell forever.
 
-Flow-generation handles remain monotonic across cache invalidation.  Route entities can retain an old generation after `CM_BakeStaticObstacles()`; recycling generation `1` after every rebuild could otherwise let that stale handle activate an unrelated newly built field.
+Flow-generation handles remain monotonic across cache invalidation.  Route entities can retain the generation of a field that has been replaced; recycling it could otherwise let that stale handle activate an unrelated newly built field.
 
 The implementation reuses Open Work Work's direct-line, bounded-waypoint, and shared resumable flow routing rather than replacing the entire worker pathfinder. Warsmash itself keeps a longer per-unit waypoint path in `CBehaviorMove`; a full mover-owned path remains a later option if runtime cases still expose shared-field limitations.
 
@@ -319,8 +319,9 @@ underlying terrain intact when overlapping blockers disappear. A path texture
 stamps all three of its channels: red no-walk, green no-fly and blue
 unbuildable, the last only for placement, never for routing
 ([unbuildable footprint texels](building-construction/unbuildable-footprint-texels.md)). The router
-advances `CM_GetPathRevision()` and discards old flow fields, queued field
-requests and retained mover routes through the existing revision checks.
+advances `CM_GetPathRevision()` if a cell has changed, and movers go on by
+the old routes until there are new ones
+([when the obstacles change](route-fields.md#when-the-obstacles-change)).
 
 A bake runs once per created, removed or dying structure (`SP_SpawnAtLocationInternal`, `G_DeferFreeEdict`,
 `G_FreeEdict`, `unit_die`) and costs about 0.7 ms on a 256x256 map with 3,900 destructables. DotA 6.83c's set-up
@@ -371,7 +372,7 @@ not terrain or other units' baked footprints.
 
 Game routing no longer uses the old lifetime quota of two synchronous whole-map flow-field bakes. That quota avoided repeated handheld stalls, but after it was spent a later uncached move order received generation 0 forever and generic steering fell back toward the raw target. A reachable order behind trees/buildings could therefore stop even though the static router could have found a route.
 
-`CM_RequestHeatmapForRadius()` is the game-facing shared-cache miss path. A cache hit returns its generation immediately; a miss takes a place in a FIFO of distinct target/radius/pathing-mask requests and returns 0 until its job completes. `G_RunFrame()` advances the active resumable reverse shortest-path job after entity simulation through `CM_ProcessPathJobs()`. On completion, the next queued request is promoted before later entity thinks can claim the slot. Repeated requests for the same field share one queue entry, and a moving goal updates its queued destination without losing its place. This prevents early entities from repeatedly taking the slot after each completion and starving later movers. Static-pathing invalidation clears both the active job and pending requests.
+`CM_RequestHeatmapForRadius()` is the game-facing shared-cache miss path. A cache hit returns its generation immediately; a miss takes a place in a FIFO of distinct target/radius/pathing-mask requests and returns 0 until its job completes. `G_RunFrame()` advances the active resumable reverse shortest-path job after entity simulation through `CM_ProcessPathJobs()`. On completion, the next queued request is promoted before later entity thinks can claim the slot. Repeated requests for the same field share one queue entry, and a moving goal updates its queued destination without losing its place. This prevents early entities from repeatedly taking the slot after each completion and starving later movers. Movers that go by another field meanwhile give way to those that stand, and a request that nobody repeats falls out ([who gets the next field](route-fields.md#who-gets-the-next-field)).
 
 The default relaxation budget is 65,536 queue pops per frame and is runtime-tunable with:
 
@@ -385,11 +386,16 @@ For temporary per-mover wait diagnostics, enable `wc3_route_wait_debug 1`. The l
 
 Nearby detours do not wait for that whole field. `CM_FindPathWaypoint()` runs a bounded point-to-point A* accelerator for endpoints within 48 pathing cells, expands at most 4,096 nodes, and returns the farthest recovered path point with a collision-sized clear line from the mover. The mover retains that waypoint until it reaches it, the target changes, or static pathing invalidates the segment. A failed or out-of-envelope acceleration request falls back to the shared incremental field, so long routes remain frame-budgeted.
 
+What a mover does until its field is there, which one is built next and what a change of the static pathing does to them
+is on a page of its own ([waiting for a route field](route-fields.md)).
+
 ### Many walkers to points of their own
 
-Fields are built one at a time, oldest request first, so walkers that each need a field of their own wait for all
-the ones before them. `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 100 units, 128 apart and 20 to a row,
-1200 north of themselves, past an unwalkable band 64 deep and 2560 wide, 500 ahead
+Fields are built one at a time, so walkers that each need a field of their own wait for all the ones before them
+([who gets the next field](route-fields.md#who-gets-the-next-field)). A group on one order goes by one field to the point
+it is sent to
+([setting out](formation-movement.md#setting-out)). `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 100
+units, 128 apart and 20 to a row, 1200 north of themselves, past an unwalkable band 64 deep and 2560 wide, 500 ahead
 ([#1455](https://github.com/saschb2b/open-work-work/issues/1455)):
 
 | Expansion cap | Last first step | Units still standing at 1 s |
@@ -450,7 +456,13 @@ Production services the shared incremental build with 32,768 queue pops per 10 H
 
 Flow vectors only descend to a strictly lower heatmap price for both collision-sized and radius-zero point fields. The adjusted goal cell therefore has a zero vector instead of pointing back out to a higher-cost neighbour. This matters for shared interaction routes such as Gold Mines and resource drop-offs: an outward point-flow at the adjusted cell makes every worker sharing that field orbit the same wrong location. Cached prices retain `INT_MAX` for cells that the completed field cannot reach. `CM_FlowReachedGoal(generation, x, y)` identifies the adjusted goal cell, while `CM_FlowCanReach(generation, x, y)` distinguishes a disconnected cell from a zero produced by interpolation near the goal.
 
-Harvest interactions still own their final range/contact semantics. Gold Mine approach requests a collision-sized static route toward the Mine, ignores live units at steering/move time, and continues toward the real Mine after the adjusted route goal until the Mine footprint/contact check admits the worker. Because construction rebakes static pathing and invalidates cached fields, a Farm built across the lane causes a collision-sized rebuild; while the shared field is pending, the mover-owned bounded A* waypoint provides the local detour.
+`get_flow_direction` blends the directions of four cells, and a closed cell has none. A few hundredths of a unit before
+one, the mover's own cell counts for next to nothing. The blend was then shorter than the 0.001 up to which a mover
+waits for a direction, and it waited there for good. On Twisted Meadows that was the Hero of an army that had won: it
+stood beside a tree to the end of the game while the others waited for it at home (#3391). Its own cell's direction is
+taken there now. `wc3_flow_cell_edge` checks a walker at such a place and every cell a walled field reaches.
+
+Harvest interactions still own their final range/contact semantics. Gold Mine approach requests a collision-sized static route toward the Mine, ignores live units at steering/move time, and continues toward the real Mine after the adjusted route goal until the Mine footprint/contact check admits the worker. Because construction rebakes static pathing and puts cached fields out of date, a Farm built across the lane causes a collision-sized rebuild; while the shared field is pending, the mover-owned bounded A* waypoint provides the local detour.
 
 Return Resources uses a stronger endpoint contract. `CM_FindInnerApproachPointToFootprintForRadius()` marks pathmap cells near the authored footprint, chooses the **innermost collision-safe ring** among the cells in the worker's own walkable region, then uses distance from the worker only to select the near side of that ring. Gold and lumber return route to that point with static-only collision. If grid/radius quantization leaves the innermost legal cell a few world units outside the continuous footprint+step threshold, reaching the exact endpoint is accepted as the deposit handoff instead of bouncing toward the blocked building and back. Longer detours fall back to the shared collision-sized field. `CM_PathCellWorldSize()` supplies routing-grid scale only; it is not a gameplay range constant.
 
@@ -590,7 +602,8 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 free-spot search: the requested point when it is free, else up to 31 rings of 32-unit pathing cells walked
 counter-clockwise from each ring's south-west corner, the unit on the first free cell's center; with none free the
 requested point stays. The retail addresses and the walk are in
-[custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
+[custom map compatibility](custom-map-compatibility.md#footmen-frenzy). A building goes by the
+[rule for a new one](create-structure-snap.md#a-building-that-a-script-moves) instead.
 
 The position natives keep each axis between the world minimum and the world maximum minus one 32-unit pathing
 cell. On Lost Temple, retail accepted `(-9984, -10496)` through `(10464, 9952)`. It kept a point one unit above

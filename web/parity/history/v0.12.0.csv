@@ -99,7 +99,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Follow toward a unit it cannot reach,I1620,1620,2026-12-14,2026-12-14,1667,2026-12-14,1667
 2026-12-14,Computer players,Retreat of an outnumbered attack group,I1621,1621,2026-12-14,2026-12-14,1666,2026-12-14,1666
 2026-12-14,Computer players,Attack group's return from a cleared goal,I1622,1622,2026-12-14,2026-12-14,1731,2026-12-14,1731
-2026-12-14,Computer players,Order events of a computer attack captain,I1623,1623,2026-12-14,2026-12-14,1778,,
+2026-12-14,Computer players,Order events of a computer attack captain,I1623,1623,2026-12-14,2026-12-14,1778,2026-12-22,3348
 2026-12-14,Map scripts,Current order after Hold Position or Stop,I1624,1624,2026-12-14,2026-12-14,1638,2026-12-14,1638
 2026-12-14,Gameplay,Target of autocast Frost Armor,I1631,1631,2026-12-14,2026-12-14,1857,2026-12-14,1857
 2026-12-14,Gameplay,Destructable positions on the pathing grid,I1639,1639,2026-12-14,2026-12-14,1655,2026-12-14,1655

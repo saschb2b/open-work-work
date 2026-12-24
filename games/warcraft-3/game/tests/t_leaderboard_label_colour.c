@@ -71,6 +71,7 @@ TEST(wc3_leaderboard_label_colour, colours_the_rows_it_has_and_not_the_title) {
         "  call LeaderboardAddItem(llcBoard, \"red after\", 4, Player(4))\n"
         "  call LeaderboardSetItemLabelColor(llcBoard, 3, 255, 0, 0, 255)\n"
         "  call LeaderboardSetItemValueColor(llcBoard, 3, 255, 0, 0, 255)\n"
+        "  call LeaderboardSetSizeByItemCount(llcBoard, 4)\n"
         "  call PlayerSetLeaderboard(Player(0), llcBoard)\n"
         "  call LeaderboardDisplay(llcBoard, true)\n"
         "endfunction\n"));

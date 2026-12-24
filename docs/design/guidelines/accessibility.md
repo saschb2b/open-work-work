@@ -36,7 +36,7 @@ What is new must hold all of this. What is retail's stays as it is, and a settin
 | For | Setting |
 |---|---|
 | Hearing | Subtitles, a slider for each kind of sound, Mono Audio, Audio Mode "Night" |
-| Seeing | Gamma, Always show Health Bars, Reforged Player Colors, ally colors on Alt+A |
+| Seeing | Gamma, Always show Health Bars, [Health Bars by side](../../games/warcraft-3/health-bar-colors.md), Reforged Player Colors, ally colors on Alt+A |
 | Moving | both scroll speeds, no scrolling at the edge, [every hotkey](../../games/warcraft-3/hotkey-editor.md), [controllers](../../games/warcraft-3/gamepad-controls.md) |
 | Attention | each mark of ours over the battlefield can be turned off by itself |
 

@@ -6,7 +6,7 @@
 #include "renderer/r_async.h"
 #include "renderer/r_game.h"
 #include "mdx/r_mdx.h"
-#include <ctype.h>
+#include "r_model_file.h"
 #include <stdlib.h>
 
 typedef struct {
@@ -23,45 +23,15 @@ struct decodedModel_s {
     PATHSTR resolved_path;
 };
 
-static bool W3_AsyncEndsWithMdl(cstring_t path) {
-    size_t const len = path ? strlen(path) : 0;
-    return len >= 4 && !strcasecmp(path + len - 4, ".mdl");
-}
-
-/* Read one candidate MDX path with the same stem/digit/.mdx retry semantics as R_LoadModel. */
+/* Reads one candidate path by the rule of R_LoadModel (r_model_file.h). */
 static void *W3_ReadModelCandidate(cstring_t candidate, uint32_t *out_size, bool *out_bad_format, char bad_tag[4]) {
     void *buffer = NULL;
-    int fileSize = ri.FS_ReadFile(candidate, &buffer);
+    int const fileSize = R_W3ReadModelFile(candidate, &buffer);
 
-    if (fileSize < 0) {
-        PATHSTR alt = { 0 };
-        cstring_t dot = strrchr(candidate, '.');
-        cstring_t stem_end = dot ? dot : candidate + strlen(candidate);
-        if (stem_end > candidate && isdigit((unsigned char)*(stem_end - 1))) stem_end--;
-        size_t stem_len = MIN((size_t)(stem_end - candidate), sizeof(alt) - 5);
-        memcpy(alt, candidate, stem_len);
-        memcpy(alt + stem_len, ".mdx", 5);
-        fileSize = ri.FS_ReadFile(alt, &buffer);
-    }
     if (fileSize < 0 || !buffer) return NULL;
-    if ((uint32_t)fileSize >= sizeof(uint32_t) && *(uint32_t *)buffer == ID_MDLX) {
+    if (R_W3IsMdx(buffer, fileSize)) {
         *out_size = (uint32_t)fileSize;
         return buffer;
-    }
-    if (W3_AsyncEndsWithMdl(candidate)) {
-        PATHSTR alt = { 0 };
-        size_t stem_len = MIN(strlen(candidate) - 4, sizeof(alt) - 5);
-        memcpy(alt, candidate, stem_len);
-        memcpy(alt + stem_len, ".mdx", 5);
-        ri.FS_FreeFile(buffer);
-        buffer = NULL;
-        fileSize = ri.FS_ReadFile(alt, &buffer);
-        if (fileSize >= (int)sizeof(uint32_t) && buffer && *(uint32_t *)buffer == ID_MDLX) {
-            *out_size = (uint32_t)fileSize;
-            return buffer;
-        }
-        if (buffer) ri.FS_FreeFile(buffer);
-        return NULL;
     }
     if (out_bad_format) *out_bad_format = true;
     if (bad_tag) memcpy(bad_tag, buffer, MIN((size_t)fileSize, 4u));

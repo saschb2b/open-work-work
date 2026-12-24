@@ -42,7 +42,7 @@ static void TP_Step(void) {
         T_ASSERT(TE_Find("Schwierigkeitsgrad-R") && TE_Find("Spielerprofil-R") && TE_Find("Kopierte Kartendatei-R"));
         T_STREQ(TP_Switch(W3_TEST_DIFFICULTY), "1"); /* Normal */
         T_ASSERT(!TP_Switch(W3_TEST_FIXEDSEED) && !TP_Switch(W3_TEST_PROFILE));
-        T_ASSERT(TE_Click("Schwer (Spiel)-R"));
+        T_ASSERT(TE_Click("Schwer-R"));
         te.stage++;
         break;
     case 3:

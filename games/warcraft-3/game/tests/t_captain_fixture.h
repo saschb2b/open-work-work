@@ -21,9 +21,20 @@
 static UnitWeapons_t const capt_weapons = { .attacksEnabled = 1 };
 static UnitBalance_t const capt_balance = { .speed = 270, .level = 2 }; /* a Footman's; a captain weighs him by his level */
 
-/* A Footman of `player` at (x, y) that acquires and fights under the scheduler. */
+/* A Footman's rows, where the fixture archive has none or leaves something out. A loaded game has the archive's again. */
+static void capt_rows(edict_t *unit) {
+    static UnitData_t data;
+    data = *unit->data.UnitData;
+    data.canFlee = true;
+    unit->data.UnitData = &data;
+    unit->data.UnitWeapons = &capt_weapons;
+    unit->data.UnitBalance = &capt_balance;
+}
+
+/* A Footman of `player` at (x, y) that acquires and fights under the scheduler, and that runs from a hit when it should. */
 static edict_t *capt_unit(float x, float y, uint32_t player) {
     edict_t *unit = alloc_test_unit(CAPT_FOOT, x, y);
+    capt_rows(unit);
     unit->s.player = player;
     unit->svflags |= SVF_MONSTER;
     unit->health.value = unit->health.max_value = CAPT_LIFE;
@@ -33,8 +44,6 @@ static edict_t *capt_unit(float x, float y, uint32_t player) {
     unit->collision = 16.0f;
     unit->targtype = TARG_GROUND;
     unit->runtime.acquisition_range = 500.0f;
-    unit->data.UnitWeapons = &capt_weapons;
-    unit->data.UnitBalance = &capt_balance;
     /* A Footman's weapon from 1.29.2's UnitWeapons.slk: 12-13 damage every 1.35 s at melee range. */
     unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 11, .numberOfDice = 1, .sidesPerDie = 2, .cooldown = 1.35f, .damagePoint = 0.5f, .range = 90.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     G_InitUnitOrders(unit);
@@ -70,7 +79,7 @@ static inline botCaptain_t *capt_captain(void) { return level.bots[CAPT_BOT].cap
 static inline void capt_formed(void) {
     botCaptain_t *captain = capt_captain();
     ARRAY_COUNT(captain->strays) = 0;
-    G_BotCaptainOrder(&level.bots[CAPT_BOT], &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
+    G_BotCaptainOrder(captain, &MAKE(botCaptainOrder_t, .id = G_OrderId("move"), .to = captain->home, .who = BOT_CAPTAIN_ALL));
 }
 
 /* The computer's four Footmen near the origin with their captain, hostile to CAPT_FOE, sent at the goal: SetGroupsFlee,

@@ -118,7 +118,7 @@ def chart(rows, changelog):
     <div class="history-key">{"".join(legend)}</div>
     <svg id="history-chart" viewBox="0 -5 1000 210" preserveAspectRatio="none" role="img"
          aria-label="Cumulative cases since the fork. The shaded period precedes issue tracking.">
-      <rect width="{shade:.2f}" height="200" fill="var(--accent-wash)"/>
+      <rect width="{shade:.2f}" height="200"/>
       {marks}{"".join(lines)}
     </svg>
     <div class="plot-dates"><span>{FORK}</span><span>{dates[-1]}</span></div>

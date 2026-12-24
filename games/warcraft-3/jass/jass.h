@@ -126,7 +126,6 @@ void jass_sethost(jassHost_t const *host);
 void jass_cleansource(string_t buf); /* comments and byte order mark out, in place (jdo.c) */
 jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
-bool jass_callcoroutinebyname(jass_t *j, cstring_t name);
 bool jass_resume(jass_t *j, jasscoroutine_t *co);
 bool jass_coroutinedone(jasscoroutine_t const *co);
 void jass_runevents(jass_t *j);

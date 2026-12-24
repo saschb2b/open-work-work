@@ -10,6 +10,7 @@
 #include "units/construction_cancel.h"
 #include "units/construction_finish.h"
 #include "units/corpse_decay.h"
+#include "units/create_structure.h"
 #include "units/death_timing.h"
 #include "units/ghost_draw.h"
 #include "units/hero_death.h"
@@ -32,7 +33,6 @@ void unit_stand(edict_t *self);
 bool G_UnitIsHero(edict_t const *ent);
 
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
-#define WORLD_EDGE_CELL 32.0f // world units; one pathing cell, how far inside the upper world bound 1.29.2 puts a unit
 /* Visits the occupied status slots of state (non-NULL) in index order, as a scan of all MAX_UNIT_STATUSES did: most
  * units carry no status, and their per-tick lookups (Soul Burn, armor, modifiers) were a tenth of the tick (#2144). */
 #define FOR_EACH_STATUS(state, i) \
@@ -83,7 +83,6 @@ bool unit_affectingcombat(edict_t *self) {
 static void unit_prepare_stand(edict_t *self) {
     /* Losing an attack target used to orphan a tower's hidden trainee. */
     if (!G_StructureHasTrainingQueue(self)) self->build = NULL;
-    self->s.renderfx &= ~RF_NO_UBERSPLAT;
     self->s.ability = 255;
     G_FreeMovement(self);
 }
@@ -412,9 +411,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     mineOverlay_t *ovl = G_GetMineOverlay(self);
     gameClient_t *owner;
     uint32_t selected_mask;
-    bool summon_explodes, script_explodes, phoenix_to_egg;
+    bool summon_explodes, script_explodes;
 
-    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
+    if (!self || (self->svflags & SVF_DEADMONSTER) || S_PhoenixTurns(self)) return;
     S_LocustSwarmCancelForCaster(self);
     S_LavaSpawnRelease(self);
     G_DeathAtSite(self);
@@ -426,8 +425,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
     selected_mask = self->selected;
     summon_explodes = (self->aiflags & AI_SUMMON_EXPLODES_ON_DEATH) != 0;
     script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) && G_UnitBlowsUp(self);
-    phoenix_to_egg = !(self->aiflags & AI_SCRIPT_EXPLODED) && self->class_id == MAKEFOURCC('h','p','h','x') &&
-                     G_UnitAbilityLevel(self, MAKEFOURCC('A','p','h','x')) != 0;
     S_AvatarExpire(self);
     /* A dead polymorphed unit must not later restore as a living unit when its
      * timed buff expires.  Keep the death presentation chosen at the time of
@@ -472,8 +469,8 @@ void unit_die(edict_t *self, edict_t *attacker) {
     self->s.renderfx |= RF_NO_SHADOW; /* 1.29.2 takes the shadow with the killing blow; a revival gives it back (#2764) */
     self->aiflags &= ~AI_HOLD_FRAME;
     /* Models without a Death clip hide on death while keeping authored corpse lifetime (1.29.2, #2803/#2798). */
-    bool const no_death_clip = !summon_explodes && !script_explodes && !phoenix_to_egg && G_UnitLacksDeathClip(self);
-    unit_setmove(self, (summon_explodes || script_explodes || phoenix_to_egg) ? &unit_move_decay_remove : &unit_move_death);
+    bool const no_death_clip = !summon_explodes && !script_explodes && G_UnitLacksDeathClip(self);
+    unit_setmove(self, (summon_explodes || script_explodes) ? &unit_move_decay_remove : &unit_move_death);
     /* Warsmash advances the render Death animation after KillUnit even when
      * the simulation unit is paused by a cinematic. Keep the explicit frame
      * override active until the death move reaches its decay transition. */
@@ -569,7 +566,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
 void unit_birth(edict_t *self) {
     unit_setmove(self, &unit_move_birth);
     self->wait = self->data.UnitBalance->buildTime;
-    self->s.renderfx |= RF_NO_UBERSPLAT;
 }
 
 static bool unit_order_name_valid(cstring_t order) {
@@ -1175,9 +1171,8 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         M_MoveStandPoint(self, point, &target);
-    waypoint = params->shared_route ? Waypoint_add(&target) : Waypoint_addShared(&target);
+    waypoint = Waypoint_addRouted(&target, params->shared_route);
     if (!waypoint) return false;
-    if (params->shared_route) waypoint->route->shared_goal = params->shared_route;
     if (!strcmp(order, "patrol")) {
         order_patrol(self, waypoint);
         return true;
@@ -1438,8 +1433,9 @@ static bool unit_start_next_queued_order(edict_t *self) {
     if (!self || M_IsDead(self) || !S_AncientCanReceiveOrder(self)) return false;
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
+            vec2_t const *click = queued.group_move_id || Vector2_len(&queued.group_goal) > 0 ? &queued.group_goal : NULL;
             if (unit_issueorder_now(self, queued.order, &MAKE(pointOrderParams_t, .point = &queued.point,
-                                                              .group_speed = queued.group_speed))) {
+                                    .group_speed = queued.group_speed, .shared_route = click ? S_GroupRoute(self, click) : NULL))) {
                 if (strcmp(queued.order, "patrol") && strcmp(queued.order, "attackground") && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
@@ -1450,8 +1446,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
                                       queued.target_type == UNIT_ORDER_TARGET_ENTITY ? globals.edicts + queued.target_number : NULL,
                                       queued.issuer_player, queued.group_speed);
                 G_PublishIssuedPointOrder(self, unit_order_event_id(queued.order),
-                                          queued.group_move_id || Vector2_len(&queued.group_goal) > 0 ?
-                                          &queued.group_goal : &queued.point, /* the click, not where it can stand */
+                                          click ? click : &queued.point, /* the click, not where it can stand */
                                           queued.issuer_player, queued.order);
                 return true;
             }
@@ -1850,15 +1845,6 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby
  * entity because ReplaceUnitBJ destroys the returned replacement handle. */
-/* 1.29.2 makes a unit that is wanted outside the map at its edge: on the lower bound, or one pathing cell inside the
- * upper one (create-corpse.j, #3074). Ours left it out there, where nothing walks or is seen. */
-static vec2_t unit_inside_world(vec2_t at) {
-    box2_t const world = CM_GetWorldBounds();
-    at.x = MAX(world.min.x, MIN(at.x, world.max.x - WORLD_EDGE_CELL));
-    at.y = MAX(world.min.y, MIN(at.y, world.max.y - WORLD_EDGE_CELL));
-    return at;
-}
-
 /* The spawn CreateUnit and CreateCorpse share: the unit at the free spot retail gives it, facing the asked way. */
 edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, float facing) {
     /* CreateUnit returns an immediately usable unit. SP_SpawnAtLocation's
@@ -1866,7 +1852,7 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
      * it here left a stale birth wait behind the explicit stand transition. */
     /* A structure snaps to the build grid and moves off blocked ground before it spawns, so its own footprint is not
      * baked under the search; the asked point was kept exactly before #684. */
-    vec2_t at = unit_inside_world(*location);
+    vec2_t at = G_InsideWorld(*location);
     G_PlaceCreatedStructure(unitid, &at);
     edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
     if (!unit) return NULL;
@@ -2532,7 +2518,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             if (status_replaced) S_HumanStatusApplied(ent, status);
             if (G_BuffHasLastingEffect(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-                G_SpawnStatusEffectTarget(status->code, ent, "origin");
+                G_SpawnStatusEffectTarget(status->code, ent, NULL);
             unit_refreshstatusflags(ent);
             unit_timed_status_log("refresh", ent, status);
             G_InvalidateUnitInfoPanel(ent);
@@ -2568,7 +2554,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
      * buff with only a loop sound carries an effect for it too (issue #756). */
     if (G_BuffHasLastingEffect(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
-        G_SpawnStatusEffectTarget(slot->code, ent, "origin");
+        G_SpawnStatusEffectTarget(slot->code, ent, NULL);
     unit_refreshstatusflags(ent);
     unit_timed_status_log("add", ent, slot);
     G_InvalidateUnitInfoPanel(ent);

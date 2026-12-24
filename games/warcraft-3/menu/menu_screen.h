@@ -21,8 +21,9 @@ typedef struct uiScreen_s {
     void (*refresh)(int msec);
     void (*draw)(void);
     void (*key_event)(int key, bool down);
-    /* A key press the screen waits for, before a button's white letter answers to it; return true when it was. */
-    bool (*take_key)(int key);
+    /* A key press the screen waits for, before a button's white letter answers to it; return true when it was.
+     * mods: KEY_MOD_*. */
+    bool (*take_key)(int key, uint32_t mods);
     /* Mouse wheel over screen-owned content; return true when consumed so it does not reach the hit frame. */
     bool (*scroll)(float fdf_x, float fdf_y, int delta);
 } uiScreen_t;
@@ -69,6 +70,7 @@ void MainMenu_RegisterCommands(void); /* its edition switch and the disconnect n
 
 void OptionsMenu_Hotkeys(void); /* menu_hotkeys <row> <value>: the Hotkeys page's picks and clicks (options_hotkeys.c) */
 void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_controls.c) */
+void OptionsMenu_Unmute(uint32_t pick); /* menu_unmute: the Muted Players popup's pick (options_controls.c) */
 void OptionsMenu_Apply(void);  /* menu_options_apply: OK keeps the visit's changes (options_menu.c) */
 void OptionsMenu_Cancel(void); /* menu_options_cancel: Cancel and Escape put them back */
 

@@ -6,12 +6,35 @@ Warcraft unit profile data may provide `animProps` (`uani`, Required Animation N
 
 `AddUnitAnimationProperties` mutates the active per-unit tag set and immediately reselects the retained logical animation family. This state is inline edict data, so ordinary WC3 save/load persists it with the unit record.
 
-Numbered model sequences such as `Walk`, `Walk 2`, and tagged walk variants are one logical family. Movement keeps the selected variant while that sequence is active, then selects a same-syncpoint variant when the cycle completes. Changing the logical animation or required properties still performs a fresh selection; movement ticks must not restart a numbered walk every frame.
-
 Stock data gives most second forms `alternateex` (`edcm`, `edtm`, `nmdm`, `Edmm`, `Eilm`, `Eevm`), while their models only have
 `Alternate` clips. 1.29.2 takes the two for different names (#3221, `tools/parity/probes/input-script-clips3.j`): an `Edmm` or `Eilm`
 that `CreateUnit` made shows the elf, and only Metamorphosis, which adds `alternate`, shows the demon. A created bear and crow
 have `alternate` from their ability, as below. Ours took `Alternate` clips for `alternateex` and showed a demon.
+
+## Numbered Variants
+
+Clips of one name and the same tags are variants of each other: a Footman has "Stand - 1", "Stand - 2" and "Stand - 4".
+1.29.2 gives each the weight 1 / 2^`rarity` when it loads the model (`0xcc81d0`), so a step up halves the chance. It draws
+one for every request (`0x966c10`) and again at the end of every loop (`0x983940`), from a random stream of its own:
+
+- **All clips draw**: stands, walks, swings, spells, deaths, and the stands of doodads. An idle Footman looks about, two
+  swings of a fight differ, a geyser bursts in one stand of five (#3228, #2977).
+- **Rarity.** Stock models use −3 to 10. The first variant of 66 families is not the likeliest, as in a grave
+  ("Stand - 2", rarity 2, before "Stand", rarity 0).
+- **`SetUnitAnimationWithRarity`** draws among the likeliest variants alone (`RARITY_FREQUENT`) or the rarest alone
+  (`RARITY_RARE`), at each loop's end too. Eight Footmen given one of them stand in step.
+- **`SetDoodadAnimation`** without `animRandom` keeps the first variant of the model.
+
+Ours drew a walk alone, each variant as likely as the next, and repeated the first of everything else. `core/g_model.c`
+now holds the rule: `G_SetUnitAnimation` draws when the request is not the clip that plays, since our moves ask for their
+clip on every tick, and `G_RestartClip` draws for the next loop and the next swing. A mark before the saved
+`animation_request` (`clipDraw_t` in `core/g_model.h`) keeps the rarer rules for the loops to come. The draw reads
+`G_Rand`'s state without a step of it, so a clip never moves a script's `GetRandomInt`.
+
+Filmed with `tools/parity/probes/input-clip-variants.j` (Footmen on the map of `shadow-strength.py --plain`) and
+`input-clip-variants-2.j` (geysers of `(6)Highperch.w3x`). Tests: `games/warcraft-3/game/tests/t_clip_variants.c`. The
+renderer draws a [shore wave's stands](terrain-tiles-and-water.md#shore-waves-measured) by the same weights. Not done:
+portraits, which play one variant.
 
 ## Units Created In A Second Form
 
@@ -33,8 +56,9 @@ The ability answers `A_UNIT_INIT`, which every spawn and type change sends, for 
 - **No change.** An empty name, a name the model has no clip for, and an index outside the model do nothing. So does
   "walk" for a unit that could walk, standing or not. A burrowed Crypt Fiend has no speed and takes it.
 - **By index.** `SetUnitAnimationByIndex` plays that clip of the model as it is, a walk in place too.
-- **How long.** A looping clip goes on. A one-shot one (attack, death, spell) holds its last frame. Both stay through
-  stop, hold position, a pause and hiding. `ResetUnitAnimation` is "stand", so it keeps the untagged look.
+- **How long.** A looping clip goes on, with [a variant drawn](#numbered-variants) for each loop. A one-shot one (attack,
+  death, spell) holds its last frame. Both stay through stop, hold position, a pause and hiding. `ResetUnitAnimation` is
+  "stand", so it keeps the untagged look.
 - **Queue.** `QueueUnitAnimation` starts a clip when the one before it ends. Several names play in turn.
 - **Tags.** `AddUnitAnimationProperties` ends the clip at once and shows the unit's own state with its tags, also when no tag
   changed. Spaces part the tags. "upgrade,first" names none and changes nothing.
@@ -49,9 +73,6 @@ froze paused and stunned units. `UNIT_FLAG_SCRIPT_CLIP` marks a unit that shows 
 script's name ("#10" for an index) and `queued_animation` the names behind it, one to a line. All three are saved. The
 Enchanted Gemstone Obelisk of the Horde campaign ("stand second" until its gem is back) had a rule of its own for this,
 which is gone. Tests: `games/warcraft-3/game/tests/t_script_clip.c`.
-
-Not done: 1.29.2 draws a looping clip's numbered variants ("Stand - 2") by their `rarity`, for idle units as well. Ours
-repeats the first.
 
 ## Raven Form Orders
 

@@ -26,8 +26,7 @@ bool G_SelectionLastsInside(gameClient_t *client, edict_t const *ent) {
 /* The rules for a unit to select, and for one that is selected to stay so. */
 static bool unit_selectable(gameClient_t *client, edict_t const *ent, bool selected) {
     if (!client || !ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return false;
-    if ((ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f || !G_UnitIsWorldActive(ent) ||
-        (ent->s.flags & EF_NOT_SELECTABLE)) return false;
+    if (G_UnitDied(ent) || !G_UnitIsWorldActive(ent) || (ent->s.flags & EF_NOT_SELECTABLE)) return false;
     if ((ent->s.renderfx & RF_HIDDEN) &&
         !(selected ? G_SelectionLastsInside(client, ent)
                    : G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) &&

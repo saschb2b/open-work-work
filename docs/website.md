@@ -35,7 +35,9 @@ If the optional engine build fails, the browser path offers desktop downloads.
 The shared palette in `web/assets/site.css` pairs dark button text (`--accent-ink`) with ice blue or amber
 (`--accent-bright`). Reserve the edition color for actions, links and selected controls. Use neutral separators
 and spacing instead of colored borders or glows. The parity charts use fixed category colors so switching to
-amber leaves the recorded and uncertain counts distinct.
+amber leaves the recorded and uncertain counts distinct. The chart's days before issue tracking are shaded with
+`--border-subtle`, neutral like the separators. Name only values that a style sheet sets: `test-site` fails on any
+other, because an SVG shape whose fill names no value is black.
 
 On the download page, `download.js` copies the selected platform into `#best`. When that panel is visible,
 the platform list uses secondary buttons. Check both the recommended and unrecognized platform layouts.
@@ -266,8 +268,9 @@ to update links, sizes and checksums. If packaging names change, update both the
 `web/download/index.html`. Keep the actual release filenames in the test as independent examples.
 
 `python3 tools/oww.py build test-site` checks a temporary build against the Markdown sources. CI sets
-`SITE_DOCS` to validate the generated wiki URLs and anchors. Test Explore, the pause button, feature tabs and gallery
-at desktop and phone widths. Try the four platform fragments (`#windows`, `#linux`, `#deck`, `#macos`).
+`SITE_DOCS` to validate the generated wiki URLs and anchors and every picture of the wiki. Test Explore,
+the pause button, feature tabs and gallery at desktop and phone widths. Try the four platform fragments
+(`#windows`, `#linux`, `#deck`, `#macos`).
 Check that the download starts independently of the thank-you dialog, that Escape returns focus to the link
 and that going back restores a pending dialog only until dismissal or the ten-minute timeout.
 

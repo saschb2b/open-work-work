@@ -298,7 +298,7 @@ TEST(wc3_enter_region_ways, a_graveyard_corpse_is_alive_in_the_filter) {
     free_slk_rows(rows);
 }
 
-/* The one new unit 1.29.2 raises nothing for (enter-ways.j, case "egg"). */
+/* 1.29.2 raises nothing for it (enter-ways.j, case "egg"), as it is no new unit. */
 TEST(wc3_enter_region_ways, a_phoenix_egg_enters_nothing) {
     slkTestData_t *rows = parse_slk_string(
         "ID;PWXL;N;EBB;Y2;X7\n"
@@ -307,15 +307,16 @@ TEST(wc3_enter_region_ways, a_phoenix_egg_enters_nothing) {
         "C;Y2;X1;K\"Aphx\"\nC;Y2;X2;K\"Aphx\"\nC;Y2;X3;K1\nC;Y2;X4;K\"hpea\"\nC;Y2;X5;K\"hfoo\"\nC;Y2;X6;K1\n"
         "C;Y2;X7;K10\nE\n");
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
-    uint32_t eggs = 0;
     erw_begin("");
     edict_t *bird = alloc_test_unit(MAKEFOURCC('h','p','e','a'), ERW_IN.x, ERW_IN.y);
     bird->svflags |= SVF_MONSTER;
     bird->stand = unit_stand;
     bird->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','p','h','x'), .level = 1);
     unit_die(bird, NULL);
-    FILTER_EDICTS(ent, ent->inuse && ent->class_id == ERW_FOOT && !M_IsDead(ent)) eggs++;
-    T_EQ(eggs, 1);
+    level.time += 1000;
+    S_RunAbilityUpdates(bird);
+    T_EQ(bird->class_id, ERW_FOOT); /* the unit itself (#3077) */
+    T_ASSERT(!M_IsDead(bird));
     erw_end();
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);

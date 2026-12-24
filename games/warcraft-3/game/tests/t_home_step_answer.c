@@ -1,5 +1,5 @@
 #ifdef BZ_TESTS
-#include "t_utils.h"
+#include "t_step_rows.h"
 
 /* #1372. The same Footman hits twice on the walk home. Its second hit steps the
  * walker back across the next gathering tick, unless a map replaces the step. */
@@ -16,7 +16,8 @@ static void hsa_answer(bool replace, bool second) {
     edict_t *foe = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420, 440, 0);
     unit->s.player = 2;
     foe->s.player = 1;
-    unit->unit_state->attack1.type = ATK_NORMAL;
+    step_rows(unit, false);
+    step_rows(foe, false);
     foe->goalentity = unit;
     foe->currentmove = &chase;
     if (second) {
@@ -33,7 +34,7 @@ static void hsa_answer(bool replace, bool second) {
     T_DamageEx(unit, foe, 10, true);
     vec2_t point;
     T_ASSERT(G_GetIssuedOrderPoint(unit, &point));
-    T_FEQ(point.x, 689, 0.01f);
+    T_FEQ(point.x, 690, 0.01f);
     if (replace) T_ASSERT(unit_issueorder(unit, "move", &MAKE(vec2_t, 900, 0)));
     unit->s.origin2.x += 94;
     foe->s.origin2.x += 20;
@@ -44,7 +45,7 @@ static void hsa_answer(bool replace, bool second) {
     G_BotGatherHome(bot);
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId(replace || second ? "move" : "attack"));
     T_ASSERT(G_GetIssuedOrderPoint(unit, &point));
-    T_FEQ(point.x, replace ? 900 : second ? 689 : 460, 0.01f);
+    T_FEQ(point.x, replace ? 900 : second ? 690 : 460, 0.01f);
     G_BotStop(2);
 }
 

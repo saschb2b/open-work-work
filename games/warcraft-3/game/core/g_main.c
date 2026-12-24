@@ -26,9 +26,13 @@
 #include "common/common.h"
 #include "g_local.h"
 #include "core/g_camera_origin.h"
+#include "core/machine.h"
 #include "script/wait_clock.h"
 #include "hud/hover_label.h"
+#include "hud/mine_workers.h"
 #include "player/ally_plans.h"
+#include "player/camera_prefs.h"
+#include "player/player_machine.h"
 #include "player/player_state.h"
 #include "player/widget_selection.h"
 #include "g_tournament.h"
@@ -1623,24 +1627,13 @@ static void G_CameraTraceFrame(void) {
 static void G_CameraTraceFrame(void) { }
 #endif
 
-static clientCameraPreference_t *G_CameraPreference(gameClient_t const *client) {
-    if (!client || client->ps.number >= MAX_PLAYERS) return NULL;
-    return &level.camera_preferences[client->ps.number];
-}
-
 /* The player controller has no model; its focus and orbit still belong to the game. */
 static void G_ClientInput(edict_t *ent, inputCmd_t const *cmd) {
     gameClient_t *client;
     if (!ent || !ent->client || !cmd) return;
     client = ent->client;
     if (cmd->action == BZ_INPUT_CAMERA_PREFERENCE) {
-        if (!isfinite(cmd->camera_preference.default_distance) || cmd->camera_preference.default_distance < 0.0f ||
-            !isfinite(cmd->camera_preference.maximum_distance) || cmd->camera_preference.maximum_distance < 0.0f) return;
-        clientCameraPreference_t *preference = G_CameraPreference(client);
-        if (!preference) return;
-        preference->default_distance = cmd->camera_preference.default_distance;
-        preference->maximum_distance = cmd->camera_preference.maximum_distance;
-        preference->valid = true;
+        G_SetCameraPreference(client, cmd);
         return;
     }
     if (cmd->action == BZ_INPUT_POINTER) {
@@ -1697,6 +1690,7 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
     G_RunAllyPlans(false);
+    UI_RunGameTexts();
     /* Each machine's own camera moves on, and its cursor and portrait reach it (g_views.c). */
     FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients+i;
@@ -1759,8 +1753,7 @@ void G_RunClients(void) {
             client->ps.distance = MAX(client->ps.distance, 2200.0f);
         }
         if (client_ent) client_ent->s.origin = client->ps.vieworigin;
-        if (UI_UpdateTransmissionLifetime(client, 0)) client->presentation_dirty = true;
-        if (UI_FadeTextMessages(client) || HUD_PortraitTintChanged(client_ent)) client->presentation_dirty = true;
+        if (HUD_PortraitTintChanged(client_ent)) client->presentation_dirty = true;
         if (client_ent) G_UpdateCommandError(client_ent);
         if (client->connected && client->presentation_dirty && client_ent) {
             UI_WriteDialoguePresentation(client_ent);
@@ -1881,12 +1874,7 @@ bool G_IsSinglePlayer(void) {
     uint32_t humans = 0;
 
     if (!level.mapinfo) return true;
-    /* A lobby's observer is a human too, though its slot plays nothing: 1.29.2's host beside one chatted "To Allies:"
-     * and had the chat dialog, a multiplayer game's (issue #571). */
-    FOR_LOOP(i, MAX_PLAYERS) {
-        mapPlayer_t const *player = level.mapinfo->players + i;
-        if ((player->used && player->playerType == kPlayerTypeHuman) || player->lobbyObserver) humans++;
-    }
+    FOR_LOOP(i, MAX_PLAYERS) if (G_SlotHasPerson(level.mapinfo->players + i)) humans++;
     return humans <= 1;
 }
 
@@ -2482,9 +2470,7 @@ static void G_ClientDisconnect(edict_t *edict) {
      * stops G_RunFrame. Detect the final viewer here, not by polling the
      * simulation tail (which will never run again). */
     bool const was_paused = level.script_paused || level.modal_paused;
-    clientCameraPreference_t *preference = G_CameraPreference(edict ? edict->client : NULL);
-    if (preference) preference->valid = false;
-    UI_SetClientModernHud(edict ? edict->client : NULL, false);
+    if (edict && edict->client) G_ForgetMachine(G_ClientMachine(edict->client));
     G_SetClientConnected(edict, false);
     G_PlayerQuitDisconnect(edict);
     if (score_transition.shown) {
@@ -2551,33 +2537,6 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         gameClient_t const *other = game.clients + i;
         if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
-}
-
-/* Resolve the gameplay/reset distance from this player's preference and the
- * active map's W3I force-zoom policy. */
-float G_ClientCameraDefaultDistance(gameClient_t const *client) {
-    clientCameraPreference_t const *preference = G_CameraPreference(client);
-    gameCameraZoomPolicy_t policy;
-    float default_distance = preference && preference->valid
-        ? preference->default_distance : WC3_CAMERA_DEFAULT_DISTANCE;
-    float maximum_distance = preference && preference->valid
-        ? preference->maximum_distance : WC3_CAMERA_MAX_DISTANCE;
-    if (!CL_GameCameraZoomPolicy(&policy, default_distance, maximum_distance))
-        return WC3_CAMERA_DEFAULT_DISTANCE;
-    return policy.default_distance;
-}
-
-/* main() ran while the map loaded, before this: a distance it gave the camera stays, as in 1.29.2, where the player's
- * default used to replace it, and a timed change it began keeps running, where this used to end it (#3006). */
-static void G_ApplyClientCameraPreference(gameClient_t *client) {
-    clientCameraPreference_t *preference = G_CameraPreference(client);
-    if (!preference || preference->initialized) return;
-    preference->initialized = true;
-    if (!preference->valid || preference->scripted) return;
-    float const default_distance = G_ClientCameraDefaultDistance(client);
-    client->camera.state.target_distance = default_distance;
-    client->camera.old_state.target_distance = default_distance;
-    client->ps.distance = default_distance;
 }
 
 /* Called when a client finishes the connection handshake and is ready to play.
@@ -2698,8 +2657,7 @@ static wc3MinimapContact_t G_MinimapContact(edict_t const *ent, entityState_t co
     /* Locust (Aloc, EF_NOT_SELECTABLE on a unit, G_ApplyUnitAbilityTraits) takes a unit off the minimap altogether,
      * hero, neutral building or not: Pudge Wars' Locust "Lightpost image" fountains drew neutral-building icons
      * over never-explored ground here and none in 1.29.2. */
-    if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
-        (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
+    if (!ent || !state || !(ent->svflags & SVF_MONSTER) || G_UnitDied(ent) ||
         (state->renderfx & RF_HIDDEN) || (state->flags & EF_NOT_SELECTABLE)) {
         return WC3_MINIMAP_CONTACT_NONE;
     }
@@ -2779,7 +2737,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     G_CustomizeEffectBoundary(ent, state);
     G_PoseAttachedEffect(ent, state);
     G_CustomizeProjectileSnapshot(ent, state);
-    if (G_UnitIsStructure(ent) || ent->think == left_footprint_think) S_BuildFootprint(ent, state);
+    S_BuildingGround(ent, state);
     if (ent->svflags & SVF_MONSTER) S_CustomizeAttackAim(player, ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */

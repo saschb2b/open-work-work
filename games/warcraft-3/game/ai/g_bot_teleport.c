@@ -22,10 +22,11 @@ static bool bot_teleport(edict_t *hero, edict_t *hall, bool defend) {
     return false;
 }
 
-/* Town Portal grants invulnerability. Order it after the triggering damage so it cannot block that hit. */
+/* Town Portal grants invulnerability. Order it after the triggering damage so it cannot block that hit. 1.29.2 needed
+ * CreateCaptains for both items. Ours asked for the defence captain's home, which it gives a town as the AI starts. */
 void G_BotTeleportHit(edict_t *unit, edict_t *attacker, float life) {
     bot_t *bot = G_BotState(unit->s.player);
-    if (!bot || !bot->vm || !bot->captains[BOT_CAPTAIN_DEFENSE].home_valid || !G_BotUnitAlive(unit) ||
+    if (!bot || !bot->vm || !bot->threat.captains || !G_BotUnitAlive(unit) ||
         !attacker || !attacker->inuse || !(attacker->svflags & SVF_MONSTER) || !S_SpellIsEnemy(unit, attacker))
         return;
     if ((bot->flags & BOT_HEROES_FLEE) && life <= BOT_STAFF_LIFE && G_UnitIsHero(unit) &&

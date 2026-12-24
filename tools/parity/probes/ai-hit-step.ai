@@ -1,0 +1,24 @@
+// Imported by ai-hit-step.j. Its command 1 turns both flee policies off.
+function main takes nothing returns nothing
+    local real x
+    local real y
+    call InitAI()
+    call SetMeleeAI()
+    call SetUnitsFlee(true)
+    call SetHeroesFlee(true)
+    call CreateCaptains()
+    set x = GetStartLocationX(GetPlayerStartLocation(ai_player)) - 600.0
+    set y = GetStartLocationY(GetPlayerStartLocation(ai_player)) + 350.0
+    call SetCaptainHome(3, x, y)
+    call TeleportCaptain(x, y)
+    loop
+        if CommandsWaiting() > 0 then
+            if GetLastCommand() == 1 then
+                call SetUnitsFlee(false)
+                call SetHeroesFlee(false)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

@@ -1,4 +1,5 @@
 #include "hud/command_card_refresh.h"
+#include "core/machine.h"
 #include "../world/g_day_night.h"
 
 /* Conditions that leave the published card's icons the same for one viewer's selection. */
@@ -9,8 +10,8 @@ typedef struct {
     bool tracks_night, night;
 } commandAvailability_t;
 
-/* One cache per selection bit, including each extra machine of a shared seat. */
-static commandAvailability_t command_availability[sizeof(uint32_t) * CHAR_BIT];
+/* One cache per machine, including each extra one of a shared seat. */
+static commandAvailability_t command_availability[MAX_PEERS];
 
 bool UI_CommandUsesNight(uint32_t code) {
     return G_AbilityCode(code) == MAKEFOURCC('A', 's', 'h', 'm');
@@ -34,11 +35,11 @@ void UI_TrackCommandAvailability(gameClient_t const *client, edict_t const *unit
         state.spawn = unit->spawn_time;
         state.night = state.tracks_night && G_IsNight();
     }
-    command_availability[__builtin_ctz(G_ClientViewBit(client))] = state;
+    command_availability[G_ClientMachine(client)] = state;
 }
 
 static bool CommandAvailabilityChanged(gameClient_t *client) {
-    commandAvailability_t const *state = command_availability + __builtin_ctz(G_ClientViewBit(client));
+    commandAvailability_t const *state = command_availability + G_ClientMachine(client);
     if (!state->unit) return false;
     edict_t const *unit = G_GetMainSelectedUnit(client);
     if (unit != state->unit || unit->spawn_time != state->spawn) return false;

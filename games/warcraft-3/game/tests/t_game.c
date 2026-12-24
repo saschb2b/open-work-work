@@ -53,7 +53,7 @@ void UI_TestSetCasterRankTooltip(frameDef_t *icon, cstring_t rank_names,
 
 #include "../game/hud/hud_utils.h"
 #include "../hud/hud_local.h"
-#include "../../../renderer/r_local.h"
+#include "renderer/r_local.h"
 
 /* Forward declarations for internal functions not exposed in any header. */
 bool  M_IsDead(edict_t const *ent);
@@ -959,7 +959,7 @@ static bool hover_layout_pending, hover_layer_seen, hover_infopanel_layer_seen, 
             hover_mana_seen, hover_cargo_seen, hover_name_sized, hover_name_centered, hover_name_short,
             hover_resource_label_seen, hover_infopanel_tooltip_seen, hover_cargo_empty_art,
             hover_mana_row_chained, hover_health_row_chained, hover_name_chained, hover_rows_sized;
-static uint32_t hover_frame_count, hover_unicast_count, hover_image_count, hover_font_count,
+static uint32_t hover_frame_count, hover_unicast_count, hover_image_count, hover_font_count, hover_font_size,
              hover_mana_row_frame, hover_health_row_frame;
 static edict_t *hover_unicast_target;
 static pfWriteType_t window_frame_type;
@@ -979,7 +979,7 @@ static void hero_xp_bar_test_write(pfWriteType_t type, void const *value) {
 
 static int hover_test_image(cstring_t name) { T_ASSERT(name && *name); return (int)++hover_image_count; }
 static int hover_test_font(cstring_t name, uint32_t size) {
-    T_ASSERT(name && *name); T_EQ(size, HUD_FONT_SIZE); hover_font_count++; return 1;
+    T_ASSERT(name && *name); hover_font_size = size; hover_font_count++; return 1;
 }
 static void hover_test_write(pfWriteType_t type, void const *value) {
     if (!value) return;
@@ -1001,7 +1001,8 @@ static void hover_test_write(pfWriteType_t type, void const *value) {
         if (frame->flags.type == FT_NAMETAG && frame->buffer.size == sizeof(uiNameTag_t)) {
             uiNameTag_t const *tag = frame->buffer.data;
             hover_name_centered = frame->points.x[FPP_MID].used && tag->text.textalignx == FONT_JUSTIFYLEFT;
-            hover_name_short = tag->padding_y == 0.006f;
+            /* One line in a box of 0.023, as in 1.29.2 (#2987); the renderer's own line and a padding of 0.006 gave 0.024. */
+            hover_name_short = fabsf(tag->text.lineheight / (float)UI_FRAMEPOINT_SCALE + 2.0f * tag->padding_y - 0.023f) < 0.0001f;
             hover_name_chained = frame->points.y[FPP_MAX].used &&
                 frame->points.y[FPP_MAX].targetPos == FPP_MIN &&
                 frame->points.y[FPP_MAX].relativeTo == hover_health_row_frame;
@@ -3198,8 +3199,8 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     /* The board keeps its FDF width (#496): nothing is sized to its text. */
     T_ASSERT(!leaderboard_size_capture);
     T_ASSERT(container.hidden);
-    /* The title's 0.015 inset, its one 0.02 line, the list's 0.002 gap and the 0.015 bottom pad: no empty row. */
-    T_FEQ(root.Height, 0.052f, 0.0001f);
+    /* A board of size 0 in 1.29.2, whatever its title's font (#2987): no empty row. */
+    T_FEQ(root.Height, 0.036f, 0.0001f);
 }
 
 TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labels) {
@@ -3266,7 +3267,8 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     /* Each row writes its value, then its label: the separator's transparent value is a blank, High Scores' 0 shows. */
     T_ASSERT(strstr(leaderboard_capture_text, " \n__________________\n0\nHigh Scores\n") != NULL);
     T_ASSERT(!container.hidden);
-    T_FEQ(container.Height, 0.048f, 0.0001f);
+    T_FEQ(root.Height, 0.036f + 3 * 0.013f, 0.0001f);       /* size 3, */
+    T_FEQ(container.Height, 0.001f + 4 * 0.013f, 0.0001f); /* yet a board without a title holds a row more (#2987) */
 }
 
 TEST(wc3_game, hud_save_panel_accepts_native_list_in_authored_frame_slot) {
@@ -3807,7 +3809,7 @@ TEST(wc3_game, message_input_layout_authors_prompt_and_panel) {
     UI_WriteMessageInputLayout(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.FontIndex = old_font;
     T_ASSERT(message_layer_seen); T_ASSERT(message_panel_seen); T_ASSERT(message_prompt_seen);
-    T_EQ(hover_unicast_count, 1);
+    T_EQ(hover_unicast_count, 1); T_EQ(hover_font_size, HUD_FONT_SIZE);
 }
 
 TEST(wc3_game, hover_layout_is_server_authored_with_entity_context_bindings) {
@@ -3836,7 +3838,7 @@ TEST(wc3_game, hover_layout_is_server_authored_with_entity_context_bindings) {
     T_ASSERT(hover_hp_seen); T_ASSERT(hover_hp_gradient_seen);
     T_ASSERT(hover_mana_seen); T_ASSERT(hover_cargo_seen); T_ASSERT(hover_cargo_empty_art);
     T_ASSERT(hover_mana_row_chained); T_ASSERT(hover_health_row_chained); T_ASSERT(hover_rows_sized);
-    T_EQ(hover_image_count, 8); T_EQ(hover_font_count, 1);
+    T_EQ(hover_image_count, 8); T_EQ(hover_font_count, 1); T_EQ(hover_font_size, 12); /* the fixture's UnitTipUnitName */
     T_EQ(hover_unicast_count, 1); T_ASSERT(hover_unicast_target == player);
 }
 
@@ -5617,7 +5619,6 @@ SAVE_PTR_FIELD_TEST(field_wander_goal_round_trip, "wander->goal", wander->goal, 
 SAVE_PTR_FIELD_TEST(field_wander_waypoint_round_trip, "wander->waypoint", wander->waypoint, 0)
 SAVE_INT_FIELD_TEST(field_summon_ability_round_trip, summon_ability, MAKEFOURCC('A', 'O', 's', 'f'))
 SAVE_SCALAR_FIELD_TEST(field_phoenix_fire_cooldown_round_trip, "phoenix_fire_next_ms", unit->phoenix_fire_next_ms[1], 8300, F_INT, SAVE_CHECK_INT)
-SAVE_INT_FIELD_TEST(field_phoenix_egg_hatching_round_trip, phoenix_hatch_ms, 12400)
 SAVE_INT_FIELD_TEST(field_phoenix_caster_incarnation_round_trip, phoenix_owner_spawn_time, 6570)
 
 TEST(wc3_save, channel_follow_through_thinker_round_trip) {

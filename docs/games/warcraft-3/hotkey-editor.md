@@ -11,6 +11,7 @@ edits of the file's text; pure, shared by the menu and the tests), `games/warcra
 (the page). Tests: `games/warcraft-3/tests/test_hotkeys.c` (`tools/oww.py test core 'hotkeys.*'`),
 `test_menu_hotkeys.c` (`tools/oww.py test menu 'menu_hotkeys.*'`), `test_menu_hotkeys_quick_cast.c`
 (`tools/oww.py test menu 'menu_hotkeys_quick_cast.*'`: [Quick Cast of one ability](#quick-cast-of-one-ability)),
+`test_menu_hotkeys_items.c` (`tools/oww.py test menu 'menu_hotkeys_items.*'`: [items and army](#items-and-army)),
 `games/warcraft-3/game/tests/t_hotkeys_grid.c` (`tools/oww.py test wc3-engine 'wc3_hotkeys_grid.*'`: the game's
 own card under a Grid file).
 
@@ -19,7 +20,7 @@ own card under a Grid file).
 | Row | Items | Does |
 |---|---|---|
 | Layout | Classic, Grid, Custom | Classic: Custom Keyboard Shortcuts (`cl_custom_keys`) off, the data's keys. Grid: writes the Grid file, option on. Custom: the player's own file, option on (a Grid file becomes Custom; no file: an empty one) |
-| Race (`COLON_RACE`) | Human, Orc, Undead, Night Elf | the race whose `Units\<Race>UnitFunc.txt` lists the units |
+| Race (`COLON_RACE`) | Human, Orc, Undead, Night Elf, Items and army | the race whose `Units\<Race>UnitFunc.txt` lists the units; the last shows the [item slots and the army key](#items-and-army) instead of a card |
 | Units | Heroes (`SCORESCREEN_TAB2`), Units (`SCORESCREEN_TAB1`), Buildings | a hero's rawcode starts with a capital; a building has `isbldg` in `UnitBalance.slk` (TFT) or `UnitUI.slk` (RoC). The split keeps each popup under its 32 items (`UI_MAX_MENU_ITEMS`; a race file has 40 to 45 units) |
 | Unit | the race's units of that kind, by `Name` | |
 | Card | the unit (its command card), the Build button's name (build menu), Hero Abilities (learn menu) | only the cards the unit has |
@@ -92,6 +93,34 @@ Design calls (the `game-design` skill; retail has no such toggle, Reforged has o
   third file was not needed. In [1.29.2](custom-keys.md#measured-in-1292), K still called the Peasant to arms
   with `QuickCast=1` either before or after `Hotkey=K` in `[Amil]`.
 
+## Items and army
+
+The last item of the Race row shows seven commands that no unit's card has: the inventory's six slots, standing as they
+do in the game, and the [army key](army-key.md) below them, each with its key in words ("Num 7", "Alt+Q"). Laptops
+have no number pad, and 1.29.2 cannot move the item keys
+([#2963](https://github.com/saschb2b/open-work-work/issues/2963)).
+
+- **Item keys** (the row that names the kind of units for a race) sets all six at once: *Number pad*, 1.29.2's
+  [keys](item-keys.md) and the default, or *Alt+1 to Alt+6*. *My own* is listed only while the slots are on neither.
+- A click on a slot or on the army waits for a key: any key of the keyboard, also with Ctrl, Alt or Shift. Esc keeps the
+  old one, Backspace takes it away.
+- **A key that does something else is named first** ("Alt+3 is used for control group 3") and nothing is saved until the
+  same key is pressed again, or the preset picked again. A plain letter counts as used by the command buttons: a
+  bound key never reaches the command card. This is stricter than a card's conflict, which only warns, since the page
+  does not show the command that would lose its key.
+- A command has one key. Its former key does nothing afterwards.
+
+The keys are bindings of the client (`bind ALT+1 "cmd inventory 0"`), kept in the player's `config.cfg`
+([player bindings](../../architecture/runtime.md#player-bindings)), not in CustomKeys.txt, which has no entry for them
+in 1.29.2 either. So they hold from the next key press, in every layout: Grid leaves them alone, and Alt with a digit
+is free beside its letters and the control groups. An item's tip names a key of the player's own, "Boots of Speed
+(Alt+Q)", and no default, as in 1.29.2 (`Key_OwnLabel`, `SCR_GetTooltipText`).
+
+Slots 7 to 12 of a [larger inventory](inventory-size.md) are not on the page: few maps have them, and twelve keys
+would need a second grid. `bind ALT+7 "cmd inventory 6"` at the console works.
+
+Code: `games/warcraft-3/menu/screens/options_command_keys.c` over `Key_OfCommand` and `Key_Label` (`client/keys.c`).
+
 ## The Grid
 
 QWER, ASDF, ZXCV on the card's three rows (`Hotkeys_GridKey`). `Hotkeys_Grid` gives every button of the files in
@@ -106,7 +135,7 @@ CustomKeysSample.txt's scope plus the Taverns and shops) the letter of the cell 
   lists have no quotes (hero abilities such as Blink, upgrades such as Iron Forged Swords); until
   [#3243](https://github.com/saschb2b/open-work-work/issues/3243) only their last level got the key, so levels 1 and 2
   showed none. A Grid file written before keeps those tooltips until Grid is chosen again.
-- Campaign and item buttons keep the data's keys.
+- Campaign buttons keep the data's keys, and the inventory's slots [their own](#items-and-army).
 
 With 1.29.2's TFT data the file is 59 KB (`BZ_USER_TEXT_MAX` is 128 KB) and the game's reader keeps all of its 1728
 lines (`CustomKeys.txt: player 0, 1728 keys`, no `ignored` line). The file starts with
@@ -146,4 +175,5 @@ map adds.
 
 ## Not yet
 
-- The in-game Esc dialog has no Hotkeys page: the file is the client's, and the server authors that dialog.
+- The in-game Esc dialog has no Hotkeys page: the file and the bindings are the client's, and the server authors that
+  dialog.

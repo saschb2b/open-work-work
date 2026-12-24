@@ -2,7 +2,8 @@
 /* How 1.29.2 lays out multiboard cells, measured on 4x4 probe boards ("rc" in each cell) run in retail at 1024x576:
  *  - MultiboardSetItemWidth is in FDF units (0.8 is the 4:3 screen): 0.10, 0.06 and 0.02 cells measured 97, 58 and
  *    20 px at 962 px per unit. We multiplied by 0.8, so Castle Fight's 7% + 4 x 2% "Round Time" row was too short.
- *  - an unsized cell is 0.03 wide on its own (30 px steps), not a share of a 0.273 board;
+ *  - an unsized cell is 0.03 wide on its own, not a share of a 0.273 board, and the next one stands 0.001 after it:
+ *    62 px steps at 2000 px a unit (#2987), which 30 px at 962 hid;
  *  - each row lays its cells out by its own widths, but only row 0 sizes the board: a 0.10 cell in row 0 widened it
  *    by 0.07, while 0.10 and 0.08 cells further down ran past its border. We took the widest row. */
 #include "test.h"
@@ -74,19 +75,19 @@ TEST(wc3_multiboard_row_widths, item_widths_are_fdf_units_unsized_cells_are_0_03
     float plain, lower, first;
 
     plain = mbw_layout(0, NULL, NULL, NULL);
-    T_FEQ(mbw_x("01") - mbw_x("00"), 0.03f, 0.0005f);
-    T_FEQ(mbw_x("33") - mbw_x("30"), 0.09f, 0.0005f);
+    T_FEQ(mbw_x("01") - mbw_x("00"), 0.031f, 0.0002f);
+    T_FEQ(mbw_x("33") - mbw_x("30"), 0.093f, 0.0002f);
 
     lower = mbw_layout(3, b_rows, b_cols, b_widths);
-    T_FEQ(mbw_x("11") - mbw_x("10"), 0.10f, 0.0005f);
-    T_FEQ(mbw_x("22") - mbw_x("21"), 0.02f, 0.0005f);
-    T_FEQ(mbw_x("33") - mbw_x("32"), 0.06f, 0.0005f);
-    T_FEQ(mbw_x("01") - mbw_x("00"), 0.03f, 0.0005f);
-    T_FEQ(lower, plain, 0.0005f);
+    T_FEQ(mbw_x("11") - mbw_x("10"), 0.101f, 0.0002f);
+    T_FEQ(mbw_x("22") - mbw_x("21"), 0.021f, 0.0002f);
+    T_FEQ(mbw_x("33") - mbw_x("32"), 0.061f, 0.0002f);
+    T_FEQ(mbw_x("01") - mbw_x("00"), 0.031f, 0.0002f);
+    T_FEQ(lower, plain, 0.0002f);
 
     first = mbw_layout(2, c_rows, c_cols, c_widths);
-    T_FEQ(mbw_x("01") - mbw_x("00"), 0.10f, 0.0005f);
-    T_FEQ(first - plain, 0.07f, 0.0005f);
+    T_FEQ(mbw_x("01") - mbw_x("00"), 0.101f, 0.0002f);
+    T_FEQ(first - plain, 0.07f, 0.0002f);
 }
 
 #endif

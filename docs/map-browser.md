@@ -98,8 +98,8 @@ no checksums.
 
 ## How a search matches
 
-One matcher (`games/warcraft-3/menu/map_search.c`) serves the three lists with a search box: the maps on disk, Online
-Maps and the [Internet game list](internet-game-list.md).
+One matcher (`games/warcraft-3/menu/map_search.c`) serves the four lists with a search box: the maps on disk, Online
+Maps, the [Internet game list](internet-game-list.md) and [the replays](replay-list.md#what-a-search-finds).
 
 - **Words.** Each word of the search is looked for in each part of a map, in any order and any case. Colour codes are
   dropped. Names written together are split at case and digits (`ElementTD-v5` reads as *element td v 5*).
@@ -109,6 +109,8 @@ Maps and the [Internet game list](internet-game-list.md).
 - **Typos.** A word of 4 to 7 letters may be one edit off, 8 or more two, in the first four parts only (a description
   has too many words for that): `tempel`, `hreo`, `footman frenzy`. Edits are inserts, deletes, substitutions and
   swaps of neighbours (`MapSearch_Distance`, optimal string alignment).
+- **Numbers.** A number is found from its first digit on and takes no typo: `27` finds *v275*, `75` does not. One digit
+  off is another version or another day, and the 13 of a date stands inside a time such as 21:30.
 
 The results come in groups, the closest first, and the chosen sort orders each group:
 

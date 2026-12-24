@@ -4,15 +4,38 @@
 
 Classic Warcraft III campaign movies are client presentation, not simulation state. JASS chooses a logical movie with
 `PlayCinematic("HumanEd")`; `games/warcraft-3/game/api/api_misc.h` converts that to the Warcraft asset convention
-`Movies\\HumanEd.mpq` and calls `gi.RequestSession(SESSION_MOVIE, path)`. The game module must not link FFmpeg or
-decode video itself.
-
-A locally queued movie waits for a pending session transition. If the same simulation frame later requests `ChangeLevel`, `EndGame`, or
-another session transition, `client/cl_main.c` freezes the outgoing server simulation, plays the queued movie, then performs
-the preserved map/menu action after EOF or Escape. This avoids replacing the world while JASS is on the C stack and also
-avoids advancing the outgoing map behind a full-screen movie.
+`Movies\\HumanEd.mpq` and publishes it as the configstring `CS_END_MOVIE`. `PlayModelCinematic` does the same with
+`CS_END_MODEL`. The game module must not link FFmpeg or decode video itself.
 
 `SetCinematicScene` / triggered dialogue are unrelated in-engine presentation. They do not use this movie path.
+
+## When a scene is shown
+
+Neither native shows anything when it is called. 1.29.2 keeps one name of each kind, the last call's, and every machine
+shows them as its own game ends, the model scene first. Measured on 2026-12-24 (#2878) with a map whose chat commands
+call the two natives, alone and in a LAN game of two (`oww retail --lan`):
+
+| When | 1.29.2 |
+| --- | --- |
+| 1.5 s and 4.5 s after either call, alone | The game goes on and shows nothing |
+| Either call in the LAN game, which counts every half second | The count goes on unbroken on both machines |
+| The host ends its mission | The model scene, then the movie, each ended by Escape, then the score screen |
+| The guest's game ends, its host being gone | The guest shows the model scene as well |
+
+The program stores the names (0x4a4180, 0x4a4160) and reads them in 0x4771d0 and 0x477250, which run as the game ends.
+Blizzard's campaigns call `SetCinematicAvailableBJ` and then `CustomVictoryBJ` with a score screen.
+
+Here every client gets both strings and `client/cl_ending.c` shows them once its game is over:
+
+| The game ends with | The scenes come |
+| --- | --- |
+| A score screen | Over it, on every player's machine (`CL_EndingFrame`) |
+| The next map or a loaded game | Before it: the outgoing game stands still until the last scene has ended (`CL_SessionWaitsForScene`) |
+| The menu | Before it for a player who is alone. Over it for a guest, whose server is gone, and for a host with guests, whose game must not wait for the host's scene |
+
+A scene that cannot be played is logged and passed over. A co-op guest that goes on to a campaign's next level without a
+score screen does not see one: the new level replaces its strings. Tests: `client_ending.*`,
+`wc3_jass_map.cinematics_leave_every_client_the_last_names`.
 
 ## Optional FFmpeg Backend
 
@@ -66,15 +89,15 @@ playback is disabled.
 
 ```text
 PlayCinematic("HumanEd")
-    -> gi.RequestSession(SESSION_MOVIE, "Movies\\HumanEd.mpq")
-    -> listen host interposes movie before the requested server transition
+    -> gi.configstring(CS_END_MOVIE, "Movies\\HumanEd.mpq")
+    -> the game ends on a client: CL_EndingTake, CL_EndingScene
     -> CL_PlayMovie
         -> libavformat
         -> libavcodec
         -> swscale -> RGBA -> renderer dynamic texture
         -> swresample -> stereo S16/44100 -> S_StreamSamples(S_STREAM_MOVIE)
     -> EOF or Escape
-    -> execute the preserved session transition
+    -> the score screen, the menu or the preserved session transition
 ```
 
 Movie rendering uses the renderer's actual UI scene rectangle and letterboxes/pillarboxes to preserve the source aspect

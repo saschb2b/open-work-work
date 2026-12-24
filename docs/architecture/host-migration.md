@@ -56,6 +56,18 @@ pages at once would shorten every game start, rejoin and hand-over.
 **The old host must stay.** The first version of the prototype quit as soon as the copy had arrived, and the game was
 lost when the next host then failed. Now it leaves when the next host reports a running game.
 
+## How the original game does it
+
+Two copies of 1.29.2 on 2026-12-24 (`oww retail --lan`), one host and one guest:
+
+| The host | The guest |
+| --- | --- |
+| Ends its mission from the menu (Booty Bay) | Its game goes on without a break: "Anna has left the game.", and the melee rules offer the last player Continue Game or Quit Game. It ended the game 36 s later, and its score screen counts them |
+| Vanishes (its process frozen) | Within 5 s it reads "Waiting for host..." with a Disconnect button, greyed at first and lit by 15 s. After 62 to 65 s its game is over: "You were disconnected." with End Mission as the only button, then the score screen without Save Replay |
+| Comes back 99 s after it vanished | Is gone. The host plays on alone |
+
+So 1.29.2 hands a game over when its host leaves on purpose, and gives it up when the host is lost.
+
 ## Saves
 
 Linux: Intel Core Ultra X7 358H (16 threads), Intel Arc B390, 30 GB RAM, NVMe SSD with ext4, Ubuntu 26.04, branch
@@ -122,7 +134,7 @@ trip to each request. The estimates assume no lost packets.
 
 | What | Why, or what it would decide |
 | --- | --- |
-| What Warcraft III 1.29.2 does when a LAN host leaves | Needs two connected copies. `oww retail --lan` puts them in a private network, which Ubuntu's limit on user namespaces (`kernel.apparmor_restrict_unprivileged_userns`) forbids on the machine used. 1.29.2's data has a box with the text "Waiting for host...", which hints that guests wait, but not what follows. |
+| What the other guests of 1.29.2 see when the host leaves on purpose, with three players or more | The run above had one guest, so nobody had to agree on the next host. |
 | Transfers over a real LAN, VPN or EOS | Estimated above. |
 | A full lobby of human players | Each guest loads at its own pace, so the slowest decides the pause. |
 | A map whose save is larger than 59 MB; Green Circle TD | The map is not on the Linux machine. The Windows run was stopped before it finished. |

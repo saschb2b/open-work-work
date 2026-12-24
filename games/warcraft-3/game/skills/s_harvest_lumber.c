@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_wisp_trees.h"
 #include "units/income.h"
 
 float HARVEST_LUMBER_CAPACITY;
@@ -9,6 +10,7 @@ float HARVEST_COOLDOWN;
 float HARVEST_SEARCH_RANGE;
 
 #define HARVEST_AUTO_RANGE 2000.0f // world units; 1.29.2 found a mine or tree 1960 off and none at 2088 (harvest-reach.j)
+#define WISP_STUMP_RANGE 16.0f // world units from where its tree stood; 1.29.2's Wisp stopped 15 short of it (wisp-tree-dies.j)
 
 typedef struct harvestLumberTuning_s {
     float tree_damage;
@@ -557,8 +559,6 @@ bool G_ActorHasSkill(edict_t const *ent, cstring_t id) {
     return actor_has_skill(ent, code);
 }
 
-static edict_t *wisp_find_nearest_tree(edict_t *worker, bool ordered);
-
 /* Resolve the ordinary mine before an automatic order commits to it. */
 edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker) {
     if (!worker || (worker->aiflags & AI_IMMOBILE) || !S_HarvestCanGold(worker)) return NULL;
@@ -586,7 +586,7 @@ static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
      * worker chop-and-return loop backed by Ahrl/Ahar. */
     if (self && resource == RETURN_RESOURCE_LUMBER && G_ActorHasSkill(self, "Awha")) {
         if (!S_WispHarvestCanLumber(self)) return false;
-        target = wisp_find_nearest_tree(self, true);
+        target = S_WispNextTree(self, HARVEST_AUTO_RANGE, true);
         if (!target) return false;
         wisp_harvest_start(self, target);
         return true;
@@ -1036,6 +1036,9 @@ bool harvest_lumber_return_to(edict_t *ent, edict_t *dropoff) {
 
     G_PublishMessage(ent, GAME_MSG_HARVEST_RETURN_LUMBER, dropoff);
     ent->goalentity = dropoff;
+    /* It gathers on after this one, unless S_HarvestIssueReturnResources says otherwise: a Ghoul that a computer had sent
+     * home for its wave (852660) and given work again on the way stood there after it. */
+    ent->orders->resource_return_explicit = false;
     move_reset_progress(ent);
     unit_setmove(ent, &harvest_move_walkback);
     return true;
@@ -1203,66 +1206,18 @@ static void wisp_harvest_ensure_effect(edict_t * worker, edict_t * tree) {
     gi.LinkEntity(effect);
 }
 
-/* Warsmash tags a tree only while a Wisp is attached to it.  Derive that
- * ownership from the active harvest state instead of adding another persistent
- * edict pointer: a saved/restored Wisp already preserves currentmove+goalentity. */
-static bool wisp_tree_owned(edict_t const * tree, edict_t const * except) {
-    if (!tree) return false;
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t const * other = globals.edicts + i;
-        if (other == except || !other->inuse || M_IsDead(other)) continue;
-        if (other->currentmove == &wisp_harvest_mine && other->goalentity == tree)
-            return true;
-    }
-    return false;
-}
-
-/* The nearest tree no other Wisp works on: `ordered` for autoharvestlumber, which looks as far as any worker's does,
- * else within the ability's own range when the tree it worked on is gone. */
-static edict_t *wisp_find_nearest_tree(edict_t *worker, bool ordered) {
-    wispHarvestTuning_t const tuning = wisp_harvest_tuning(worker);
-    uint64_t owned_trees[(MAX_ENTITIES + 63u) / 64u] = {0};
-    edict_t * best = NULL;
-    float best_distance = ordered ? HARVEST_AUTO_RANGE : tuning.search_range;
-
-    if (!worker || !S_WispHarvestCanLumber(worker)) return NULL;
-    /* Build the active-tree ownership set once. Calling wisp_tree_owned from
-     * the candidate loop rescanned every edict for every tree, making this
-     * target acquisition O(trees * edicts) on large campaign maps. */
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t const *other = globals.edicts + i;
-        edict_t const *tree;
-        int32_t tree_number;
-        if (other == worker || !other->inuse ||
-            other->currentmove != &wisp_harvest_mine || M_IsDead(other)) continue;
-        tree = other->goalentity;
-        if (!tree) continue;
-        tree_number = tree->s.number;
-        if (tree_number < 0 || (uint32_t)tree_number >= globals.num_edicts ||
-            tree != globals.edicts + tree_number || !tree->inuse || tree->targtype != TARG_TREE) continue;
-        owned_trees[(uint32_t)tree_number >> 6] |= UINT64_C(1) << ((uint32_t)tree_number & 63u);
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t * tree = globals.edicts + i;
-        float distance;
-        if (!tree->inuse || tree->targtype != TARG_TREE || M_IsDead(tree) ||
-            (owned_trees[i >> 6] & (UINT64_C(1) << (i & 63u)))) continue;
-        distance = Vector2_distance(&worker->s.origin2, &tree->s.origin2);
-        if (distance < best_distance && (!ordered || S_HarvestAutoFinds(worker, tree))) {
-            best = tree;
-            best_distance = distance;
-        }
-    }
-    return best;
-}
-
-static void wisp_harvest_retarget_or_stop(edict_t * ent) {
-    edict_t * next = wisp_find_nearest_tree(ent, false);
+/* The tree fell, has another Wisp or is out of reach. 1.29.2 orders the next one itself (0xbbe560): a script hears a
+ * harvest order, and a right click's order ends as that one (#3431). A Wisp with a queued order and a neutral player's
+ * take none. Without a next one the order ends, which starts a queued one. */
+static void wisp_harvest_next(edict_t *ent) {
+    bool const looks = ent->s.player < PLAYER_NEUTRAL_AGGRESSIVE && !G_UnitQueuedOrderCount(ent);
+    edict_t *next = looks ? S_WispNextTree(ent, wisp_harvest_tuning(ent).search_range, false) : NULL;
     if (next) {
+        G_PublishIssuedTargetOrder(ent, G_OrderId("harvest"), next, ent->s.player, "harvest");
         wisp_harvest_start(ent, next);
     } else {
         S_WispHarvestRelease(ent);
-        if (ent->stand) ent->stand(ent);
+        ent->stand(ent);
     }
 }
 
@@ -1279,7 +1234,7 @@ static void wisp_harvest_income(edict_t * ent) {
         return;
     }
     if (!tree || !tree->inuse || tree->targtype != TARG_TREE || M_IsDead(tree)) {
-        if (ent) wisp_harvest_retarget_or_stop(ent);
+        wisp_harvest_next(ent);
         return;
     }
     player = G_GetPlayerByNumber(ent->s.player);
@@ -1301,7 +1256,7 @@ static void ai_wisp_mine(edict_t * ent) {
         return;
     }
     if (!tree || !tree->inuse || tree->targtype != TARG_TREE || M_IsDead(tree)) {
-        wisp_harvest_retarget_or_stop(ent);
+        wisp_harvest_next(ent);
         return;
     }
     unit_runwait(ent, wisp_harvest_income);
@@ -1320,36 +1275,40 @@ static void ai_wisp_walktree(edict_t * ent) {
         }
         return;
     }
-    if (!tree || !tree->inuse || tree->targtype != TARG_TREE || M_IsDead(tree)) {
-        wisp_harvest_retarget_or_stop(ent);
-        return;
-    }
-    /* Another Wisp may have reached a shared clicked tree first.  Warsmash
-     * retargets the later arrival rather than allowing multiple Wisps to own it. */
-    if (wisp_tree_owned(tree, ent)) {
-        wisp_harvest_retarget_or_stop(ent);
+    if (!tree || !tree->inuse || tree->targtype != TARG_TREE) {
+        wisp_harvest_next(ent);
         return;
     }
     {
-        float const distance = M_DistanceToGoal(ent);
-        if (distance > HARVEST_RANGE) {
+        /* 1.29.2 looks at the tree as the Wisp arrives (wisp-tree-dies.j): it walks on to where a fallen one stood, and
+         * to one where another Wisp got in first. Ours turned back at that moment, wherever it was. */
+        float const range = M_IsDead(tree) ? WISP_STUMP_RANGE : HARVEST_RANGE, distance = M_DistanceToGoal(ent);
+        if (distance > range) {
             /* #1871: the tree centre is blocked. Routing to its field seed
              * pulled Wisps out of a clear lane that reached attachment range. */
             vec2_t const offset = Vector2_sub(&ent->s.origin2, &tree->s.origin2);
-            vec2_t edge = Vector2_mad(&tree->s.origin2, HARVEST_RANGE / distance, &offset);
+            vec2_t edge = Vector2_mad(&tree->s.origin2, range / distance, &offset);
             /* Rounding the world coordinates outward left a Wisp snapping
              * to the same point just outside range forever (econ-trip.j). */
-            if (Vector2_distance(&edge, &tree->s.origin2) > HARVEST_RANGE) {
+            if (Vector2_distance(&edge, &tree->s.origin2) > range) {
                 edge.x = nextafterf(edge.x, tree->s.origin2.x);
                 edge.y = nextafterf(edge.y, tree->s.origin2.y);
             }
             uint8_t const flags = M_UnitStaticPathingFlags(ent);
             if (CM_LineIsPathableForRadiusFlags(&ent->s.origin2, &edge, ent->collision, flags)) {
                 S_MoveToTreeEdge(ent, &edge);
-            } else {
-                unit_changeangle_for_radius_worker(ent, ent->collision);
-                unit_moveindirection(ent);
+                return;
             }
+            unit_changeangle_for_radius_worker(ent, ent->collision);
+            /* Fix (#3431): the walk ends where no way leads any nearer. A Wisp sent to a tree in the middle of a wood stood
+             * in front of it for good. */
+            if (!ent->movement->flow_goal_reached && !ent->movement->flow_unreachable) {
+                unit_moveindirection(ent);
+                return;
+            }
+        }
+        if (distance > range || M_IsDead(tree) || S_WispTreeTaken(tree, ent)) {
+            wisp_harvest_next(ent);
             return;
         }
     }
@@ -1368,9 +1327,10 @@ static void ai_wisp_walktree(edict_t * ent) {
 
 static umove_t wisp_harvest_walk = { "walk", ai_wisp_walktree, NULL, CAbilityWispHarvest, .travel = true };
 
+/* A felled tree is taken too, since a computer's list may still name one (#2998): the Wisp finds out on the spot. The
+ * order harvest refuses it before this. */
 void wisp_harvest_start(edict_t * self, edict_t * target) {
-    if (!self || !target || target->targtype != TARG_TREE || M_IsDead(target) ||
-        !S_WispHarvestCanLumber(self)) return;
+    if (!self || !target || target->targtype != TARG_TREE || !S_WispHarvestCanLumber(self)) return;
     S_WispHarvestRelease(self);
     self->goalentity = target;
     self->orders->resource_goal = NULL;

@@ -10,7 +10,7 @@ TEST(wc3_bot_items, town_portal_returns_a_healthy_hero_to_the_attacked_hall) {
     T_NOT_NULL(scroll);
     T_ASSERT(bi_run(1));
     level.bots[BI_BOT].flags &= ~BOT_HEROES_FLEE;
-    G_BotSetCaptainHome(&game.clients[BI_BOT].ps, 3, -3000, 0);
+    G_BotCreateCaptains(&game.clients[BI_BOT].ps);
     hero->health.max_value = 1200;
     hero->health.value = 300;
     S_ResolveAttackHit(foe, hero, 25);
@@ -40,7 +40,7 @@ TEST(wc3_bot_items, portal_does_not_prevent_the_hit_that_called_for_defense) {
     edict_t *scroll = bi_give(hero, &bi_portal);
     T_NOT_NULL(scroll);
     T_ASSERT(bi_run(1));
-    G_BotSetCaptainHome(&game.clients[BI_BOT].ps, 3, 0, 0);
+    G_BotCreateCaptains(&game.clients[BI_BOT].ps);
     S_ResolveAttackHit(foe, hero, 25);
     T_ASSERT(hero->health.value < BI_LIFE);
     T_ASSERT(S_UnitInvulnerable(hero));
@@ -59,7 +59,7 @@ TEST(wc3_bot_items, town_portal_answers_a_hit_by_the_hall) {
     edict_t *scroll = bi_give(hero, &bi_portal);
     T_NOT_NULL(scroll);
     T_ASSERT(bi_run(1));
-    G_BotSetCaptainHome(&game.clients[BI_BOT].ps, 3, 0, 0);
+    G_BotCreateCaptains(&game.clients[BI_BOT].ps);
     S_ResolveAttackHit(foe, guard, 1);
     T_ASSERT(bi_carries(hero, scroll));
     guard->s.origin2.x = 1076;

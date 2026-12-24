@@ -15,6 +15,10 @@
 #define HOVER_CARGO_HEIGHT 0.005f
 #define HOVER_CARGO_GAP 0.002f // between two places of a transport
 #define HOVER_LABEL_OVER_BAR 0.00225f // how much higher the label stands over a bar
+#define HOVER_LABEL_LINE 0.01575f // from one line to the next: 1.29.2's gold borders stand 37, 68 and 100 px apart for one,
+                                  // two and three lines at 2000 px a unit
+#define HOVER_LABEL_PAD 0.003625f // above and below the lines: a box of one is 0.023 tall, the font's 0.011 and 0.006 on
+                                  // either side of it
 
 static void UI_FillHoverRow(uiFrame_t *frame, float margin, float top, float bottom) {
     UI_SetFramePoint(&frame->points.x[FPP_MIN], FPP_MIN, UI_PARENT, -margin, false);
@@ -134,12 +138,13 @@ void UI_WriteHoverLayout(edict_t *ent) {
             .BackgroundSize = 0.036f,
             .BackgroundInsets = { 0.0019f, 0.0019f, 0.0019f, 0.0019f },
             .TileBackground = true),
-        .text = MAKE(uiLabel_t,
-            .font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE),
+        .text = MAKE(uiLabel_t, /* the data's height, 0.011; it was the HUD's 0.010, a tenth small (#2987) */
+            .font = UI_DataFont("UnitTipUnitName", 0.011f),
+            .lineheight = (uint16_t)(HOVER_LABEL_LINE * UI_FRAMEPOINT_SCALE),
             .textalignx = FONT_JUSTIFYLEFT, /* 1.29.2 starts an owner, a Hero's name and its level at one edge */
             .textaligny = FONT_JUSTIFYMIDDLE),
         .padding_x = 0.008f,
-        .padding_y = 0.006f);
+        .padding_y = HOVER_LABEL_PAD);
     UI_SetFramePoint(&frame.points.x[FPP_MID], FPP_MID, 0, 0.0f, false);
     UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MIN, label_base, 0.0f, true);
     UI_WriteProxyFrame(&frame, &data, sizeof(data));

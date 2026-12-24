@@ -110,6 +110,7 @@ static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuOptionsCancel_f(void);
 static void UI_MenuSoundDevice_f(void);
+static void UI_MenuUnmute_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
 static void UI_MenuCustomCampaignPlay_f(void);
 static void UI_MenuCustomCampaignMissions_f(void);
@@ -206,6 +207,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign_tutorial", UI_MenuCampaignTutorial_f },
     { "menu_video_mode", UI_MenuVideoMode_f },
     { "menu_sound_device", UI_MenuSoundDevice_f },
+    { "menu_unmute", UI_MenuUnmute_f },
     { "menu_single_player_campaign_select", UI_MenuCampaignSelect_f },
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
@@ -671,7 +673,7 @@ void M_KeyEvent(int key, uint32_t mods, bool down, uint32_t time) {
 
     /* Delegate to current screen. A key it waits for is its own; any other goes to its buttons first. */
     uiScreen_t *screen = UI_GetCurrentScreen();
-    if (!screen || (down && ((screen->take_key && screen->take_key(key)) || UI_ButtonKey(key, mods)))) return;
+    if (!screen || (down && ((screen->take_key && screen->take_key(key, mods)) || UI_ButtonKey(key, mods)))) return;
     if (screen->key_event) {
         screen->key_event(key, down);
     }
@@ -839,6 +841,7 @@ static void UI_MenuVideoMode(uint32_t value) {
 
 static void UI_MenuVideoMode_f(void) { UI_MenuIndex(UI_MenuVideoMode); }
 static void UI_MenuSoundDevice_f(void) { UI_MenuIndex(OptionsMenu_SoundDevice); }
+static void UI_MenuUnmute_f(void) { UI_MenuIndex(OptionsMenu_Unmute); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }
 static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }

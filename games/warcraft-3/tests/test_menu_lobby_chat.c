@@ -192,6 +192,56 @@ done:
     mi = saved;
 }
 
+static char mlch_sent[256]; /* what a guest's client was told to send to the host */
+static void mlch_server_command(cstring_t text) { snprintf(mlch_sent, sizeof(mlch_sent), "%s", text); }
+
+static cstring_t (*mlch_cvar)(cstring_t name, cstring_t fallback);
+static cstring_t mlch_guest_cvar(cstring_t name, cstring_t fallback) {
+    return !strcmp(name, "connect") ? "10.0.0.7" : mlch_cvar(name, fallback);
+}
+
+/* "/mute NAME" stays on this machine (#2970, client/cl_mute.c): neither the host nor a guest sends it. It went out as a
+ * line for everybody in the lobby, the muted player too. */
+TEST(menu_lobby_chat, a_mute_is_no_line_for_the_lobby) {
+    static struct { cstring_t typed, command; } const lines[] = {
+        { "/mute Foe", "mute \" Foe\"\n" },
+        { "/UNMUTE Ben Two", "unmute \" Ben Two\"\n" },
+        { "/mute", "mute \"\"\n" },
+    };
+    menuImport_t saved = mi;
+    lobbyState_t state = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 1, .local_slot = 0,
+        .slots = { { .visible = true, .occupied = true, .client = 0, .type = LOBBY_SLOT_HUMAN, .handicap = 100,
+                     .name = "Tester" } } };
+    menuExport_t api;
+    frameDef_t *edit;
+
+    test_glue_setup();
+    Cmd_ExecuteString("menu_host_lobby");
+    api = M_GetAPI(mi);
+    api.UpdateLobbySetup(&state);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    edit = UI_FindFrame("ChatEditBox");
+    T_ASSERT(edit && UI_EditHasFocus(edit));
+    mlch_cvar = mi.Cvar_String, mi.ServerCommand = mlch_server_command, mlch_sent[0] = '\0';
+    FOR_LOOP(guest, 2) {
+        if (guest) mi.Cvar_String = mlch_guest_cvar;
+        FOR_LOOP(i, sizeof(lines) / sizeof(*lines)) {
+            captured_command[0] = '\0';
+            api.TextInput(lines[i].typed);
+            api.KeyEvent(13, 0, true, M_Time());
+            T_STREQ(captured_command, lines[i].command);
+            T_STREQ(mlch_sent, "");
+            T_STREQ(UI_EditValue(edit), "");
+        }
+    }
+    api.TextInput("/muted");
+    api.KeyEvent(13, 0, true, M_Time());
+    T_STREQ(mlch_sent, "lobby_say \"/muted\"\n");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 TEST(menu_lobby_chat, chat_lines_match_retail_colors_and_join_leave_notices) {
     menuImport_t saved = mi;
     lobbyState_t state = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 0,

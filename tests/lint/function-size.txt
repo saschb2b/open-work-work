@@ -41,7 +41,6 @@ games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, tornado_spin_lift_lasts_t
 games/warcraft-3/game/units/g_building.c: G_UnitAbilityResearchState() over 120 lines
 games/warcraft-3/game/units/m_unit.c: G_GrantKillXP() over 120 lines
 games/warcraft-3/game/units/m_unit.c: unit_die() over 120 lines
-games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_anim.c: MDLX_GetModelKeytrackValueResolved() over 120 lines
 games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) over 120 lines
 games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, main_menu_quit_dialog_commands_quit) over 120 lines

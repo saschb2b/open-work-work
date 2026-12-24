@@ -34,6 +34,16 @@ The units, from `Units\UnitAbilities.slk`:
   (`G_BotMineOwner`, `g_bot.c`). A town is the site of a completed TownHall-classified unit and keeps its mine
   when that hall is lost ([Towns Outlive Their Halls](player-ai.md#towns-outlive-their-halls)). Only gold
   drop-offs owned mines before, so a Necropolis or a Tree of Life had none.
+- **A town only has a mine it can work** (`G_BotTownReaches`, `g_bot_expansion.c`,
+  [#3395](https://github.com/saschb2b/open-work-work/issues/3395)): one less than 2560 from its hall on foot, looked for
+  150 squares of the path grid far. Ours gave every mine of the map to its nearest town. On Twisted Meadows a computer
+  whose own mine was empty sent its Peasants at one 2978 away that nobody can walk to. `GetGoldOwned` stayed over the 2000
+  under which `human.ai` founds an expansion, so it had no gold for the rest of the game.
+  1.29.2 looks once, when the hall is finished or the AI starts, and takes the mine with the shortest way (0xac7450). With
+  a younger mine less than 2240 from that one it has [both](player-ai-expansion.md#which-mine-it-takes). Once they are
+  empty it has none. Ours asks for the nearest mine left. That differs for a town with yet another one in reach: 95 of the
+  946 starts of the installed melee maps have a second mine within 2560. A mine within 1200 counts without a way, as the
+  towers built round a hall later may close it.
 - **What counts as a mine is `S_GoldMineGoldFor(player, unit) > 0`** (`s_goldmine.c`): a free Gold Mine with gold
   left, or a Haunted or Entangled mine the player owns whose Gold Mine has gold left. It answers 0 for another
   player's overlay and for the Gold Mine hidden under any overlay. `S_GoldMineCanHarvest`, which the natives used
@@ -89,8 +99,11 @@ creation orders, all went to trees at the first pass, and a recycled woodcutter 
 851974 and `smart` on a tree at the next pass. With `HarvestGold(0, 20)` the recycled worker got a third 851974 and
 `harvest`. A Peasant without cargo is ordered through `G_BotGatherer`: 851974, then `smart` on the tree or
 `harvest` on the mine, which map triggers see. A Ghoul and a Wisp sent to a tree get the same 851974 and `smart`
-(`ai-harvest-released.j`). A worker of a Haunted or Entangled Mine and one carrying resources keep the silent start
-above; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
+(`ai-harvest-released.j`), also with lumber in its hands: three Ghouls with ten each went back to the trees, filled up there
+and brought home twenty (`ai-wood-threat.j`, scene 2). One that `AddAssault`
+[has sent home with its lumber](player-ai-captain-walk.md#what-its-natives-change) goes on with that first, and 1.29.2 then
+gives it the 851974 and `smart`, where ours gives `harvest` on its last tree. A worker of a Haunted or Entangled Mine and
+one that carries gold keep the silent start above; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
 seconds. `t_ai_recycled_wood.c` covers both resources, a map-ordered worker, shutdown, slot reuse and a load.
 
 A member counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
@@ -99,15 +112,16 @@ it is a Wisp inside an overlay mine (`S_CargoTransportForUnit`, looked up only f
 one (`CAbilityBattlestations` with the mine as `orders->resource_goal`). Giving such a Wisp a new order every pass
 would pull it out of the mine every one to three seconds.
 
-A unit in a captain's roster is never taken for harvesting and never counted as a harvester: the Ghouls
-`SetAssaultGroup` claimed stay with the attack wave.
+A unit in a captain's group never counts as a harvester, but a pass that needs more takes it from there
+([what its natives change](player-ai-captain-walk.md#what-its-natives-change)), and the Ghouls of an attacked town
+[leave their trees](player-ai-home-army.md#ghouls).
 
 ## The Woodcutting List
 
 A town's woodcutters do not all go to its nearest tree (#1226). 1.29.2 lists up to eight trees at the town's first
 wood pass and sends each woodcutter it orders to the next slot, in turn across passes, wrapping after the last.
-Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
-worker carrying nothing. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
+Native: `botTown_t.trees`, filled by `G_BotPrepareTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
+worker carrying no gold. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
 
 **Search distance (#1296).** `ai/g_bot_tree.c` limits the list to a circle of 1200 world units around the
 town origin. On the 64 grid the nearest distances on either side are 1195.62 and 1202.45.
@@ -120,6 +134,11 @@ orders for two seconds. All orders came at time zero. The first layout in `t_ai_
 (0,1152) and (320,1152) five times, skipping (512,1088) and five farther trees. Another layout alternated
 (1152,320) and (-1152,-320), skipping (-1088,512), (1024,-640), (0,1216), (896,896), (-1152,1152) and
 (-1280,0). With trees only at x = 2048, 2304, 2560 and 2816 on the east axis there were no orders.
+
+So a town whose circle is bare gets no lumber any more. [Hard and Master](master-computer.md), our own computers, fill the
+slots that stay free with the next trees within 2000 (`BOT_TREE_FAR`, #3397). On Twisted Meadows an Undead's circle had
+25 trees at minute 10 of a game and none from minute 19 on, with 152 more up to 600 behind it. Its 16 Ghouls stood idle to
+the end, and without the lumber for a new Haunted Gold Mine it had no gold either.
 
 The probes ran on Plunder Isle with the custom script `ClearHarvestAI` + `HarvestWood(0, 20)` every second. Every
 tree within 1500 of the hall was removed and eight were placed by script at known distances. Each run had the five
@@ -143,7 +162,7 @@ The positions (320,448) and (448,320) switched order when creation was reversed.
 boundary (512,384) preceded (384,512) in either creation order. The original `treectl` pair T6 and
 T5 now works at the measured coordinates. Tests are in `t_ai_tree_ties.c` and `t_ai_tree_list.c`.
 
-`G_BotListTrees` fills eight slots in that order. A closer ninth candidate replaces the first farthest
+`G_BotPrepareTrees` fills eight slots in that order. A closer ninth candidate replaces the first farthest
 in place. An equal score leaves the old occupant there. Finally swap the nearest remaining entry
 into each slot in turn. This can change the relative order of equal scores even with only eight
 candidates. `t_ai_tree_selection.c` distinguishes those swaps from stable insertion.
@@ -154,11 +173,16 @@ including the far edges. For a 4×4 tree texture that clears three cells on each
 including a shared edge with a neighbour. Sum the length of each link truncated to whole half-cells.
 The map-aligned squares make translating the whole town by 64 or 128 change which trips tie.
 
-`G_BotPrepareTrees` runs once per wood pass before choosing workers. At map start the route grid
-acquires tree obstacles as each tested footprint is restored. Restore all occupied cells inside its
-rectangle, including those covered by a neighbour. Later searches start with every living footprint
+`G_BotPrepareTrees` runs once per wood pass before choosing workers. In a pass inside the map script's own
+start the route grid acquires tree obstacles as each tested footprint is restored. Restore all occupied cells
+inside its rectangle, including those covered by a neighbour. Later searches start with every living footprint
 present, even for trees created immediately before the pass. A pass at zero with no Peasants still
 selects the startup list. Ten Peasants created at 0.5 seconds got that list on the one-second pass.
+
+A stock script gathers first after its `Sleep(0.1)`, so it always has the whole wood in the grid (#3431). At the top
+start of Lost Temple `elf.ai` gave its Wisps, from the hall, (-704,256) (-576,512) (384,640) (-768,128) (-640,384)
+(-832,0) (512,640) (-704,512) (`ai-wisp-trees.j`). Here the first frame counted as the start too, and the last two
+places went to trees behind the first row, which no Wisp gets to.
 
 Number the twelve trees in `treectlring` below from 1 in creation
 order. Starting the computer immediately gave 9, 10, 5, 8, 3, 2, 6, 7. Delaying only `StartMeleeAI`
@@ -192,17 +216,20 @@ later. 1.29.2's rule:
 | 60 | 4, 0 to 3, 1 to 3 | all |
 
 Every stand starts where the turn of the one before ended, so a pass that counts differently shifts all later rows.
-The rows that differ are stands where nothing can join, see below. `tree-refill.j` in `tools/parity/probes/` repeats
+The rows that differed are stands where nothing can join, see below. `tree-refill.j` in `tools/parity/probes/` repeats
 twelve stands on Plunder Isle.
 
 The original Plunder Isle refill (`treectlrefill`) resumes at slot six and gives T5, T8, T7, N1, T2, N2, T6, T3. With
 the hall at (0,0) 1.29.2 gives T6, T8, T7, N1, T2, N2, T3, T5. The town's save record keeps each slot's tree, spawn
 time and trip, and the turn.
 
-**Nothing can join.** In 66 stands with gone trees and no other within range, 1.29.2 still sent workers to some of the
-gone ones. In slot order it skips the first gone tree and each one with a living tree behind it. Gone trees at the end
-of the list keep their turn: of 8 2 6 1 7 4 (3) (5) with 3 and 5 gone, 5 got a worker. Ours skips them all
-([#2998](https://github.com/saschb2b/open-work-work/issues/2998)). It takes two trees gone within one second to see it.
+**Nothing can join (#2998).** In 66 stands with gone trees and no other within range, 1.29.2 still sent workers to some
+of the gone ones. In slot order it skips the first gone tree and each one with a living tree behind it. Gone trees at
+the end of the list keep their turn: of 8 2 6 1 7 4 (3) (5) with 3 and 5 gone, 5 got a worker. The program says why.
+The walk through the slots (0xabf7f0) empties those of gone trees as it passes and stops at the tree it looks for, or
+at the first empty slot when it looks for one. So a pass empties the first gone tree's slot and, with a living tree to
+look up, every one in front of that. The turn (0xabee30) then takes each slot that still names a tree, felled or not.
+`G_BotTreeSlot` does the same. Until then ours skipped all gone trees. It takes two gone within one second to see it.
 
 Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
 from the hall, where a min-heap built by insertion never swaps:
@@ -265,8 +292,11 @@ Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free
   Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through
   the script VM (`test_harvest_races.ai`), and a Town Hall with Peasants as before.
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_mine_owner.*'` (`t_bot_mine_owner.c`): a nearer gold drop-off of
-  no town takes a mine, one drop-off list judged against each mine's own town, and `S_GoldMinesFor` against
-  `S_GoldMineGoldFor` of every edict, a stale overlay parent included.
+  no town takes a mine, one drop-off list judged against each mine's own town, a mine out of a town's reach or behind
+  its trees that is no town's, and `S_GoldMinesFor` against `S_GoldMineGoldFor` of every edict, a stale overlay parent
+  included.
+- `python3 tools/oww.py test wc3-engine 'wc3_home_army_wood.*'` (`t_home_army_wood.c`): Ghouls that leave their trees for
+  an attacker, bring their lumber home before a wave, and fill up when a pass finds them with some.
 - A real start with your own data: a Night Elf and an Undead computer on Lost Temple, fast-forwarded to 170 s of
   game time, then `players` for their gold and lumber ([scripted play](../../diagnostic-tools.md#scripted-play)).
   The slots come from an `+exec` file that starts with `lobby_start_local`, which needs no UDP port. With

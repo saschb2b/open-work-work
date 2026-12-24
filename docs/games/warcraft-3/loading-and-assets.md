@@ -475,7 +475,8 @@ contents and logged vertex metadata establish this case.
 ## Building footprints on terrain transitions
 
 `UnitUI.uberSplat` (`groundTexture`) becomes `edict.s.splat` in `SP_SpawnUnit`, then the client submits it as an
-entity splat. `R_RenderUberSplat` uses the lit world shader so the footprint receives terrain lighting and fog.
+entity splat, which [comes and goes](building-ground-textures.md) in the times of its row. `R_RenderSplat` uses the lit
+world shader so the footprint receives terrain lighting and fog.
 `R_GenerateSplatTiles` emits only ground-owned cells; `R_TileHasGround` excludes cells occupied by cliff transition
 meshes. The splat rectangle may still end *inside* an adjacent ground cell.
 

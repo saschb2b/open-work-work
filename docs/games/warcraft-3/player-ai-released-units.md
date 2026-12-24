@@ -78,31 +78,30 @@ scenes whose paused unit stood out of range.
 - `G_BotGuardRemoved` (`ai/g_bot_home.c`) reads `bot->removed_guards`, the released units. `G_BotRemoveHome` adds any
   living unit of a computer that is no building, `G_BotRecycleHome` removes it. The list is saved with a running AI.
 - `G_BotWorkerBusy`: the harvest passes and the builder search (`G_BotBuilder`) leave the unit to the script.
-- `G_BotUnitFree`: neither released nor a captain's. `AddAssault`, `AddDefenders` and the guard posts take only these.
-- `G_BotLeaveCaptains` drops a released unit from its group.
-- `G_BotGatherHome` waits while a unit not yet gathered is hidden or out of range. `G_BotGatherer` ends the gathering
-  of a unit that a harvest pass takes.
+- `G_BotUnitFree`: neither released nor a captain's. The guard posts take only these, and Heroes from the
+  [army at home](player-ai-home-army.md). `AddDefenders` takes any that no captain has, `AddAssault` those at home too.
+- `G_BotLeaveCaptains` drops a released unit from its group, and one that a harvest pass takes.
+- The captain at home gathers its units, all of them once nobody is missing (`G_BotCaptainKeep`,
+  `ai/g_bot_captain_stray.c`). `G_BotGatherHome` does it for a script that has not called both `StopGathering` and
+  `CreateCaptains`. It waits while a unit not yet gathered is hidden or out of range.
 
 `GetExpansionPeon` leaves released workers out as the builder search does. That one is not measured: 1.29.2 ended when
 the probe's script called it.
 
-Tests: `t_ai_released_units.c`, `t_ai_setproduce.c` (the build order) and `t_computer_unit_gather.c`.
+Tests: `t_ai_released_units.c`, `t_ai_setproduce.c` (the build order), `t_home_army_gather.c` and
+`t_computer_unit_gather.c`.
 
 ## What AMAI does with them
 
-AMAI is a stronger computer that players put into their maps. Its scripts call these two natives about 110 times, on
-units of every kind. `CreatePathingUnitFull` in its `common.ai` makes a worker, hides and releases it and sends it to a
-Gold Mine, a shop or a camp to learn whether and how fast the place can be reached. Ours sent these workers to the
-trees at the next harvest pass, so AMAI had no place to expand to: on Echo Isles its two computers logged "Expansions
-not evaluated yet" 407 times in 20 minutes, against 18 times since. It takes units over the same way to heal at a
-Fountain, buy items, harass, send wounded units home and call Militia.
+[AMAI](player-ai-amai.md) is a stronger computer that players put into their maps. Its scripts call these two natives
+about 110 times, on units of every kind. `CreatePathingUnitFull` in its `common.ai` makes a worker, hides and releases
+it and sends it to a Gold Mine, a shop or a camp to learn whether and how fast the place can be reached. Ours sent these
+workers to the trees at the next harvest pass, so AMAI had no place to expand to: on Echo Isles its two computers logged
+"Expansions not evaluated yet" 407 times in 20 minutes, against 18 times since. It takes units over the same way to heal
+at a Fountain, buy items, harass, send wounded units home and call Militia.
 
 ## Left open
 
-- After the unit that held the gathering back is released or killed, ours gathers the others on the next whole second.
-- `AddDefenders` orders nothing in ours.
-- When members leave the group, 1.29.2 orders `AImove` for the ones that stay
-  ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 - A Peasant that a script stops or that holds position goes back to its mine by itself (851974, `harvest`) before the
   pass takes it.
 - A computer whose script never calls `StopGathering` (`common.ai`'s `InitAI` does) sends no new unit walking home in

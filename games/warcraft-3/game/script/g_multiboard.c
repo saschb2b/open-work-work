@@ -322,47 +322,62 @@ static void texttag_write(texttag_t const *tag, textTagMsg_t const *m, bool remo
     }
 }
 
-void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, bool remove) {
-    textTagMsg_t m = { .id = id, .attached = -1, .visible = visible_players };
+/* Fill the values of a tag's message; false when it has nothing to show, or no font to show it in. */
+static bool texttag_message(texttag_t const *tag, textTagMsg_t *m, bool remove) {
     float lifetime, fadepoint;
-    if (!gi.Write || !gi.multicast) return;
+    if (!gi.Write) return false;
     if (!remove && (!tag->has_text || !tag->has_position || !tag->text[0] ||
-                    !gi.RegisterMedia || tag->height <= 0.0f)) return;
+                    !gi.RegisterMedia || tag->height <= 0.0f)) return false;
 
     if (tag->unit && tag->unit->inuse) {
-        m.origin = tag->unit->s.origin;
-        m.origin.z += tag->height_offset;
-        m.attached = (int32_t)(tag->unit - globals.edicts);
+        m->origin = tag->unit->s.origin;
+        m->origin.z += tag->height_offset;
+        m->attached = (int32_t)(tag->unit - globals.edicts);
     } else {
-        m.origin.x = tag->x;
-        m.origin.y = tag->y;
-        m.origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
+        m->origin.x = tag->x;
+        m->origin.y = tag->y;
+        m->origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
+        m->attached = -1;
     }
     /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
      * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
-    m.font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
-                                       (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
-    if (!remove && (m.font <= 0 || m.font >= MAX_FONTSTYLES)) return;
+    m->font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
+                                        (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
+    if (!remove && (m->font <= 0 || m->font >= MAX_FONTSTYLES)) return false;
 
     float const age = MAX(0.0f, tag->age);
     lifetime = MAX(0.0f, tag->lifespan - age);
     fadepoint = MAX(0.0f, MIN(tag->fadepoint - age, lifetime));
     /* A hold sends a still label at its current opacity. Resume fades from that opacity over the time left. */
-    m.color = tag->color;
+    m->color = tag->color;
     if (!tag->permanent && age > tag->fadepoint && tag->lifespan > tag->fadepoint)
-        m.color.a = (uint8_t)(tag->color.a * lifetime / (tag->lifespan - tag->fadepoint));
+        m->color.a = (uint8_t)(tag->color.a * lifetime / (tag->lifespan - tag->fadepoint));
     if (tag->suspended) lifetime = fadepoint = 0.0f;
-    m.life_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
-    m.fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
+    m->life_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
+    m->fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
+    return true;
+}
+
+/* A tag of the game's own to ent's client alone, and to one machine of it while that acts (g_views.c). */
+void G_UnicastTextTag(edict_t *ent, texttag_t const *tag, int32_t id, bool remove) {
+    textTagMsg_t m = { .id = id, .visible = 1u << ent->client->ps.number };
+    if (!texttag_message(tag, &m, remove)) return;
+    texttag_write(tag, &m, remove);
+    gi.unicast(ent);
+}
+
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, bool remove) {
+    textTagMsg_t m = { .id = id, .visible = visible_players };
+    if (!gi.multicast || !texttag_message(tag, &m, remove)) return;
     if (remove || texttag_shown_to_all(visible_players)) {
         texttag_write(tag, &m, remove);
         gi.multicast(&m.origin, MULTICAST_ALL);
         return;
     }
-    /* A tag shown to some players only (SetTextTagVisibility under GetLocalPlayer, a mine's worker count) was
-     * multicast with the mask the client applied when drawing, so its text, spot and unit reached every machine
-     * (#2202, docs/architecture/fog-leaks.md). Each player's machine now gets only what it draws: the tag, or the
-     * removal of a copy it was shown before. A computer's entity takes it for the replay's view of that player. */
+    /* A tag shown to some players only (SetTextTagVisibility under GetLocalPlayer) was multicast with the mask the
+     * client applied when drawing, so its text, spot and unit reached every machine (#2202,
+     * docs/architecture/fog-leaks.md). Each player's machine now gets only what it draws: the tag, or the removal of a
+     * copy it was shown before. A computer's entity takes it for the replay's view of that player. */
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         gameClient_t *client = &game.clients[i];
         uint32_t const number = client->ps.number;

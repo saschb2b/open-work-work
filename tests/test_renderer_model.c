@@ -4928,6 +4928,42 @@ TEST(renderer_terrain, deformation_updates_and_expires_height_offsets) {
     tr.world = saved_world; tr.viewDef = saved_view;
 }
 
+/* A lasting crater is part of the ground from then on: 1.29.2's TerrainDeformStop(d, 500) and TerrainDeformStopAll
+ * left one as it was and ended the crater that passes. Both took it away here (#2206). */
+TEST(renderer_terrain, no_stop_takes_a_lasting_crater_away) {
+    war3map_t map = { .width = SEGMENT_SIZE + 1, .height = SEGMENT_SIZE + 1 };
+    war3map_t const *saved_world = tr.world;
+    viewDef_t saved_view = tr.viewDef;
+    vec2_t const at = { 16 * TILE_SIZE, 16 * TILE_SIZE }, other = { 6 * TILE_SIZE, 6 * TILE_SIZE };
+    terrainDeform_t const lasting = { .id = 5, .type = TERRAIN_DEFORM_CRATER, .flags = TERRAIN_DEFORM_PERMANENT,
+                                      .crater = { .origin = at, .radius = 96, .depth = 30 }, .duration_ms = 1000 };
+    terrainDeform_t passing = { .id = 6, .type = TERRAIN_DEFORM_CRATER, .duration_ms = 1000,
+                                .crater = { .origin = other, .radius = 96, .depth = 30 } };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.world = &map;
+    R_W3SetMapTerrainOffsets(&map);
+    tr.viewDef.time = 100;
+    R_W3StartTerrainDeformation(&lasting);
+    R_W3StartTerrainDeformation(&passing);
+    tr.viewDef.time = 600;
+    R_W3UpdateTerrainDeformations();
+    float const depth = R_W3TerrainOffsetAtPoint(at.x, at.y);
+    T_ASSERT(depth < -20.0f);
+    T_ASSERT(R_W3TerrainOffsetAtPoint(other.x, other.y) < -20.0f);
+    R_W3StopTerrainDeformation(lasting.id, 500);
+    R_W3StopAllTerrainDeformations();
+    tr.viewDef.time = 650;
+    R_W3UpdateTerrainDeformations();
+    T_FEQ(R_W3TerrainOffsetAtPoint(other.x, other.y), 0.0f, 0.001f); /* at once */
+    T_FEQ(R_W3TerrainOffsetAtPoint(at.x, at.y), depth, 0.001f);
+    tr.viewDef.time = 5000;
+    R_W3StopTerrainDeformation(lasting.id, 0);
+    R_W3UpdateTerrainDeformations();
+    T_FEQ(R_W3TerrainOffsetAtPoint(at.x, at.y), depth, 0.001f);
+    R_W3ClearTerrainDeformations();
+    tr.world = saved_world; tr.viewDef = saved_view;
+}
+
 /* Blight is baked on terrain heights, so a deformation rebuild must force a rebake. */
 TEST(renderer_terrain, deformation_rebuild_rebakes_blight_layer) {
     static war3mapVertex_t verts[(SEGMENT_SIZE + 1) * (SEGMENT_SIZE + 1)];
@@ -5632,7 +5668,7 @@ TEST(renderer_terrain, splat_cache_replays_clipped_geometry_with_live_color_and_
     }
     /* Terrain heights are part of the baked vertices, never the cache key. */
     vertices[1].accurate_height += 2048;
-    R_W3ResetTerrainDeformations(); /* production terrain-reset invalidation */
+    R_InvalidateSplatGeometryCache(); /* as whatever changes the ground does (R_W3UpdateTerrainDeformations) */
     T_EQ(splat_cache_bytes, 0);
     ground_current_vertex = ground_vertex_buffer;
     R_GenerateSplatTiles(&neutral);

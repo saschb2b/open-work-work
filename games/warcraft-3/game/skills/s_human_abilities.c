@@ -642,7 +642,8 @@ static void aerial_shackles_execute(edict_t *caster, spellTarget_t st, abilityit
     }
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
     thinker->think = human_ability_think;
-    human_ability_think(thinker);
+    G_StunBegins(st.entity, NULL); /* before its first damage, and it names no unit (#3368); a trigger may end the channel */
+    if (S_SpellChannelActive(thinker)) human_ability_think(thinker);
 }
 
 /* Take the caster's marker off with its channel, unless a replacing cast of the same caster still channels: the
@@ -889,15 +890,28 @@ bool S_DispelIsSummoned(edict_t const *unit) {
                     unit->targtype == TARG_WARD);
 }
 
+/* Whether a dispel that takes the spells of `side` alone (WC3_STATUS_BUFF_*, 0 for both) takes this one. */
+static bool dispel_takes(heroabilitystatus_t const *status, uint32_t side) {
+    return unit_status_can_magic_dispel(status) && (!side || unit_status_side(status) == side);
+}
+
+bool S_DispelFinds(edict_t const *target, uint32_t side) {
+    FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
+        if (dispel_takes(&target->unit_state->statuses[i], side)) return true;
+    return false;
+}
+
 /* Dispel each status through its owning ability's inverse lifecycle.  Reuse
  * this for Priest/Spirit Walker dispels and Wisp Detonate so the latter cannot
  * silently clear timed life or leave speed/armor/flight state behind. */
-uint32_t S_DispelUnitMagic(edict_t *target) {
+uint32_t S_DispelUnitMagic(edict_t *target) { return S_DispelUnitSide(target, 0); }
+
+uint32_t S_DispelUnitSide(edict_t *target, uint32_t side) {
     uint32_t removed = 0;
     if (!target || !target->unit_state) return 0;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = &target->unit_state->statuses[i];
-        if (!unit_status_can_magic_dispel(status)) continue;
+        if (!dispel_takes(status, side)) continue;
         unit_removestatus_deferred(target, status, STATUS_REMOVE_DISPEL);
         removed++;
     }
@@ -955,64 +969,6 @@ void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t co
     if (devoured_enemy_units && heal_mana > 0.0f)
         caster->mana.value = MIN(caster->mana.max_value,
                                  caster->mana.value + heal_mana * (float)devoured_enemy_units);
-}
-
-/* TFT AIdc (Wand of Neutralization) and Ache chain dispel. The first
- * target is an explicitly ordered unit; DataC limits the total affected
- * units and Area is the maximum distance from the previous chain hop.
- * Both fields, summoned damage (DataB), and mana loss (DataA) are read from
- * the concrete ability alias, not the older area-Dispel data. */
-BZ_ABILITY_PROC(CAbilityItemChainDispel) {
-    spellTarget_t const *target = call ? call->target : NULL;
-    uint32_t code = call && call->item ? call->item->code : 0;
-    edict_t *current;
-    uint32_t level, max_targets, visited_count = 0;
-    float area, mana_loss, summon_damage;
-    edict_t *visited[MAX_ENTITIES];
-    if (msg != A_VALIDATE && msg != A_EXECUTE)
-        return CAbilitySimpleSpell(ent, msg, call);
-    if (!code || !ent || !target || target->type != SPELL_TARGET_UNIT ||
-        !target->entity || !S_SpellAllowsTarget(code, ent, target->entity)) return false;
-    if (msg == A_VALIDATE) return true;
-    level = S_SpellLevel(ent, code);
-    if (!level) level = 1;
-    max_targets = (uint32_t)MAX(0.0f, S_SpellData(code, level, 3));
-    area = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_AREA, level));
-    mana_loss = MAX(0.0f, S_SpellData(code, level, 1));
-    summon_damage = MAX(0.0f, S_SpellData(code, level, 2));
-    if (!max_targets) return false;
-    current = target->entity;
-    while (current && visited_count < max_targets && visited_count < MAX_ENTITIES) {
-        edict_t *next = NULL;
-        vec2_t const hop_origin = current->s.origin2;
-        float nearest = FLT_MAX;
-        visited[visited_count++] = current;
-        /* Effects and the hop position must be captured before dispel or
-         * summoned-unit damage can retire the current target. */
-        G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, current, NULL, true);
-        /* The shared dispel inverse owns status removal so timed lifecycle
-         * locks and ordinary positive/negative buffs clean up identically. */
-        (void)S_DispelUnitMagic(current);
-        if (current->inuse && mana_loss > 0.0f) {
-            current->mana.value = MAX(0.0f, current->mana.value - mana_loss);
-            G_InvalidateUnitInfoPanel(current);
-        }
-        if (current->inuse && summon_damage > 0.0f && !S_SpellIsFriend(ent, current) &&
-            S_DispelIsSummoned(current) && !S_SummonIsDispelImmune(current))
-            S_SpellDamage(current, ent, summon_damage);
-        if (visited_count >= max_targets) break;
-        FILTER_EDICTS(candidate, candidate != current && S_SpellIsAliveTarget(candidate) &&
-                      S_SpellAllowsAreaTarget(code, ent, candidate) &&
-                      !S_SpellTargetVisited(visited, visited_count, candidate)) {
-            float const distance = Vector2_distance(&hop_origin, &candidate->s.origin2);
-            if (distance <= area && distance < nearest) {
-                nearest = distance;
-                next = candidate;
-            }
-        }
-        current = next;
-    }
-    return true;
 }
 
 /* A Devour Magic point cast launches the authored birth missile. Its gameplay

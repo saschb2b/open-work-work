@@ -37,8 +37,9 @@ and 200 for the goal.
 `ai-captain-place.j`, `ai-captain-sent.j`:
 
 - It goes at the speed of its slowest member (270 for Footmen, 320 for Gryphon Riders, which it follows in a straight
-  line), keeps that when the last one is released or paused, and does 522 when it never had one. The last one's death
-  ends its walk, but for the first 700 from its home ([the rule](player-ai-captain-measured.md#group-retreat)).
+  line) and at 522 without one. When the last one is released or paused it keeps the pace it had until its next order
+  (0xad24b0). The last one's death ends its walk, but for the first 700 from its home
+  ([the rule](player-ai-captain-measured.md#group-retreat)).
 - It waits for a member that is [not near it](player-ai-captain-group.md): it goes slower then and in a melee script comes
   to its group. Units it has only just got are not near before its next look, so sent out in that moment it stands beside
   one of them at once, 304 or 654 away.
@@ -73,13 +74,14 @@ and 200 for the goal.
 | `AddAssault` | counts the captain's own units first, then takes free ones, the newest first, from the trees too. Those nobody asks for stay and go along |
 | | a new member gets 851974 and `move` on the captain, and once all are [near](player-ai-captain-group.md) at a look the whole group gets the order home. Without a new one nobody is ordered. One hidden with `ShowUnit` and artillery get only the 851974 and stay (`ai-assault-released.j`, `ai-captain-regroup.j`) |
 | | that order home is `move`. Until the captain's first trip it is `AImove`, to the home `CreateCaptains` chose, whatever `SetCaptainHome` said since. A captain at rest goes along and stops within 200 of the place |
-| `HarvestWood`, `HarvestGold` | a pass for more Ghouls than are free takes them out of the group, on the march, at the goal and on the run home too |
+| | a Ghoul with lumber in its hands is neither taken nor counted. It gets 852660, brings the lumber home, stands there with 851974 and is taken by the next call. Each call until then tells it again, one that stays short without `SetIgnoreInjured` twice, as its second pass looks at everybody anew (0xabaeb0, `ai-wood-threat.j`) |
+| `HarvestWood`, `HarvestGold` | a pass takes the newest workers first, out of the group too: on the march, at the goal and on the run home. After `SetSlowChopping(true)` it leaves the group alone, and [while the town has an attacker](player-ai-home-army.md#ghouls) it takes no Ghoul |
 | `CaptainAttack`, `AttackMoveKill`, `AttackMoveXY`, `SuicidePlayer` | send it out, also in the middle of a retreat. Nobody gets the order again who is on it already, to a point less than 200 from the new one |
 | `AttackMoveKill` for the unit it goes for already | nothing, also when that has walked off (0xac9640). common.ai repeats the call every three seconds |
 | `CaptainGoHome` | turns it round without `CaptainRetreating`. Ignored while `CaptainIsHome` is true and in a retreat |
 | `SuicidePlayer` | one `AImove` for the whole group: to the point of `SetStagePoint` first, then to the target, and home once that is dead |
 | `SetCaptainHome` | the home. A group that rests, walks or fights 1400 from the new one goes on with that, and goes back to where it stood after a fight. At rest each of them gets the captain's last order on the captain once (`ai-captain-new-home.j`) |
-| | a captain without a group is there at once. After `SetGroupsFlee` one whose group is [too weak or too small](player-ai-captain-measured.md#group-retreat) runs there as from a lost fight |
+| | a captain without a group that stands over 710.6 from it is there at once, a nearer one stays (0xad1d00). After `SetGroupsFlee` one whose group is [too weak or too small](player-ai-captain-measured.md#group-retreat) runs there as from a lost fight |
 | `TeleportCaptain` | puts it on the free cell at the point. At rest it stays there, under way it walks on from there |
 | `ResetCaptainLocs` | the town's home again, and the captain at it |
 
@@ -87,9 +89,15 @@ and 200 for the goal.
 
 No melee script calls `SetCaptainHome`. `ai-captain-town.j`, `ai-captain-homeless.j`: the attack captain is at home 300
 from the main hall, directly away from its Gold Mine: (-199, -224) with the mine at (512, 576), (245, 172) at the other
-start, the same for a Town Hall, a Great Hall and a Tree of Life. Without a hall, or with one 3685 from its mine, it is
-the Gold Mine at the player's start. The home is chosen when `CreateCaptains` runs. The defence captain's, where
-[new units walk](player-ai-unit-homing.md), is the middle of hall and mine.
+start, the same for a Town Hall, a Great Hall and a Tree of Life. The home is chosen when `CreateCaptains` runs. The
+defence captain's, where [new units walk](player-ai-unit-homing.md), is the middle of hall and mine.
+
+- A computer whose AI starts without a hall is at home at the Gold Mine in reach of its player's start, also once it has a
+  hall 3685 from any mine. With no mine in reach it is at the start itself (0xac8290).
+- With a hall that [works no mine](player-ai-gathering.md#towns-and-mines) as the AI starts, as in many a campaign, both
+  captains are at that hall. This is read in its code (0xac7e90, 0xac822a) and not recorded. Ours held the nearest mine of
+  the map for that hall's, however far, and units gathered halfway there
+  ([#3395](https://github.com/saschb2b/open-work-work/issues/3395)).
 
 The computer itself is at home there too from then on (0xabd160), whatever `SetCaptainHome` and `ResetCaptainLocs` do, and
 its [way to an expansion](player-ai-expansion.md#which-mine-it-takes) begins there. When a hall within 707 of that place
@@ -112,19 +120,20 @@ The state is `botCaptain_t` in `ai/bot_state.h`, and `ai/bot_captain.h` declares
 - `ai/g_bot_captain_home.c`: the homes, a lost hall (`G_BotHallLost`), `TeleportCaptain` and `ResetCaptainLocs`.
 - `ai/g_bot_assault.c`: who is in the group.
 - `ai/g_bot_captain.c`: [its fight](player-ai-captain-fight.md#in-the-engine).
+- `ai/g_bot_home_army.c`: what differs for [the defence captain](player-ai-home-army.md), which walks in the same way.
 
 A running AI's captain is [saved](save-load.md) with its place, pace and target.
 
-Tests: `t_captain_walk.c`, `t_captain_group.c`, `t_captain_home.c`, `t_bot_harvest_races.c` (the harvest pass) and
-`wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
+Tests: `t_captain_walk.c`, `t_captain_group.c`, `t_captain_home.c`, `t_bot_harvest_races.c` and `t_home_army_wood.c` (the
+harvest pass) and `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
 
 ## What AMAI does with it
 
-AMAI's retreat job ends a retreat only once `CaptainIsHome` is true and calls `CaptainGoHome` again until then. Ours
-wanted every member within 128 of the home and called an empty group never at home, so AMAI's Human and Undead stayed in
-their first retreat for the rest of the game: over 380 and 220 tries in 20 minutes on Echo Isles. Blizzard's own scripts
-wait for the same answers in `SleepUntilAtGoal`, which has no time limit, and build their next wave with `InitAssault`
-while one may still be out.
+The retreat job of [AMAI](player-ai-amai.md) ends a retreat only once `CaptainIsHome` is true and calls `CaptainGoHome`
+again until then. Ours wanted every member within 128 of the home and called an empty group never at home, so AMAI's
+Human and Undead stayed in their first retreat for the rest of the game: over 380 and 220 tries in 20 minutes on Echo
+Isles. Blizzard's own scripts wait for the same answers in `SleepUntilAtGoal`, which has no time limit, and build their
+next wave with `InitAssault` while one may still be out.
 
 ## Left open
 
@@ -135,5 +144,5 @@ while one may still be out.
 - 1.29.2 orders its group at its next look, up to 0.5 s after the script's call, ours at once.
 - The two captains never share a cell in 1.29.2: with one home for both the attack captain stood 42 beside it. Ours puts
   them on the same one.
-- `AddAssault` of one Ghoul while all six were on a long way to the trees gave a group of 0 and ordered every Ghoul
-  852660 twice (`ai-captain-wood.j`). Not explained.
+- A computer whose AI starts without a hall has its defence captain at the start's Gold Mine too (0xabd160). Ours has no
+  defence captain there until it gets a hall.

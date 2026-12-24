@@ -132,7 +132,8 @@ and a white burst on every tile every 6 s. Four differences, filmed in both game
   foam follows 1.25 s later, on all of those tiles at once.
 - **Stands.** When a stand ends, the next is drawn at random, each tile for itself. A step of `rarity` halves the
   chance: "Stand 3" beside "Stand 2" (rarity 0) came once in nine times at its stock rarity 3 and once in three at
-  rarity 1. At rarity 6 it did not come in 1280 tile-seconds, where halving expects 8, so it may be rarer still.
+  rarity 1. That is [the rule for every clip](unit-animation-properties.md#numbered-variants), without a cut-off: that it
+  did not come in 1280 tile-seconds at rarity 6, where halving expects 8, was chance.
 - **Depth.** A corner 26 below the surface makes a wave and one 24 below does not, which fits the threshold of 25.
 - **Placement.** The four straight shores, the bays and the headlands match on beaches and on cliff shores.
 

@@ -36,12 +36,14 @@ JASS SetDoodadAnimation*
     -> resolve requested sequence from the registered MDX model
     -> assign the sequence and begin at its authored first frame, set EF_FRAME_CLOCK
     -> advance it through the normal server animation clock
-    -> looping sequence, or any stand: wrap to the authored start
+    -> looping sequence, or any stand: draw the next variant (animRandom) and begin at its first frame
     -> other non-looping sequence: hold the authored final frame, clear EF_FRAME_CLOCK and stop spawning new PRE2 particles (existing particles drain normally)
     -> renderer: an EF_FRAME_CLOCK doodad's frame advances at render rate between two snapshots
 ```
 
-`animRandom=false` uses the ordinary first matching sequence.  `animRandom=true` chooses among numbered MDX variants that share the same logical animation sync point.
+`animRandom=false` keeps the model's first matching sequence. `animRandom=true` draws one of its
+[numbered variants](unit-animation-properties.md#numbered-variants) by rarity, anew for every loop, and so does the stand of
+a doodad placed on the map: a geyser's "Stand 2" (rarity 2) bursts in one stand of five (#2977). Ours repeated the first.
 
 ## Stands replay
 

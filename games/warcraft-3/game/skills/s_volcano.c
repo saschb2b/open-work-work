@@ -116,7 +116,7 @@ static void volcano_rock_land(edict_t *rock) {
              * 0.70) and the spell-immune Footman the full 100. Raw T_Damage gave the Hero 100. */
             S_SpellDamageUltimate(target, caster, dmg, false);
             if (!M_IsDead(target) && !G_UnitIsStructure(target))
-                S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
+                S_SpellApplyStun(target, caster, 0, S_SpellResistantDuration(code, level, target));
         }
     }
     FILTER_EDICTS(target, volcano_hits_destructable(target, reach, &point))

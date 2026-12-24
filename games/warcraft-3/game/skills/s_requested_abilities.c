@@ -52,6 +52,7 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                   S_SpellResistantDuration(spell->code, level, st.entity));
     S_DisableSource(status, caster, spell->code);
+    G_StunBegins(st.entity, NULL); /* Sleep's event names no unit (#3368) */
 }
 
 /* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
@@ -143,11 +144,13 @@ void earthquake_think(edict_t *ent) {
     float damage = S_SpellData(ent->class_id, level, 2);
     if (now >= ent->spawn_time) { S_SpellEndAreaPresentation(ent); S_SpellEndChannel(ent); return; }
     if (ent->freetime && now < ent->freetime) return;
+    /* Only who sees the spot: 1.29.2 leaves the ground under an enemy's quake in fog as it is (input-fog-quake.j). It
+     * shook there and gave the cast away (#2206). */
     G_SendTerrainDeformation(&(terrainDeform_t){ .type = TERRAIN_DEFORM_RANDOM,
         .random = { .origin = ent->s.origin2, .radius = radius,
                     .min_delta = EARTHQUAKE_DEFORM_MIN_DELTA, .max_delta = EARTHQUAKE_DEFORM_MAX_DELTA },
         .duration_ms = EARTHQUAKE_DEFORM_DURATION_MS,
-        .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS });
+        .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS }, MULTICAST_PVS);
     /* Fix (#1790): the patched side rule spares the caster's buildings only; the slow takes every ground unit the
      * mask allows. 1.29.2 put BOeq on the Far Seer and his own Footman as on the enemies; only enemies were slowed. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
@@ -800,8 +803,9 @@ static edict_t *mass_teleport_resolve_destination(uint32_t code, edict_t *caster
     if (!caster || !st) return NULL;
     if (st->type == SPELL_TARGET_POINT) return mass_teleport_snap_point(code, caster, &st->point);
     if (st->type != SPELL_TARGET_UNIT || !st->entity) return NULL;
-    /* Retail 1.29.2: AHmt/AImt ordered onto the caster snaps to the nearest other valid unit within 1000. */
-    if (st->entity == caster && G_AbilityCode(code) != MAKEFOURCC('A','I','t','p'))
+    /* Retail 1.29.2: AHmt ordered onto the caster snaps to the nearest other valid unit within 1000. Fix (#3063): not an
+     * item's; the Staff of Teleportation on its user is refused (item-aims.j), ours sent the Hero to a unit nearby. */
+    if (st->entity == caster && !G_AbilityData(code)->item)
         return mass_teleport_snap_point(code, caster, &caster->s.origin2);
     return mass_teleport_destination_valid(code, caster, st->entity) ? st->entity : NULL;
 }

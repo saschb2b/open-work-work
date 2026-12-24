@@ -10,12 +10,19 @@
 #define BZ_WC3_MB_ROW_GAP 0.001f // FDF units; below each row, Warcraft III.exe 0x65e94e; a 0.014 pitch with the row
 #define BZ_WC3_MB_LIST_TOP 0.001f // FDF units; the list's top inset in MultiboardListContainer, Warcraft III.exe 0x65e924
 #define BZ_WC3_MB_BODY_PAD 0.011f // FDF units; added to the rows and list insets for the body's height, 0x65e042
-#define BZ_WC3_MB_SIDE 0.012f // FDF units per side; mb1's 9 px margin plus 3 px of border art at 800x600 (#531)
-#define BZ_WC3_MB_DEFAULT_ITEM_WIDTH 0.03f // FDF units; an unsized cell, 30 px steps on 1.29.2 probe boards at 962 px a unit
+#define BZ_WC3_MB_SIDE 0.0125f // FDF units; the first cell from the body's left edge; was 0.012, a pixel off at 2000 a unit
+#define BZ_WC3_MB_COL_GAP 0.001f // FDF units; between two cells of a row, the list's gap at 0x65e94e as between rows
+#define BZ_WC3_MB_COL_PAD 0.002f // FDF units; what the strip takes for a column beside its cell of row 0, 0x65e33a
+#define BZ_WC3_MB_TITLE_PAD 0.015f // FDF units; each side of a title wider than the cells, half of the 0.03 at 0x65e116
+#define BZ_WC3_MB_DEFAULT_ITEM_WIDTH 0.03f // FDF units; an unsized cell, 31 px steps with the gap at 1000 px a unit
 #define BZ_WC3_MB_ICON_INSET 0.001f // FDF units; keeps a cell icon inside its row above and below
-#define BZ_WC3_MB_ICON_GAP 0.001f // FDF units; between a cell icon and its text
+#define BZ_WC3_MB_ICON_OUT 0.0005f // FDF units; an icon's left edge left of its cell: 0.011 wide around 0.005, 0x65d836
+#define BZ_WC3_MB_ICON_GAP 0.005f // FDF units; between a cell icon and its text; was 0.001, 8 px too near at 1600x1200
+#define BZ_WC3_MB_ICON_ROOM 0.0015f // FDF units; the text beside an icon ends later than plain text by 0.0011 to 0.0019
+#define BZ_WC3_BOARD_ROW_SHADOW 0.001f // an FDF FontShadowOffset, right and down; both boards' rows, 0x65d98e and 0x63962d
 #define BZ_WC3_MB_NAME_MIN_WIDTH 0.105f // FDF units; Team Resources name column floor, aligns the resource columns
 #define BZ_WC3_MB_NAME_CHAR_WIDTH 0.0058f // FDF units per byte; Team Resources name column estimate before measuring
+#define BZ_WC3_MB_NAME_PAD 0.006f // FDF units; Team Resources; what the name column keeps free after its estimate
 #define BZ_WC3_MB_NAME_MAX_WIDTH 0.300f // FDF units; caps a long player name so the resource columns stay on screen
 #define BZ_WC3_MB_RESOURCE_WIDTH 0.056f // FDF units; Team Resources gold and lumber columns, icon plus five digits
 #define BZ_WC3_MB_FOOD_WIDTH 0.068f // FDF units; Team Resources food column, icon plus "used/cap"
@@ -33,11 +40,11 @@ typedef struct {
 /* Board geometry in FDF units, from the FDF anchors and the cells; pure so the stacking offset can reuse it. */
 typedef struct {
     float row;      /* one cell row's height; rows step BZ_WC3_MB_ROW_GAP further */
-    float list;     /* width of row 0 */
     float body;     /* MultiboardBackdrop's height, border and list insets included */
     float strip;    /* MultiboardTitleBackdrop's least width, so the backdrop below spans the cells */
     float cell_x;   /* left offset inside MultiboardListContainer to clear MultiboardBackdrop's left border inset */
     float cell_y;   /* top offset inside MultiboardListContainer: the list's top inset */
+    uint32_t font;  /* the cells' UI_BoardRowFont, looked up once a write (MultiboardWrite); not measured */
 } multiboardMetrics_t;
 
 static struct gmultiboardcell_s team_cells[PLAYER_NEUTRAL_AGGRESSIVE * BZ_WC3_MB_TEAM_COLS];
@@ -53,6 +60,19 @@ static uint32_t MultiboardFont(void) {
     return font ? font : GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
 }
 
+/* The rows of a multiboard and of a leaderboard are written at MiscUI.txt's LeaderBoard height: 0.011 in War3x.mpq, but
+ * 0.010 in the German game's own copy, where "cell" is 29 px wide in 1.29.2 at 1600x1200. It was 32 here, where the rows
+ * took the title's font, 0.011 in the FDF (#2987). */
+uint32_t UI_BoardRowFont(void) { return UI_DataFont("LeaderBoard", 0.011f); }
+
+/* How a text in such a row is drawn: with the black shadow 1.29.2's code gives a cell (0x65d98e) and a leaderboard's
+ * row (0x63962d), which no FDF frame describes. Ours had none. */
+uiLabel_t UI_BoardRowLabel(uint32_t font, uiFontJustificationH_t align) {
+    int16_t const shadow = (int16_t)(BZ_WC3_BOARD_ROW_SHADOW * UI_FRAMEPOINT_SCALE);
+    return MAKE(uiLabel_t, .font = font, .textalignx = align, .textaligny = FONT_JUSTIFYMIDDLE,
+                .shadowx = shadow, .shadowy = -shadow, .shadow = { .a = 255 });
+}
+
 /* A cell's width in FDF units. MultiboardSetItemWidth's value is FDF units as it stands, though TriggerStrings calls
  * it "% of the total screen width": 0.10, 0.06 and 0.02 cells measured 97, 58 and 20 px on a 1.29.2 board at 962 px a
  * unit. It was multiplied by the 0.8-wide 4:3 screen, which shortened every sized cell by a fifth. */
@@ -61,7 +81,10 @@ static float MultiboardItemWidth(struct gmultiboardcell_s const *cell) {
 }
 
 /* The list's FDF anchor already covers part of the measured margin. Taking only the backdrop art's 0.005 inset
- * left just 2 px inside the gold border and made mb1's body 14 px too narrow at 800x600 (#531). */
+ * left just 2 px inside the gold border (#531). The strip is as wide as the cells and 0.002 a column, whatever the
+ * margins, and the body hangs from it: at 2000 px a unit the gold borders of boards of 2, 3, 4, 6 and 8 columns stand
+ * the cells + 4 px a column + 20 px apart in 1.29.2. A fixed margin on both sides instead was right for three columns
+ * and left a board of eight 21 px too narrow (#2987). */
 static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     MultiBoard_t const *mb = &hud.multiboard;
     float const left = mb->MultiboardListContainer->Points.x[FPP_MIN].offset;
@@ -70,31 +93,32 @@ static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     /* Row 0 alone sizes the board, as in 1.29.2: a 0.10 cell in row 0 widened a probe board by 0.07 while 0.10 and
      * 0.08 cells further down ran past its border. The widest row sized it before, so Castle Fight's "Round Time"
      * row of 7% + 4 x 2% + 3% stretched a board its other rows draw at 6 x 0.03. */
-    if (view->rows) FOR_LOOP(c, view->cols) m.list += MultiboardItemWidth(&view->cells[c]);
+    if (view->rows) FOR_LOOP(c, view->cols) m.strip += MultiboardItemWidth(&view->cells[c]) + BZ_WC3_MB_COL_PAD;
     m.body = view->rows * (BZ_WC3_MB_ROW_HEIGHT + BZ_WC3_MB_ROW_GAP) + BZ_WC3_MB_LIST_TOP + BZ_WC3_MB_BODY_PAD;
-    m.strip = MAX(0.0f, m.list + 2.0f * BZ_WC3_MB_SIDE - mb->Multiboard->Width +
-                        mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset);
     return m;
 }
 
 /* One cell: its icon (MultiboardDefaultIcon when the style shows one the map never set), then its text; a hidden or
  * empty part writes no frame. The text is the first line it wraps to in the rest of the cell's width
  * (UILABEL_CUT_AT_WRAP), as 1.29.2 drew "Free Time Before Waves:" in a 0.10 cell as "Free Time Before", the last
- * column too (#974); a word wider than that is cut pixel by pixel at the cell's right edge (UILABEL_CLIP), a letter
- * across it drawn in part, as 1.29.2 drew "Inactive" with the "v"'s left stroke only (#1345). Ours used to send no
- * width, so a long label ran over the next cells, and then dropped the crossing letter whole ("Inactiv"). The client keeps at most MAX_LAYOUT_OBJECTS frames
- * per layer (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10 bits), so a cell whose
- * frames would number past it is not written and false tells the caller the layer is full. */
-static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gmultiboardcell_s const *cell) {
+ * column too (#974); a word wider than that ends with the letter that crosses the cell's right edge, drawn whole
+ * (UILABEL_KEEP_CROSSING): beside an empty cell "Inactive" ends in a whole "v" for every width from 0.026 to 0.031, and
+ * a text in the next cell is drawn over it (#2987). Ours used to send no width, so a long label ran over the next
+ * cells, and then cut the crossing letter at the edge. The client keeps at most MAX_LAYOUT_OBJECTS frames per layer
+ * (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10 bits), so a cell whose frames would
+ * number past it is not written and false tells the caller the layer is full. */
+static bool MultiboardCell(uint32_t list, float x, float y, multiboardMetrics_t const *m,
+                           struct gmultiboardcell_s const *cell) {
     bool const icon = cell->show_icon, text = cell->show_value && cell->value[0];
-    float const right = x + MultiboardItemWidth(cell);
+    float const right = x + MultiboardItemWidth(cell) + (icon ? BZ_WC3_MB_ICON_ROOM : 0.0f);
     if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
     if (icon) {
-        float const size = row - 2.0f * BZ_WC3_MB_ICON_INSET;
+        float const size = m->row - 2.0f * BZ_WC3_MB_ICON_INSET;
         uiFrame_t frame = { .flags.type = FT_TEXTURE, .parent = list };
         frame.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
         frame.tex.index = cell->icon[0] ? GI_ImageIndex(&gi, cell->icon)
                                         : UI_LoadTexture("MultiboardDefaultIcon", true);
+        x -= BZ_WC3_MB_ICON_OUT;
         UI_SetFrameRect(&frame, x, y + BZ_WC3_MB_ICON_INSET, size, size);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, NULL, 0);
@@ -102,11 +126,11 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
     }
     if (text) {
         uiFrame_t frame = { .flags.type = FT_STRING, .parent = list, .text = cell->value };
-        uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
-                            .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP | UILABEL_CLIP };
+        uiLabel_t label = UI_BoardRowLabel(m->font, FONT_JUSTIFYLEFT);
+        label.flags = UILABEL_CUT_AT_WRAP | UILABEL_KEEP_CROSSING;
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
         if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
-        UI_SetFrameRect(&frame, x, y, MAX(0.0f, right - x), row);
+        UI_SetFrameRect(&frame, x, y, MAX(0.0f, right - x), m->row);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
     }
@@ -160,11 +184,12 @@ static float MultiboardHeight(multiboardView_t const *view) {
  * column flush with the resource bar's right edge; MultiBoard.fdf lays the title strip, backdrop and list around it. */
 static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t layer) {
     MultiBoard_t *mb = &hud.multiboard;
-    multiboardMetrics_t const m = MultiboardMeasure(view);
+    multiboardMetrics_t m = MultiboardMeasure(view);
     float const top = MultiboardTop(ent->client);
     frameDef_t *body = mb->MultiboardBackdrop, *list = mb->MultiboardListContainer;
     uint32_t list_number;
 
+    m.font = UI_BoardRowFont();
     memset(&mb->Multiboard->Points, 0, sizeof(mb->Multiboard->Points));
     mb->Multiboard->AnyPointsSet = false;
     UI_SetPoint(mb->Multiboard, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, 0.0f, -top);
@@ -182,7 +207,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t
      * mb.w3m: "AB" in a strip of its own size over three 0.06 cells); ours kept the cells' width. */
     UI_WriteFrameWithChildrenSizedToText(&(uiSizeToTextParams_t){
         .frame = &hud.multiboard_width, .measure_text = mb->MultiboardTitle->Text, .font = MultiboardFont(),
-        .padding_x = mb->MultiboardTitleBackdrop->Backdrop.CornerSize, .min_width = view->minimized ? 0.0f : m.strip,
+        .padding_x = BZ_WC3_MB_TITLE_PAD, .min_width = view->minimized ? 0.0f : m.strip,
     });
     UI_WriteFrame(mb->MultiboardTitleBackdrop);
     {
@@ -200,13 +225,12 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t
             float x = m.cell_x;
             for (uint32_t c = 0; c < view->cols; c++) {
                 struct gmultiboardcell_s const *cell = &view->cells[r * view->cols + c];
-                float const w = MultiboardItemWidth(cell);
-                if (!MultiboardCell(list_number, x, m.cell_y + r * (m.row + BZ_WC3_MB_ROW_GAP), m.row, cell)) {
+                if (!MultiboardCell(list_number, x, m.cell_y + r * (m.row + BZ_WC3_MB_ROW_GAP), &m, cell)) {
                     MultiboardReportFull(view, r, c);
                     r = view->rows;
                     break;
                 }
-                x += w;
+                x += MultiboardItemWidth(cell) + BZ_WC3_MB_COL_GAP;
             }
         }
     }
@@ -237,7 +261,7 @@ static uint32_t TeamResourcesRows(uint32_t viewer) {
     FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t *owner = G_CanViewTeamResources(viewer, i) ? MultiboardOwner(i) : NULL;
         if (owner && owner->ps.name)
-            name_width = MAX(name_width, strlen(owner->ps.name) * BZ_WC3_MB_NAME_CHAR_WIDTH + BZ_WC3_MB_ICON_GAP * 6);
+            name_width = MAX(name_width, strlen(owner->ps.name) * BZ_WC3_MB_NAME_CHAR_WIDTH + BZ_WC3_MB_NAME_PAD);
     }
     name_width = MIN(name_width, BZ_WC3_MB_NAME_MAX_WIDTH);
     FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) {
@@ -324,15 +348,13 @@ float UI_MultiboardBottom(gameClient_t *client) {
     return bottom;
 }
 
-void UI_WriteMultiboard(edict_t *ent) {
-    gameClient_t *client;
+static void WriteMultiboard(edict_t *ent) {
+    gameClient_t *const client = ent->client;
+    uint32_t const index = (uint32_t)(client - game.clients);
+    uint32_t const layer = UI_TimerDialogsOnTop(ent, false) ? WC3_LAYER_TIMERDIALOG : WC3_LAYER_MULTIBOARD;
     multiboardView_t view;
-    uint32_t index, layer;
     float bottom = 0.0f;
 
-    if (!ent || !(client = ent->client)) return;
-    index = (uint32_t)(client - game.clients);
-    layer = UI_TimerDialogsOnTop(ent, false) ? WC3_LAYER_TIMERDIALOG : WC3_LAYER_MULTIBOARD;
     /* Skin keys (the icons, the minimize arrows) resolve for this viewer's race. */
     UI_SetCurrentClient(client);
     if (MultiboardViewFor(client, &view)) {
@@ -347,6 +369,12 @@ void UI_WriteMultiboard(edict_t *ent) {
         level.leaderboard_dirty_clients |= 1u << index;
     }
     UI_SetCurrentClient(NULL);
+}
+
+/* For each machine of the player's by itself: the boards stand at that one's HUD, Classic or Modern. */
+void UI_WriteMultiboard(edict_t *ent) {
+    if (!ent || !ent->client) return;
+    FOR_CLIENT_VIEWS(ent->client) WriteMultiboard(ent);
 }
 
 /* The leaderboard's backdrop style for the chat message box. */

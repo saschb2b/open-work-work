@@ -12,6 +12,7 @@
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../skills/s_cargo_query.h"
+#include "../skills/s_repair_site.h"
 #include "../world/g_day_night.h"
 #include "script/jass_ability_presentation.h"
 
@@ -637,25 +638,6 @@ void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t resea
     G_ListRequirements(button, line);
 }
 
-static void G_AddPillageIndicator(edict_t *ent, gameCommandButton_t *buttons,
-                                  uint8_t max_buttons, uint8_t *count) {
-    static uint32_t const ability = MAKEFOURCC('A', 's', 'a', 'l');
-    static uint32_t const research = MAKEFOURCC('R', 'o', 'p', 'g');
-    gameClient_t *owner;
-    uint8_t index;
-
-    /* Check exact unit skill ownership rather than G_UnitAbilityLevel so hero
-     * ranks aliasing Asal are emitted once by the hero-ranks loop. */
-    if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_ActorHasSkill(ent, "Asal") || G_HasCommandRawcode(buttons, *count, ability)) return;
-    owner = G_GetPlayerClientByNumber(ent->s.player);
-    if (!owner || G_GetPlayerTechResearchedLevel(owner, research) <= 0) return;
-
-    index = *count;
-    G_AddCommandButton(ent, buttons, max_buttons, count, "Asal", false, 0);
-    if (*count > index) { buttons[index].disabled = 1; buttons[index].indicator = 1; }
-}
-
 static void G_AddDiseaseCloudIndicator(edict_t *ent, gameCommandButton_t *buttons,
                                        uint8_t max_buttons, uint8_t *count) {
     static uint32_t const research = MAKEFOURCC('R', 'u', 'p', 'c');
@@ -797,6 +779,7 @@ static bool G_IsPassiveEffectAbility(uint32_t rawcode) {
         MAKEFOURCC('A','H','a','d'), MAKEFOURCC('A','H','a','b'), MAKEFOURCC('A','E','a','h'),
         MAKEFOURCC('A','E','a','r'), MAKEFOURCC('A','U','a','u'), MAKEFOURCC('A','U','a','v'),
         MAKEFOURCC('A','O','a','e'), MAKEFOURCC('A','O','a','c'), MAKEFOURCC('A','a','k','b'),
+        MAKEFOURCC('A','s','a','l'), /* Pillage, dark before its research too (input-held-cards.j, #3368); it was left out */
     };
     AbilityData_t const *data = G_AbilityData(rawcode);
     uint32_t const base = data && data->code ? data->code : rawcode;
@@ -819,7 +802,7 @@ static void G_AddPassiveEffectIndicator(edict_t *ent, gameCommandButton_t *butto
 
     if (!ent || !buttons || !count || *count >= max_buttons ||
         !G_UnitOwnsExactPassive(ent, owned_ability) || !G_IsUnitAbilityAvailable(ent, owned_ability) ||
-        G_HasCommandRawcode(buttons, *count, button_ability)) return;
+        !G_UnitAbilityResearchVisible(ent, owned_ability) || G_HasCommandRawcode(buttons, *count, button_ability)) return;
     memcpy(owned_code, &owned_ability, 4);
     if (S_AbilityHasCommand(FindAbilityForCommand(owned_code))) return;
     memcpy(code, &button_ability, 4);
@@ -1175,7 +1158,6 @@ static void G_AddOwnedAbilities(cardButtons_t const *card) {
                 G_AddResearchRequirementTooltip(&buttons[idx], research_id, required_level);
         }
     }
-    G_AddPillageIndicator(ent, buttons, max_buttons, count);
     G_AddDiseaseCloudIndicator(ent, buttons, max_buttons, count);
     G_AddExhumeCorpsesIndicator(ent, buttons, max_buttons, count);
     G_AddFreezingBreathIndicator(ent, buttons, max_buttons, count);
@@ -1338,10 +1320,7 @@ static float G_ConstructionQueueProgress(edict_t const *build, construction_t co
     float progress = dur > 0.0f ? MAX(0.0f, MIN(site->progress / dur, 1.0f)) : 1.0f;
     bool paused = G_UnitHasFlag(build, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(build);
     if (site->type == CONSTRUCTION_HUMAN) {
-        bool working = false;
-        FOR_LOOP(i, globals.num_edicts)
-            if (S_RepairWorkerAdvancingHumanConstruction(&g_edicts[i], build)) { working = true; break; }
-        paused = paused || !working;
+        paused = paused || !S_SiteBuilder(build);
         *duration = (uint32_t)dur;
     } else {
         float const rate = MAX(1.0f, G_PlayerWorkRate(build->s.player));

@@ -22,8 +22,8 @@ typedef enum {
     SOCKET_SCRIPT,   /* a script's: "hand left" */
 } effectSocket_t;
 
-/* Hang the art that follows a unit on the named point of the unit's model. Without a name, and on an item, destructable
- * or doodad, it stays at the origin. */
+/* Hang the art that follows a unit on the named point of the unit's model. The data's "" is the first point of the model,
+ * whichever that is. With NULL, and on an item, destructable or doodad, the art stays at the origin. */
 void G_HangEffect(edict_t *effect, cstring_t name, effectSocket_t kind);
 
 /* The entity that the art is on, also while its Death plays. NULL for art at a point, and once that entity is gone. */

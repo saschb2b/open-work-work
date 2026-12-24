@@ -183,11 +183,15 @@ TEST(renderer_font, multiline_horizontal_justification_aligns_each_line_individu
     tr.drawableSize = saved_size;
 }
 
-TEST(renderer_font, middle_valign_centers_painted_glyph_span_without_top_clamp) {
+/* Lines in the middle of a box: each has its baseline 0.3 em below its own middle in a font with four fifths of its
+ * height above the baseline, as 1.29.2 centres a box one em tall (#2987; test_renderer_font_middle_line.c has the whole
+ * pixels). The glyphs' quads start at the baseline here. The font's whole line box was centred, 0.016 of it. */
+TEST(renderer_font, middle_valign_centers_an_em_a_line_without_top_clamp) {
     font_t font;
     glyphSet_t set;
     texture_t tex;
     size2_t saved_size = tr.drawableSize;
+    rect_t const saved_scene = font_test_scene;
     drawText_t dt = {
         .font = &font, .rect = { 0.1f, 0.1f, 0.2f, 0.035f },
         .color = COLOR32_WHITE, .lineAdvance = 0.013f, .textWidth = 0.2f,
@@ -195,31 +199,33 @@ TEST(renderer_font, middle_valign_centers_painted_glyph_span_without_top_clamp) 
     };
 
     tr.drawableSize = (size2_t){ 1920, 1080 };
+    font_test_scene = (rect_t){ 0 }; /* no screen, so no whole pixels */
     init_synthetic_font(&font, &set, &tex, 16); /* R_GetFontHeight = 0.016 */
+    font.above = 0.8f;
+    float const base = 0.1175f + 0.3f * INV_SCALE_Y(font.size); /* the box's middle and one line's baseline below it */
 
-    /* 1 line: painted span = 0.016 -> y = 0.1 + (0.035 - 0.016)/2 = 0.1095. */
     dt.text = "A";
     font_test_quad_count = 0;
     R_DrawText(&dt);
     T_EQ(font_test_quad_count, 1u);
-    T_FEQ(font_test_quads[0].y, 0.1095f, 0.0001f);
+    T_FEQ(font_test_quads[0].y, base, 0.0001f);
 
-    /* 2 lines: painted span = 0.013 + 0.016 = 0.029 -> L1 at 0.103, L2 at 0.116. */
+    /* 2 lines 0.013 apart, half of that above and below the middle. */
     dt.text = "A|nB";
     font_test_quad_count = 0;
     R_DrawText(&dt);
     T_EQ(font_test_quad_count, 2u);
-    T_FEQ(font_test_quads[0].y, 0.103f, 0.0001f);
-    T_FEQ(font_test_quads[1].y, 0.116f, 0.0001f);
+    T_FEQ(font_test_quads[0].y, base - 0.0065f, 0.0001f);
+    T_FEQ(font_test_quads[1].y, base + 0.0065f, 0.0001f);
 
-    /* 3 lines: painted span = 0.026 + 0.016 = 0.042 > 0.035; stays centered instead of clamping to 0.100. */
+    /* 3 lines, taller than the box of 0.035: they stay centred instead of clamping to its top at 0.100. */
     dt.text = "A|nB|nC";
     font_test_quad_count = 0;
     R_DrawText(&dt);
     T_EQ(font_test_quad_count, 3u);
-    T_FEQ(font_test_quads[0].y, 0.0965f, 0.0001f);
-    T_FEQ(font_test_quads[1].y, 0.1095f, 0.0001f);
-    T_FEQ(font_test_quads[2].y, 0.1225f, 0.0001f);
+    T_FEQ(font_test_quads[0].y, base - 0.013f, 0.0001f);
+    T_FEQ(font_test_quads[1].y, base, 0.0001f);
+    T_FEQ(font_test_quads[2].y, base + 0.013f, 0.0001f);
 
     /* Bottom-aligned overflowing text still clamps to rect.y so it does not escape above its box. */
     dt.valign = FONT_JUSTIFYBOTTOM;
@@ -229,4 +235,5 @@ TEST(renderer_font, middle_valign_centers_painted_glyph_span_without_top_clamp) 
     T_FEQ(font_test_quads[0].y, 0.100f, 0.0001f);
 
     tr.drawableSize = saved_size;
+    font_test_scene = saved_scene;
 }

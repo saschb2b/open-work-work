@@ -45,4 +45,32 @@ TEST(wc3_ai_tree_refill, a_short_list_takes_new_trees_without_a_death) {
     static uint32_t const first[] = {3,0,2,1,3,0,2,1}, second[] = {4,5,3,0,2,1,4,5};
     test_tree_refills(MAKE(testRefill_t, spots, 4, 6, 0), first, second);
 }
+
+/* #2998. Nothing stands but the list. 1.29.2 skipped the first gone tree and each one with a living tree behind it, and
+ * a worker went to every gone one at the end: "(2) 3 1 4 6 8 7 5!" and "5 8 (4) 2 (3) 1 6! 7!" in the issue. */
+static float const atr_listed[][2] = {{-576,-832}, {-64,-640}, {832,448}, {-256,-704}, {448,640}, {-704,192},
+                                      {-256,640}, {896,-192}};
+static uint32_t const atr_order[] = {1,6,5,3,4,7,2,0};
+
+TEST(wc3_ai_tree_refill, a_gone_tree_at_the_end_keeps_its_turn) {
+    static uint32_t const second[] = {6,5,3,4,7,2,0,6};
+    test_tree_refills(MAKE(testRefill_t, atr_listed, 8, 8, 1 << 1 | 1 << 0), atr_order, second);
+}
+
+TEST(wc3_ai_tree_refill, gone_trees_before_a_living_one_are_skipped) {
+    static uint32_t const second[] = {1,6,3,7,2,0,1,6};
+    test_tree_refills(MAKE(testRefill_t, atr_listed, 8, 8, 1 << 5 | 1 << 4 | 1 << 2 | 1 << 0), atr_order, second);
+}
+
+/* One gone tree is skipped wherever it stands: "8 1 4 2 6 5 3 (7)". */
+TEST(wc3_ai_tree_refill, a_single_gone_tree_is_skipped_at_the_end_too) {
+    static uint32_t const second[] = {1,6,5,3,4,7,2,1};
+    test_tree_refills(MAKE(testRefill_t, atr_listed, 8, 8, 1 << 0), atr_order, second);
+}
+
+/* The whole wood is gone: "(4) 1! 2! 5! 3!". Ours sent nobody. */
+TEST(wc3_ai_tree_refill, workers_go_out_when_every_tree_is_gone) {
+    static uint32_t const second[] = {6,5,3,4,7,2,0,6};
+    test_tree_refills(MAKE(testRefill_t, atr_listed, 8, 8, 0xff), atr_order, second);
+}
 #endif

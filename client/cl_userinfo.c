@@ -4,7 +4,7 @@
  * The client names none of them: the flag on the cvar decides what is sent, the game what each means. */
 #include "client.h"
 
-#define CL_USERINFO_MAX 16 // cvars; CVAR_USERINFO preferences whose last sent value is kept (eight are registered)
+#define CL_USERINFO_MAX 16 // cvars; CVAR_USERINFO preferences whose last sent value is kept (eleven are registered)
 
 static struct {
     char name[64], value[64];

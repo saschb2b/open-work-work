@@ -23,6 +23,8 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
   ([changed defaults](architecture/runtime.md#changed-defaults)). The decision does not name Quick Cast, the Modern HUD
   and Reforged's player colours. They change what a key does or how the whole game looks, and are still off at first.
   The rule for the next one: [Additions are opt-out](design/guidelines/additions-are-opt-out.md).
+- **2026-12-19** — Each player chooses whether one selection holds 24 units or the classic 12, in a multiplayer game
+  up to what the host allows ([Selection Limit](games/warcraft-3/selection-limit.md)).
 
 ## Interface
 

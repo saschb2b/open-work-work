@@ -18,7 +18,8 @@ static bool key_changes; /* the player's file said "bindchanges": its bindings a
 static uint8_t key_down_mods[MAX_KEYS];
 static uint8_t key_down_set[MAX_KEYS];
 
-void Key_SetBinding(keyCode_t key, uint32_t mods, cstring_t binding) {
+void Key_SetBinding(int key, uint32_t mods, cstring_t binding) {
+    if (key < 0 || key >= MAX_KEYS) return;
     mods &= KEY_MOD_MASK;
     if (binding)
         snprintf(keybindings[mods][key], sizeof(keybindings[mods][key]), "%s", binding);
@@ -26,8 +27,39 @@ void Key_SetBinding(keyCode_t key, uint32_t mods, cstring_t binding) {
         memset(keybindings[mods][key], 0, sizeof(keybindings[mods][key]));
 }
 
-cstring_t Key_GetBinding(keyCode_t key, uint32_t mods) {
-    return keybindings[mods & KEY_MOD_MASK][key];
+cstring_t Key_GetBinding(int key, uint32_t mods) {
+    return key < 0 || key >= MAX_KEYS ? "" : keybindings[mods & KEY_MOD_MASK][key];
+}
+
+bool Key_OfCommand(cstring_t binding, int *key, uint32_t *mods) {
+    bool found = false;
+    FOR_LOOP(m, KEY_MOD_COUNT) FOR_LOOP(i, MAX_KEYS) {
+        bool const own = strcmp(keybindings[m][i], keydefaults[m][i]);
+        if ((found && !own) || strcmp(keybindings[m][i], binding)) continue;
+        *key = (int)i, *mods = m;
+        found = true;
+        if (own) return true;
+    }
+    return found;
+}
+
+/* A key with a sign of its own shows it, a letter (always a small one, as SDL has it) as its capital. The signs the config
+ * file could not hold are left out: '+' joins a key's modifiers there, a semicolon ends a command, a quote and a
+ * backslash begin something else, and a grave opens the console. */
+bool Key_Label(int key, uint32_t mods, string_t out, uint32_t size) {
+    char const sign[2] = { (char)toupper(key & 0xff) };
+    cstring_t name = key > ' ' && key < 127 && (islower(key) || isdigit(key) || strchr("-=[],./'", key)) ? sign : NULL;
+    for (keyname_t const *kn = key_labels; kn->name; kn++) if ((int)kn->keynum == key) name = kn->name;
+    snprintf(out, size, "%s%s%s%s", mods & KEY_MOD_CTRL ? "Ctrl+" : "", mods & KEY_MOD_ALT ? "Alt+" : "",
+             mods & KEY_MOD_SHIFT ? "Shift+" : "", name ? name : "");
+    return name;
+}
+
+bool Key_OwnLabel(cstring_t binding, string_t out, uint32_t size) {
+    uint32_t mods;
+    int key;
+    return Key_OfCommand(binding, &key, &mods) && strcmp(keydefaults[mods][key], binding) &&
+        Key_Label(key, mods, out, size);
 }
 
 static cstring_t Key_FindBinding(keyCode_t key, uint32_t mods) {

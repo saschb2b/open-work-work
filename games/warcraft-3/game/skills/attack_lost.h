@@ -12,5 +12,11 @@ bool S_AttackWalkOn(edict_t *ent, edict_t const *target);
 /* Ends `unit`'s own attack without a blow more, its order too: in reach after the backswing, else once it is there. */
 void S_AttackLetGo(edict_t *unit);
 void S_AttackTargetRemoved(edict_t const *target); // RemoveUnit, while the target still has its place
+/* A chase whose target no way leads to (#3160): the place it walks to instead, and whether it keeps the one it has
+ * (`flow_fallback_approach`); s_move.c. */
+bool S_AttackEndPlace(edict_t *ent, vec2_t *out);
+bool S_AttackEndPlaceHolds(edict_t *ent);
+/* Whether a chase came to the end of its way out of reach of its target; asked on each step of the chase. */
+bool S_AttackChaseIsOver(edict_t *ent);
 
 #endif

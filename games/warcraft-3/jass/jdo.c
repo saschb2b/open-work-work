@@ -21,7 +21,7 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000 // iterations per loop without a scheduler break; bounds runaway map scripts
 #define BZ_JASS_OP_LIMIT 3000000u // first blocked operation per thread slice, measured by vm-batch.j
-#define BZ_JASS_SNAPSHOT_VERSION 21 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+#define BZ_JASS_SNAPSHOT_VERSION 22 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
                                     // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921),
                                     // v17 preserves public ids and retired handle identities (#1917),
@@ -29,7 +29,8 @@
                                     // v19 numbers players, trackables, unit pools and defeat conditions (#2897),
                                     // v20 a number's owner (jassNumber_t.life) and the numbers threads hold (#2897),
                                     // v21 the hashtables' contents (jtable.c), and the type of an object without a
-                                    // number in a variable of a wider type
+                                    // number in a variable of a wider type, v22 all a sleeping thread has open, down to
+                                    // the middle of an expression (jthread.inc, #3393)
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
 #define BZ_JASS_SNAPSHOT_UNINITIALIZED 3 // tag; an unassigned local, with no payload
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
@@ -72,30 +73,26 @@ typedef struct {
  * that player's lane (jass_assign). name is set for globals, for the VariableChanged hook. */
 typedef struct {
     jassVar_t *dest;
-    token_t const *init;
-    cstring_t name, op;
+    cstring_t name;
     bool lanewrite;
 } jassAssign_t;
 
-/* Name the native and the innermost script function (a synchronous call, else the thread's); the bare type left
- * map errors untraceable. "?" for the native means the VM itself checked the value, for example an array index. */
+/* Name the native and the script function it runs in; the bare type left map errors untraceable. "?" for the native
+ * means the VM itself checked the value, for example an array index. */
 #define assert_type(var, type) do { \
     if (!jass_checktype(var, type)) { \
         char assert_message[200]; \
-        jass_t *const assert_root = jass_root(j); \
-        cstring_t const native = assert_root->calling_native; \
+        cstring_t const native = jass_root(j)->calling_native; \
         snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (%s in %s)", \
-                 native ? native : "?", assert_root->calling_function ? jass_functionname(assert_root->calling_function) \
-                                                                       : jass_currentfunctionname(j)); \
+                 native ? native : "?", jass_currentfunctionname(j)); \
         jass_rterror(j, assert_message); \
     } \
 } while (0)
-/* Name the innermost script function like assert_type: a map's spinning loop is otherwise untraceable. */
+/* Name the script function like assert_type: a map's spinning loop is otherwise untraceable. */
 #define jass_looplimit(j) do { \
     char loop_message[200]; \
-    jass_t *const loop_root = jass_root(j); \
     snprintf(loop_message, sizeof(loop_message), "loop iteration limit reached in %s; thread ended like retail's op limit", \
-             loop_root->calling_function ? jass_functionname(loop_root->calling_function) : jass_currentfunctionname(j)); \
+             jass_currentfunctionname(j)); \
     jass_rterror(j, loop_message); \
 } while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
@@ -190,25 +187,23 @@ jassType_t jass_types[] = {
 
 static void jass_missingcall(jass_t *j, cstring_t name, bool native);
 static jassVar_t *jass_topvalue(jass_t *j);
-static uint32_t jass_dotoken(jass_t *j, token_t const *token);
 static jassFunc_t const *find_function(jass_t const *j, cstring_t name);
 static jassVar_t *find_global(jass_t const *j, cstring_t name);
 static void eval_SINGLETOKEN(jass_t *j, token_t const *token);
-static void eval_VARDECL(jass_t *j, token_t const *token);
 static void eval_TOKENS(jass_t *j, token_t const *token);
 static void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other);
 void jass_setreturn(jass_t *j);
-static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func);
 bool jass_mustreturn(jass_t *j);
-static uint32_t jass_popmask(jass_t *j);
-static uint32_t jass_truthmask(jassVar_t const *var);
-static void jass_runperplayerif(jass_t *j, token_t const *branch, uint32_t mask);
 static jassType_t const *get_base_type(jassType_t const *type);
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index);
 static void jass_discard(jass_t *j, uint32_t count);
 static float jass_numbervalue(jassVar_t const *var);
 static void jass_unwindeval(jass_t *j, uint32_t depth);
 static void jass_freeeval(jass_t *j);
+static cstring_t jass_threadfunction(jasscoroutine_t const *co);
+static void jass_freshloops(jass_t *j);
+static void jass_resumecoroutine(jasscoroutine_t *co);
+static void jass_stackactions(jasscoroutine_t *co, gTriggerAction_t const *action);
 static uint32_t jass_execute_function(jass_t *j, uint32_t args, jassFunc_t const *func);
 static uint32_t jass_native_call(jass_t *j, uint32_t args);
 
@@ -624,73 +619,13 @@ bool jass_context_references_entity(jass_t *j, edict_t const *ent) {
 }
 void jass_haltevents(jass_t *j)    { jass_root(j)->halt_events = true; }
 
-/* =========================================================================
- * Coroutine frame management
- * ========================================================================= */
-
-static void jass_free_frame(jasscoroutine_t *co, jassCoroutineframe_t *frame) {
-    if (frame->locals) {
-        FOR_LOOP(i, co->state->num_stack)
-            if (jass_slot(co->state, i)->env.locals == frame->locals) jass_slot(co->state, i)->env.locals = NULL;
-        jass_deletelocals(frame->locals);
-    }
-    jass_free(frame);
-}
-
 void jass_free_coroutine(jasscoroutine_t *co) {
     jass_endthread(co);
-    while (co->frames) {
-        jassCoroutineframe_t *next = co->frames->next;
-        jass_free_frame(co, co->frames);
-        co->frames = next;
-    }
-    FOR_LOOP(i, co->state->num_stack) jass_setnull(jass_slot(co->state, i));
     jass_freeeval(co->state);
+    FOR_LOOP(i, co->state->num_stack) jass_setnull(jass_slot(co->state, i));
     jass_stack_trim(co->state, 0);
     SAFE_DELETE(co->state, jass_free);
     jass_free(co);
-}
-
-static jassCoroutineframe_t *jass_coroutine_newframe(JASSFRAMETYPE type, jassFunc_t const *func,
-                                                    token_t const *body, jassdict_t *locals) {
-    jassCoroutineframe_t *frame = JASSALLOC(jassCoroutineframe_t);
-    *frame = (jassCoroutineframe_t){ .type = type, .func = func, .body = body, .pc = body, .locals = locals };
-    return frame;
-}
-
-static jassCoroutineframe_t *jass_coroutine_pushframe(jasscoroutine_t *co, JASSFRAMETYPE type,
-                                                     jassFunc_t const *func, token_t const *body, jassdict_t *locals) {
-    jassCoroutineframe_t *frame = jass_coroutine_newframe(type, func, body, locals);
-    ADD_TO_LIST(frame, co->frames);
-    return frame;
-}
-
-static void jass_coroutine_popframe(jasscoroutine_t *co) {
-    jassCoroutineframe_t *frame = co->frames;
-    if (frame) {
-        JASSFRAMETYPE type = frame->type;
-        co->frames = frame->next;
-        jass_free_frame(co, frame);
-        /* Coroutine calls used as statements discard returned values.  The old path retained one value per return. */
-        if (type == JASS_FRAME_FUNCTION && co->state->num_stack > 1)
-            jass_discard(co->state, co->state->num_stack - 1);
-    }
-}
-
-static jassCoroutineframe_t *jass_coroutine_functionframe(jasscoroutine_t *co) {
-    FOR_EACH_LIST(jassCoroutineframe_t, frame, co->frames) {
-        if (frame->type == JASS_FRAME_FUNCTION) {
-            return frame;
-        }
-    }
-    return NULL;
-}
-
-static void jass_coroutine_useframe(jass_t *j, jasscoroutine_t *co) {
-    jassCoroutineframe_t *frame = jass_coroutine_functionframe(co);
-    if (j->num_stack && frame) {
-        jass_slot(j, 0)->env.locals = frame->locals;
-    }
 }
 
 /* A loop-only counter missed calls and charged every body equally. Charge the executing thread,
@@ -709,31 +644,6 @@ static void jass_script_cost(jass_t *j, uint32_t args) {
     jass_charge(j, 3 + 2 * args + (args != 0));
 }
 
-static jassdict_t *jass_coroutine_buildlocals(jass_t *j, jassFunc_t const *func, token_t const *args) {
-    jassdict_t *locals = NULL;
-    token_t const *arg_token = args;
-    /* Evaluate on the unwindable stack first. An argument can exhaust the slice before
-     * a new function frame owns the locals. */
-    uint32_t const base = j->num_stack;
-    FOR_EACH_LIST(jassarg_t, arg, func->args) {
-        if (!arg_token) break;
-        if (!jass_dotoken(j, arg_token)) jass_pushnull(j);
-        arg_token = arg_token->next;
-    }
-    jass_script_cost(j, j->num_stack - base);
-    uint32_t slot = base;
-    FOR_EACH_LIST(jassarg_t, arg, func->args) {
-        jassdict_t *local = JASSALLOC(jassdict_t);
-        local->key = arg->name;
-        local->value.type = arg->type;
-        local->argument = true;
-        if (slot < j->num_stack) jass_copy(j, &local->value, jass_slot(j, slot++));
-        PUSH_BACK(jassdict_t, local, locals);
-    }
-    jass_discard(j, j->num_stack - base);
-    return locals;
-}
-
 /* =========================================================================
  * Coroutine lifecycle
  * ========================================================================= */
@@ -743,8 +653,9 @@ static void jass_reset_cloned_state(jass_t *state) {
     state->stack_pages_used = state->stack_pages_capacity = 0;
     state->num_stack = state->stack_base = 0;
     state->eval_page = NULL;
-    state->eval_depth = 0;
+    state->eval_depth = state->lane_frames = 0;
     state->native_depth = 0;
+    state->cut = false;
     state->coroutines = state->coroutine_tail = NULL;
     state->current_coroutine = NULL;
 }
@@ -782,20 +693,12 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
 
     jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
     co->state = co_state;
-    co->frames = NULL;
     co->wake_time = jass_gettime();
     co->yielded = false;
     co->done = false;
     co->loop_a_index = 0;
     co->loop_a_index_valid = false;
     co->next = NULL;
-    if (context->func) {
-        jass_coroutine_pushframe(co,
-                                 JASS_FRAME_FUNCTION,
-                                 context->func,
-                                 context->func->code,
-                                 NULL);
-    }
     if (root->current_coroutine) jass_inheritholds(co, root->current_coroutine);
 
     /* Fix: PUSH_BACK walked the whole list, and Legend of the Dragon keeps thousands of threads asleep while its
@@ -831,59 +734,14 @@ jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, s
     return jass_startcoroutine(j, &context);
 }
 
-/* Dynamic wait-done calls must share the active coroutine so yielded child frames resume before their caller. */
-bool jass_callcoroutinebyname(jass_t *j, cstring_t name) {
-    jass_t *root = jass_root(j);
-    jasscoroutine_t *co = root->current_coroutine;
-    jassFunc_t const *func = find_function(root, name);
-
-    if (!co || !func || func->nativefunc) return false;
-    jass_coroutine_pushframe(co, JASS_FRAME_FUNCTION, func, func->code, NULL);
-    return true;
-}
-
 cstring_t jass_functionname(jassFunc_t const *func) {
     return func ? func->name : NULL;
 }
 
+/* The script function that runs now, else the one the context was made for. */
 cstring_t jass_currentfunctionname(jass_t *j) {
-    jass_t *root = jass_root(j);
-    jasscoroutine_t *co = root->current_coroutine;
-    jassCoroutineframe_t *frame = co ? jass_coroutine_functionframe(co) : NULL;
-    jassFunc_t const *func = frame ? frame->func : j->context.func;
-    return jass_functionname(func);
-}
-
-uint32_t jass_formatcallchain(jass_t *j, string_t buffer, uint32_t size) {
-    jass_t *root;
-    jasscoroutine_t *co;
-    uint32_t used = 0;
-    bool any = false;
-
-    if (!buffer || !size) return 0;
-    buffer[0] = '\0';
-    if (!j) return 0;
-    root = jass_root(j);
-    co = root->current_coroutine;
-    if (co) {
-        FOR_EACH_LIST(jassCoroutineframe_t, frame, co->frames) {
-            cstring_t name;
-            int wrote;
-            if (frame->type != JASS_FRAME_FUNCTION || !frame->func) continue;
-            name = jass_functionname(frame->func);
-            if (!name || !*name) continue;
-            wrote = snprintf(buffer + used, size - used, "%s%s", any ? " <- " : "", name);
-            if (wrote < 0) break;
-            if ((uint32_t)wrote >= size - used) { used = size - 1; break; }
-            used += (uint32_t)wrote;
-            any = true;
-        }
-    }
-    if (!any && j->context.func) {
-        cstring_t name = jass_functionname(j->context.func);
-        if (name) snprintf(buffer, size, "%s", name);
-    }
-    return (uint32_t)strlen(buffer);
+    jassFunc_t const *func = jass_root(j)->calling_function;
+    return jass_functionname(func ? func : j->context.func);
 }
 
 jassFunc_t const *jass_functionbyname(jass_t *j, cstring_t name) { return find_function(jass_root(j), name); }
@@ -897,11 +755,16 @@ bool jass_triggerdisabled(trigger_t *trigger) {
  * Sleep / yield
  * ========================================================================= */
 
-/* A sound or AI wait uses the game clock. Only TriggerSleepAction joins the script turns. */
+/* A sound or AI wait uses the game clock. Only TriggerSleepAction joins the script turns.
+ * A thread that sleeps does so one native deep. Any deeper a native runs the sleeper, as ForGroup its callback, and that
+ * one ends here instead (jass_execute_function). So does a condition the engine asks, which has no thread. */
 static void jass_yielduntil(jass_t *j, uint32_t deadline, bool next_run, bool timed) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *co = root->current_coroutine;
-    if (!co) return;
+    if (!co || root->native_depth > co->native_depth + 1) {
+        root->cut = true;
+        return;
+    }
     co->wake_time = deadline;
     co->wake_run = root->runs + next_run;
     co->timed = timed;
@@ -989,6 +852,7 @@ void jass_rterror(jass_t *j, cstring_t message) {
     jass_setruntimeerror(root, message);
     root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
     root->lane_ids = NULL; /* and a per-player call's, whose numbers live on the stack it unwinds */
+    root->cut = false;     /* and the callback's end, which nothing is left to see */
     /* No active coroutine boundary — abort process (parser-path fallback). */
     if (!(boundary = jass_errorboundary(root))) abort();
     /* It skips the evaluations' own restore too: put their callers' states back, innermost first, so each state ends
@@ -1027,243 +891,8 @@ static player_t *jass_eventplayer(edict_t *unit) {
 }
 
 /* =========================================================================
- * Coroutine resume engine
+ * Coroutine dispatch
  * ========================================================================= */
-
-static bool jass_coroutine_callstatement(jass_t *j, jasscoroutine_t *co, token_t const *token) {
-    jassFunc_t const *func = NULL;
-    jassdict_t *locals;
-
-    if (token->type != TT_CALL || !(func = find_function(j, token->primary))) {
-        return false;
-    }
-    if (func->nativefunc) {
-        return false;
-    }
-    /* Native declarations without host bindings must not run as empty script functions. */
-    if (func->native) {
-        jass_missingcall(j, func->name, true);
-        return true;
-    }
-    locals = jass_coroutine_buildlocals(j, func, token->args);
-    jass_coroutine_pushframe(co, JASS_FRAME_FUNCTION, func, func->code, locals);
-    return true;
-}
-
-/* Keep a sleeping JASS function used as an if condition on the coroutine
- * stack. This handles direct calls and the common.ai `not Function(...)` form.
- * A condition that differs per player runs the chain in each player's context (jass_runperplayerif).
- */
-static bool jass_coroutine_schedule_if(jass_t *j, jasscoroutine_t *co, token_t const *branch) {
-    while (branch) {
-        token_t const *condition = branch->condition;
-        token_t const *call = condition;
-        bool negate = false;
-        jassFunc_t const *func;
-
-        if (!condition) {
-            if (branch->body)
-                jass_coroutine_pushframe(co, JASS_FRAME_BLOCK, NULL, branch->body, NULL);
-            return true;
-        }
-        if (branch->body || branch->elseblock) jass_charge(j, 1);
-        if (call->type == TT_CALL && call->primary && !strcmp(call->primary, "__not") &&
-            call->args && !call->args->next) {
-            call = call->args;
-            negate = true;
-        }
-        func = call->type == TT_CALL && call->primary ? find_function(j, call->primary) : NULL;
-        if (func && !func->native && !func->nativefunc) {
-            if (negate) jass_charge(j, 1);
-            jassdict_t *locals = jass_coroutine_buildlocals(j, func, call->args);
-            jassCoroutineframe_t *continuation = jass_coroutine_pushframe(
-                co, JASS_FRAME_IF_CONDITION, NULL, (token_t *)branch, NULL);
-            continuation->negate_condition = negate;
-            jass_coroutine_pushframe(co, JASS_FRAME_FUNCTION, func, func->code, locals)->return_boolean = true;
-            return true;
-        }
-        if (!jass_dotoken(j, condition)) jass_pushnull(j);
-        uint32_t const mask = jass_popmask(j);
-        if (mask == BZ_JASS_ALL_LANES) {
-            if (branch->body)
-                jass_coroutine_pushframe(co, JASS_FRAME_BLOCK, NULL, branch->body, NULL);
-            return true;
-        }
-        if (mask) {
-            jass_runperplayerif(j, branch, mask);
-            return true;
-        }
-        if (branch->body) jass_charge(j, 1);
-        branch = branch->elseblock;
-    }
-    return true;
-}
-
-static void jass_coroutine_return(jasscoroutine_t *co) {
-    while (co->frames) {
-        jassCoroutineframe_t *frame = co->frames;
-        JASSFRAMETYPE type = co->frames->type;
-        if (type == JASS_FRAME_FUNCTION && frame->return_boolean && frame->next &&
-            frame->next->type == JASS_FRAME_IF_CONDITION && co->state->num_stack > 1)
-            frame->next->condition_mask = jass_truthmask(jass_stackvalue(co->state, -1));
-        if (type == JASS_FRAME_FUNCTION && jass_host.FunctionTrace && frame->func &&
-            (!strcmp(jass_functionname(frame->func), "main") ||
-             !strcmp(jass_functionname(frame->func), "CampaignAI") ||
-             !strcmp(jass_functionname(frame->func), "WaitForSignal") ||
-             !strcmp(jass_functionname(frame->func), "SuicideOnPlayer") ||
-             !strcmp(jass_functionname(frame->func), "SuicideUnits")))
-            jass_host.FunctionTrace(co->state, co, jass_functionname(frame->func), "return");
-        jass_coroutine_popframe(co);
-        if (type == JASS_FRAME_FUNCTION) {
-            return;
-        }
-    }
-}
-
-static void jass_resumecoroutine(jasscoroutine_t *co) {
-    jass_t *j = co->state;
-    jass_t *root = jass_root(j);
-    uint32_t const native_depth = root->native_depth;
-
-    if (!j->num_stack) {
-        jass_pushfunction(j, j->context.func);
-        j->stack_base = 0;
-        jass_slot(j, 0)->env.done = false;
-        jass_slot(j, 0)->env.returnstack = -1;
-    }
-    /* A thread started inside one player's branch (TriggerExecute there) runs for that player alone. */
-    jass_slot(j, 0)->env.lane_frame = currentplayer != NULL;
-
-    /* Establish the runtime-error abort boundary for this resume. */
-    co->rterror_jmp_set = true;
-    if (setjmp(co->rterror_jmp) != 0) {
-        /* jass_rterror() jumped here — mark coroutine done and return. */
-        co->rterror_jmp_set = false;
-        jass_endthread(co);
-        root->native_depth = native_depth;
-        jass_discard(j, j->num_stack - 1);
-        jass_freeeval(j);
-        return;
-    }
-
-    co->yielded = false;
-    while (co->frames && !co->yielded) {
-        jassCoroutineframe_t *frame = co->frames;
-        token_t const *token = frame->pc;
-        token_t const *next;
-
-        if (frame->type == JASS_FRAME_IF_CONDITION) {
-            token_t const *branch = frame->body;
-            uint32_t const mask = frame->negate_condition ? frame->condition_mask ^ BZ_JASS_ALL_LANES
-                                                          : frame->condition_mask;
-            jass_coroutine_popframe(co);
-            if (mask == BZ_JASS_ALL_LANES) {
-                if (branch->body)
-                    jass_coroutine_pushframe(co, JASS_FRAME_BLOCK, NULL, branch->body, NULL);
-            } else if (mask) {
-                jass_coroutine_useframe(j, co);
-                jass_runperplayerif(j, branch, mask);
-            } else {
-                /* An elseif condition reads the enclosing function's locals. Without this the VM still held the
-                 * returned condition function's (popped) locals, so FF_gr_Poll's `elseif A(s) and not x[s]` read
-                 * no `s`. */
-                jass_coroutine_useframe(j, co);
-                if (branch->body) jass_charge(j, 1);
-                jass_coroutine_schedule_if(j, co, branch->elseblock);
-            }
-            continue;
-        }
-
-        jass_coroutine_useframe(j, co);
-        if (!token) {
-            if (frame->type == JASS_FRAME_LOOP) {
-                frame->pc = frame->body;
-                /* Retail ends a thread that runs past its op limit and the map plays on; Footmen Frenzy's name
-                 * parser never leaves its loop otherwise. An assert here aborted the whole game. */
-                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_looplimit(j);
-                jass_charge(j, 1);
-            } else {
-                if (frame->type == JASS_FRAME_BLOCK) jass_charge(j, 1);
-                jass_coroutine_popframe(co);
-            }
-            continue;
-        }
-
-        next = token->next;
-        if (token->flags & TF_DEBUG) { frame->pc = next; continue; }
-        switch (token->type) {
-            case TT_CALL:
-                frame->pc = next;
-                if (jass_host.FunctionTrace && token->primary &&
-                    (!strcmp(token->primary, "CampaignAI") || !strcmp(token->primary, "WaitForSignal") ||
-                     !strcmp(token->primary, "CommonSuicideOnPlayer") || !strcmp(token->primary, "SuicideOnPlayer") ||
-                     !strcmp(token->primary, "SuicideUnits") || !strcmp(token->primary, "InitAssaultGroup") ||
-                     !strcmp(token->primary, "FormGroup") || !strcmp(token->primary, "PrepSuicideOnPlayer")))
-                    jass_host.FunctionTrace(j, co, token->primary, "call");
-                if (!jass_coroutine_callstatement(j, co, token)) {
-                    eval_SINGLETOKEN(j, token);
-                }
-                break;
-            case TT_IF: {
-                frame->pc = next;
-                jass_coroutine_schedule_if(j, co, token);
-                break;
-            }
-            case TT_LOOP:
-                frame->pc = next;
-                jass_coroutine_pushframe(co, JASS_FRAME_LOOP, NULL, token->body, NULL);
-                break;
-            case TT_EXITWHEN:
-                frame->pc = next;
-                jass_dotoken(j, token->condition);
-                jass_charge(j, 1);
-                if (jass_popboolean(j)) {
-                    /* Pop frames up to and including the enclosing LOOP frame. */
-                    while (co->frames) {
-                        JASSFRAMETYPE ft = co->frames->type;
-                        jass_coroutine_popframe(co);
-                        if (ft == JASS_FRAME_LOOP) {
-                            break;
-                        }
-                    }
-                }
-                break;
-            case TT_RETURN:
-                frame->pc = NULL;
-                if (token->body) {
-                    jassCoroutineframe_t const *fn_frame = jass_coroutine_functionframe(co);
-                    jass_doreturn(j, token->body, fn_frame ? fn_frame->func : NULL);
-                }
-                if (frame->type == JASS_FRAME_FUNCTION && frame->func &&
-                    !strcmp(jass_functionname(frame->func), "PrepSuicideOnPlayer") &&
-                    jass_host.FunctionTrace) {
-                    bool result = token->body && jass_toboolean(j, -1);
-                    jass_host.FunctionTrace(j, co, jass_functionname(frame->func),
-                                            result ? "return_true" : "return_false");
-                }
-                jass_coroutine_return(co);
-                break;
-            case TT_VARDECL:
-                frame->pc = next;
-                eval_VARDECL(j, token);
-                /* Sync the new local back into the current function frame. */
-                {
-                    jassCoroutineframe_t *fn_frame = jass_coroutine_functionframe(co);
-                    if (fn_frame) {
-                        fn_frame->locals = jass_slot(j, 0)->env.locals;
-                    }
-                }
-                break;
-            default:
-                frame->pc = next;
-                eval_SINGLETOKEN(j, token);
-                break;
-        }
-    }
-
-    co->rterror_jmp_set = false;
-    if (!co->yielded && !co->frames) jass_endthread(co);
-}
 
 bool jass_coroutinedone(jasscoroutine_t const *co) {
     return !co || co->done;
@@ -1282,7 +911,9 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     bool restore_loop_index = co && co->loop_a_index_valid && loop_index && loop_index->value &&
         jass_getvarbasetype(loop_index) == jasstype_integer;
 
-    if (!co || co->done || co->wake_time > now || co->wake_run > root->runs) {
+    /* The boundary is set while the thread runs. A native of it that drained the script's events must not step it from
+     * inside that very call. */
+    if (!co || co->done || co->rterror_jmp_set || co->wake_time > now || co->wake_run > root->runs) {
         return false;
     }
 
@@ -1295,12 +926,9 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
             !jass_host.TimerCoroutineValid(co->state->context.timer,
                                            co->state->context.timer_generation)) {
             jass_endthread(co);
-            if (jass_host.CoroutineTrace) {
-                jassCoroutineframe_t *frame = jass_coroutine_functionframe(co);
-                jass_host.CoroutineTrace(root, co, co->state->context.trigger,
-                                        frame && frame->func ? jass_functionname(frame->func) : NULL,
-                                        "done", now, co->wake_time, false, true);
-            }
+            if (jass_host.CoroutineTrace)
+                jass_host.CoroutineTrace(root, co, co->state->context.trigger, jass_threadfunction(co), "done", now,
+                                         co->wake_time, false, true);
             return false;
         }
     }
@@ -1326,16 +954,12 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     currentplayer = co->state->context.localPlayerState;
     currentunit = co->state->context.unit;
     currentenumunit = co->state->context.enumunit;
-    if (jass_host.CoroutineTrace) {
-        jassCoroutineframe_t *frame = jass_coroutine_functionframe(co);
-        jass_host.CoroutineTrace(root, co, co->state->context.trigger,
-                                frame && frame->func ? jass_functionname(frame->func) : NULL,
-                                "resume", now, co->wake_time,
-                                co->yielded, co->done);
-    }
+    if (jass_host.CoroutineTrace)
+        jass_host.CoroutineTrace(root, co, co->state->context.trigger, jass_threadfunction(co), "resume", now,
+                                 co->wake_time, co->yielded, co->done);
     jass_busyenter();
     jass_resumecoroutine(co);
-    jass_freeeval(co->state);
+    if (!co->state->eval_depth) jass_freeeval(co->state);
     jass_stack_trim(co->state, co->state->num_stack);
     jass_busyleave();
     /* A coroutine can change bj_forLoopAIndex after dispatch and before it
@@ -1347,22 +971,17 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
          * Only a handoff to a later dispatch earns a fresh allowance, never a same-run timer wait. */
         if (co->wake_run > root->runs) {
             co->work = 0;
-            for (jassCoroutineframe_t *f = co->frames; f; f = f->next)
-                if (f->type == JASS_FRAME_LOOP) f->loop_count = 0;
+            jass_freshloops(co->state);
         }
         if (loop_index && loop_index->value && jass_getvarbasetype(loop_index) == jasstype_integer) {
             co->loop_a_index = *(int32_t *)loop_index->value;
             co->loop_a_index_valid = true;
         }
     }
-    if (jass_host.CoroutineTrace) {
-        jassCoroutineframe_t *frame = jass_coroutine_functionframe(co);
-        jass_host.CoroutineTrace(root, co, co->state->context.trigger,
-                                frame && frame->func ? jass_functionname(frame->func) : NULL,
-                                co->done ? "done" : (co->yielded ? "yield" : "return"),
-                                jass_gettime(), co->wake_time,
-                                co->yielded, co->done);
-    }
+    if (jass_host.CoroutineTrace)
+        jass_host.CoroutineTrace(root, co, co->state->context.trigger, jass_threadfunction(co),
+                                 co->done ? "done" : (co->yielded ? "yield" : "return"), jass_gettime(), co->wake_time,
+                                 co->yielded, co->done);
     currentunit = previous_unit;
     currentenumunit = previous_enumunit;
     currentplayer = previous_player;
@@ -1583,20 +1202,12 @@ typedef enum {
 static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t const *params,
                                       jassTriggerActionMode_t mode) {
     jasscoroutine_t *first = NULL, *last = NULL;
-    jassCoroutineframe_t **tail = NULL;
     if (!params->trigger) {
         return;
     }
     FOR_EACH_LIST(gTriggerAction_t, action, params->trigger->actions) {
         /* ExecuteWait returns to the caller but runs the trigger's actions as one saveable sequence. */
-        if (mode == TRIGGER_ACTIONS_SEQUENTIAL) {
-            if (!action->func) continue;
-            if (tail) {
-                *tail = jass_coroutine_newframe(JASS_FRAME_FUNCTION, action->func, action->func->code, NULL);
-                tail = &(*tail)->next;
-                continue;
-            }
-        }
+        if (mode == TRIGGER_ACTIONS_SEQUENTIAL && !action->func) continue;
         player_t *player = params->event_player ? params->event_player : jass_eventplayer(params->unit);
         jasscoroutine_t *co = jass_startcoroutine(j, &MAKE(jassContext_t,
                                   .trigger = params->trigger,
@@ -1631,7 +1242,10 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
         if (co) {
             if (!first) first = co;
             last = co;
-            if (mode == TRIGGER_ACTIONS_SEQUENTIAL) tail = &co->frames->next;
+        }
+        if (mode == TRIGGER_ACTIONS_SEQUENTIAL) {
+            jass_stackactions(co, action);
+            break;
         }
     }
     /* Run only the coroutines created for this dispatch. Callbacks can mutate
@@ -1764,12 +1378,17 @@ bool jass_calltrigger(jass_t *j,
  * Lookup helpers
  * ========================================================================= */
 
+/* What the parser named an operator by (jass_getoperator). No name of a script begins with an underscore. */
+static jassCFunction_t find_operator(cstring_t name) {
+    if (*name != '_') return NULL;
+    for (jassModule_t const *m = jass_operators; m->name; m++)
+        if (!strcmp(m->name, name)) return m->func;
+    return NULL;
+}
+
 static jassCFunction_t find_cfunction(jass_t const *j, cstring_t name) {
-    for (jassModule_t const *m = jass_operators; m->name; m++) {
-        if (!strcmp(m->name, name)) {
-            return m->func;
-        }
-    }
+    jassCFunction_t const op = find_operator(name);
+    if (op) return op;
     if (jass_host.natives) {
         for (jassModule_t const *m = jass_host.natives; m->name; m++) {
             if (!strcmp(m->name, name)) {
@@ -2238,10 +1857,6 @@ static void jass_finishreturn(jass_t *j, uint32_t count, jassFunc_t const *func)
     }
 }
 
-static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func) {
-    jass_finishreturn(j, jass_dotoken(j, body), func);
-}
-
 int32_t jass_checkinteger(jass_t *j, int index) {
     jassVar_t const *var = jass_stackvalue(j, index);
     assert_type(var, jasstype_integer);
@@ -2414,10 +2029,10 @@ bool jass_popboolean(jass_t *j) {
     return value;
 }
 
-/* The evaluator splits a per-player index into separate reads or writes. A nested write index is read as zero. */
+/* The evaluator takes each player's own index of a last or only dimension apart (jass_readlanes, jass_writelanes). */
 static int32_t jass_popinteger(jass_t *j) {
     if (jass_topvalue(j)->lanes)
-        jass_perplayerlimit("array index", "of a nested dimension differs per player; read as 0");
+        jass_perplayerlimit("array index", "before a nested dimension differs per player; read as 0");
     int32_t value = jass_checkinteger(j, -1);
     jass_discard(j, 1);
     return value;
@@ -2431,7 +2046,7 @@ static int32_t jass_popinteger(jass_t *j) {
  * currentplayer names the player whose context runs: there, reads give that player's lane and writes change only
  * it (jass_assign). In the shared context a native given a per-player argument runs once per player in that
  * player's context and answers per player (jass_callperplayer), and an if whose condition differs per player runs
- * its chain per player (jass_runperplayerif). Lanes that agree collapse back to one shared value.
+ * its chain per player (jass_steplaneif). Lanes that agree collapse back to one shared value.
  * ========================================================================= */
 
 static bool jass_samevalue(jassVar_t const *a, jassVar_t const *b) {
@@ -2509,7 +2124,7 @@ uint32_t jass_pushlocalplayer(jass_t *j) {
     return jass_pushlanes(j, &built);
 }
 
-/* Evaluate an expression once in each player's context and gather the answers into one per-player value. */
+/* Take a condition's answer off the stack: the players (bit k = lane k) it holds for. */
 static uint32_t jass_popmask(jass_t *j) {
     uint32_t const mask = jass_truthmask(jass_topvalue(j));
     jass_discard(j, 1);
@@ -2612,31 +2227,8 @@ uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native) {
     return built.lanes ? jass_pushlanes(j, &built) : 0;
 }
 
-/* An if whose condition differs per player runs its chain once per player, in that player's context: each takes
- * the branch its own machine would. mask holds the first condition's answers; elseif conditions are evaluated per
- * player. A wait or a return inside a branch ends the statement there, for the players after it too, as before
- * per-player values (retail would desync on the wait). */
-static void jass_runperplayerif(jass_t *j, token_t const *branch, uint32_t mask) {
-    player_t *const previous = currentplayer;
-    FOR_LOOP(k, BZ_JASS_LANES) {
-        token_t const *taken = branch;
-        bool take = mask >> k & 1;
-        if (!jass_enterlane(k)) continue;
-        while (!take && (taken = taken->elseblock))
-            take = !taken->condition || (jass_dotoken(j, taken->condition) && jass_popboolean(j));
-        if (take && taken->body) eval_TOKENS(j, taken->body);
-        if (jass_yielded(j)) break;
-        if (jass_mustreturn(j)) {
-            if (k + 1 < BZ_JASS_LANES)
-                jass_perplayerlimit("return", "inside a per-player branch ends the function for every player");
-            break;
-        }
-    }
-    currentplayer = previous;
-}
-
 /* =========================================================================
- * Token evaluators — expression evaluation (jass_dotoken)
+ * Token evaluators — the values an expression starts from (jass_startexpr)
  * ========================================================================= */
 
 uint32_t VM_EvalInteger(jass_t *j, token_t const *token) {
@@ -2732,10 +2324,6 @@ uint32_t VM_EvalFourCC(jass_t *j, token_t const *token) {
     return jass_pushinteger(j, value);
 }
 
-/* JASS `and`/`or` short-circuit: the right operand runs only when the left one leaves the result open, so
- * `u != null and GetUnitTypeId(u) == 'hfoo'` never calls the native with null. They were __and/__or operator
- * calls before, which evaluated both operands first. A missing value reads as false, as a null argument did there.
- * Per-player operands combine per player; the right one runs once when any player's result is still open. */
 static float jass_numbervalue(jassVar_t const *var) {
     if (!var || !var->value) return 0.0f;
     if (jass_getvarbasetype(var) == jasstype_real) return *(float *)var->value;
@@ -3348,52 +2936,6 @@ static uint32_t jass_snapshot_coroutinecount(jass_t const *j) {
     return count;
 }
 
-static bool jass_snapshot_findtoken(token_t const *token, token_t const *wanted, uint32_t *ordinal, uint32_t *found) {
-    FOR_EACH_LIST(token_t const, item, token) {
-        uint32_t current = (*ordinal)++;
-        if (item == wanted) { *found = current; return true; }
-        if (jass_snapshot_findtoken(item->init, wanted, ordinal, found) ||
-            jass_snapshot_findtoken(item->body, wanted, ordinal, found) ||
-            jass_snapshot_findtoken(item->args, wanted, ordinal, found) ||
-            jass_snapshot_findtoken(item->condition, wanted, ordinal, found) ||
-            jass_snapshot_findtoken(item->elseblock, wanted, ordinal, found) ||
-            jass_snapshot_findtoken(item->index, wanted, ordinal, found)) return true;
-    }
-    return false;
-}
-
-static uint32_t jass_snapshot_tokenid(jass_t const *j, token_t const *wanted) {
-    uint32_t ordinal = 0, found = UINT32_MAX;
-    if (!wanted) return UINT32_MAX;
-    FOR_EACH_LIST(jassprogram_t const, program, j->programs)
-        if (jass_snapshot_findtoken(program->tokens, wanted, &ordinal, &found)) return found;
-    return UINT32_MAX;
-}
-
-static token_t const *jass_snapshot_gettoken(token_t const *token, uint32_t wanted, uint32_t *ordinal) {
-    FOR_EACH_LIST(token_t const, item, token) {
-        if ((*ordinal)++ == wanted) return item;
-        token_t const *found = jass_snapshot_gettoken(item->init, wanted, ordinal);
-        if (!found) found = jass_snapshot_gettoken(item->body, wanted, ordinal);
-        if (!found) found = jass_snapshot_gettoken(item->args, wanted, ordinal);
-        if (!found) found = jass_snapshot_gettoken(item->condition, wanted, ordinal);
-        if (!found) found = jass_snapshot_gettoken(item->elseblock, wanted, ordinal);
-        if (!found) found = jass_snapshot_gettoken(item->index, wanted, ordinal);
-        if (found) return found;
-    }
-    return NULL;
-}
-
-static token_t const *jass_snapshot_token(jass_t const *j, uint32_t wanted) {
-    uint32_t ordinal = 0;
-    if (wanted == UINT32_MAX) return NULL;
-    FOR_EACH_LIST(jassprogram_t const, program, j->programs) {
-        token_t const *found = jass_snapshot_gettoken(program->tokens, wanted, &ordinal);
-        if (found) return found;
-    }
-    return NULL;
-}
-
 static uint32_t jass_snapshot_dictcount(jassdict_t const *dict) {
     uint32_t count = 0;
     FOR_EACH_LIST(jassdict_t const, item, dict) count++;
@@ -3506,39 +3048,6 @@ static bool jass_snapshot_readcontext(jass_t *j, jassSnapshot_t *snapshot, jassC
     return true;
 }
 
-static bool jass_snapshot_writecoroutines(jass_t *j, jassSnapshot_t *snapshot) {
-    uint32_t count = jass_snapshot_coroutinecount(j), now = jass_gettime();
-    if (!jass_snapshot_io(snapshot, &count, sizeof(count))) return false;
-    FOR_EACH_LIST(jasscoroutine_t const, co, j->coroutines) {
-        uint32_t frames = 0, remaining = co->wake_time > now ? co->wake_time - now : 0;
-        if (co->done) continue;
-        FOR_EACH_LIST(jassCoroutineframe_t const, frame, co->frames) frames++;
-        if (!jass_snapshot_writecontext(snapshot, &co->state->context) ||
-            !jass_snapshot_io(snapshot, (void *)co->held, sizeof(co->held)) ||
-            !jass_snapshot_io(snapshot, &remaining, sizeof(remaining)) ||
-            !jass_snapshot_io(snapshot, &frames, sizeof(frames))) return false;
-        FOR_EACH_LIST(jassCoroutineframe_t const, frame, co->frames) {
-            uint32_t body = jass_snapshot_tokenid(j, frame->body), pc = jass_snapshot_tokenid(j, frame->pc);
-            if ((frame->body && body == UINT32_MAX) || (frame->pc && pc == UINT32_MAX) ||
-                !jass_snapshot_io(snapshot, (void *)&frame->type, sizeof(frame->type)) ||
-                !jass_snapshot_writestr(snapshot, jass_functionname(frame->func)) ||
-                !jass_snapshot_io(snapshot, &body, sizeof(body)) || !jass_snapshot_io(snapshot, &pc, sizeof(pc)) ||
-                !jass_snapshot_io(snapshot, (void *)&frame->loop_count, sizeof(frame->loop_count)) ||
-                !jass_snapshot_writedict(j, snapshot, frame->locals)) return false;
-        }
-    }
-    return true;
-}
-
-/* The saved program counter follows the suspending call, including at the end of a block. Only
- * TriggerSleepAction belongs to the script clock. A sound wait or AI Sleep still uses game time. */
-static bool jass_snapshot_scriptwait(jassCoroutineframe_t const *frame) {
-    for (token_t const *t = frame->body; t && t != frame->pc; t = t->next)
-        if (t->next == frame->pc)
-            return t->type == TT_CALL && t->primary && !strcmp(t->primary, "TriggerSleepAction");
-    return false;
-}
-
 static bool jass_snapshot_readheld(jassSnapshot_t *snapshot, jasscoroutine_t *co) {
     jassNumber_t held[JASS_HELD_COUNT];
     if (!jass_snapshot_io(snapshot, held, sizeof(held))) return false;
@@ -3550,58 +3059,7 @@ static bool jass_snapshot_readheld(jassSnapshot_t *snapshot, jasscoroutine_t *co
     return true;
 }
 
-static void jass_snapshot_markarguments(jassCoroutineframe_t *frame) {
-    if (!frame->func) return;
-    FOR_EACH_LIST(jassarg_t const, arg, frame->func->args)
-        FOR_EACH_LIST(jassdict_t, local, frame->locals) if (!strcmp(local->key, arg->name)) local->argument = true;
-}
-
-static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, jasscoroutine_t * *list) {
-    uint32_t count, now = jass_gettime();
-    if (!jass_snapshot_io(snapshot, &count, sizeof(count)) || count > BZ_JASS_SNAPSHOT_MAX_COUNT) return false;
-    FOR_LOOP(i, count) {
-        jass_t *state = JASSALLOC(jass_t);
-        jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
-        jassCoroutineframe_t * *tail = &co->frames;
-        uint32_t remaining, frames;
-        memcpy(state, j, sizeof(*state));
-        jass_reset_cloned_state(state);
-        memset(&state->context, 0, sizeof(state->context));
-        state->root = j;
-        co->state = state; co->wake_time = now; co->yielded = true;
-        if (!jass_snapshot_readcontext(j, snapshot, &state->context) || !jass_snapshot_readheld(snapshot, co) ||
-            !jass_snapshot_io(snapshot, &remaining, sizeof(remaining)) ||
-            !jass_snapshot_io(snapshot, &frames, sizeof(frames)) || !frames || frames > BZ_JASS_SNAPSHOT_MAX_COUNT) {
-            jass_free_coroutine(co); return false;
-        }
-        co->wake_time += remaining;
-        FOR_LOOP(k, frames) {
-            jassCoroutineframe_t *frame = JASSALLOC(jassCoroutineframe_t);
-            string_t func = NULL;
-            uint32_t body, pc;
-            memset(frame, 0, sizeof(*frame));
-            if (!jass_snapshot_io(snapshot, &frame->type, sizeof(frame->type)) || frame->type > JASS_FRAME_LOOP ||
-                !jass_snapshot_readstr(snapshot, &func) ||
-                !jass_snapshot_io(snapshot, &body, sizeof(body)) || !jass_snapshot_io(snapshot, &pc, sizeof(pc)) ||
-                !jass_snapshot_io(snapshot, &frame->loop_count, sizeof(frame->loop_count)) ||
-                !jass_snapshot_readdict(j, snapshot, &frame->locals)) {
-                SAFE_DELETE(func, jass_free); jass_free(frame); jass_free_coroutine(co); return false;
-            }
-            frame->func = func ? find_function(j, func) : NULL;
-            SAFE_DELETE(func, jass_free);
-            jass_snapshot_markarguments(frame);
-            frame->body = jass_snapshot_token(j, body); frame->pc = jass_snapshot_token(j, pc);
-            if ((body != UINT32_MAX && !frame->body) || (pc != UINT32_MAX && !frame->pc) ||
-                (frame->type == JASS_FRAME_FUNCTION && !frame->func)) {
-                jass_free_frame(co, frame); jass_free_coroutine(co); return false;
-            }
-            *tail = frame; tail = &frame->next;
-        }
-        co->timed = jass_snapshot_scriptwait(co->frames);
-        PUSH_BACK(jasscoroutine_t, co, *list);
-    }
-    return true;
-}
+#include "jthread.inc"
 
 bool jass_writesnapshot(jass_t *j, jassSnapshot_t *snapshot) {
     jass_t *root = jass_root(j);

@@ -1,0 +1,8 @@
+# The script of input-ground-fade-2.j at 1024x768: ground textures at the start, out of the fog, under a site and an Ancient.
+move 1000 60; wait 0.05; shot s0a; wait 0.05; shot s0b; wait 1; shot s0c; wait 1; shot s0d
+wait 8; console s1; wait 0.05; shot s1a; wait 0.05; shot s1b; wait 0.05; shot s1c; wait 0.05; shot s1d; wait 0.05; shot s1e; wait 0.05; shot s1f; wait 0.05; shot s1g; wait 0.05; shot s1h; wait 0.5; shot s1i; wait 0.5; shot s1j; wait 0.5; shot s1k; wait 0.5; shot s1l
+wait 1; console s2; wait 0.05; shot s2a; wait 0.05; shot s2b; wait 0.05; shot s2c; wait 0.05; shot s2d; wait 0.05; shot s2e; wait 0.05; shot s2f; wait 0.5; shot s2g; wait 0.5; shot s2h
+wait 1; console s3; wait 0.1; shot s3a; wait 0.1; shot s3b; wait 0.1; shot s3c; wait 0.5; shot s3d; wait 0.5; shot s3e; wait 0.5; shot s3f; wait 0.5; shot s3g; wait 0.5; shot s3h
+wait 1; console s4; wait 0.05; shot s4a; wait 0.05; shot s4b; wait 0.05; shot s4c; wait 0.05; shot s4d; wait 0.05; shot s4e; wait 0.05; shot s4f; wait 0.05; shot s4g; wait 0.05; shot s4h; wait 0.5; shot s4i; wait 0.5; shot s4j
+wait 1; console s5; wait 0.05; shot s5a; wait 0.05; shot s5b; wait 0.05; shot s5c; wait 0.05; shot s5d; wait 0.05; shot s5e; wait 0.05; shot s5f; wait 0.5; shot s5g; wait 0.5; shot s5h
+wait 1; console s6; wait 0.05; shot s6a; wait 0.05; shot s6b; wait 0.05; shot s6c; wait 0.05; shot s6d; wait 0.05; shot s6e; wait 0.05; shot s6f; wait 0.05; shot s6g; wait 0.05; shot s6h; wait 0.5; shot s6i; wait 0.5; shot s6j; wait 0.5; shot s6k; wait 0.5; shot s6l; wait 0.5; shot s6m; wait 0.5; shot s6n

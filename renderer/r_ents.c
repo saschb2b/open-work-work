@@ -197,7 +197,6 @@ static void R_SolidVisibilityRecord(uint32_t index, bool visible) {
     solid_visibility.slot_visible[index] = visible;
 }
 
-static void R_DrawUberSplats(void);
 static void R_DrawEntityShadows(bool shad);
 
 void R_DrawEntities(void) {
@@ -225,10 +224,7 @@ void R_DrawEntities(void) {
     shadowMode_t const shadows = R_ShadowMode();
     bool shad = shadows != SHADOWS_OFF;
 
-    if (tr.render_phase == RENDER_PHASE_SOLID) {
-        R_DrawUberSplats();
-        R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
-    }
+    if (tr.render_phase == RENDER_PHASE_SOLID) R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
 
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities+i;
@@ -354,23 +350,6 @@ void R_DrawDecals(void) {
 }
 
 uint32_t selCircles[NUM_SELECTION_CIRCLES] = { 100, 300, 100000 };
-
-/* Building ground textures (ubersplats) are ground: they take the shadows of the ground (R_ShadeGround) and go down
- * before the Classic shadows that lie on them.
- * Drawn per entity after the batched shadows (34a556f2), each one covered the part of its own building's shadow and
- * of every unit shadow lying on it: a building's shadow then started at the edge of its ground texture. */
-static void R_DrawUberSplats(void) {
-    bool const shaded = R_ShadeGround(true);
-    FOR_LOOP(i, tr.viewDef.num_entities) {
-        renderEntity_t const *ent = tr.viewDef.entities + i;
-        if (R_ShouldRenderUberSplat(ent) && R_EntityInView(ent)) {
-            R_SetSplatLighting(&ent->origin, ent->splatsize);
-            R_RenderSplat((vec2_t const *)&ent->origin, ent->splatsize, ent->splat,
-                          R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
-        }
-    }
-    if (shaded) R_ShadeGround(false);
-}
 
 /* 0..255; how much a classic shadow texture darkens the ground, dst * (1 - a). Shadow.blp is 191 of 255 opaque at most,
  * and 1.29.2's ground keeps 0.51 of its light there (#3188). It was 128, a guess, which left 0.62. */

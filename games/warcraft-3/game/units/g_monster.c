@@ -10,6 +10,7 @@
  */
 #include "g_local.h"
 #include "hud/card_order.h"
+#include "player/shortcuts.h"
 #include "script/handle_ids.h"
 #include "skills/s_move_ability.h"
 #include "units/acquisition.h"
@@ -180,9 +181,11 @@ void M_MoveFrame(edict_t *self) {
             return;
         }
         if (!(self->aiflags & AI_HOLD_FRAME)) {
-            if (self->currentmove == move && self->animation == anim &&
-                !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE) && G_AnimationHasPrimary(anim, "walk"))
-                G_SetUnitAnimation(self, self->animation_request);
+            /* The same clip goes on with a variant drawn anew: every clip of 1.29.2 (#3228), a walk alone here. */
+            if (self->currentmove == move && self->animation == anim && !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) {
+                G_RestartClip(self);
+                return;
+            }
             /* End callbacks may install a different move/animation. Restart
              * whichever animation is active after the callback; resetting to
              * the completed clip's first frame leaves the replacement model
@@ -507,8 +510,9 @@ static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
     }
     self->svflags |= SVF_MONSTER;
     uint32_t const camp = self->creep_camp, slot = self->camp_slot; /* a creep that changes its form stays in its camp */
+    vec2_t const spot = self->camp_spot;
     G_CreepGuardInit(self);
-    if (previous_type) self->creep_camp = camp, self->camp_slot = slot;
+    if (previous_type) self->creep_camp = camp, self->camp_slot = slot, self->camp_spot = spot;
     /* Fix (#2939): a map's type with speed and an empty movement type walks, straight through terrain, buildings and
      * units, as 1.29.2's did (tools/parity/probes/no-movement-type.j). It was locked like a building. */
     S_MoveFreeWalker(self, previous_type);
@@ -555,6 +559,7 @@ static void unit_spawn_combat(edict_t *self) {
              * points. Seed the level-derived point budget before the map
              * script applies its authored SelectHeroSkill calls. */
             G_HeroInitializeProgression(self);
+            G_HeroShortcutJoins(self);
         }
     }
     self->unit_state->attack1.type = unit_attack_type(&w->attack1);

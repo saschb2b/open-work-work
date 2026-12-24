@@ -30,6 +30,7 @@
 #include "../generated/team_setup.h"
 #include "common/difficulty.h"
 #include "common/game_options.h"
+#include "common/mute_list.h"
 
 #define GAME_SETUP_CHAT_LINE 384 // bytes; one chat line with colour tags (64-byte speaker + 256-byte text + |c/|r);
                                  // ChatTextArea's TextAreaMaxLines decides how many lines it keeps
@@ -53,12 +54,12 @@ typedef enum {
     GAME_SETUP_SLOT_CLOSED,
 } gameSetupSlotType_t;
 
-/* GlobalStrings.fdf names of a slot, by gameSetupSlotType_t and, for a computer, by wc3AiDifficulty_t. */
+/* GlobalStrings.fdf names of a slot by gameSetupSlotType_t; a computer's go by its level (UI_ComputerName). */
 static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", NULL, "CLOSED" };
-static cstring_t const computer_keys[WC3_AI_DIFFICULTY_COUNT] = { "COMPUTER_NEWBIE", "COMPUTER_NORMAL", "COMPUTER_INSANE" };
 
-/* The name popup's rows in retail's order: Open, Closed, then a computer per AI level. The row index is what the
- * popup's command carries (menu_game_setup_slot_type <slot> <row>). */
+/* The name popup's rows in retail's order: Open, Closed, then a computer per AI level from the weakest to the strongest
+ * (wc3_ai_ranks), ours among retail's. The row index is what the popup's command carries (menu_game_setup_slot_type <slot>
+ * <row>). */
 static struct {
     gameSetupSlotType_t type;
     wc3AiDifficulty_t difficulty;
@@ -67,7 +68,9 @@ static struct {
     { GAME_SETUP_SLOT_CLOSED, WC3_AI_DIFFICULTY_NORMAL },
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NEWBIE },
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NORMAL },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_HARD },
     { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_INSANE },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_MASTER },
 };
 
 #define GAME_SETUP_HANDICAP_NONE 100 // percent; a slot's handicap before its player picks one, as retail starts it
@@ -601,9 +604,7 @@ static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficult
     if (type == GAME_SETUP_SLOT_HUMAN && human_name && human_name[0]) {
         return human_name;
     }
-    if (type == GAME_SETUP_SLOT_COMPUTER) {
-        return UI_GetString(computer_keys[difficulty < WC3_AI_DIFFICULTY_COUNT ? difficulty : WC3_AI_DIFFICULTY_NORMAL]);
-    }
+    if (type == GAME_SETUP_SLOT_COMPUTER) return UI_ComputerName(difficulty);
     return UI_GetString(slot_type_keys[type <= GAME_SETUP_SLOT_CLOSED ? type : GAME_SETUP_SLOT_OPEN]);
 }
 
@@ -735,10 +736,13 @@ static void GameSetup_PublishLobby(void) {
     mi.Cmd_ExecuteText(command);
 }
 
+/* "/mute NAME" is no line for the others: it runs the client's command of that name, which answers in the chat box
+ * (client/cl_mute.c). It went out for everyone to read, as any line did. */
 static void GameSetup_SubmitChat(void) {
-    cstring_t text;
+    cstring_t text, name;
     char command[512];
     size_t used = 0;
+    bool on;
 
     if (setup.skirmish || !UI_EditHasFocus(setup.frames.ChatEditBox)) {
         return; /* the solo screen has no lobby yet to talk to */
@@ -749,10 +753,11 @@ static void GameSetup_SubmitChat(void) {
     }
 
     command[0] = '\0';
-    GameSetup_AppendText(command, sizeof(command), &used, "lobby_say ");
-    GameSetup_AppendQuotedValue(command, sizeof(command), &used, text);
+    name = MuteList_Command(text, &on);
+    GameSetup_AppendText(command, sizeof(command), &used, !name ? "lobby_say " : on ? "mute " : "unmute ");
+    GameSetup_AppendQuotedValue(command, sizeof(command), &used, name ? name : text);
     GameSetup_AppendText(command, sizeof(command), &used, "\n");
-    if (GameSetup_IsHost()) {
+    if (name || GameSetup_IsHost()) {
         mi.Cmd_ExecuteText(command);
     } else if (mi.ServerCommand) {
         mi.ServerCommand(command);

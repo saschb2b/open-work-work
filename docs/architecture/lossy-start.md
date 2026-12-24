@@ -1,7 +1,7 @@
-# Start-up over a lossy link
+# A LAN game over a lossy link
 
 How a LAN guest gets from the host's list into the game when packets are lost on the way
-([#2997](https://github.com/saschb2b/open-work-work/issues/2997)). It builds on the
+([#2997](https://github.com/saschb2b/open-work-work/issues/2997)), plays it and leaves it. It builds on the
 [sequenced netchan](network.md#sequenced-netchan-acknowledged-deltas-and-rate-protocol-20) and changes nothing on
 the wire. Loopback and Internet (EOS) games lose nothing and keep sending everything in the ordinary message.
 
@@ -75,10 +75,48 @@ screen that is the keepalive. It went out once a second, which made a loss cost 
 
 ## Messages after the begin
 
-While the HUD of the begin is still on its way, the game's next messages to that client go behind it on the reliable
-stream (`SV_GameMessage`). In the ordinary message they would arrive first, and the resend would put the older HUD back
-over them. Once the stream has drained they are ordinary messages again. A late observer's HUD comes out of its
-[delay line](../games/warcraft-3/observers.md) with the first record, which is sent the same way.
+While the HUD of the begin is still on its way, all of the game's next messages to that client go behind it on the
+reliable stream (`SV_GameMessage`). In the ordinary message they would arrive first, and the resend would put the older
+HUD back over them. Once the stream has drained, only those that last take it (below). A late observer's HUD comes out of
+its [delay line](../games/warcraft-3/observers.md) with the first record, which is sent the same way.
+
+## In the game
+
+A running game sent everything but its windows once, in both directions, and nobody asked twice:
+
+| Lost packet | Result | What carries it now |
+|---|---|---|
+| the guest's order, selection, chat line or any other command | nothing happens, and nothing tells the player why ([#3308](https://github.com/saschb2b/open-work-work/issues/3308)) | `CL_SendCmd` (`client/cl_send.c`): a frame's commands go on the reliable stream |
+| the host's answer to it: command card, info panel, chat and every other HUD layer, the selection, the targeting cursor, a floating text, a console line, music | the guest keeps what it had until the game writes the next one ([#3057](https://github.com/saschb2b/open-work-work/issues/3057)) | `SV_GameStream` (`server/sv_send.c`), for the kinds `SV_Lasting` names |
+| the camera's new place, after a click on the minimap or a hero's key | the view stands there for the 250 ms of its prediction and springs back | `CL_SendCmd` tells the last place once more with the commands, in the first frame without a new one |
+
+These still go out once:
+
+- **The pointer's place and each step of a moving camera.** The next one replaces it, and scrolling sends one in every
+  frame. On the reliable stream an order given while scrolling would wait behind them.
+- **Sounds, effects and minimap signals.** A resend comes a quarter of a second later, when they are over.
+- **Snapshots, the fog and the bars of the Hero buttons.** They are told again anyway.
+
+### One message in flight
+
+The netchan has one reliable message on its way, and what is said meanwhile waits until the other side has acknowledged
+it. Three rules keep a player from feeling that:
+
+- **A click is answered in one packet.** Selecting a unit makes the game write the command card, the info panel and more,
+  each a message of its own. The server collects them while it reads (`SV_ReadPackets`) and sends them together
+  (`SV_SendAnswers`). Sent one by one, all behind the first would have waited a round trip.
+- **It is answered at once.** A packet with a reliable message is acknowledged in the frame that reads it, and so is what
+  waited behind the message it acknowledges (`Netchan_ReliableDue`). With the next snapshot either came up to 100 ms late.
+- **Inputs do not wait.** They ride in the same packet behind the commands, in its unreliable part. An input may so arrive
+  before a command given earlier. No command depends on one: an order carries its own target.
+
+A click without a loss takes the round trip it always took. A second one within that round trip waits for the rest of it.
+A lost packet shows when a later one arrives without it, a snapshot's 100 ms on, so it costs about a quarter of a second.
+The commands behind it arrive together then and are carried out in the order they were given.
+
+A layer names its images and fonts by number, and the names are on the same stream in front of it. For a player in the
+game `SV_QueueConfigString` therefore lets a batch grow past one datagram. Before, a name behind a large layer was left
+for the next frame, and the layer that shows it went ahead.
 
 ## The end of a game
 
@@ -88,16 +126,11 @@ guest stuck on three of them ([#3240](https://github.com/saschb2b/open-work-work
 
 | Lost packet | Result | What carries it now |
 |---|---|---|
-| the score screen | the guest stays in the finished game | `SV_UnicastMessage`: every `svc_window` goes on the reliable stream |
-| the guest's OK | its screen stays black | `Cmd_ForwardToServer`: every command a window, a key or the console sends is reliable |
+| the score screen | the guest stays in the finished game | `SV_GameStream`: every `svc_window` goes on the reliable stream |
+| the guest's OK | its screen stays black | `CL_SendCmd`: every command is reliable |
 | the host's goodbye | black until the 10 s timeout | three copies ([leaving](network.md#leaving-a-lan-lobby)) |
 
 The same holds for script dialogs and their answers, which are windows as well.
-
-## What stays open
-
-A running game still sends HUD layers, command cards, chat and sounds once. A loss there leaves a layer as it was until
-the game changes it again ([#3057](https://github.com/saschb2b/open-work-work/issues/3057)). Unit orders are sent once too.
 
 ## Tests
 
@@ -107,8 +140,12 @@ the game changes it again ([#3057](https://github.com/saschb2b/open-work-work/is
 - `process_map_launch.lan_start_survives_a_link_that_loses_a_tenth` does the same at 10 % loss, 20 times.
 - `process_map_launch.lan_end_survives_the_loss_of_any_one_packet` ends a game the same way and loses each packet of its
   end. It plays without a replay, whose offer and receipt are reliable and would carry the other messages along.
-- `server_lossy_start.*` covers the rules above one by one, and
-  `client_session.connection_reply_restarts_sequenced_netchan` the guest's guard.
+- `process_map_launch.lan_order_*` and `lan_hud_*` play such a game: they lose each packet after a right click and after a
+  click on a unit, and compare the unit's order on the host and the guest's layers. `lan_orders_keep_their_order_*` gives
+  ten orders one behind the other while a fifth of all packets is lost.
+- `server_lossy_start.*` covers the host's rules one by one and `client_send.*` the guest's.
+  `client_session.connection_reply_restarts_sequenced_netchan` covers the guest's guard and
+  `server_observer_delay.what_lasts_*` a late observer.
 
 A server test that reads a guest's packets and answers nothing only ever gets the first reliable batch.
 `games/warcraft-3/tests/test_server_guest.h` acknowledges for it.

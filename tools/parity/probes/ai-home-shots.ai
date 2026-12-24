@@ -1,0 +1,62 @@
+// Imported by ai-home-shots.j. A melee script's settings (common.ai's StandardAI); the answers go out as lumber, a bit each.
+globals
+    real hs_x = 0.0
+    real hs_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 0
+        if CaptainInCombat(false) then
+            set n = n + 1
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 2
+        endif
+        if CaptainRetreating() then
+            set n = n + 4
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    call InitAI()
+    call SetMeleeAI()
+    call SetDefendPlayer(true)
+    call SetGroupsFlee(true)
+    call SetHeroesFlee(true)
+    call SetIgnoreInjured(true)
+    call SetTargetHeroes(true)
+    call SetUnitsFlee(true)
+    call CreateCaptains()
+    set hs_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set hs_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(1, hs_x - 500.0, hs_y + 250.0)
+    call SetCaptainHome(2, hs_x + 256.0, hs_y + 288.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call CaptainAttack(hs_x - 1500.0, hs_y + 330.0)
+            elseif c == 2 then
+                call InitAssault()
+                call CaptainGoHome()
+                call TeleportCaptain(hs_x - 500.0, hs_y + 250.0)
+                call SetCaptainHome(2, hs_x + 256.0, hs_y + 288.0)
+            elseif c == 3 then
+                call InitAssault()
+                call AddAssault(3, 'hrif')
+            elseif c == 4 then
+                call InitAssault()
+                call AddAssault(3, 'hfoo')
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

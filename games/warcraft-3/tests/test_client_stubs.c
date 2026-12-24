@@ -90,6 +90,8 @@ void test_client_stubs_set_canvas_policy(UICANVASPOLICY policy) {
 }
 static void mock_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color) { (void)rect; (void)time; (void)color; }
 static void mock_DrawFill(rect_t const *rect, color32_t color) { (void)rect; (void)color; }
+/* The default: bars over units show the life, as in 1.29.2 (r_health_bar_colors 0). */
+static bool mock_HealthBarColor(entityState_t const *unit, uint32_t viewer, color32_t *color) { (void)unit; (void)viewer; (void)color; return false; }
 static void mock_DrawImageEx(drawImage_t const *image) { (void)image; }
 static bool mock_DrawCursor(drawCursor_t const *cursor) {
     test_cursor_draw_calls++;
@@ -294,6 +296,7 @@ void test_client_stubs_init(void) {
     re.DrawFill = mock_DrawFill;
     re.DrawImageEx = mock_DrawImageEx;
     re.DrawCursor = mock_DrawCursor;
+    re.HealthBarColor = mock_HealthBarColor;
     CL_CanvasInit();
 }
 
@@ -323,6 +326,7 @@ bool CL_ChatActive(void) { return false; }
 cstring_t CL_ChatText(void) { return ""; }
 uint32_t CL_ChatMode(void) { return 0; } /* Enter's line editor: the prompt frame of value 0 draws */
 void CL_ChatReset(void) {}
+bool CL_MutedLobbyLine(cstring_t text) { (void)text; return false; } /* client/cl_mute.c, tested in the engine suite */
 uint32_t CL_EntityOverlayMask(void) { return 0; }
 bool CL_EntityOverlayAllHeld(void) { return false; }
 

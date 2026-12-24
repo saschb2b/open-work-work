@@ -7,7 +7,7 @@ TEST(wc3_bot_items_combat, distant_hit_prompts_staff_but_a_wound_alone_does_not)
     edict_t *foe = ic_unit(IC_FOE, 3000, IC_ENEMY);
     T_NOT_NULL(ic_give(hero, &ic_staff));
     T_ASSERT(ic_run(1));
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -4000, 0);
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     hero->health.max_value = 900;
     hero->health.value = 299;
     T_ASSERT(ic_run(12));
@@ -27,7 +27,7 @@ TEST(wc3_bot_items_combat, staff_checks_life_before_damage) {
     T_NOT_NULL(ic_hall(-4000, IC_BOT));
     T_NOT_NULL(ic_give(hero, &ic_staff));
     T_ASSERT(ic_run(1));
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -4000, 0);
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     hero->health.max_value = 1200;
     hero->health.value = 301;
     S_ResolveAttackHit(foe, hero, 5);
@@ -49,9 +49,10 @@ TEST(wc3_bot_items_combat, staff_escape_requires_hero_flight) {
     T_ASSERT(ic_run(1));
     hero->health.max_value = 1200;
     hero->health.value = 300;
+    hero->facing = M_PI; /* toward the Hall: an item's cast turns first */
     S_ResolveAttackHit(foe, hero, 25);
-    T_ASSERT(!G_BotReadingPortal(hero));
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -3000, 0);
+    T_ASSERT(!G_BotReadingPortal(hero)); /* its script has no captains */
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     level.bots[IC_BOT].flags &= ~BOT_HEROES_FLEE;
     hero->health.value = 300;
     S_ResolveAttackHit(foe, hero, 25);
@@ -70,7 +71,7 @@ TEST(wc3_bot_items_combat, staff_needs_a_hall_but_can_use_one_nearby) {
     edict_t *foe = ic_unit(IC_FOE, 3000, IC_ENEMY);
     T_NOT_NULL(ic_give(hero, &ic_staff));
     T_ASSERT(ic_run(1));
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -300, 0);
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     hero->health.max_value = 600;
     hero->health.value = 300;
     S_ResolveAttackHit(foe, hero, 5);

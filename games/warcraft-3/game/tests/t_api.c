@@ -19,7 +19,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
-#include "../skills/s_skills.h"
+#include "../player/selection_prefs.h"
 #include "common/ui_constants.h"
 #include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
@@ -46,7 +46,6 @@ static edict_t *find_test_unit(uint32_t class_id);
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <unistd.h>
 
 /* =========================================================================
  * Helpers
@@ -315,6 +314,8 @@ TEST(wc3_api, unit_state_natives_map_life_and_mana_fields) {
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(1)) == 200.0, \"unit max life\")\n"
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(2)) == 45.0, \"unit mana\")\n"
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(3)) == 100.0, \"unit max mana\")\n"
+        "  call BJassAssert(GetUnitState(ConvertUnitState(1), u) == 200.0, \"the two the other way round\")\n"
+        "  call BJassAssert(GetUnitState(null, ConvertUnitState(1)) == 0.0, \"no unit\")\n"
         "endfunction\n"));
     FOR_LOOP(i, globals.num_edicts)
         if (globals.edicts[i].inuse && globals.edicts[i].class_id == MAKEFOURCC('h','f','o','o') &&
@@ -6567,13 +6568,13 @@ TEST(wc3_api, selection_limit_defaults_to_24_and_accepts_only_classic_12) {
     selection_limit_original_cvar = old_cvar;
     gi.CvarString = selection_limit_test_cvar;
     selection_limit_test_value = "24";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
+    T_EQ(G_SelectionLimit(NULL), 12);
     selection_limit_test_value = "garbage";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "0";
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     gi.CvarString = old_cvar;
 }
 
@@ -6607,37 +6608,20 @@ TEST(wc3_api, selection_limit_direct_insert_and_runtime_reduction) {
 
 TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
-    FILE *capture = tmpfile();
-    int saved_stderr = dup(STDERR_FILENO);
-    char diagnostic[1024] = { 0 };
     uint32_t warnings = 0;
 
-    T_NOT_NULL(capture);
-    T_ASSERT(saved_stderr >= 0);
-    if (!capture || saved_stderr < 0) {
-        if (capture) fclose(capture);
-        if (saved_stderr >= 0) close(saved_stderr);
-        return;
-    }
     selection_limit_original_cvar = old_cvar;
     selection_limit_test_value = "18";
     gi.CvarString = selection_limit_test_cvar;
 
-    fflush(stderr);
-    /* POSIX dup2 returns the new descriptor, Windows _dup2 returns 0: only failure (-1) is portable. */
-    T_ASSERT(dup2(fileno(capture), STDERR_FILENO) >= 0);
+    T_ASSERT(test_log_begin());
     /* An unsupported value still resolves to the Reforged default, but the
      * substitution is reported once instead of silently every frame. */
-    T_EQ(G_SelectionLimit(), 24);
-    T_EQ(G_SelectionLimit(), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
+    T_EQ(G_SelectionLimit(NULL), 24);
     selection_limit_test_value = "12";
-    T_EQ(G_SelectionLimit(), 12);
-    fflush(stderr);
-    T_ASSERT(dup2(saved_stderr, STDERR_FILENO) >= 0);
-    close(saved_stderr);
-    rewind(capture);
-    diagnostic[fread(diagnostic, 1, sizeof(diagnostic) - 1, capture)] = '\0';
-    fclose(capture);
+    T_EQ(G_SelectionLimit(NULL), 12);
+    cstring_t const diagnostic = test_log_end();
     gi.CvarString = old_cvar;
 
     for (cstring_t hit = diagnostic; (hit = strstr(hit, "wc3_selection_limit")) != NULL; hit++) warnings++;
@@ -7535,6 +7519,7 @@ TEST(wc3_api, show_unit_visibility_transition_invalidates_hero_shortcuts) {
 
 
 TEST(wc3_api, structure_show_unit_republishes_static_routing) {
+    static struct { uint16_t width, height; color32_t map[1]; } footprint = { 1, 1, { { .b = 255 } } };
     edict_t *structure = NULL;
     uint32_t revision;
 
@@ -7561,6 +7546,8 @@ TEST(wc3_api, structure_show_unit_republishes_static_routing) {
     }
     T_NOT_NULL(structure);
     T_ASSERT(G_UnitIsStructure(structure));
+    structure->pathtex = (pathTex_t *)&footprint;
+    CM_BakeStaticObstacles();
     revision = CM_GetPathRevision();
     jass_callbyname(level.vm, "hideStructure", true);
     jass_runevents(level.vm);
@@ -7574,6 +7561,7 @@ TEST(wc3_api, structure_show_unit_republishes_static_routing) {
     jass_runevents(level.vm);
     T_ASSERT(!(structure->s.renderfx & RF_HIDDEN));
     T_NE(CM_GetPathRevision(), revision);
+    structure->pathtex = NULL;
 }
 
 /* =========================================================================

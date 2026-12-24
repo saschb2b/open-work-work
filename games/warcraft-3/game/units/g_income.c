@@ -33,11 +33,12 @@ int32_t G_CreditTaxedGain(player_t *player, uint32_t resource_state, int32_t gro
 }
 
 /* What workers bring in. An Insane computer gets twice that in 1.29.2, before upkeep and in every counter, while its mine
- * loses only the ordinary amount; its other gains are ordinary (insane-income.j). The text shows what upkeep leaves. */
+ * loses only the ordinary amount; its other gains are ordinary (insane-income.j). Our own Master gets what an Insane
+ * gets, and our Hard computer what everybody else gets. The text shows what upkeep leaves. */
 int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resource_state, int32_t gross) {
     gameClient_t const *client = player && gross > 0 ? PLAYER_CLIENT(player) : NULL;
     if (!client) return 0;
-    if (client->jass.controller == MAP_CONTROL_COMPUTER && client->jass.ai_difficulty == WC3_AI_DIFFICULTY_INSANE) gross *= 2;
+    if (client->jass.controller == MAP_CONTROL_COMPUTER && WC3_AiEarnsDouble(client->jass.ai_difficulty)) gross *= 2;
     int32_t const credited = G_CreditTaxedGain(player, resource_state, gross);
     G_PlayerScoreResourceIncome(player, resource_state, gross, credited);
     G_ResourceGainEvent(source, player->number, resource_state, credited);

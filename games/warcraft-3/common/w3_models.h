@@ -5,8 +5,7 @@
 
 /* The model a placed object shows, as the game spawns it (g_spawn.c, g_monster.c, g_items.c, g_teamcolor.c) and the
  * map editor draws it (ed_models.c, docs/editor/models.md): the file its table names, its variation,
- * the Phoenix Egg's row, its team colour and its owner. Data only; maptool -models counts what every retail map's
- * placements resolve to. */
+ * its team colour and its owner. Data only; maptool -models counts what every retail map's placements resolve to. */
 
 #define W3_UNITUI_SLK "Units\\UnitUI.slk"     /* units' models, scales and team colours */
 #define W3_ITEMDATA_SLK "Units\\ItemData.slk" /* items' models and scales, placed in war3mapUnits.doo too */
@@ -56,11 +55,10 @@ typedef struct {
     uint32_t numVar, variation;
 } w3ObjectModel_t;
 
-/* A unit type's model before it is a path, for the game and the editor: its id and UnitUI.slk row's file (umdl), its
+/* A unit type's model before it is a path, for the game and the editor: its UnitUI.slk row's file (umdl), its
  * fileVerFlags (uver: 1 << edition for each edition with a model of its own) and the edition played, fs_expansion's 0
  * Reign of Chaos or 1 The Frozen Throne. */
 typedef struct {
-    uint32_t id;
     cstring_t file;
     uint32_t versions, edition;
 } w3UnitModel_t;
@@ -96,7 +94,8 @@ void W3_ModelFile(cstring_t authored, string_t out, size_t size);
 bool W3_ObjectModel(w3ObjectModel_t const *m, w3Exists_t exists, string_t out, size_t size);
 /* A unit's model. Where versions has the edition's bit, NAME_V0.mdx or NAME_V1.mdx when the data holds it, as 1.29.2
  * loads it for stock and custom types and for a map's imports alike (docs/games/warcraft-3/unit-model-versions.md);
- * else the file itself. 1.29.2's Phoenix Egg row names the Phoenix, its egg is PhoenixEgg.mdx. */
+ * else the file itself. The Phoenix Egg's row names the Phoenix, whose "alternate" clips are the egg (s_phoenix_egg.c);
+ * 1.29.2 never shows the data's PhoenixEgg.mdx, which stood in for it here. */
 void W3_UnitModel(w3UnitModel_t const *m, w3Exists_t exists, string_t out, size_t size);
 /* A row's model for a placement's variation and the edition (w3UnitModel_t's), by its table's rule above. False when
  * the row names none. */

@@ -38,7 +38,7 @@ static void atl_setup(void) {
     setup_test_pathmap(128, 128, cells);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-2048,-2048}, .max = {2048,2048}));
     atl_frame = level.framenum;
-    level.framenum = 1;
+    level.framenum = 0; /* the map script's own start, before the first frame */
     atl_wood = atl_texture(4);
     atl_hall = atl_texture(16);
     level.time = 1000;
@@ -210,21 +210,23 @@ void test_tree_refill(vec2_t offset, bool delayed, uint32_t const *want) {
     atl_end();
 }
 
+/* The trees of a stand's first or second pass stand up. */
+static void atl_stand(testRefill_t const *run, edict_t **extra, bool later) {
+    for (uint32_t i = later ? run->stand : 0; i < (later ? run->count : run->stand); i++)
+        *(i < 8 ? atl_trees + i : extra + i - 8) = atl_tree(run->spots[i][0], run->spots[i][1]);
+}
+
 /* A stand after startup, eight woodcutters, then the trees of run.dead gone and the ones from run.stand on standing. */
 void test_tree_refills(testRefill_t run, uint32_t const *first, uint32_t const *second) {
-    edict_t *extra[16], *tree;
+    edict_t *extra[16];
     T_ASSERT(run.count <= 8 + sizeof(extra) / sizeof(*extra));
     atl_setup();
     level.framenum += 1000 / FRAMETIME;
-    for (uint32_t i = 0; i < run.count; i++) {
-        if (i == run.stand) {
-            atl_workers(8);
-            atl_pass(extra, first, 8);
-            FOR_LOOP(j, run.stand) if (run.dead & (1u << j)) (j < 8 ? atl_trees[j] : extra[j - 8])->health.value = 0;
-        }
-        tree = atl_tree(run.spots[i][0], run.spots[i][1]);
-        *(i < 8 ? atl_trees + i : extra + i - 8) = tree;
-    }
+    atl_stand(&run, extra, false);
+    atl_workers(8);
+    atl_pass(extra, first, 8);
+    FOR_LOOP(i, run.stand) if (run.dead & (1u << i)) (i < 8 ? atl_trees[i] : extra[i - 8])->health.value = 0;
+    atl_stand(&run, extra, true);
     atl_workers(8);
     atl_pass(extra, second, 8);
     atl_end();

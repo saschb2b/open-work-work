@@ -216,6 +216,55 @@ TEST(wc3_player_call_for_help, radius_is_the_misc_value) {
     ch_done(&fix);
 }
 
+/* However often a unit is hit, it calls once in three seconds, and one of a computer whose script runs twice a second
+ * (0x67e330, ally-defend.j). Ours called at each hit. */
+TEST(wc3_player_call_for_help, a_unit_calls_once_in_three_seconds) {
+    FOR_LOOP(human, 2) {
+        helpFix_t fix;
+        uint32_t const pause = human ? 3000 : 500;
+        ch_setup(&fix, NULL);
+        ((mapInfo_t *)level.mapinfo)->players[CH_OWNER].playerType = human ? kPlayerTypeHuman : kPlayerTypeComputer;
+        if (!human) T_ASSERT(G_BotStart(G_GetPlayerByNumber(CH_OWNER), "test_idle.ai", BOT_MELEE));
+        ch_hit(&fix);
+        edict_t *mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+        level.time += pause - FRAMETIME;
+        ch_hit(&fix);
+        T_ASSERT(!ch_attacks(mate, fix.enemy));
+        level.time += FRAMETIME;
+        ch_hit(&fix);
+        T_ASSERT(ch_attacks(mate, fix.enemy));
+        if (!human) G_BotStop(CH_OWNER);
+        ch_done(&fix);
+    }
+}
+
+/* Nobody goes for an attacker whom their player does not see (0x67fb80): three idle Footmen of 1.29.2's let one in the fog
+ * strike the hall beside them four times (ai-home-army.j, scene 17). Ours went to him at the first. A shot lights the place it
+ * comes from, and they go. */
+TEST(wc3_player_call_for_help, nobody_goes_for_one_in_the_fog) {
+    static struct { float sight; bool shot; } const cases[] = {
+        { 400, false },
+        { 900, false },
+        { 400, true },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        helpFix_t fix;
+        ch_setup(&fix, NULL);
+        edict_t *mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+        mate->runtime.sight_radius.day = mate->runtime.sight_radius.night = cases[i].sight;
+        fix.victim->runtime.sight_radius = mate->runtime.sight_radius;
+        G_FowInit();
+        FOR_LOOP(p, 2) G_FowConnectPlayer(p);
+        G_FowUpdate();
+        if (cases[i].shot) S_RevealShot(fix.enemy, fix.victim);
+        T_EQ(G_FowPlayerCanHoverEntity(CH_OWNER, fix.enemy), i > 0);
+        ch_hit(&fix);
+        T_EQ(ch_attacks(mate, fix.enemy), i > 0);
+        G_FowShutdown();
+        ch_done(&fix);
+    }
+}
+
 /* A Peasant on his way into the mine is under the Harvest order, armed or not. */
 TEST(wc3_player_call_for_help, gathering_worker_keeps_gathering) {
     static char const mine_data[] =

@@ -1,0 +1,14 @@
+# The info panel of a unit of an enemy, of an ally with and without shared control, of the creeps and of the player.
+wait 2
+move 512 120
+console s1; wait 3.5; shot 1-enemy-footman
+console s2; wait 3.5; shot 2-ally-footman
+console s3; wait 3.5; shot 3-own-footman
+console s4; wait 1.5; shot 4-enemy-priest
+console s5; wait 1.5; shot 5-own-priest
+console s6; wait 1.5; shot 6-enemy-paladin
+console s7; wait 1.5; shot 7-ally-paladin
+console s8; wait 1.5; shot 8-shared-paladin
+console s9; wait 3.5; shot 9-creep
+console s10; wait 1.5; shot 10-enemy-farm
+console s11; wait 1.5; shot 11-plain-footman

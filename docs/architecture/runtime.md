@@ -159,6 +159,10 @@ new or changed one and `unbind KEY` for a default they took off. `Com_ExecConfig
 file's bindings as the defaults, and `Key_WriteBindings` writes what differs from them. A default changed in a later
 version therefore reaches everyone who did not change that key.
 
+A page that shows or changes bindings asks `client/keys.c`, the menu through `menuImport_t`: `Key_OfCommand` finds the key
+a command is on, the player's own before a default, and `Key_Label` writes a key as a player reads it ("Alt+Q",
+"Num 7"). It answers only for keys the file can hold, so neither `+`, `;` and quotes nor the mouse and pads.
+
 Up to 0.21.0 the file held every binding, so a default outlived the version that shipped it. `Q` opened the Quest Log up
 to 0.17.1 (`bind q "cmd quests"`). A player who came from there still had that line, and a binding goes before the
 command card: no card's Q button could be pressed, and the open log took the keys that followed
@@ -214,12 +218,11 @@ SDL owns the native platform cursor on macOS, Linux, Windows, and other supporte
 Early commands (`+set`, `+<cvar>`) are processed during `Com_Init()`, before module registration. Late commands (`+map`, `+menu_main`, etc.) are processed after `CL_Init()` when all command handlers are registered.
 
 Game modules submit typed `gi.RequestSession` requests rather than calling the local client. The server validates
-and copies a single pending transition (a later valid transition replaces it) and keeps local presentation in a
-separate bounded FIFO. Requests are not wire messages. The listen host consumes them in `CL_FramePrepare` once the
-server frame that queued them has finished ([threads](threads.md)); dedicated mode consumes authored map and zone transitions
-from the server scheduler, never local menus, movies or control-group writes. A load callback may request a later
-transition, but cannot run it recursively. Shutdown, including a failed map load, discards the failed session's
-queued requests. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
+and copies a single pending transition (a later valid transition replaces it). Requests are not wire messages. The
+listen host consumes it in `CL_FramePrepare` once the server frame that asked for it has finished
+([threads](threads.md)); dedicated mode consumes authored map and zone transitions from the server scheduler, never
+local menus or control-group writes. A load callback may request a later transition, but cannot run it recursively.
+Shutdown, including a failed map load, discards the failed session's request. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
 The [game import audit](game-import-history.md) records why these dependencies moved and the 30-import / 28-export limits.
 
 Once the presentation gate releases a request, `SV_ExecuteSessionTransition` owns map/level replacement, save
@@ -229,14 +232,15 @@ current scope and never go through the manual-save namespace. An optional listen
 bindings and the loading screen, but cannot tick either simulation. The game module receives a map-load yield
 only for the current invocation. Dedicated mode does not pump the local client from that yield.
 
-A `SESSION_MOVIE` waits for a transition, while a `SESSION_MODEL_CINEMATIC` can also run on its own. The listen host
-pauses the outgoing simulation until the queue reaches EOF/skip and falls through on unavailable media. See
-[Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md).
+The scenes a map leaves for the end of its game are no requests. The game publishes their names as the configstrings
+`CS_END_MODEL` and `CS_END_MOVIE`, and every client shows them when its own game is over (`client/cl_ending.c`). The
+listen host freezes the outgoing simulation for them before a transition, and falls through on unavailable media. See
+[Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md#when-a-scene-is-shown).
 
 After a manual save commits, the host persists local control groups before another console command or
 map transition can reset them. With the server on its own thread, the host drains save completions as
-soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown. These
-completions do not use the bounded cinematic FIFO. Dedicated saves never write client sidecars.
+soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown.
+Dedicated saves never write client sidecars.
 Sidecar failures are reported independently of the authoritative save.
 
 For a `SESSION_MENU` request, the listen client disconnects without queuing an intermediate menu command,
@@ -312,12 +316,17 @@ All cvars registered in `Cvar_Init()`:
 | `r_gamma` | `"1"` | CVAR_ARCHIVE | Display gamma over the whole frame, UI included; above 1 brighter (clamped to 0.5..3) |
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
 | `r_player_colors` | `"0"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
+| `r_health_bar_colors` | `"0"` | CVAR_ARCHIVE, CVAR_UI | What the bars over units are coloured by: `0` the life (1.29.2), `1` whose unit it is, `2` the same in blue and orange; each player's own ([health bar colors](../games/warcraft-3/health-bar-colors.md)) |
 | `cl_game_timer` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
 | `cl_quick_cast` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes a targeted spell's hotkey cast at the cursor, for every spell without its own `QuickCast` in CustomKeys.txt; the client reports the cursor with every command hotkey and the game decides ([Quick Cast](../games/warcraft-3/quick-cast.md)) |
+| `cl_selection_limit` | `"24"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | Units one selection and one control group hold, 1 to 64; the game may allow fewer: Warcraft III takes 12 or 24, up to the host's `wc3_selection_limit` ([Selection Limit](../games/warcraft-3/selection-limit.md)) |
+| `cl_box_army` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes the game leave workers out of a drag box that holds a fighting unit, unless Ctrl is held ([A box without workers](../games/warcraft-3/selection-rules.md#a-box-without-workers)) |
 | `cl_ally_cursors` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the pointers of allies whose `cl_share_plans` is on ([Ally Plans](../games/warcraft-3/ally-plans.md)) |
 | `cl_ally_orders` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them is about to order or to build, and where |
 | `cl_ally_selections` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them has selected |
 | `cl_share_plans` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `0` shows allies none of this player's, and the client then reports its pointer to no server; at `1` it does while the game asks for it |
+| `cl_chat_from` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | Whose chat lines a game shows: `0` everyone's, `1` your allies' alone, `2` nobody's; your own always ([Whose chat is shown](../games/warcraft-3/chat.md#whose-chat-is-shown)) |
+| `cl_muted_players` | `""` | CVAR_ARCHIVE | The names muted with `/mute`, a backslash between two. No page of the server names it and it is sent to nobody ([Mute](../games/warcraft-3/chat.md#mute)) |
 | `cl_mine_workers` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | `cl_deny_indicator` | `"1"` | CVAR_ARCHIVE, CVAR_UI | `1` draws the "Denied" the game sends over a unit its own side killed ([Deny Indicator](../games/warcraft-3/deny-indicator.md)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |

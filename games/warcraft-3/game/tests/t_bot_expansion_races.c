@@ -10,7 +10,9 @@
 #include "../g_local.h"
 #include "t_utils.h"
 #include "../ai/bot_enemy.h"
+#include "../ai/bot_master.h"
 #include "../skills/s_skills.h"
+#include "games/warcraft-3/common/difficulty.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -277,6 +279,32 @@ TEST(wc3_bot_expansion_races, set_produce_puts_a_haunted_mine_on_the_towns_free_
     T_EQ(worker, aco);
     site = ber_site(aco);
     T_FEQ(site.x, 2560.0f, 0.001f); T_FEQ(site.y, 512.0f, 0.001f);
+    ber_restore(f);
+}
+
+/* An enemy can tear down a Haunted Gold Mine and leave the Necropolis beside it. Hard's and Master's script (#2139) rebuilt halls only: a
+ * Master with 9150 gold under its main base's mine and eight Acolytes brought in nothing from minute 24 of a game to its end. */
+TEST(wc3_bot_expansion_races, hard_and_master_haunt_a_mine_again) {
+    berFix_t f = ber_install();
+    edict_t *home = ber_mine(512, 1112, BER_HOME_GOLD), *aco;
+    uint32_t const race = f.player->race;
+    vec2_t site;
+    ber_mine(2560, 512, BER_EXP_GOLD);
+    ber_unit(BER_NECROPOLIS, 512, 512, BER_PLAYER, &ber_necropolis);
+    ber_overlay(BER_HAUNTED, home);
+    ber_unit(BER_NECROPOLIS, 2560, 900, BER_PLAYER, &ber_necropolis);
+    aco = ber_unit(BER_ACOLYTE, 600, 600, BER_PLAYER, &ber_acolyte);
+    f.player->race = kPlayerRaceUndead;
+    game.clients[BER_PLAYER].jass.ai_difficulty = WC3_AI_DIFFICULTY_MASTER;
+    T_ASSERT(G_BotStart(f.player, G_BotMeleeScript(f.player, "undead.ai"), BOT_MELEE));
+    FOR_LOOP(i, 3000 / FRAMETIME) {
+        level.time += FRAMETIME;
+        G_BotRunFrame();
+    }
+    T_EQ(ber_builder(BER_HAUNTED), aco);
+    site = ber_site(aco);
+    T_FEQ(site.x, 2560.0f, 0.001f); T_FEQ(site.y, 512.0f, 0.001f);
+    f.player->race = race;
     ber_restore(f);
 }
 

@@ -1,16 +1,23 @@
 /*
- * test_map_launch_lan_loss.c - a UDP guest joins a lobby, its game starts (#2997) and ends (#3240), with packets lost
- * on the way (docs/architecture/lossy-start.md). The host and the guest are the real server, game and client of one
- * process, talking over two UDP sockets on 127.0.0.1; a packet hook counts every datagram of both directions and drops
- * the ones a run names. The renderer is a stand-in that draws nothing.
+ * test_map_launch_lan_loss.c - a UDP guest joins a lobby, its game starts (#2997), is played (#3308, #3057) and ends
+ * (#3240), with packets lost on the way (docs/architecture/lossy-start.md). The host and the guest are the real server,
+ * game and client of one process, talking over two UDP sockets on 127.0.0.1; a packet hook counts every datagram of both
+ * directions and drops the ones a run names. The renderer is a stand-in that draws nothing.
  */
 #include "client/client.h"
+#include "client/cl_input_local.h"
 #include "server/server.h"
 #include "shared/test.h"
 
+/* The game's side: game/tests/t_score_guest_leaves.c, t_lan_hooks.c. */
 void G_TestEndLanGame(void);
+void G_TestLanWorld(void);
+uint32_t G_TestLanUnit(uint32_t player);
+uint32_t G_TestLanOrders(uint32_t number, vec2_t *points, uint32_t max);
 
-#define LAL_END_STEPS 60  // steps (3 s) for the score screen to come and for the guest to leave; far below the 10 s after
+#define LAL_SETTLE_STEPS 30 // steps (1.5 s) after which all a click causes is over, with one packet of it lost
+#define LAL_ORDERS 10     // orders given one behind the other; a unit keeps up to 16
+#define LAL_END_STEPS 60 // steps (3 s) for the score screen to come and for the guest to leave; far below the 10 s after
                           // which a guest gives a silent host up, which would hide a lost goodbye
 #define LAL_MAP "Maps/Transport.w3m"
 #define LAL_STEP 50       // milliseconds; one client frame and one server frame, half a game tick
@@ -299,4 +306,152 @@ TEST(process_map_launch, lan_start_survives_a_link_that_loses_a_tenth) {
         if (reached == 2) T_EQ(lal_wrong_strings(), 0);
         lal_leave();
     }
+}
+
+/* A game the guest plays, without a loss so far and without a replay, whose reliable messages would take the others
+ * along. It is player 0 and has a Footman, as player 1 has. */
+static void lal_play(void) {
+    lal_renderer();
+    G_TestLanWorld();
+    CL_ClearState();
+    NET_Config(false);
+    unsigned short const port = lal_port();
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    Cvar_Set("sv_replay", "0");
+    lal.drop = lal.percent = 0;
+    T_EQ(lal_run(port), 2);
+    T_ASSERT(G_TestLanUnit(0) && G_TestLanUnit(1));
+}
+
+static void lal_played(void) {
+    lal_leave();
+    Cvar_Set("sv_replay", "1");
+}
+
+/* Play on, losing what lal names of the datagrams from here on. */
+static void lal_lossy_steps(uint32_t steps) {
+    lal.count = 0, lal.lost[0] = '\0', lal.open = true;
+    FOR_LOOP(i, steps) lal_step();
+    lal.open = false;
+}
+
+/* The guest clicks a unit, and right-clicks the ground as its input writes it (cl_input.c). */
+static void lal_select(uint32_t unit) { CL_ApplySelectionCandidates(&unit, 1); }
+static void lal_order(int x, int y, cstring_t held) {
+    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+    SZ_Printf(&cls.netchan.message, "smartpoint %d %d%s", x, y, held);
+}
+
+/* An order was sent once: with its packet lost the unit stood still, and nothing told the player (#3308). Lose each
+ * datagram after a click in turn. The goals are far apart, so the unit is on its way whenever it is asked. */
+TEST(process_map_launch, lan_order_survives_the_loss_of_any_one_packet) {
+    uint32_t gone = 0, packets = 1;
+    vec2_t goal = { 0 };
+    lal_play();
+    uint32_t const unit = G_TestLanUnit(0);
+    lal_select(unit);
+    lal_lossy_steps(LAL_SETTLE_STEPS);
+    for (uint32_t lost = 0; lost <= packets; lost++) {
+        int const x = -600 + 8 * (int)lost, y = lost & 1 ? 1200 : -1200;
+        lal.drop = lost;
+        lal_order(x, y, "");
+        lal_lossy_steps(LAL_SETTLE_STEPS);
+        bool const there = G_TestLanOrders(unit, &goal, 1) == 1 && fabsf(goal.x - x) < 1 && fabsf(goal.y - y) < 1;
+        if (!lost) {
+            packets = lal.count;
+            T_ASSERT(there); T_ASSERT(packets > LAL_SETTLE_STEPS / 2);
+        } else if (!there) {
+            gone++;
+            fprintf(stderr, "lan loss: packet %u of %u after an order lost (%s): no order to %d %d\n", (unsigned)lost,
+                    (unsigned)packets, lal.lost, x, y);
+        }
+    }
+    T_EQ(gone, 0);
+    lal_played();
+}
+
+/* Orders that pile up behind a lost packet arrive at once, and the unit carries them out in the order they were given. */
+TEST(process_map_launch, lan_orders_keep_their_order_on_a_link_that_loses_a_fifth) {
+    vec2_t goals[LAL_ORDERS + 1];
+    lal_play();
+    uint32_t const unit = G_TestLanUnit(0);
+    lal_select(unit);
+    lal_lossy_steps(LAL_SETTLE_STEPS);
+    FOR_LOOP(run, 10) {
+        int const y = run & 1 ? 1200 : -1200;
+        uint32_t right = 0;
+        lal.seed = 3308 + run, lal.percent = 20;
+        FOR_LOOP(i, LAL_ORDERS) {
+            lal_order(-600 + 100 * (int)i, y, i ? " queue" : "");
+            lal_lossy_steps(2);
+        }
+        lal_lossy_steps(LAL_SETTLE_STEPS);
+        lal.percent = 0;
+        lal_lossy_steps(LAL_SETTLE_STEPS / 2);
+        T_EQ(G_TestLanOrders(unit, goals, LAL_ORDERS + 1), LAL_ORDERS);
+        FOR_LOOP(i, LAL_ORDERS) right += fabsf(goals[i].x - (-600 + 100 * (int)i)) < 1 && fabsf(goals[i].y - y) < 1;
+        T_EQ(right, LAL_ORDERS);
+    }
+    lal_played();
+}
+
+/* What the guest shows in a layer, as a number to compare; 0 for nothing. */
+static uint32_t lal_sum(uint32_t layer) {
+    uint8_t const *data = cl.layout[layer];
+    uint32_t sum = 2166136261u, size = 0;
+    if (!data) return 0;
+    memcpy(&size, data, sizeof(size));
+    FOR_LOOP(i, size) sum = (sum ^ data[sizeof(size) + i]) * 16777619u;
+    return sum;
+}
+
+/* The layers of `watched` in which the guest shows something else than `want`. */
+static uint32_t lal_stale(uint32_t watched, uint32_t const *want) {
+    uint32_t stale = 0;
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS) stale |= watched & (1u << i) && lal_sum(i) != want[i] ? 1u << i : 0;
+    return stale;
+}
+
+/* The HUD of the unit a guest selects was sent once too: with a packet lost it kept the command card or the portrait of
+ * the unit before, until the game had a reason to change them (#3057). Lose each datagram after a click in turn. Watched
+ * are the layers the click changes, which are the same each time the unit is selected; the info panel of both Footmen
+ * reads the same. */
+TEST(process_map_launch, lan_hud_survives_the_loss_of_any_one_packet) {
+    uint32_t sums[2][2][MAX_LAYOUT_LAYERS], watched = 0, wrong = 0, packets = 1;
+    lal_play();
+    uint32_t const units[2] = { G_TestLanUnit(1), G_TestLanUnit(0) }; /* the other player's has no command card */
+    FOR_LOOP(round, 2) FOR_LOOP(i, 2) {
+        lal_select(units[i]);
+        lal_lossy_steps(LAL_SETTLE_STEPS);
+        FOR_LOOP(layer, MAX_LAYOUT_LAYERS) sums[round][i][layer] = lal_sum(layer);
+    }
+    FOR_LOOP(i, MAX_LAYOUT_LAYERS)
+        if (sums[0][0][i] == sums[1][0][i] && sums[0][1][i] == sums[1][1][i] && sums[0][0][i] != sums[0][1][i])
+            watched |= 1u << i;
+    T_ASSERT(watched & (1u << LAYER_COMMANDBAR)); T_ASSERT(watched & (1u << LAYER_PORTRAIT));
+    for (uint32_t lost = 0; lost <= packets; lost++) {
+        lal.drop = 0;
+        lal_select(units[0]);
+        lal_lossy_steps(LAL_SETTLE_STEPS);
+        T_EQ(lal_stale(watched, sums[0][0]), 0);
+        lal.drop = lost;
+        lal_select(units[1]);
+        lal_lossy_steps(LAL_SETTLE_STEPS);
+        uint32_t const stale = lal_stale(watched, sums[0][1]);
+        if (!lost) packets = lal.count;
+        if (!stale) continue;
+        wrong++;
+        fprintf(stderr, "lan loss: packet %u of %u after a click on a unit lost (%s): layers %x of %x are the old ones\n",
+                (unsigned)lost, (unsigned)packets, lal.lost, (unsigned)stale, (unsigned)watched);
+    }
+    T_EQ(wrong, 0);
+
+    /* Nothing lost: the guest has the whole HUD of its click as soon as the host has read it, in one packet. */
+    lal.drop = 0;
+    lal_select(units[0]);
+    lal_lossy_steps(2);
+    T_EQ(lal_stale(watched, sums[0][0]), 0);
+    T_ASSERT(lal.count <= 4); /* the click, the answer, at most a snapshot and what acknowledges it */
+    lal_played();
 }

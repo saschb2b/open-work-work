@@ -6,23 +6,27 @@
  * crashed the game.
  */
 #include "t_bind_fixture.h"
+#include "../core/map_control.h"
 #include "../units/script_order.h"
 
-/* A walking unit is held: it stands where it is under its order, without an event, and walks on once it is free. */
+/* A walking unit is held: it stands where it is under its order and walks on once it is free. Only the Cyclone, a stun,
+ * raises events, its own and the walk's again (#3368, t_stun_orders.c). */
 static void bo_walk_goes_on(uint32_t code) {
+    bool const stuns = code == BO_CYCLONE;
     edict_t *unit = bo_begin(MAKEFOURCC('h','f','o','o'));
     T_ASSERT(bo_walk(unit, BO_FAR));
     bo_run(unit, 10);
     float const at = unit->s.origin2.x;
     T_ASSERT(at > 100.0f);
     bo_hold(unit, code);
-    T_STREQ(bo_seen, "");
+    T_STREQ(bo_seen, stuns ? "t851973 " : "");
     bo_run(unit, BO_HELD - 2);
     T_FEQ(unit->s.origin2.x, at, 0.001f);
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId("move"));
     T_STREQ(bo_seen, "");
     T_ASSERT(G_AnimationHasPrimary(unit->animation, "stand"));
     bo_run(unit, 20);
+    T_STREQ(bo_seen, stuns ? "p851986 " : "");
     T_ASSERT(unit->s.origin2.x > at + 50.0f);
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId("move"));
     T_ASSERT(G_AnimationHasPrimary(unit->animation, "walk"));
@@ -273,6 +277,20 @@ static void bo_repair_ends(uint32_t code) {
 TEST(wc3_bind_orders, a_net_ends_a_repair) { bo_repair_ends(BO_NET); }
 TEST(wc3_bind_orders, roots_end_a_repair) { bo_repair_ends(BO_ROOTS); }
 
+/* A Peasant who puts the building up himself is told of it under roots: `stop` and the `repair` of his site, which are
+ * over as well (net-on-workers.j, #3368). A net tells him nothing. */
+static void bo_building_ends(uint32_t code, cstring_t seen) {
+    edict_t *farm, *unit = bo_repairer(&farm);
+    G_AddConstruction(farm)->primary_builder = unit;
+    bo_hold(unit, code);
+    T_STREQ(bo_seen, seen);
+    T_EQ(G_GetCurrentOrderId(unit), 0);
+    bo_end();
+}
+
+TEST(wc3_bind_orders, a_net_ends_the_building_without_an_event) { bo_building_ends(BO_NET, ""); }
+TEST(wc3_bind_orders, roots_end_the_building_with_stop_and_repair) { bo_building_ends(BO_ROOTS, "o851972 t852024 "); }
+
 /* A stun interrupts the repair and lets it go on. */
 TEST(wc3_bind_orders, a_stunned_peasant_repairs_on) {
     edict_t *farm, *unit = bo_repairer(&farm);
@@ -303,4 +321,67 @@ static void bo_channel_ends(uint32_t code) {
 
 TEST(wc3_bind_orders, a_net_ends_a_channel) { bo_channel_ends(BO_NET); }
 TEST(wc3_bind_orders, roots_end_a_channel) { bo_channel_ends(BO_ROOTS); }
+
+/* A computer sees to its unit in a net at once: `stop`, then the order it had once more (ensnare-order.j, #3368). */
+static void bo_computers(edict_t *unit, cstring_t seen) {
+    game.clients[0].ps.number = 0, game.clients[0].jass.controller = MAP_CONTROL_COMPUTER;
+    bo_hold(unit, BO_NET);
+    T_STREQ(bo_seen, seen);
+}
+
+static void bo_computers_end(void) {
+    game.clients[0].jass.controller = MAP_CONTROL_USER;
+    bo_end();
+}
+
+/* Its walk goes on afterwards by itself. */
+TEST(wc3_bind_orders, a_computers_netted_walker_gets_its_walk_again) {
+    edict_t *unit = bo_begin(MAKEFOURCC('h','f','o','o'));
+    T_ASSERT(bo_walk(unit, BO_FAR));
+    bo_run(unit, 10);
+    float const at = unit->s.origin2.x;
+    bo_computers(unit, "o851972 p851986 ");
+    T_EQ(G_GetCurrentOrderId(unit), G_OrderId("move"));
+    bo_run(unit, BO_HELD + 20);
+    T_STREQ(bo_seen, "");
+    T_ASSERT(unit->s.origin2.x > at + 50.0f);
+    bo_computers_end();
+}
+
+/* A unit without an order gets 851974 as the net goes. A second net over the first one is no end of it. */
+TEST(wc3_bind_orders, a_computers_netted_idle_unit_is_told_of_the_end) {
+    edict_t *unit = bo_begin(MAKEFOURCC('h','f','o','o'));
+    bo_computers(unit, "o851972 ");
+    bo_run(unit, BO_HELD / 2);
+    T_STREQ(bo_seen, "");
+    bo_computers(unit, "o851972 ");
+    bo_run(unit, BO_HELD - 2);
+    T_STREQ(bo_seen, "");
+    bo_run(unit, 4);
+    T_STREQ(bo_seen, "o851974 ");
+    T_EQ(G_GetCurrentOrderId(unit), 0);
+    bo_computers_end();
+}
+
+/* A worker does not go back to its tree by itself: the computer has a new job for it once it is free. */
+static void bo_computers_worker(edict_t *unit, edict_t *tree, cstring_t seen) {
+    bo_computers(unit, seen);
+    float const life = tree->health.value;
+    T_EQ(G_GetCurrentOrderId(unit), 0);
+    bo_run(unit, BO_HELD + 20);
+    T_STREQ(bo_seen, "o851974 ");
+    T_FEQ(tree->health.value, life, 0.001f);
+    bo_computers_end();
+}
+
+TEST(wc3_bind_orders, a_computers_netted_worker_on_its_way_waits_for_a_job) {
+    edict_t *tree, *unit = bo_lumberjack(800.0f, &tree);
+    bo_run(unit, 10);
+    bo_computers_worker(unit, tree, "o851972 t852018 ");
+}
+
+TEST(wc3_bind_orders, a_computers_netted_chopper_waits_for_a_job) {
+    edict_t *tree, *unit = bo_chopper(5, &tree);
+    bo_computers_worker(unit, tree, "t852018 o851972 ");
+}
 #endif

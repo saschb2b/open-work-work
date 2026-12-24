@@ -801,10 +801,23 @@ static void G_StopPickupOrder(edict_t *unit) {
     }
 }
 
+/* On its way to an item, to a drop's point, to a recipient or to a shop. */
+bool G_ItemWalkActive(edict_t const *unit) { return unit->currentmove && unit->currentmove->proc == CAbilityInventory; }
+
+/* A step of that way; false where it is blocked. Fix (#3019): the carrier looked for its way as a point without a size,
+ * so it went for the gaps between standing units and turned back at each one: 7.5 s where 1.29.2 needs 4. */
+static bool G_ItemWalkStep(edict_t *unit, float distance) {
+    if (move_is_blocked(unit, distance, unit_movedistance(unit))) return false;
+    if (S_MoveYieldStand(unit)) return true;
+    float const before = unit->facing;
+    unit_changeangle(unit);
+    S_MoveChaseStep(unit, before);
+    return true;
+}
+
 static void G_PickupItemThink(edict_t *unit) {
     edict_t *item = unit->goalentity;
     float distance;
-    float move_distance;
 
     /* Tech or an ability override may revoke player pickup permission while
      * the carrier is walking. Recheck at execution, not just at order issue. */
@@ -827,14 +840,7 @@ static void G_PickupItemThink(edict_t *unit) {
         G_StopPickupOrder(unit);
         return;
     }
-
-    move_distance = unit_movedistance(unit);
-    if (move_is_blocked(unit, distance, move_distance)) {
-        G_StopPickupOrder(unit);
-        return;
-    }
-    unit_changeangle(unit);
-    unit_moveindirection(unit);
+    if (!G_ItemWalkStep(unit, distance)) G_StopPickupOrder(unit);
 }
 
 static umove_t item_move_pickup = { "walk", G_PickupItemThink, NULL, CAbilityInventory, .travel = true };
@@ -970,7 +976,6 @@ static void G_DropItemThink(edict_t *unit) {
     edict_t *destination = unit ? unit->goalentity : NULL;
     item_t *rec = G_ItemState(item);
     float distance;
-    float move_distance;
     int32_t slot;
 
     if (!unit || !destination || !rec || rec->carrier != unit || rec->in_world) {
@@ -1000,14 +1005,7 @@ static void G_DropItemThink(edict_t *unit) {
         G_StopDropItemOrder(unit);
         return;
     }
-
-    move_distance = unit_movedistance(unit);
-    if (move_is_blocked(unit, distance, move_distance)) {
-        G_StopDropItemOrder(unit);
-        return;
-    }
-    unit_changeangle(unit);
-    unit_moveindirection(unit);
+    if (!G_ItemWalkStep(unit, distance)) G_StopDropItemOrder(unit);
 }
 
 static umove_t item_move_drop = {
@@ -1047,7 +1045,7 @@ static bool G_CanGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipie
 static void G_GiveItemThink(edict_t *source) {
     edict_t *item = source && source->orders ? source->orders->item_drop : NULL;
     edict_t *recipient = source ? source->goalentity : NULL;
-    float distance, move_distance;
+    float distance;
 
     if (!G_CanGiveItemTarget(source, item, recipient)) {
         G_StopDropItemOrder(source);
@@ -1069,13 +1067,7 @@ static void G_GiveItemThink(edict_t *source) {
         G_StopDropItemOrder(source);
         return;
     }
-    move_distance = unit_movedistance(source);
-    if (move_is_blocked(source, distance, move_distance)) {
-        G_StopDropItemOrder(source);
-        return;
-    }
-    unit_changeangle(source);
-    unit_moveindirection(source);
+    if (!G_ItemWalkStep(source, distance)) G_StopDropItemOrder(source);
 }
 
 static umove_t item_move_give = {

@@ -31,7 +31,9 @@ static bool SV_ParseUserText(sizeBuf_t *msg, client_t *client) {
     if (!(text = MemAlloc(size + 1))) return false;
     MSG_Read(msg, text, (uint32_t)size);
     text[size] = '\0';
+    SV_EnterClientView(client);
     ge->ClientUserText(client->edict, text);
+    SV_ClientView(client, CLIENT_VIEW_EXIT);
     MemFree(text);
     return true;
 }
@@ -50,12 +52,11 @@ void SV_ParseClientMessage(sizeBuf_t *msg, client_t *client) {
                 /* Camera preferences precede `begin` on the same ordered
                  * message so the game can apply them before map scripts.
                  * No gameplay input is accepted until the client is spawned. */
-                if (client->edict && client->state == cs_spawned) {
-                    SV_ClientView(client, CLIENT_VIEW_ENTER);
+                if (client->edict && (client->state == cs_spawned ||
+                                      (client->state == cs_connected && cmd.action == BZ_INPUT_CAMERA_PREFERENCE))) {
+                    SV_EnterClientView(client);
                     ge->ClientInput(client->edict, &cmd);
                     SV_ClientView(client, CLIENT_VIEW_EXIT);
-                } else if (client->edict && client->state == cs_connected && cmd.action == BZ_INPUT_CAMERA_PREFERENCE) {
-                    ge->ClientInput(client->edict, &cmd);
                 }
                 break;
             }

@@ -30,6 +30,7 @@ static struct { cstring_t name; size_t frame; } const options_art[] = {
  * Environmental Effects and 3D Positional Audio did. Each gap is one between two of retail's rows. */
 optionsArt_t OptionsMenu_Art(OptionsMenu_t const *m) {
     float const row = m->AnimQualityLabel->SetPoint.y, box = m->SubgroupCheckBox->SetPoint.y;
+    float const group = m->GamePortLabel->SetPoint.y;
     return (optionsArt_t){
         .title = m->GameplayOptionsTitle, .heading = m->MouseScrollLabel, .note = m->MouseScrollSlowLabel,
         .check = m->TooltipsCheckBox, .words = m->TooltipsLabel,
@@ -38,8 +39,8 @@ optionsArt_t OptionsMenu_Art(OptionsMenu_t const *m) {
         .popup_at = { FRAMEPOINT_LEFT, m->ResolutionBackdrop, 0, m->ResolutionBackdrop->SetPoint.y },
         .slider_at = { FRAMEPOINT_LEFT, m->ResolutionBackdrop, m->ResolutionMenu->SetPoint.x, 0, m->ResolutionMenu->Width },
         .gap = {
-            [OPTS_WORDS] = { [OPTS_WORDS] = box, [OPTS_CHECK] = box, [OPTS_ROW] = row },
-            [OPTS_CHECK] = { [OPTS_WORDS] = m->GamePortLabel->SetPoint.y, [OPTS_CHECK] = box, [OPTS_ROW] = row },
+            [OPTS_WORDS] = { [OPTS_WORDS] = group, [OPTS_CHECK] = box, [OPTS_ROW] = row },
+            [OPTS_CHECK] = { [OPTS_WORDS] = group, [OPTS_CHECK] = box, [OPTS_ROW] = row },
             [OPTS_ROW] = { [OPTS_WORDS] = row, [OPTS_CHECK] = row, [OPTS_ROW] = row },
         },
     };

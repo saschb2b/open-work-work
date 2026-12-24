@@ -18,6 +18,7 @@ typedef struct {
 } botSiteQuery_t;
 
 botBuild_t G_BotOrderBuilding(botSiteQuery_t const *query);
+bool G_BotSendBuilder(edict_t *worker, uint32_t id, vec2_t const *at);
 uint32_t G_BotWorkerRegion(edict_t const *worker);
 
 #endif

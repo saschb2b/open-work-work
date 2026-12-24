@@ -1,0 +1,27 @@
+// Asks each native that returns a text and joins the names of those that were wrong. The map's script reads the list as
+// the player's name.
+globals
+    string wrong = "wrong:"
+endglobals
+
+function expect takes string name, string got, string want returns nothing
+    if got != want then
+        set wrong = wrong + " " + name
+    endif
+endfunction
+
+function main takes nothing returns nothing
+    local hashtable kept = InitHashtable()
+    call SaveStr(kept, 1, 2, "kept")
+    call expect("SubString", SubString("Footman", 0, 4), "Foot")
+    call expect("StringCase", StringCase("Foot", true), "FOOT")
+    call expect("I2S", I2S(1234), "1234")
+    call expect("R2S", R2S(1.5), "1.500")
+    call expect("R2SW", R2SW(1.5, 1, 1), "1.5")
+    call expect("GetPlayerName", GetPlayerName(Player(2)), "Anna")
+    call expect("GetObjectName", GetObjectName('nmer'), "Test Mercenary")
+    call expect("LoadStr", LoadStr(kept, 1, 2), "kept")
+    call expect("GetLocalizedString", GetLocalizedString("PLAYER_DEFEATED"), "%s has been defeated.")
+    call SetPlayerName(Player(2), wrong)
+    call Sleep(10)
+endfunction

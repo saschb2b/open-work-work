@@ -17,7 +17,7 @@ typedef struct drawText_s {
     color32_t color;
     float textWidth;
     float lineHeight;
-    uint8_t flags;
+    uint16_t flags; /* DRAW_* bits (tr_draw.h) */
     uint8_t maxLines; /* 0 = all; else lines past it, wrapped lines counted, are neither drawn nor measured */
     uiFontJustificationH_t halign;
     uiFontJustificationV_t valign;

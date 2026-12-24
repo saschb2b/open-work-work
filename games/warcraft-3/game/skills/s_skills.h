@@ -8,7 +8,11 @@ bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
 bool S_AttackHeldShort(edict_t const *ent, edict_t const *target); /* s_attack.c: held where it is, out of reach */
 void S_AttackNetEnds(edict_t *unit);
-bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point); /* s_attack_flee.c; `point` is where it goes */
+/* s_attack_flee.c: where a hit sends a unit; `point` is where it goes */
+bool S_FleeStep(edict_t *unit, edict_t const *attacker, vec2_t *point);
+bool S_HitMovesUnit(edict_t const *unit, edict_t const *attacker);
+bool S_HeroRunsFar(edict_t const *unit);
+float S_AttackRangeOn(edict_t const *unit, edict_t const *target);
 void S_SpellHitAnswer(edict_t *target, edict_t *caster);
 /* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
 cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
@@ -153,7 +157,7 @@ BZ_ABILITY_PROC(CAbilityModalSpell);
 BZ_ABILITY_PROC(S_AbilityMessage);
 bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
 void S_BuildOrderRefund(edict_t *builder); /* skills/s_build.c: a pending build order's cost back (#1704) */
-void S_BuildFootprint(edict_t const *building, entityState_t *state);
+void S_BuildingGround(edict_t const *ent, entityState_t *state); /* skills/s_building_ground.c */
 intptr_t S_UnitStatusAbilityEvent(edict_t *ent, abilityMsg_t msg, abilityCall_t const *payload);
 BZ_ABILITY_PROC(CAbilityNoop);
 BZ_ABILITY_PROC(CAbilityPassive);
@@ -323,7 +327,10 @@ BZ_ABILITY_PROC(CAbilityItemInvul);
 BZ_ABILITY_PROC(CAbilityItemVampirism);
 BZ_ABILITY_PROC(CAbilityInvulnerable);
 BZ_ABILITY_PROC(CAbilityItemImmolation);
-BZ_ABILITY_PROC(CAbilityItemChainDispel);
+BZ_ABILITY_PROC(CAbilityItemChainDispel); /* s_stock_items.c, as the next three */
+BZ_ABILITY_PROC(CAbilityItemManaSteal);
+BZ_ABILITY_PROC(CAbilityItemRecall);
+BZ_ABILITY_PROC(CAbilityItemHeadhunters);
 BZ_ABILITY_PROC(CAbilityMechanicalCritter);
 BZ_ABILITY_PROC(CAbilityItemSanctuary);
 BZ_ABILITY_PROC(CAbilityItemPreservation);
@@ -364,6 +371,7 @@ bool S_ItemSpeedActive(edict_t const *unit);
 float S_ItemSpeedBonus(edict_t const *unit);
 float S_WindWalkMoveBonus(edict_t *unit);
 float S_WindWalkProgress(edict_t *unit); /* 0 without one, then to 1 over its fade */
+bool S_WindWalkBlowLands(edict_t *unit); /* his next blow cannot miss */
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
@@ -982,14 +990,13 @@ bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target);
 edict_t *S_UnitAttackTarget(edict_t const *unit);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
-void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit);
+bool S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker); /* s_ai_cast.c: the spell of its own it answers a hit with, before the hit hurts it */
 bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 bool S_AIChannelSpent(edict_t *unit); /* s_ai_cast.c: a computer's or creep's area channel has no enemy left in it */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
 bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *from, edict_t *target, float radius, bool friendly);
-bool S_SpellTargetVisited(edict_t *const *visited, uint32_t count, edict_t const *target);
 void S_SpellCommitRelocation(edict_t *unit, vec2_t const *position);
 void S_SpellRelocateUnit(edict_t *unit, uint32_t code, vec2_t const *position);
 /* Cancels an active Locust Swarm on explicit spell relocation or caster death. */
@@ -1004,7 +1011,7 @@ void S_KeepSummonCorpse(edict_t *unit);
 bool S_SpellRemoveTimedLife(edict_t *unit);
 heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
-heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
+heroabilitystatus_t *S_SpellApplyStun(edict_t *target, edict_t *source, uint32_t code, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
 bool S_SpellTouch(edict_t *target, edict_t *caster);
 bool S_SpellHoldTouch(edict_t *target, edict_t *caster);
@@ -1068,13 +1075,14 @@ bool S_UnitIsBound(edict_t const *unit);
 bool S_UnitTakesWalk(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 void S_NetEndsWork(edict_t *unit);
+void S_NetGone(edict_t *unit);
+bool S_UnitIsComputers(edict_t const *unit); /* s_attack.c */
 void S_RootsEndOrder(edict_t *unit);
 bool S_BindBarsWork(edict_t const *unit);
 bool S_BindBarsAbility(edict_t const *unit, uint32_t code);
 bool S_BindRefusesOrder(edict_t const *unit, cstring_t order, edict_t const *target);
 void S_BindLosesOrder(edict_t *unit);
 void S_WorkStartsOver(edict_t *unit);
-void S_RepairStartsOver(edict_t *ent); /* s_repair.c */
 bool S_WalkWaits(edict_t *unit); /* s_move.c */
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
@@ -1094,6 +1102,8 @@ bool S_SharesSpells(edict_t const *caster, edict_t const *target);
 bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
+uint32_t S_DispelUnitSide(edict_t *target, uint32_t side); /* one side's spells only, WC3_STATUS_BUFF_POSITIVE or _NEGATIVE; 0 for both */
+bool S_DispelFinds(edict_t const *target, uint32_t side); /* would that take anything? */
 bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);

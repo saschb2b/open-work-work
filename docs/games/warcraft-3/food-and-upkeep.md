@@ -160,6 +160,11 @@ Upkeep is derived from authoritative Food Used, not Food Cap. `G_InitFoodConstan
 
 The notice uses the localized, color-marked `UPKEEP_NONE`, `UPKEEP_LOW` and `UPKEEP_HIGH` strings. It replaces the prior notice, stays opaque for about ten seconds, and fades over the following three seconds. The resource bar and the ordinary message stack have their own presentation. A new chat or scripted message can appear while the notice is still visible.
 
+Its letters begin 0.053 below the top of the screen and stand on 0.070, right under the clock, in 1.29.2 and here
+(`tools/parity/probes/input-upkeep-notice.j` with its `.txt`, every tier in both games). The
+[game timer](time-of-day.md#game-timer), which 1.29.2 has not, hangs at the same place and starts below the notice
+until that has faded.
+
 JASS upkeep states expose the tax percentage, so the Frozen Throne probe read gold 0 at 50 food, 30 at 51 and 80,
 and 60 at 81 and 100. Lumber read 0 in all stock tiers. Explicit writes read back until Food Used changes. The
 income and HUD slots store the percentage kept. In 1.29.2, setting gold tax to 70 and lumber tax to 60 yielded
@@ -190,7 +195,8 @@ clears the tenths. Ours keeps them in `playerScript_t.tenths`.
 beat, a Ghoul 40 lumber, a Wisp 20 gold or 10 lumber. Its Gold Mine lost the ordinary 10 each time, and one with 5 gold
 left gave 10. Upkeep comes off the doubled amount. Its other gains are ordinary, and so is everything an Easy or Normal
 computer or a user gets. That is all the engine does for the level. What else Insane does differently is in Blizzard's
-[scripts](player-ai.md).
+[scripts](player-ai.md). Our own [Master](master-computer.md#why-two-levels) gathers what an Insane computer gathers,
+our Hard computer what everybody else does.
 
 ### Counters of gathered gold
 

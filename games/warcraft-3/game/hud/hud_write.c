@@ -23,15 +23,14 @@ static uint8_t ui_window_text[MAX_MSGLEN];
 static uint32_t ui_window_text_size;
 bool ui_window_writing;
 
-bool UI_ClientModernHud(gameClient_t const *client) {
-    return client && client->ps.number < MAX_CLIENTS && hud.client_modern[client->ps.number];
-}
+/* Whether the machine the client's HUD is written for shows the Modern HUD. Kept by player, a co-op guest's choice also
+ * laid out the host's HUD (#3303). */
+bool UI_ClientModernHud(gameClient_t const *client) { return client && hud.modern & G_ClientViewBit(client); }
 
 bool UI_SetClientModernHud(gameClient_t const *client, bool modern) {
-    if (!client || client->ps.number >= MAX_CLIENTS) return false;
-    bool changed = hud.client_modern[client->ps.number] != modern;
-    hud.client_modern[client->ps.number] = modern;
-    return changed;
+    if (!client || UI_ClientModernHud(client) == modern) return false;
+    hud.modern ^= G_ClientViewBit(client);
+    return true;
 }
 
 bool UI_IsModernHud(void) { return UI_ClientModernHud(ui_current_client); }
@@ -244,6 +243,22 @@ void UI_WriteCommandError(edict_t *ent, cstring_t text) {
     UI_WriteEnd(ent);
 }
 
+/* A height of UI\MiscUI.txt's [FontHeights], in UI units; `stock` is 1.29.2's own value of it. */
+float UI_DataFontHeight(cstring_t key, float stock) {
+    cstring_t const text = Stb_IniCacheFind(&game.config.misc, "FontHeights", key);
+    float const height = text ? (float)atof(text) : 0.0f;
+    if (height > 0.0f && height <= UI_BASE_HEIGHT) return height;
+    /* HACK: retain the stock height for incomplete data sets. */
+    fprintf(stderr, "MiscUI.txt: invalid or missing FontHeights.%s, using %.3f\n", key, stock);
+    return stock;
+}
+
+/* The skin's font at one of those heights. */
+uint32_t UI_DataFont(cstring_t key, float stock) {
+    uint32_t const size = (uint32_t)(UI_DataFontHeight(key, stock) * UI_FONT_COORD_SCALE + 0.5f);
+    return GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), size);
+}
+
 void UI_WriteTooltipFrame(void) {
     uiFrame_t frame;
     uiTooltip_t tooltip;
@@ -264,16 +279,8 @@ void UI_WriteTooltipFrame(void) {
     tooltip.background.TileBackground = true;
     /* A tooltip advances one ToolTipDesc height per wrapped line. The default label advance
      * put the lines 20 px apart instead of 14 at 1024x768, even with the smaller HUD font. */
-    cstring_t height = Stb_IniCacheFind(&game.config.misc, "FontHeights", "ToolTipDesc");
-    float line = height ? (float)atof(height) : 0;
-    if (!(line > 0 && line <= UI_BASE_HEIGHT)) {
-        /* HACK: retain the stock height for incomplete data sets. */
-        fprintf(stderr, "MiscUI.txt: invalid or missing FontHeights.ToolTipDesc, using 0.011\n");
-        line = 0.011f;
-    }
-    cstring_t font = Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF");
-    tooltip.text.font = GI_FontIndex(&gi, font, (uint32_t)(line * UI_FONT_COORD_SCALE + 0.5f));
-    tooltip.text.lineheight = (uint16_t)(line * UI_FRAMEPOINT_SCALE);
+    tooltip.text.font = UI_DataFont("ToolTipDesc", 0.011f);
+    tooltip.text.lineheight = (uint16_t)(UI_DataFontHeight("ToolTipDesc", 0.011f) * UI_FRAMEPOINT_SCALE);
     tooltip.text.textalignx = FONT_JUSTIFYLEFT;
     tooltip.text.textaligny = FONT_JUSTIFYTOP;
     tooltip.text.flags = UILABEL_ICONS; /* UI_FormatTooltip writes inline images for the cost line. */

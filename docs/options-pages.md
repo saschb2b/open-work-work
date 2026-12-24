@@ -62,8 +62,9 @@ All of the first three rows are `M_ShowOptionsMenu`, which reads the page off th
 is its glue page as well, so a change of page has its own slide.
 
 A checkbox and a slider have no command. The screen looks at them every frame it is up (`OptionsMenu_RefreshControls`)
-and writes the cvar of the one that moved. A pop-up's list has the command `seta <cvar> %u`. Only Output Device and
-Display have commands of their own (`menu_sound_device`, `menu_video_mode`), because they set a name or three cvars.
+and writes the cvar of the one that moved. A pop-up's list has the command `seta <cvar> %u`. Only Output Device, Muted
+Players and Display have commands of their own (`menu_sound_device`, `menu_unmute`, `menu_video_mode`), because they set
+a name, take one out of a list or set three cvars. Muted Players is listed anew when its cvar changed.
 
 `OptionsMenu_KeepSettings` notes what every setting holds as the screen opens. Cancel and Escape write it back. Hotkeys
 turns Custom Keyboard Shortcuts on with the file it writes, so it corrects that note (`OptionsMenu_SetKept`), and Cancel

@@ -21,12 +21,9 @@ bool CL_PadCursorStick(padCursor_t *cursor, vec2_t stick, float dt);
 bool CL_PadCursorTouch(padCursor_t *cursor, SDL_ControllerTouchpadEvent const *event);
 #endif
 
-/* Commands share a typed controller contract; each game decides how its player can move. One goes out with the next
- * packet and is lost with it. */
-static inline void CL_SendInput(inputCmd_t const *cmd) {
-    MSG_WriteByte(&cls.netchan.message, clc_input);
-    MSG_WriteInput(&cls.netchan.message, cmd);
-}
+/* cl_send.c */
+void CL_SendInput(inputCmd_t const *cmd);
+void CL_SendCmd(void);
 
 bool CL_InputFocused(void);
 
@@ -45,7 +42,7 @@ void CL_ResetInput(void);
 uint32_t CL_SelectionLimit(void);
 void CL_ApplySelection(uint32_t const *ids, uint32_t n);
 void CL_ApplySelectionCandidates(uint32_t const *ids, uint32_t n);
-void CL_SelectBox(uint32_t const *ids, uint32_t n, bool add);
+void CL_SelectBox(uint32_t const *ids, uint32_t n, uint32_t mods); /* mods: KEY_MOD_* held at the box's end */
 
 /* Minimap click-to-move-camera. Returns true if the click was on the minimap
  * (and the camera was recentered). No-op / false without a minimap. */

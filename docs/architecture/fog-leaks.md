@@ -23,14 +23,14 @@ little, rarely or once.
 | `svc_sound` | Every sound without `CHAN_OWNER` goes to every client with its entity number or position: deaths, combat impacts (weapon x armor), lumber, every ability's effect one-shot, unscoped JASS `StartSound` (`SV_StartSoundPolicy`) | high | Fixed (#2203): a world sound goes to a client while its entity is in the client's snapshot or its point is seen (`SV_ClientHearsSound`, `game_export.CanSeePoint`); 2D sounds go to all; `server_sound_fog.*` |
 | `TE_TEXT_TAG` | Multicast with a visible-players mask only the client applies: Gold Mine Workers counts per mine, per-player script tags (`G_SendTextTag`) | medium | Fixed (#2202): a tag not every connected player draws is unicast, the tag to those it shows for and its removal to the rest; `wc3_texttag_audience.*` |
 | Game datagram: lightning | Every beam with both ends to every client, re-aimed each frame (`G_WriteClientDatagram`) | medium | Fixed (#2204): a beam goes to a client that sees one of its ends (`G_LightningInDatagram`); whether 1.29.2 draws a beam with one end in fog is not measured, so that case is unchanged; `wc3_lightning_fog.*` |
-| Game datagram: blight | The global blight grid to every client (`g_blight.c`); dimmed dark-mask ground may draw it | medium | #2205, needs measurement |
+| Game datagram: blight | The global blight grid to every client (`g_blight.c`) | medium | Kept (#2205): 1.29.2 draws new Blight at once on ground in fog and on ground never seen, and takes it off there at once too, so every player sees this in the game ([blight](../games/warcraft-3/blight.md#client-presentation)) |
 | `svc_configstring` | First-use registration is broadcast: a queued enemy unit type's model, icons, sound rows, hero proper names | medium | #2207, partly fixed: `CS_MINIMAP` is set once at map load (`G_PublishMinimapIndicator`), no longer per ping; `wc3_minimap_indicator_once.*`. Left: register models, icons, sounds and names at load, which needs a larger name pool (a protocol change) |
 | Commands with a forged entity number | A point-target spell aims at a hidden entity's position; `smart`/`move`/`patrol` follow a hidden unit and flash its ring | medium | Fixed (#2208): `select` and `smart` take an entity only while it is in the player's snapshot (`G_ClickTarget`, `player/g_click_target.c`); a right-click on one that is not is a right-click on the ground at the click's point; `wc3_forged_target_fog.*` |
 | `svc_save_offer` | A multiplayer save is the whole world: the host's goes to every machine, a guest's to that guest | medium | Kept by default: 1.29.2 writes the host's save on every machine (measured). Opt-in (#2209): the host's Advanced Options checkbox Host Keeps Saves lets only the host save and sends no copy ([host keeps saves](../games/warcraft-3/multiplayer-save-load.md#host-keeps-saves)); `wc3_host_saves.*` |
-| `TE_TERRAIN_DEFORM` | Multicast with its origin: each Earthquake gives away its cast point | low | #2206, needs measurement |
+| `TE_TERRAIN_DEFORM` | Multicast with its origin: each Earthquake gave away its cast point | low | Fixed (#2206): an Earthquake's pulse goes to who sees its middle (`MULTICAST_PVS`). A script's deformation goes to all, as 1.29.2 shows one in fog and on ground never seen ([who sees one](../games/warcraft-3/terrain-deformation.md#who-sees-one-and-what-ends-it)); `server_sound_fog.*`, `server_replay_computer.*`, `wc3_spell.earthquake_emits_*` |
 | Observer delay | Configstrings and save offers bypass the delay line; a late observer that is a referee may save | low | Fixed (#2210): configstrings set during the game come out of the delay line with their frame (`SV_DelayConfigStrings`), and a delayed observer, a referee too, is offered no multiplayer save; `server_observer_delay_leaks.*` |
 | `svc_spawnbaseline` | Every preplaced unit's map-start origin, model and owner at signon and on rejoin | low | Fixed (#2211): only static scenery, which each client draws from the map's files, keeps a baseline (`SV_CreateBaseline`); units and items come in their first snapshot against a null state; `server_signon_baselines.*` |
-| Info panel of a visible enemy | Buffs, upgrade and caster ranks, hero XP | low | #2212. Passengers and occupancy are hidden from who may not command the holder, as in 1.29.2 ([the panel of a hold](../games/warcraft-3/hold-panel.md#who-sees-it)) |
+| Info panel of a visible enemy | Buffs, upgrade and caster ranks, a Hero's level, attributes and items | low | Kept (#2212): 1.29.2 shows each of them, and no experience ([what everyone may read](../games/warcraft-3/ally-panel.md#what-everyone-may-read)). Passengers and occupancy are hidden from who may not command the holder, as in 1.29.2 ([the panel of a hold](../games/warcraft-3/hold-panel.md#who-sees-it)) |
 | `sv_cheats 1` | Any client may run `fog off` | — | Kept: the host's explicit choice (default 0) |
 | Bounty coin and text | Shown to the killer for a kill in fog | low | Kept: recipient-only, as the bounty text; not measured |
 | Selection pruning | One snapshot may carry the HP and mana of a unit that just left sight | low | Kept: one tick, the snapshot's own latency |
@@ -50,12 +50,13 @@ little, rarely or once.
 | `svc_minimap_ping` | Unicast; completion pings to the owner, attack alerts to the owner and allies it asks for help |
 | Chat | Per recipient: allies, observers, private |
 | Replay | Written on the host; offered only at the score screen ([replays](replays.md)) |
-| Rejoin | The ordinary signon and a snapshot in the player's fog (apart from #2205, #2207, #2211) |
+| Rejoin | The ordinary signon and a snapshot in the player's fog (apart from #2207) |
 | Observer vision | `PLAYERSTATE_OBSERVER` only from an observer slot, Observers on Defeat or a late-observer seat; `full_vision` only on the recorder's own views |
 
 ## Checking a new channel
 
 Before adding a message, a datagram part or a configstring the client receives during a game, ask whose fog hides
-its source. Send it through the snapshot (an edict `CanSeeEntity` answers), unicast it to the players who see the
-source (as `G_MiscFloatingText` does), or give the reason it may reach everyone in a row above. `SV_Multicast`
-ignores its origin and target: everything multicast reaches every client.
+its source. Send it through the snapshot (an edict `CanSeeEntity` answers), multicast it with its origin and
+`MULTICAST_PVS`, which reaches the players who see that point (`SV_ClientSeesPoint`), unicast it to the players who see
+the source (as `G_MiscFloatingText` does), or give the reason it may reach everyone in a row above. Every other
+`multicast_t` reaches every client, whatever its origin.

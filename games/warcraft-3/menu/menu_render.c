@@ -491,11 +491,11 @@ drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect) {
     if (color.a == 0 && (color.r || color.g || color.b)) {
         color.a = 255;
     }
-    /* Campaign labels can cross bright sky on wide screens. Honour their FDF shadows, converting both offsets
-     * from FDF's upward Y to the renderer's downward Y. */
+    /* Campaign labels can cross bright sky on wide screens. Honour their FDF shadows, converting the justification's
+     * offset from FDF's upward Y to the renderer's downward Y. */
     return MAKE(drawText_t, .font = font, .text = frame->Text, .color = color, .textWidth = rect->w,
                 .shadowColor = frame->Font.ShadowColor,
-                .shadowOffset = { frame->Font.ShadowOffset.x, -frame->Font.ShadowOffset.y },
+                .shadowOffset = UI_SHADOW_OFFSET(frame->Font.ShadowOffset.x, frame->Font.ShadowOffset.y),
                 .rect = { rect->x + frame->Font.Justification.Offset.x, rect->y - frame->Font.Justification.Offset.y,
                           rect->w, rect->h },
                 .lineHeight = font ? UI_FontLineScale(renderer, font, frame->Font.Size) : 1.0f,

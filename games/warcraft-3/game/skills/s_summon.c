@@ -251,6 +251,7 @@ static void summon_mark_life(edict_t *summon, uint32_t code) {
     case MAKEFOURCC('A','O','w','d'):
     case MAKEFOURCC('A','E','f','n'):
     case MAKEFOURCC('A','E','s','t'):
+    case MAKEFOURCC('A','I','s','h'):
     case MAKEFOURCC('A','N','e','f'): {
         uint32_t const rank = S_SpellLevel(summon->owner, code);
         cstring_t buff = S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
@@ -455,8 +456,7 @@ static void inferno_blast(edict_t *caster, uint32_t code, uint32_t level, vec2_t
         S_SpellDamageUltimate(target, caster, damage, false);
         if (!caster->inuse || caster->serial != source || G_IsDeferredFree(caster)) return;
         if (!target->inuse || target->serial != victim || G_IsDeferredFree(target) || M_IsDead(target)) continue;
-        heroabilitystatus_t *stun = S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
-        if (stun && G_AbilityCode(code) == ID_DREADLORD_INFERNO) stun->source_ability = code;
+        S_SpellApplyStun(target, caster, code, S_SpellResistantDuration(code, level, target));
     }
 }
 

@@ -222,6 +222,16 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   machine (load 6 on 16 CPUs) `ai` went from 6.31 to 3.43 ms on average, p95 from 28.5 to 13.6 ms and p99 from 50.7 to
   25.3 ms, tick p99 from 89.3 to 66.4 ms, with all 7,980 `wc3_state_hash` values identical. The largest parts left are
   the group orders of `AttackMoveKill` (16% of the computers' time), `SetProduce` (12%) and the harvest pass (10%).
+- [#3397](https://github.com/saschb2b/open-work-work/issues/3397), fixed: the script of Hard and Master
+  ([master-computer.md](master-computer.md)) asks more than the stock ones, and twelve Masters took 36% of the CPU
+  samples in the same game (4,200 ticks). A quarter of that went into finding operators: for each `+` and `==`
+  `jass_pushcallee` searched the functions of the script and the 168 natives that take rawcodes. `GetUnitState` compared
+  its handle with every edict (8%). Now a name that begins with an underscore is an operator and nothing else, and a
+  handle is an edict if its address is one of theirs, which every map's script gains from. The computers' CPU time went
+  from 86.6 to 48.5 s, with all 4,200 `wc3_state_hash` values identical. All twelve scripts thought in the same frame, too,
+  and the longest tick took over half a second. They begin a tenth of a second apart now (`ow_stagger`). In a whole game
+  of 12 minutes (7,200 ticks, load 1.6 on 16 CPUs) `ai` takes 11.3 ms on average, 77 ms at p99 and 115 ms at most, the
+  tick 32 and 107 ms and 165 ms at most. With twelve Insanes `ai` takes 2.4 and 16 ms, the tick 18 and 40 ms.
 - Which function a part's time is in: `tools/oww.py tick MAP --profile` adds CPU samples by function, without
   `perf` (which needs `kernel.perf_event_paranoid` at 2 or lower; it is 4 on the reference machine) or Valgrind
   ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)). Its sampler found

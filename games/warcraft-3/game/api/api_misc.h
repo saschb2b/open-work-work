@@ -1287,7 +1287,7 @@ uint32_t SetTerrainPathable(jass_t *j) {
     return 0;
 }
 static uint32_t TerrainDeformEmit(jass_t *j, terrainDeform_t *deformation) {
-    uint32_t id = G_SendTerrainDeformation(deformation);
+    uint32_t id = G_SendTerrainDeformation(deformation, MULTICAST_ALL);
     uint32_t *handle = jass_newhandle(j, sizeof(*handle), "terraindeformation");
     if (!handle) return 1;
     *handle = id;
@@ -2082,22 +2082,24 @@ uint32_t SetIntroShotModel(jass_t *j) {
     //cstring_t introModelPath = jass_checkstring(j, 1);
     return 0;
 }
+/* Both only leave a name: 1.29.2 keeps one of each, the last call's, and every machine shows them as its own game ends
+ * (docs/games/warcraft-3/pre-rendered-movies.md). They were asked of the host alone, so a guest saw none (#2878). */
 uint32_t PlayModelCinematic(jass_t *j) {
     cstring_t path = jass_checkstring(j, 1);
-    if (path && *path) gi.RequestSession(SESSION_MODEL_CINEMATIC, path);
+    gi.configstring(CS_END_MODEL, path ? path : "");
     return 0;
 }
 uint32_t PlayCinematic(jass_t *j) {
     cstring_t movieName = jass_checkstring(j, 1);
-    PATHSTR path;
+    PATHSTR path = "";
 
-    if (!movieName || !*movieName) return 0;
     /* Retail campaign scripts pass logical names such as HumanOp/HumanEd.
      * Classic stores the pre-rendered AVI payloads under Movies\*.mpq. */
-    snprintf(path, sizeof(path), "Movies\\%.*s.mpq",
-             (int)(sizeof(path) - sizeof("Movies\\.mpq")),
-             movieName);
-    gi.RequestSession(SESSION_MOVIE, path);
+    if (movieName && *movieName)
+        snprintf(path, sizeof(path), "Movies\\%.*s.mpq",
+                 (int)(sizeof(path) - sizeof("Movies\\.mpq")),
+                 movieName);
+    gi.configstring(CS_END_MOVIE, path);
     return 0;
 }
 uint32_t ForceUIKey(jass_t *j) {
