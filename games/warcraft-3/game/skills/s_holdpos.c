@@ -10,9 +10,7 @@ static void ai_holdpos_stand(edict_t *self) {
         return;
     /* It looks round as far as an idle unit, but takes only whom its weapon reaches (S_AttackCanAutoAcquire). */
     edict_t *enemy = G_FindNearestEnemy(self, G_AcquisitionRange(self));
-    if (enemy) {
-        order_attack(self, enemy);
-    }
+    if (enemy) S_AttackTakeUp(self, enemy);
 }
 
 umove_t holdpos_move_stand = { "stand", ai_holdpos_stand, unit_stand };

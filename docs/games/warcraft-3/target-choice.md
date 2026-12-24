@@ -172,9 +172,9 @@ python3 tools/oww.py parity target-choice-computer --ensure --timeout 300 --stoc
   --import Scripts/target-choice-computer.ai=tools/parity/probes/target-choice-computer.ai
 ```
 
-The two of the first probe hang on which phase a unit's clock has. Two of the second (c1, c7) do so on the start of a
-chase: 0.5 s after they took their first enemy a Footman and a Knight have walked 72 and 62 here and about 124 and 160 there
-([#2319](https://github.com/saschb2b/open-work-work/issues/2319)), so the second one is not in reach yet at their first
+The two of the first probe hang on which phase a unit's clock has. Two of the second (c1, c7) do so on the random
+[wait before a chase](attack-reaction-delay.md#taking-an-enemy-on): 0.5 s after they took their first enemy a Footman and a
+Knight have walked 72 and 62 here and about 124 and 160 there, so the second one is not in reach yet at their first
 look. In the third (c15) 1.29.2's unit leaves for the next room, probably on a call.
 
 `acquire-fortified.j` with the armour type changed (`--import war3map.w3u=FILE`, `udty` Large for the Siege Engine, Farm and

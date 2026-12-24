@@ -46,6 +46,7 @@ void order_attack(edict_t *self, edict_t *target);
  * acquisition, by answering a friend's call or a hit. Only the unit's own choices fire EVENT_UNIT_ACQUIRED_TARGET (#1216). */
 typedef enum { ATTACK_ORDERED, ATTACK_ACQUIRED, ATTACK_CALLED, ATTACK_RETALIATION } attackOrigin_t;
 static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t origin);
+static void attack_take_up(edict_t *self, edict_t *target, attackOrigin_t origin);
 
 static void ai_melee_cooldown(edict_t *ent);
 static void ai_ranged_cooldown(edict_t *ent);
@@ -977,57 +978,6 @@ typedef enum {
 } damageHit_t;
 
 static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon, damageHit_t hit);
-static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg);
-
-/* Who UnitDamagePoint hits: 1.29.2 (0x4aeea0 -> 0x6eb640) enumerates with the target mask its "_" default names,
- * 0xfdd1f00e: ground, air and structure units that are alive and vulnerable, of every owner, the source included
- * (self, player, allies, neutral, enemies). Wards, items and destructables are not in it. A unit counts when its
- * collision circle reaches the radius, as for weapon splash. */
-static void damage_point_hit(scriptDamage_t const *dmg, vec2_t const *at, float radius) {
-    uint32_t const kinds = WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE;
-    FILTER_EDICTS(other, other->inuse && other->unit_state && !M_IsDead(other) && !S_UnitInvulnerable(other) &&
-                  (G_TargetFlagForType(G_UnitTargetType(other)) & kinds) &&
-                  Vector2_distance(&other->s.origin2, at) - MAX(0.0f, other->collision) <= radius) {
-        if (dmg->amount > 0.0f) script_damage_unit(other, dmg, 0, HIT_OTHER);
-        else if (dmg->amount < 0.0f) script_heal_unit(other, dmg);
-    }
-}
-
-/* A delay above 0 waits as 1.29.2's delayed area damage (0x6ec000) does: the targets are the ones at the point
- * when the delay ends. */
-void G_ScriptDamagePoint(scriptDamagePoint_t const *hit) {
-    edict_t *ent;
-    damagePoint_t *job;
-    if (hit->delay <= 0.0f) {
-        damage_point_hit(&hit->dmg, &hit->at, hit->radius);
-        return;
-    }
-    /* G_Spawn is NULL with the edict table full (issue #493); G_AddDamagePoint wrote through it. */
-    if (!(ent = G_Spawn())) {
-        fprintf(stderr, "WC3 UnitDamagePoint: no edict for the %.1f second delay; the hit is dropped\n", hit->delay);
-        return;
-    }
-    job = G_AddDamagePoint(ent);
-    *job = (damagePoint_t){ .component = job->component, .fire_ms = level.time + (uint32_t)(hit->delay * 1000.0f),
-        .source_spawn_time = hit->dmg.source ? hit->dmg.source->spawn_time : 0, .atk = hit->dmg.atk,
-        .dtype = hit->dmg.dtype, .radius = hit->radius, .amount = hit->dmg.amount };
-    ent->owner = hit->dmg.source;
-    ent->s.origin2 = hit->at;
-    ent->svflags |= SVF_NOCLIENT;
-    ent->think = damage_point_think;
-}
-
-/* The source is the damage's source only while it is the same unit; a reused slot deals it without one. */
-void damage_point_think(edict_t *ent) {
-    damagePoint_t const *job = G_GetDamagePoint(ent);
-    edict_t *src = ent->owner;
-    assert(job); /* the thinker is created with its record */
-    if (level.time < job->fire_ms) return;
-    if (src && (!src->inuse || src->spawn_time != job->source_spawn_time)) src = NULL;
-    scriptDamage_t const dmg = { .source = src, .amount = job->amount, .atk = job->atk, .dtype = job->dtype };
-    damage_point_hit(&dmg, &ent->s.origin2, job->radius);
-    G_FreeEdict(ent);
-}
 
 /* Apply damage to target from attacker.
  * If the hit is lethal, the target's die() callback is invoked and the
@@ -1071,7 +1021,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
         return;
     }
     S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
-    order_attack_internal(target, attacker, ATTACK_RETALIATION);
+    attack_take_up(target, attacker, ATTACK_RETALIATION);
     if (target->goalentity == attacker && target->currentmove && target->currentmove->proc == CAbilityAttack) {
         if (turn) G_CreepGuardExplicitOrder(target);
         G_CreepGuardAutoCombat(target);
@@ -1374,11 +1324,13 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
     attack_empty_hit_reacts(&ev, source);
 }
 
-/* Fix (#2953): a negative UnitDamagePoint gives the whole amount, whatever its types, without a damage event, and the
- * units there and their friends still go for the source; 0 does nothing at all (1.29.2, zero-damage.j). */
-static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg) {
+/* One unit in a UnitDamagePoint's reach (s_damage_point.c). Fix (#2953): a negative one gives the whole amount, whatever
+ * its types, without a damage event, and the units there and their friends still go for the source; 0 does nothing at
+ * all (1.29.2, zero-damage.j). */
+void S_ScriptDamageNear(edict_t *target, scriptDamage_t const *dmg) {
     jassDamageEvent_t const ev = { .target = target, .source = dmg->source, .damage = dmg->amount };
-    attack_empty_hit_reacts(&ev, dmg->source);
+    if (dmg->amount > 0.0f) script_damage_unit(target, dmg, 0, HIT_OTHER);
+    if (dmg->amount < 0.0f) attack_empty_hit_reacts(&ev, dmg->source);
 }
 
 /* The answer to a spell's hit for nothing, whose event S_SpellHoldTouch raised before. */
@@ -2399,15 +2351,15 @@ static int32_t attack_since(uint32_t when) { return MAX(0, (int32_t)(G_Time() - 
 
 /* Turn toward the target for this tick (unit_facegoal) and say how long ago (ms) the swing or shot could start: on
  * the 30 ms movement update after the one that brought the attacker within ATTACK_FACE_ANGLE (unit_turn_lag), or at
- * the tick's end when that update falls in the next tick, never before its cooldown and backswing ran out; 0 when it
- * faced the target already, -1 while it does not yet. */
-static int32_t attack_turn(edict_t *ent) {
+ * the tick's end when that update falls in the next tick, never before its cooldown and backswing ran out; `faced` ms
+ * ago when it faced the target already, -1 while it does not yet. */
+static int32_t attack_turn(edict_t *ent, int32_t faced) {
     float const off = attack_target_off(ent);
     unitState_t const *st = ent->unit_state;
     unit_facefrom(ent, ent->orders->react_end);
     if (!attack_faces_target(ent)) return -1;
-    return MIN(MAX(0, unit_turn_lag(ent, off, ATTACK_FACE_ANGLE, ent->orders->react_end)),
-               MIN(attack_since(st->attack_cooldown_end_time), attack_since(st->attack_backswing_end_time)));
+    if (off > ATTACK_FACE_ANGLE) faced = MAX(0, unit_turn_lag(ent, off, ATTACK_FACE_ANGLE, ent->orders->react_end));
+    return MIN(faced, MIN(attack_since(st->attack_cooldown_end_time), attack_since(st->attack_backswing_end_time)));
 }
 
 /* Fix (#1702): a standing attacker already facing its target repeats at its weapon deadline. Rounding
@@ -2424,7 +2376,7 @@ static int32_t attack_carry(edict_t const *ent) {
  * carries attack_carry. */
 static int32_t attack_turn_carry(edict_t *ent) {
     bool const faced = attack_faces_target(ent);
-    int32_t const lag = attack_turn(ent);
+    int32_t const lag = attack_turn(ent, 0);
     return lag || !faced ? lag : attack_carry(ent);
 }
 
@@ -2544,7 +2496,9 @@ static bool attack_reached_look(edict_t *ent) {
     return false;
 }
 
-static void ai_attack_walk(edict_t *ent) {
+/* One tick of the way to the target and, in its reach, the swing. `waited`: for how long (ms) one that faces its target
+ * could have swung in this tick, since its reaction ended. */
+static void attack_walk_tick(edict_t *ent, int32_t waited) {
     bool cooldown_ready = false;
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent) || attack_lets_go(ent)) return;
     cooldown_ready = attack_cooldown_elapsed(ent);
@@ -2589,7 +2543,7 @@ static void ai_attack_walk(edict_t *ent) {
     } else {
         /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
          * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
-        int32_t const turn = attack_turn(ent), lag = MIN(turn, (int32_t)(level.time - ent->orders->react_end)); /* #1511 */
+        int32_t const turn = attack_turn(ent, waited), lag = MIN(turn, (int32_t)(level.time - ent->orders->react_end)); /* #1511 */
         if (!cooldown_ready || lag < 0) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
@@ -2612,6 +2566,8 @@ static void ai_attack_walk(edict_t *ent) {
             attack_swing(ent, attack_melee, lag);
     }
 }
+
+static void ai_attack_walk(edict_t *ent) { attack_walk_tick(ent, 0); }
 
 static umove_t attack_move_walk = { "walk", ai_attack_walk, NULL, CAbilityAttack, .travel = true };
 static umove_t attack_move_melee_cooldown = { "stand ready", ai_melee_cooldown, NULL, CAbilityAttack };
@@ -2701,22 +2657,22 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
 
 void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
 void S_AttackCalled(edict_t *self, edict_t *target) {
-    if (attack_answers_from(self, target)) order_attack_internal(self, target, ATTACK_CALLED);
+    if (attack_answers_from(self, target)) attack_take_up(self, target, ATTACK_CALLED);
 }
 
 /* Fix (#1511): an Attack order on a unit, a player's or a script's, "attack" or "smart", waits a random part of
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
  * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
  * 8 movement updates, and a chase started as late; ours swung in the order call (attack-reaction-delay.md). An arrow's
- * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick; the turn of that tick counts only
- * the updates after react_end (attack_turn), and ai_attack_walk keeps the swing itself from starting before it. */
+ * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a movement update inside a tick; the turn, the
+ * walk (move_chase_start) and the swing of that tick count from there. An ordered chase began with a whole step (#2319). */
 static void ai_attack_react(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || level.time < ent->orders->react_end) return;
-    bool const idle = !ent->orders->attack_ordered;
-    if (idle && ent->unitinfo.TurnSpeed > 0 && !move_turn_count(ent->orders->react_end)) return;
+    if (ent->unitinfo.TurnSpeed > 0 && !move_turn_count(ent->orders->react_end)) return;
+    uint32_t const ready = MAX(ent->orders->react_end, ent->unit_state->attack_cooldown_end_time);
     attack_walk(ent);
-    if (idle) ent->movement->leg_started = ent->orders->react_end;
-    ai_attack_walk(ent);
+    ent->movement->leg_started = ent->orders->react_end;
+    attack_walk_tick(ent, MAX(0, (int32_t)(level.time - S_NextMoveUpdate(ready))));
 }
 
 static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
@@ -2791,20 +2747,30 @@ static void attack_react(edict_t *self, uint32_t from) {
         uint32_t const span = (uint32_t)(game.constants.reactionDelay * 1000.0f);
         self->orders->react_end += (uint32_t)G_Rand() % (span + 1);
     }
-    if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
+    /* A chase begins on a movement update even without a wait, as a Move order's walk does. */
+    if (self->orders->react_end > level.time || (self->unitinfo.TurnSpeed > 0 && attack_target_out_of_base_range(self)))
+        unit_setmove(self, &attack_move_react);
 }
 
-/* idle-clock.j: ReactionDelay holds both the first swing and the turn into a chase.
- * The scan owns this draw. Retargeting and attack-move children keep their existing timing. */
-void S_AttackIdle(edict_t *self, edict_t *target) {
-    order_attack(self, target);
-    if (self->currentmove == &attack_move_walk && self->goalentity == target && !G_IsDestructable(target)) {
-        attack_react(self, level.time);
-        if (self->currentmove == &attack_move_walk && (idle_shot_ready(self) ||
-            (self->unitinfo.TurnSpeed > 0 && attack_target_out_of_base_range(self))))
-            unit_setmove(self, &attack_move_react);
-    }
+/* On an attack-move a computer's units and a camp's go on to an enemy without a stop; 1.29.2 has them in the state of a
+ * fight on the way already (0xb222a7). Neutral Hostile has a computer's mind there as well (0x47e510). */
+static bool attack_goes_on(edict_t const *self) {
+    return self->orders->attackmove_waypoint && (self->s.player == PLAYER_NEUTRAL_AGGRESSIVE || S_UnitIsComputers(self));
 }
+
+/* A unit without a fight takes an enemy on, by its own look, a hit or a friend's call, and waits a random part of
+ * ReactionDelay before its first swing or step, as after an Attack order (0xb1c9b0; idle-clock.j, chase-start.j). Only
+ * a standing unit's own look waited here: one that was hit or called set out at once, and one on an attack-move, on
+ * patrol or on Hold Position lost the tick in which it saw the enemy and then went. One in a fight turns to the next at once. */
+static void attack_take_up(edict_t *self, edict_t *target, attackOrigin_t origin) {
+    bool const at_once = S_UnitAttackTarget(self) || attack_goes_on(self);
+    order_attack_internal(self, target, origin);
+    if (at_once || self->currentmove != &attack_move_walk || self->goalentity != target || G_IsDestructable(target)) return;
+    attack_react(self, origin == ATTACK_ACQUIRED ? level.time : S_CastTime());
+    if (self->currentmove == &attack_move_walk && idle_shot_ready(self)) unit_setmove(self, &attack_move_react);
+}
+
+void S_AttackTakeUp(edict_t *self, edict_t *target) { attack_take_up(self, target, ATTACK_ACQUIRED); }
 
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {
@@ -3101,7 +3067,7 @@ static void ai_attack_ground_walk(edict_t *ent) {
         attack_ground_stop(ent); /* something moved the unit; the order itself is refused there (S_OrderAttackGround) */
     /* Fix (#3107): the weapon may still cool down from its last shot, at the ground or at a unit. 1.29.2's Mortar Team
      * lands the next one 3.50 s after it (attack-once-times.j), the Meat Wagon 4 s; ours fired at once. */
-    } else if (attack_ground_fires(ent) && !attack_is_cooling_down(ent) && (lag = attack_turn(ent)) >= 0) {
+    } else if (attack_ground_fires(ent) && !attack_is_cooling_down(ent) && (lag = attack_turn(ent, 0)) >= 0) {
         attack_swing(ent, attack_ground_ranged, lag);
     } else {
         /* The point is behind the unit: it turns in the standing recovery move, as for a unit target, and
@@ -3281,7 +3247,8 @@ static void ai_attackmove_walk(edict_t *ent) {
     if (G_ShouldAcquireThisFrame(ent)) {
         edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
         if (enemy) {
-            order_attack(ent, enemy);
+            S_AttackTakeUp(ent, enemy);
+            if (ent->currentmove == &attack_move_walk) ai_attack_walk(ent); /* nothing to wait for: in the same step */
             return;
         }
     }

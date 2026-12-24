@@ -1650,11 +1650,11 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     return angle == goal_angle ? angle : move_step_round(self, b, angle);
 }
 
-/* A standing scan hands its reaction time to the new chase leg. Later ticks get a full step. */
-static bool move_idle_start(edict_t *self) {
+/* The tick in which the reaction before a chase ended (ai_attack_react): it counts from there. Later ticks get a full step. */
+static bool move_chase_start(edict_t *self) {
     uint32_t const start = self->movement->leg_started;
-    return start && level.time - S_NextMoveUpdate(start) < FRAMETIME && move_chasing(self) && !self->orders->attack_ordered &&
-        !self->orders->attackmove_waypoint && start == self->orders->react_end && self->unitinfo.TurnSpeed > 0;
+    return start && start == self->orders->react_end && level.time - S_NextMoveUpdate(start) < FRAMETIME &&
+        move_chasing(self) && self->unitinfo.TurnSpeed > 0;
 }
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
@@ -1675,7 +1675,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    uint32_t const from = move_timed_point(self) || move_idle_start(self) ? self->movement->leg_started : 0;
+    uint32_t const from = move_timed_point(self) || move_chase_start(self) ? self->movement->leg_started : 0;
     unit_turn_toward(self, desired, move_turn_count(from));
 }
 
@@ -3768,7 +3768,7 @@ static void ai_follow_walk(edict_t *ent) {
         if (follow_can_auto_attack(ent) && G_ShouldAcquireThisFrame(ent)) {
             edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
             /* follow-enemy.j: an armed Footman keeps Move on its enemy even inside acquisition range. */
-            if (enemy && enemy != target) order_attack(ent, enemy);
+            if (enemy && enemy != target) S_AttackTakeUp(ent, enemy);
         }
         return;
     }
@@ -4038,7 +4038,7 @@ static float move_item_share(edict_t *ent, float before) {
 }
 
 void S_MoveChaseStep(edict_t *self, float before) {
-    move_step_share(self, move_idle_start(self) ? move_item_share(self, before) : 1.0f);
+    move_step_share(self, move_chase_start(self) ? move_item_share(self, before) : 1.0f);
 }
 
 /* Attack-move shares the yield stand with plain Move so crossing and overtaken walkers hold their line (#2738). */

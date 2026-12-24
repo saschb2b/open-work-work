@@ -46,7 +46,7 @@ static void ai_patrol_walk(edict_t *ent) {
     if (G_ShouldAcquireThisFrame(ent) && !G_UnitIsWorker(ent)) {
         edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
         if (enemy) {
-            order_attack(ent, enemy);
+            S_AttackTakeUp(ent, enemy);
             return;
         }
     }

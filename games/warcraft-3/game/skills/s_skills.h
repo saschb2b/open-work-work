@@ -25,6 +25,7 @@ bool S_OrderIdAttacks(uint32_t order);
 bool S_OrderAttacks(cstring_t order);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon);
+void S_ScriptDamageNear(edict_t *target, scriptDamage_t const *dmg); /* one unit in a UnitDamagePoint's reach */
 void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
@@ -944,7 +945,7 @@ bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ign
 void S_SpellReportRefusal(edict_t *clent, edict_t *caster, uint32_t code);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
-void S_AttackIdle(edict_t *self, edict_t *target);
+void S_AttackTakeUp(edict_t *self, edict_t *target); /* the unit's own look has found an enemy; it may wait a reaction */
 void G_UnitAcquire(edict_t *self); /* g_ai.c: an idle unit's acquisition turn, off ai_stand's stagger (#1247) */
 void S_SpellIssues(edict_t *unit); /* casts `unit` starts until S_SpellIssues(NULL) issue their spell's order first */
 float S_SpellCooldownRemaining(edict_t *caster, uint32_t code);

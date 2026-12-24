@@ -230,7 +230,7 @@ void G_UnitAcquire(edict_t *self) {
         return;
     }
     S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
-    S_AttackIdle(self, best);
+    S_AttackTakeUp(self, best);
     if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack) {
         G_CreepGuardAutoCombat(self);
         G_CreepSawEnemy(self, best);

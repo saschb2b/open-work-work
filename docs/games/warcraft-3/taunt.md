@@ -35,8 +35,9 @@ taunt at 0.5 s, and logs the issued orders.
   give away their positions when they shoot. At 3 s all eight Archers are visible in both games.
   The three at 480, 490 and 500 now receive the Giant's Attack order too. See
   [sight from a shot](fog-and-cinematics.md#sight-from-a-shot).
-- A taunted unit can already be walking 0.1 s after the cast in retail (about 20 closer) and
-  still be at its starting point here ([#2319](https://github.com/saschb2b/open-work-work/issues/2319)).
+- A taunted unit waits a random part of 0.25 s before it walks, as after any Attack order. 0.1 s after the cast some are
+  about 20 closer in 1.29.2, and a script reads all of them at their starting point here, where it sees a unit as the tick
+  before left it ([reaction delay](attack-reaction-delay.md#taking-an-enemy-on), #2319).
 - **Not a Taunt question (#1740):** in the same scene, some Giants with acquisition range 0 walked toward the nearest
   enemy in the first half second.
 

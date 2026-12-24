@@ -1016,7 +1016,7 @@ then armor and the other factors.
 
 `UnitDamagePoint` differs: 5 raises the event with 4.5 as `UnitDamageTarget` does, but 0 does nothing at all, and -5
 gives 5.0 life whatever its types, past armor and without an event, while the unit and its friends go for the source
-all the same (`script_heal_unit`). Whether that one alerts the owner is not measured.
+all the same (`S_ScriptDamageNear`). Whether that one alerts the owner is not measured.
 
 `wc3_script_empty_hit.*` (`games/warcraft-3/game/tests/t_script_empty_hit.c`) covers it.
 
