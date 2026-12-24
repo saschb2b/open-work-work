@@ -28,6 +28,10 @@ LINES = re.compile(r"optionsLine_t const (\w+)\[\] = \{(.*?)\n\};", re.S)
 LINE = re.compile(rf"\{{ OPTL_HEADING, {STRING} \}}|OPT_LINE\((OPTC_\w+)")
 MANUAL_ROW = re.compile(r"^\| ([^|]+?) \| ([^|]+?) \| `(\w+)`", re.M)
 SPEED_ENDS = re.compile(r"#define OPTIONS_SCROLL_(?:SLOW|FAST) ([\d.]+)f")
+OWN_LISTS = {  # the pop-ups the screen fills with names of the player's own machine: what they list, what a new player has
+    "s_device": ("the computer's devices", "the system's"),
+    "cl_muted_players": ("the players muted by name", "nobody"),
+}
 
 
 def line_of(text, at):
@@ -35,9 +39,9 @@ def line_of(text, at):
 
 
 def words_of(label):
-    """A label without its colon, a key's words where they are plain English ("OFF")."""
+    """A label without its colon, a key's words where they are plain English ("OFF", "ALLIED_ONLY")."""
     label = re.sub(r"\\(.)", r"\1", label).removesuffix(":")
-    return label.capitalize() if KEY.fullmatch(label) else label
+    return label.replace("_", " ").title() if KEY.fullmatch(label) else label
 
 
 def sections(text):
@@ -69,20 +73,20 @@ def placed(text):
     return found, listed
 
 
-def control_words(kind, items):
+def control_words(kind, items, cvar):
     if kind in ("OPT_CHECK", "OPT_UNCHECK"):
         return "checkbox"
     if kind != "OPT_CHOICE":
         return "slider"
-    return "pop-up: " + (", ".join(words for words, _ in items) if items else "the computer's devices")
+    return "pop-up: " + (", ".join(words for words, _ in items) if items else OWN_LISTS[cvar][0])
 
 
-def start_words(kind, value, items, speeds):
+def start_words(kind, value, items, speeds, cvar):
     """What a new player has."""
     if kind in ("OPT_CHECK", "OPT_UNCHECK"):
         return "on" if (value != 0) == (kind == "OPT_CHECK") else "off"
     if kind == "OPT_CHOICE":
-        return next((words for words, number in items if number == value), "the system's")
+        return next((words for words, number in items if number == value), "") if items else OWN_LISTS[cvar][1]
     if kind == "OPT_SPEED":
         slow, fast = speeds
         return f"{(value - slow) / (fast - slow):.0%}"
@@ -114,6 +118,9 @@ def settings(root):
             wrong.append((CONTROLS, line, f"{name} is under {page} here and on {' and '.join(stands)} in {PAGES}"))
         elif not stands and label and page in listed:
             wrong.append((CONTROLS, line, f"{name} stands on no page of {PAGES}"))
+        if kind == "OPT_CHOICE" and not choice and cvar not in OWN_LISTS:
+            wrong.append((CONTROLS, line, f"{name} has no choices; say what it lists in OWN_LISTS of tools/design_settings.py"))
+            continue
         told = manual.get(cvar)
         if not told:
             wrong.append((CONTROLS, line, f"{name}: neither {MANUAL[0]} nor {MANUAL[1]} has a row for `{cvar}`"))
@@ -122,8 +129,8 @@ def settings(root):
         if (page, own) != told[:2]:
             wrong.append((told[2], told[3], f"`{cvar}` is \"{own}\" on {page} in the game"))
         heading = on[name][0][1] if stands else ""
-        found.append((page, f"{heading} {own}".strip(), control_words(kind, choice),
-                      start_words(kind, float(value), choice, speeds), cvar))
+        found.append((page, f"{heading} {own}".strip(), control_words(kind, choice, cvar),
+                      start_words(kind, float(value), choice, speeds, cvar), cvar))
     return found, wrong
 
 

@@ -13,8 +13,10 @@
 
 #include "../menu_screen.h"
 #include "options_local.h"
+#include "common/mute_list.h"
 
 #define OPTIONS_DEVICES 16 // output devices the Output Device pop-up lists after System Default; within UI_MAX_MENU_ITEMS
+_Static_assert(BZ_MUTE_NAMES <= UI_MAX_MENU_ITEMS, "Muted Players lists every name, or one could not be unmuted here");
 
 /* Retail's own controls: the Gameplay page's, and Video's Gamma. */
 static struct { size_t frame; optionsControlId_t id; } const options_retail[] = {
@@ -58,6 +60,9 @@ static cstring_t const options_menu_cvars[] = {
 static PATHSTR options_kept[OPTIONS_KEPT];
 
 static char options_devices[OPTIONS_DEVICES][64]; /* the names the Output Device pop-up lists */
+
+/* Muted Players' pop-up while the screen is up, and the names it lists. */
+static struct { frameDef_t *popup; PATHSTR names; } options_muted;
 
 static frameDef_t *OptionsLive_Retail(OptionsMenu_t const *m, size_t member) {
     return *(frameDef_t *const *)((char const *)m + member);
@@ -131,6 +136,26 @@ static void OptionsLive_Devices(frameDef_t *popup, frameDef_t *menu, optionsCont
     UI_SetOnClick(menu, "menu_sound_device %%u");
 }
 
+/* Muted Players' list, "Unmute NAME" for each name of the cvar (index + 1), with how many there are as its title. The
+ * main menu alone has it: the names are this machine's own, so the server that writes the in-game dialog never hears
+ * them (client/cl_mute.c). */
+static void OptionsLive_Muted(frameDef_t *popup, frameDef_t *menu, optionsControl_t const *control) {
+    optionsMenuItem_t items[BZ_MUTE_NAMES] = { { "NONE", 0 } };
+    char words[BZ_MUTE_NAMES][96], title[32];
+    uint32_t count = 0;
+    options_muted.popup = popup;
+    snprintf(options_muted.names, sizeof(options_muted.names), "%s", mi.Cvar_String(control->cvar, ""));
+    for (cstring_t at = options_muted.names; *at && count < BZ_MUTE_NAMES; at = MuteList_Next(at), count++) {
+        size_t const length = MIN(strcspn(at, BZ_MUTE_GAP), sizeof(words[count]) - sizeof("Unmute "));
+        snprintf(words[count], sizeof(words[count]), "Unmute %.*s", (int)length, at);
+        items[count] = (optionsMenuItem_t){ words[count], (int32_t)count + 1 };
+    }
+    OptionsMenu_SetPopupItems(popup, menu, items, MAX(count, 1), 0);
+    snprintf(title, sizeof(title), count == 1 ? "%u player" : "%u players", (unsigned)count);
+    if (count) OptionsMenu_SetPopupTitle(popup, title);
+    UI_SetOnClick(menu, "menu_unmute %%u");
+}
+
 /* A pop-up's list and command, the item whose value the cvar holds shown; what a new player has when it holds none of
  * them (a value set from the console). */
 static void OptionsLive_PopUp(frameDef_t *popup, optionsControl_t const *control) {
@@ -142,7 +167,8 @@ static void OptionsLive_PopUp(frameDef_t *popup, optionsControl_t const *control
         return;
     }
     if (!control->items) {
-        OptionsLive_Devices(popup, menu, control);
+        if (control == &options_controls[OPTC_MUTED_PLAYERS]) OptionsLive_Muted(popup, menu, control);
+        else OptionsLive_Devices(popup, menu, control);
         return;
     }
     FOR_LOOP(i, control->count) if (control->items[i].value == (int32_t)control->fallback) selected = i;
@@ -177,7 +203,7 @@ void OptionsMenu_InitControls(OptionsMenu_t const *m) {
         frameDef_t *frame = OptionsLive_Retail(m, options_dead[i]);
         if (frame) UI_SetHidden(frame, true);
     }
-    options_lives = 0;
+    options_lives = 0, options_muted.popup = NULL;
     FOR_LOOP(i, sizeof(options_retail) / sizeof(*options_retail))
         OptionsLive_Add(OptionsLive_Retail(m, options_retail[i].frame), &options_controls[options_retail[i].id]);
     for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) {
@@ -189,14 +215,18 @@ void OptionsMenu_InitControls(OptionsMenu_t const *m) {
     }
 }
 
-/* Every frame the options screen is up: a control the player changed sets its cvar. */
+/* Every frame the options screen is up: a control the player changed sets its cvar, and Muted Players lists the names
+ * anew once one was taken out. */
 void OptionsMenu_RefreshControls(void) {
+    optionsControl_t const *muted = &options_controls[OPTC_MUTED_PLAYERS];
     FOR_LOOP(i, options_lives) {
         float const shown = OptionsLive_Shown(options_live[i].frame, options_live[i].control);
         if (shown == options_live[i].shown) continue;
         options_live[i].shown = shown;
         OptionsLive_Write(options_live[i].frame, options_live[i].control, shown);
     }
+    if (options_muted.popup && strcmp(options_muted.names, mi.Cvar_String(muted->cvar, "")))
+        OptionsLive_Muted(options_muted.popup, UI_PopupMenuFrame(options_muted.popup), muted);
 }
 
 static cstring_t OptionsKept_Cvar(uint32_t i) {
@@ -238,4 +268,17 @@ void OptionsMenu_SoundDevice(uint32_t value) {
         return;
     }
     mi.Cvar_Set(options_controls[OPTC_OUTPUT_DEVICE].cvar, name);
+}
+
+/* menu_unmute N: a pick in Muted Players takes that name out; 0 is the row of an empty list. Cancel puts it back as it
+ * does any setting. */
+void OptionsMenu_Unmute(uint32_t pick) {
+    cstring_t const cvar = options_controls[OPTC_MUTED_PLAYERS].cvar;
+    PATHSTR list;
+    string_t at = list;
+    snprintf(list, sizeof(list), "%s", mi.Cvar_String(cvar, ""));
+    for (uint32_t i = 1; i < pick && *at; i++) at = list + (MuteList_Next(at) - list);
+    if (!pick || !*at) return;
+    MuteList_Cut(list, at);
+    mi.Cvar_Set(cvar, list);
 }

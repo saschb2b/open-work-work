@@ -235,6 +235,9 @@ void CL_RecordLoadingScreen(uint8_t const *data, uint32_t size) {
 
 void CL_RecordLobby(lobbyState_t const *lobby) { cl_rec.lobby = *lobby; }
 
+/* The lobby this client is in or its game came from, which also tells cl_mute.c who plays; not active without one. */
+lobbyState_t const *CL_RecordedLobby(void) { return &cl_rec.lobby; }
+
 bool CL_RecordActive(void) { return cl_rec.state == CL_RECORD_ON; }
 
 /* The client leaves its game or quits: the recording becomes LastReplay.owr. */

@@ -15,6 +15,7 @@
 void OptionsMenu_ShowPage(uint32_t page); /* an optionsPageId_t, or OPTP_COUNT for Hotkeys */
 void OptionsMenu_SetPopupItems(frameDef_t *popup, frameDef_t *menu, optionsMenuItem_t const *items, uint32_t count,
                                uint32_t selected);
+void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text); /* where it is not the selected item's words */
 
 /* options_pages.c */
 optionsArt_t OptionsMenu_Art(OptionsMenu_t const *menu);

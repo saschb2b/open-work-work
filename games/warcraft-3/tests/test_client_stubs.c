@@ -326,6 +326,7 @@ bool CL_ChatActive(void) { return false; }
 cstring_t CL_ChatText(void) { return ""; }
 uint32_t CL_ChatMode(void) { return 0; } /* Enter's line editor: the prompt frame of value 0 draws */
 void CL_ChatReset(void) {}
+bool CL_MutedLobbyLine(cstring_t text) { (void)text; return false; } /* client/cl_mute.c, tested in the engine suite */
 uint32_t CL_EntityOverlayMask(void) { return 0; }
 bool CL_EntityOverlayAllHeld(void) { return false; }
 

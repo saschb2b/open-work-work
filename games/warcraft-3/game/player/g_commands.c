@@ -11,6 +11,7 @@
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "player/smart_tree.h"
+#include "player/chat_squelch.h"
 #include "player/click_target.h"
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
@@ -3623,6 +3624,7 @@ clientCommand_t clientCommands[] = {
     { "say", CMD_Say },
     { "say_all", CMD_SayAll },
     { "chatto", G_ChatToCommand },
+    { "mute", G_ChatMuteCommand },
     { "tournament", G_TournamentCommand },
     { "give", CMD_Give },
     { "god", CMD_God },

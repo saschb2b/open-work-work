@@ -254,6 +254,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
 
     if (cls.netchan.remote_address.type == NA_EOS) Online_Leave();
     CL_ClearState();
+    CL_RecordLobby(&(lobbyState_t){ 0 }); /* its players are not a later game's, for whom cl_mute.c took them */
     /* Forget the old remote host so a later local lobby cannot inherit NA_IP/NA_EOS (#2780). */
     cls.netchan.remote_address = (netadr_t){ 0 };
     cls.state = ca_disconnected;
@@ -2114,6 +2115,7 @@ void CL_Init(void) {
     CON_Init();
     Cvar_Get("ui_skip_transitions", "0", CVAR_ARCHIVE);
     CL_InitInput();
+    CL_InitMute();
 
     CL_SetMenuBindings();
     cls.state = ca_disconnected;

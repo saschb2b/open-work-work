@@ -325,6 +325,8 @@ All cvars registered in `Cvar_Init()`:
 | `cl_ally_orders` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them is about to order or to build, and where |
 | `cl_ally_selections` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows what each of them has selected |
 | `cl_share_plans` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `0` shows allies none of this player's, and the client then reports its pointer to no server; at `1` it does while the game asks for it |
+| `cl_chat_from` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | Whose chat lines a game shows: `0` everyone's, `1` your allies' alone, `2` nobody's; your own always ([Whose chat is shown](../games/warcraft-3/chat.md#whose-chat-is-shown)) |
+| `cl_muted_players` | `""` | CVAR_ARCHIVE | The names muted with `/mute`, a backslash between two. No page of the server names it and it is sent to nobody ([Mute](../games/warcraft-3/chat.md#mute)) |
 | `cl_mine_workers` | `"1"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | `cl_deny_indicator` | `"1"` | CVAR_ARCHIVE, CVAR_UI | `1` draws the "Denied" the game sends over a unit its own side killed ([Deny Indicator](../games/warcraft-3/deny-indicator.md)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |

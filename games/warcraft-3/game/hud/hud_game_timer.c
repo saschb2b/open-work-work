@@ -14,6 +14,7 @@
 #include "mine_workers.h"
 #include "upkeep_notice.h"
 #include "player/ally_plans.h"
+#include "player/chat_squelch.h"
 #include "player/quick_cast.h"
 #include "player/selection_prefs.h"
 
@@ -43,6 +44,7 @@ void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
     else if (!strcmp(argv[1], "cl_selection_limit")) G_SetSelectionLimit(ent, atoi(argv[2])); /* player/selection_prefs.c */
     else if (!strcmp(argv[1], "cl_box_army")) G_SetBoxArmy(ent, atoi(argv[2]) != 0);
+    else if (!strcmp(argv[1], "cl_chat_from")) G_SetChatFrom(ent, atoi(argv[2])); /* player/chat_squelch.c */
     else if (!G_SetPlanOption(ent, argv[1], atoi(argv[2]) != 0)) /* player/g_ally_plans.c */
         fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
 }
