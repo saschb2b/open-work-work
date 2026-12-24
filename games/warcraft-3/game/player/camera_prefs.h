@@ -9,6 +9,7 @@ void G_SetCameraPreference(gameClient_t const *client, inputCmd_t const *cmd); /
 void G_ForgetCameraPreference(uint32_t machine);
 float G_MachineCameraDistance(uint32_t machine);
 float G_ClientCameraDefaultDistance(gameClient_t const *client);
+void G_ResetCameraZoom(edict_t *ent);
 void G_ApplyClientCameraPreference(gameClient_t *client);
 void G_CameraDistanceScripted(gameClient_t const *client, bool scripted);
 

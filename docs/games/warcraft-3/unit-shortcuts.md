@@ -11,7 +11,7 @@ The current behavior is:
 | Control | Action |
 |---|---|
 | Hero HUD button | A single click selects the Hero, or [whoever answers for him](#hidden-carried-split-and-dead-heroes). A second click on the same Hero within the 500 ms double-click window centers the camera. While an entity-target command is active, clicking the Hero sends it to that command's target validation callback instead of cancelling targeting or changing selection. |
-| Default F1-F4 (`herokey 0` to `3`) | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
+| Default F1-F5 (`herokey 0` to `4`) | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
 | Idle-worker HUD button | Select and center the first eligible idle worker; repeating within 1000 ms cycles to the next idle worker in roster order and wraps around. Holding Shift toggles that worker in the selection while centering on it. |
 | Default F8 (`Shift+F8`) | Shares the exact same 1000 ms cycle cursor, camera centering, and Shift toggle behavior as the idle-worker HUD button. |
 
@@ -49,8 +49,8 @@ is separate from this shortcut subsystem.
   own ones directly, with 5 they began in the sixth place. It was a stub here. A `GetLocalPlayer()` block sets it for
   one player, as any local native. The count is saved with the player (save version 300).
 - **F1-F5 select the Hero in that place**, and the key of an empty place does nothing. F6 is the quick save and F7
-  selects nobody, here too. Our F5 resets the zoom
-  ([#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
+  selects nobody, here too. F5 of a player without a fifth Hero still [resets the zoom](camera-zoom.md#player-controls)
+  here, which was all it did ([#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
 
 Hero slots follow the order the Heroes came into play, top first. Measured 2026-12-13 in 1.29.2
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
