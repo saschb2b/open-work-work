@@ -292,9 +292,10 @@ ID does not cause a return.
 `G_BotStart` gives both captains their default homes (`G_BotTownHome` in `ai/g_bot_captain_home.c`): the defence captain,
 where new units walk, the middle of the main hall and its mine, and the attack captain
 [a place behind the hall](player-ai-captain-walk.md#its-home-without-setcaptainhome). `G_BotSetCaptainHome` keeps the
-point for gathering and places `home_widget` once with `G_FindUnitUnstuckPosition`. With no hall and mine the defence
-captain has no home and nothing walks. When that hall falls, the homes [move to the newest other
-one](player-ai-captain-walk.md#its-home-without-setcaptainhome) and new units walk there (`G_BotHallLost`).
+point for gathering and places `home_widget` once with `G_FindUnitUnstuckPosition`. A hall that works no mine is the
+home of both itself. Without a hall the defence captain has none and nothing walks. When that hall falls, the homes
+[move to the newest other one](player-ai-captain-walk.md#its-home-without-setcaptainhome) and new units walk there
+(`G_BotHallLost`).
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.

@@ -1036,6 +1036,9 @@ bool harvest_lumber_return_to(edict_t *ent, edict_t *dropoff) {
 
     G_PublishMessage(ent, GAME_MSG_HARVEST_RETURN_LUMBER, dropoff);
     ent->goalentity = dropoff;
+    /* It gathers on after this one, unless S_HarvestIssueReturnResources says otherwise: a Ghoul that a computer had sent
+     * home for its wave (852660) and given work again on the way stood there after it. */
+    ent->orders->resource_return_explicit = false;
     move_reset_progress(ent);
     unit_setmove(ent, &harvest_move_walkback);
     return true;

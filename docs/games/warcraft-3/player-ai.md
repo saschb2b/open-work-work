@@ -592,8 +592,8 @@ base is a building the map marks TownHall. Footmen Frenzy 9.0 and 5.0 give each 
 `mechanical,townhall` and no return ability, and run World Editor AI scripts whose attack loop needs `GetEnemyBase`.
 That looks [from the computer's own halls](player-ai-enemy-targets.md), found nothing, and the computer players never
 attacked. `wc3_bot_enemy.base_is_looked_for_from_any_building_the_map_calls_a_town_hall` covers it, and that
-`UnitRemoveType(u, UNIT_TYPE_TOWNHALL)` takes a unit out of the towns. A mine belongs to the nearest gold drop-off or
-town (`G_BotMineOwner`), and a town's mine may be its Haunted or Entangled mine
+`UnitRemoveType(u, UNIT_TYPE_TOWNHALL)` takes a unit out of the towns. A mine belongs to the nearest gold drop-off, or
+the nearest town that can work it (`G_BotMineOwner`), and a town's mine may be its Haunted or Entangled mine
 ([gathering](player-ai-gathering.md#towns-and-mines)).
 
 ### Towns Outlive Their Halls
@@ -912,17 +912,17 @@ Both require a running computer script.
   Hall, 1077 kept the scroll and 1076 started the channel. South of it, both items gave the same edge.
   In the south runs native started both channels on the 5.2 s hit, retail at 5.34 s. At 11 s
   the Staff carrier was back with its Staff. At 12 s the scroll carrier was back with an empty slot.
-  The engine checks distance from the hit unit to the town's Hall for a computer with a defense
-  captain home. Tests use `bot_portal_hit.inc` and `bot_staff_defend.inc`. Other Hall sizes, multiple
-  ready carriers and the choice between two teleport items have not been isolated.
+  The engine checks distance from the hit unit to the town's Hall for a computer whose script has
+  called `CreateCaptains`. Tests use `bot_portal_hit.inc` and `bot_staff_defend.inc`. Other Hall sizes,
+  multiple ready carriers and the choice between two teleport items have not been isolated.
 
   At 300/1200 life and 3000 from the Hall, `StopGathering` and `CreateCaptains` alone kept the Staff.
   Adding only `SetHeroesFlee(true)` started the channel at 3.48 s. The flight setting alone left
   the Hero idle. At 300 from the Hall, the two setup calls alone sufficed for defense. The engine
-  checks the defense captain's home for both paths. It can still answer under an idle script
-  because it assigns a default home at startup when the town has a mine. An explicit walk order
-  alone did not reproduce the retail escape. Neither did `SetHeroesFlee(true)` with a bare
-  `SetCaptainHome(3, -5184., 2944.)` and no captain creation.
+  asks for both paths whether `CreateCaptains` ran (`botThreat_t.captains`). It used to ask for the
+  defense captain's home, which every computer with a town has from the start, so ours also answered
+  under an idle script. An explicit walk order alone did not reproduce the retail escape. Neither did
+  `SetHeroesFlee(true)` with a bare `SetCaptainHome(3, -5184., 2944.)` and no captain creation.
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.

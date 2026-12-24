@@ -13,8 +13,11 @@
 #include "ai/bot_captain.h"
 #include "ai/bot_release.h"
 #include "ai/bot_threat.h"
+#include "ai/bot_units.h"
 #include "core/g_event_order.h"
 #include "units/held_orders.h"
+
+#define BOT_GHOUL MAKEFOURCC('u', 'g', 'h', 'o') // unit type; the one woodcutter that fights for its town
 
 /* Whether the defence captain leads who is at home. A script without StopGathering or CreateCaptains has no such army. */
 bool G_BotArmyLed(bot_t const *bot) {
@@ -65,6 +68,18 @@ void G_BotArmyBack(edict_t *unit) {
     G_BotCaptainAdd(captain, unit);
     G_BotCaptainCall(captain, unit);
 }
+
+/* A wood pass at the main town while that has an attacker (0xabf1f0): every unit that gathers as a Ghoul does and that no
+ * captain has comes to the one at home, out of its work too. Peasants and Wisps go on. Ours left an undead's Ghouls at the
+ * trees while its town burned (ai-wood-threat.j). */
+void G_BotCallGhouls(bot_t *bot) {
+    if (!G_BotThreatFoe(bot)) return;
+    FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(bot->player) && G_BotUnitFree(bot, unit) &&
+        G_ActorHasSkill(unit, "Ahrl")) G_BotArmyBack(unit);
+}
+
+/* No pass gives a Ghoul work then, and one that comes to the first of them has ended (0xabf606). */
+bool G_BotKeepsGhoul(bot_t const *bot, edict_t const *unit) { return unit->class_id == BOT_GHOUL && G_BotThreatFoe(bot); }
 
 /* One at home has got an order of its captain's, or holds it for the end of its pause. The end of a walk is told
  * (G_BotArmyArrive), of an "attack" it is not. A unit that no script of its computer made has no entry here. */

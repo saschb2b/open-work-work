@@ -7,6 +7,7 @@
  */
 #include "../g_local.h"
 #include "t_utils.h"
+#include "guard_terrain.h"
 #include "../ai/bot_units.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
@@ -24,6 +25,8 @@ enum {
     BMO_MINE = MAKEFOURCC('n','g','o','l'),
     BMO_PLAYER = 2, // player slot; the bot fixtures' usual computer player
     BMO_OTHER = 3, // player slot of a drop-off that is not the computer's
+    BMO_CELLS = 192, // 32 unit path cells a side of the wide world, 3072 units each way: room for a mine out of a town's reach
+    BMO_WALL = 640, // world units east of the hall to the wall between it and a mine
 };
 
 /* 1.29.2's UnitBalance.slk classifies the Town Hall "TownHall,Mechanical"; the drop-off building has no TownHall. */
@@ -36,6 +39,7 @@ static const char bmo_balance_slk[] =
 
 static UnitAbilities_t const bmo_drop_abilities = { .abilList = "Argl" };
 static UnitAbilities_t const bmo_mine_abilities = { .abilList = "Agld" };
+static UnitAbilities_t const bmo_haunted_abilities = { .abilList = "Abgm" };
 
 static slkTestData_t *bmo_install(slkTestData_t **old) {
     slkTestData_t *rows = parse_slk_string(bmo_balance_slk);
@@ -100,6 +104,64 @@ TEST(wc3_bot_mine_owner, each_mine_is_judged_against_its_own_nearest_town) {
     T_EQ(G_BotMinesOwned(player), 1u); T_EQ(G_BotGoldOwned(player), 1000u); T_EQ(G_BotTownWithMine(player), 0);
     drop->s.origin2.x = 5000; /* 2400 from mine1, 2000 past hall1 */
     T_EQ(G_BotTownMine(player, 1), mine1); T_EQ(G_BotMinesOwned(player), 2u); T_EQ(G_BotGoldOwned(player), 3500u);
+    bmo_restore(rows, old);
+}
+
+/* A world of BMO_CELLS a side, open, or with a wall from end to end at BMO_WALL that nobody walks through. */
+static void bmo_world(bool walled) {
+    static uint8_t cells[BMO_CELLS * BMO_CELLS];
+    float const half = BMO_CELLS * 16.0f;
+    memset(cells, 0, sizeof(cells));
+    if (walled) FOR_LOOP(y, BMO_CELLS) cells[y * BMO_CELLS + BMO_CELLS / 2 + BMO_WALL / 32] = CM_PATHING_UNWALKABLE;
+    CM_SetupTestPathmap(BMO_CELLS, BMO_CELLS, cells);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-half, -half}, .max = {half, half}));
+}
+
+/* What the scripts ask about a town whose only mine with gold is out of its reach: it has none. */
+static void bmo_expect_no_mine(player_t *player) {
+    T_NULL(G_BotTownMine(player, 0));
+    T_EQ(G_BotMinesOwned(player), 0u); T_EQ(G_BotGoldOwned(player), 0u); T_EQ(G_BotTownWithMine(player), -1);
+}
+
+/* #3395: 1.29.2 gives a finished hall the mine with the shortest way on foot, if that is under 2560 (0xac7450), and with
+ * that one empty the town has none. Ours went on to the next one of the map, however far: on Twisted Meadows a computer sent
+ * its Peasants at a mine 2978 away that nobody can walk to, counted its gold for its own and founded no expansion. */
+TEST(wc3_bot_mine_owner, a_town_works_no_mine_out_of_its_reach) {
+    slkTestData_t *old, *rows = bmo_install(&old);
+    player_t *player = &game.clients[BMO_PLAYER].ps;
+    bmo_world(false);
+    bmo_unit(BMO_HALL, 0, 0, BMO_PLAYER, &bmo_drop_abilities);
+    edict_t *own = bmo_mine(600, 0, 500), *next = bmo_mine(2400, 0, 12500);
+    T_EQ(G_BotTownMine(player, 0), own);
+    own->resources = 0;
+    T_EQ(G_BotTownMine(player, 0), next); T_EQ(G_BotGoldOwned(player), 12500u);
+    next->s.origin2.x = 2700; /* its way is looked for: one can come out 200 shorter than the crow flies */
+    bmo_expect_no_mine(player);
+    next->s.origin2.x = 2978; /* as on Twisted Meadows */
+    bmo_expect_no_mine(player);
+    bmo_restore(rows, old);
+}
+
+/* Trees between a town and a mine near it as the crow flies: 1.29.2 looks for the way on foot. One at the hall's side stays
+ * the town's here, since 1.29.2 looks only once, when the hall is finished, and towers may narrow the way later. */
+TEST(wc3_bot_mine_owner, a_town_works_no_mine_behind_the_trees) {
+    slkTestData_t *old, *rows = bmo_install(&old);
+    player_t *player = &game.clients[BMO_PLAYER].ps;
+    bmo_world(false);
+    bmo_unit(BMO_HALL, 0, 0, BMO_PLAYER, &bmo_drop_abilities);
+    edict_t *mine = bmo_mine(1000, 900, 12500);
+    T_EQ(G_BotTownMine(player, 0), mine);
+    bmo_world(true);
+    bmo_expect_no_mine(player);
+    mine->s.origin2.y = 600;
+    T_EQ(G_BotTownMine(player, 0), mine);
+    mine->s.origin2.y = 900;
+    /* The Acolytes of a Haunted Mine stand around it, whatever lies between. */
+    edict_t *haunted = bmo_unit(MAKEFOURCC('u','g','o','l'), 1000, 900, BMO_PLAYER, &bmo_haunted_abilities);
+    mineOverlay_t *ovl = G_AddMineOverlay(haunted);
+    ovl->parent = mine; ovl->parent_spawn_time = mine->spawn_time;
+    haunted->resources = mine->resources;
+    T_EQ(G_BotTownMine(player, 0), haunted); T_EQ(G_BotGoldOwned(player), 12500u);
     bmo_restore(rows, old);
 }
 

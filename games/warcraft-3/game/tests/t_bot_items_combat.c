@@ -331,7 +331,7 @@ TEST(wc3_bot_items_combat, hurt_hero_under_attack_teleports_home) {
     /* Keep the fleeing Hero in range through the first windup so the three-second channel fits in IC_WAIT. */
     foe->unit_state->attack1.range = 500;
     T_ASSERT(ic_run(0));
-    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -3000, 0);
+    G_BotCreateCaptains(&game.clients[IC_BOT].ps);
     while (frames++ < IC_WAIT && Vector2_distance(&hero->s.origin2, &hall->s.origin2) > 400.0f)
         T_ASSERT(ic_run(1));
     T_ASSERT(hero->health.value < IC_LIFE * 0.2f);

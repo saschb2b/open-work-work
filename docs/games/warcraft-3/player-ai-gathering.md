@@ -34,6 +34,16 @@ The units, from `Units\UnitAbilities.slk`:
   (`G_BotMineOwner`, `g_bot.c`). A town is the site of a completed TownHall-classified unit and keeps its mine
   when that hall is lost ([Towns Outlive Their Halls](player-ai.md#towns-outlive-their-halls)). Only gold
   drop-offs owned mines before, so a Necropolis or a Tree of Life had none.
+- **A town only has a mine it can work** (`G_BotTownReaches`, `g_bot_expansion.c`,
+  [#3395](https://github.com/saschb2b/open-work-work/issues/3395)): one less than 2560 from its hall on foot, looked for
+  150 squares of the path grid far. Ours gave every mine of the map to its nearest town. On Twisted Meadows a computer
+  whose own mine was empty sent its Peasants at one 2978 away that nobody can walk to. `GetGoldOwned` stayed over the 2000
+  under which `human.ai` founds an expansion, so it had no gold for the rest of the game.
+  1.29.2 looks once, when the hall is finished or the AI starts, and takes the mine with the shortest way (0xac7450). With
+  a younger mine less than 2240 from that one it has [both](player-ai-expansion.md#which-mine-it-takes). Once they are
+  empty it has none. Ours asks for the nearest mine left. That differs for a town with yet another one in reach: 95 of the
+  946 starts of the installed melee maps have a second mine within 2560. A mine within 1200 counts without a way, as the
+  towers built round a hall later may close it.
 - **What counts as a mine is `S_GoldMineGoldFor(player, unit) > 0`** (`s_goldmine.c`): a free Gold Mine with gold
   left, or a Haunted or Entangled mine the player owns whose Gold Mine has gold left. It answers 0 for another
   player's overlay and for the Gold Mine hidden under any overlay. `S_GoldMineCanHarvest`, which the natives used
@@ -89,8 +99,11 @@ creation orders, all went to trees at the first pass, and a recycled woodcutter 
 851974 and `smart` on a tree at the next pass. With `HarvestGold(0, 20)` the recycled worker got a third 851974 and
 `harvest`. A Peasant without cargo is ordered through `G_BotGatherer`: 851974, then `smart` on the tree or
 `harvest` on the mine, which map triggers see. A Ghoul and a Wisp sent to a tree get the same 851974 and `smart`
-(`ai-harvest-released.j`). A worker of a Haunted or Entangled Mine and one carrying resources keep the silent start
-above; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
+(`ai-harvest-released.j`), also with lumber in its hands: three Ghouls with ten each went back to the trees, filled up there
+and brought home twenty (`ai-wood-threat.j`, scene 2). One that `AddAssault`
+[has sent home with its lumber](player-ai-captain-walk.md#what-its-natives-change) goes on with that first, and 1.29.2 then
+gives it the 851974 and `smart`, where ours gives `harvest` on its last tree. A worker of a Haunted or Entangled Mine and
+one that carries gold keep the silent start above; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
 seconds. `t_ai_recycled_wood.c` covers both resources, a map-ordered worker, shutdown, slot reuse and a load.
 
 A member counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
@@ -99,15 +112,16 @@ it is a Wisp inside an overlay mine (`S_CargoTransportForUnit`, looked up only f
 one (`CAbilityBattlestations` with the mine as `orders->resource_goal`). Giving such a Wisp a new order every pass
 would pull it out of the mine every one to three seconds.
 
-A unit in a captain's roster is never taken for harvesting and never counted as a harvester: the Ghouls
-`SetAssaultGroup` claimed stay with the attack wave.
+A unit in a captain's group never counts as a harvester, but a pass that needs more takes it from there
+([what its natives change](player-ai-captain-walk.md#what-its-natives-change)), and the Ghouls of an attacked town
+[leave their trees](player-ai-home-army.md#ghouls).
 
 ## The Woodcutting List
 
 A town's woodcutters do not all go to its nearest tree (#1226). 1.29.2 lists up to eight trees at the town's first
 wood pass and sends each woodcutter it orders to the next slot, in turn across passes, wrapping after the last.
 Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
-worker carrying nothing. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
+worker carrying no gold. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
 
 **Search distance (#1296).** `ai/g_bot_tree.c` limits the list to a circle of 1200 world units around the
 town origin. On the 64 grid the nearest distances on either side are 1195.62 and 1202.45.
@@ -265,8 +279,11 @@ Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free
   Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through
   the script VM (`test_harvest_races.ai`), and a Town Hall with Peasants as before.
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_mine_owner.*'` (`t_bot_mine_owner.c`): a nearer gold drop-off of
-  no town takes a mine, one drop-off list judged against each mine's own town, and `S_GoldMinesFor` against
-  `S_GoldMineGoldFor` of every edict, a stale overlay parent included.
+  no town takes a mine, one drop-off list judged against each mine's own town, a mine out of a town's reach or behind
+  its trees that is no town's, and `S_GoldMinesFor` against `S_GoldMineGoldFor` of every edict, a stale overlay parent
+  included.
+- `python3 tools/oww.py test wc3-engine 'wc3_home_army_wood.*'` (`t_home_army_wood.c`): Ghouls that leave their trees for
+  an attacker, bring their lumber home before a wave, and fill up when a pass finds them with some.
 - A real start with your own data: a Night Elf and an Undead computer on Lost Temple, fast-forwarded to 170 s of
   game time, then `players` for their gold and lumber ([scripted play](../../diagnostic-tools.md#scripted-play)).
   The slots come from an `+exec` file that starts with `lobby_start_local`, which needs no UDP port. With

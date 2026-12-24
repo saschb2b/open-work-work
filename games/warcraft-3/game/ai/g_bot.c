@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "ai/bot_captain.h"
 #include "ai/bot_enemy.h"
+#include "ai/bot_expansion.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_release.h"
 #include "ai/bot_route.h"
@@ -538,8 +539,8 @@ int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id,
     return count;
 }
 
-/* The id of the player's town the mine belongs to: the nearest, unless a gold drop-off of no town is nearer still
- * (-1 then, and for a player without a town). The towns are the ones G_BotTowns brought up to date and the drop-offs
+/* The id of the player's town the mine belongs to: the nearest that can work it, unless a gold drop-off of no town is nearer
+ * still (-1 then, and with no such town). The towns are the ones G_BotTowns brought up to date and the drop-offs
  * bot_gold_drops: both were refreshed here for every mine before, three scans of every edict per mine, which made one
  * computer's TownHasMine, GetMinesOwned and HarvestGold cost up to 280 ms once a game second (#1267). */
 static int32_t G_BotMineOwner(bot_t const *bot, uint32_t drops, edict_t const *mine) {
@@ -551,7 +552,7 @@ static int32_t G_BotMineOwner(bot_t const *bot, uint32_t drops, edict_t const *m
      * mine from its site, or MeleeTownHall's TownHasMine would be false exactly when the hall is to be rebuilt. */
     FOR_EACH_ARRAY(botTown_t, town, bot->towns) {
         float dist = Vector2_distance(&town->origin, &mine->s.origin2);
-        if (best < 0 || dist < best_dist) { best = (int32_t)(town - bot->towns); best_dist = dist; }
+        if ((best < 0 || dist < best_dist) && G_BotTownReaches(town, mine)) { best = (int32_t)(town - bot->towns); best_dist = dist; }
     }
     FOR_LOOP(i, drops)
         if (best < 0 || Vector2_distance(&bot_gold_drops[i]->s.origin2, &mine->s.origin2) < best_dist) return -1;
@@ -883,7 +884,9 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     edict_t *town, *target;
     /* The town may have no hall: undead.ai's harvest_gold calls HarvestGold(town, 5) behind TownHasMine alone. Its
      * workers gather at the site and carry to the drop-off their own ability finds. */
-    if (!bot || peons <= 0 || !(target = G_BotHarvestTarget(player, town_id, resource))) return;
+    if (!bot || peons <= 0) return;
+    if (!gold && !town_id) G_BotCallGhouls(bot);
+    if (!(target = G_BotHarvestTarget(player, town_id, resource))) return;
     if (!gold) G_BotPrepareTrees(&bot->towns[town_id]);
     town = G_BotTown(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
@@ -897,29 +900,28 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     }
     while (peons-- > 0) {
         edict_t *best = NULL;
-        bool best_led = false;
         /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
          * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
-         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. */
+         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. With SetSlowChopping, which a campaign's script
+         * calls, whoever has a captain stays with it (0xabf64e): ours took its wave's Ghouls to the trees. */
         FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
-            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) && !G_BotHarvesterReserved(bot, unit)) {
-            bool const led = G_BotCaptainLeads(bot, BOT_CAPTAIN_ATTACK, unit);
+            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) && !G_BotHarvesterReserved(bot, unit) &&
+            !((bot->flags & BOT_SLOW_CHOPPING) && G_BotCaptainHasUnit(bot, unit)))
             /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
              * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
-             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of the wave after the others. */
-            if (!best || (led == best_led ? unit->serial > best->serial : best_led)) best = unit, best_led = led;
-        }
-        if (!best) return;
+             * worker nearest the town went first. Whose captain's one is makes no difference (0xabf4f0). */
+            if (!best || unit->serial > best->serial) best = unit;
+        if (!best || G_BotKeepsGhoul(bot, best)) return;
         /* Fix (#2139): the attack captain's units stayed with it. 1.29.2's pass for more Ghouls than were free took all
          * three of the group back to the trees (ai-captain-wood.j), which is how undead.ai gets those it no longer
          * asks AddAssault for. A new Ghoul is the defence captain's until then (#3391). */
         G_BotLeaveCaptains(best);
         G_BotReserveHarvester(bot, best);
-        /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
-        if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
-            !(target = G_BotNextTree(&bot->towns[town_id]))) return;
+        /* A woodcutter takes the town's next listed tree (#1226), with the lumber it has as well: 1.29.2's Ghouls went back
+         * to the trees with ten each and brought home twenty (ai-wood-threat.j, scene 2). Ours went home first. */
+        if (!gold && !(best->harvest && best->harvest->gold) && !(target = G_BotNextTree(&bot->towns[town_id]))) return;
         if (G_BotGatherer(best, target)) continue;
         if ((best->harvest ? best->harvest->gold : 0))
             harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));

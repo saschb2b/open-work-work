@@ -7,6 +7,7 @@
  * stood there for the rest of the game.
  */
 #include "ai/bot_enemy.h"
+#include "ai/bot_expansion.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_route.h"
 #include "ai/bot_spawn_guard.h"
@@ -122,6 +123,21 @@ static void bexp_take(player_t *player, uint32_t count) {
         }
         if (works) works->taken = true;
     }
+}
+
+/* Whether the town can work the mine. 1.29.2 gives a finished hall the mine with the shortest way on foot, if that is under
+ * 2560, and no other one once that is empty (0xac7450). Ours held every mine of the map for the nearest town's: on Twisted
+ * Meadows a computer whose own was empty sent its Peasants at one 2978 away that nobody can walk to, counted that gold for its
+ * own and never expanded. A mine at the hall's side stays the town's, whatever is built round it later, and so does one that
+ * the computer has haunted or entangled. */
+bool G_BotTownReaches(botTown_t const *town, edict_t const *mine) {
+    float const far = Vector2_distance(&town->origin, &mine->s.origin2);
+    if (far <= BEXP_HALL_REACH) return true;
+    if (far > BEXP_TOWN_REACH * WC3_BUILD_CELL + BEXP_CUT) return false;
+    if (S_GoldMineIsOverlay(mine)) return true;
+    botWalk_t walk = { .to = mine, .hall = town->hall, .from = town->origin, .limit = BEXP_TOWN_POPS };
+    int32_t const steps = G_BotWalk(&walk);
+    return steps >= 0 && steps < BEXP_TOWN_REACH;
 }
 
 /* Whether any unit or building of an enemy player is there. Creeps hold no mine: GetExpansionFoe names them. */
