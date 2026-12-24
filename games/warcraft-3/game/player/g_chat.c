@@ -13,6 +13,7 @@
 #include "g_local.h"
 #include "hud/chat_lines.h"
 #include "jass/jass.h"
+#include "player/chat_squelch.h"
 
 /* Each target's chatto word, the GlobalStrings tag before its lines and its chat box prompt ("To %s:" a player's). */
 static struct { cstring_t name, tag, prompt; } const chat_targets[CHAT_TO_COUNT] = {
@@ -98,7 +99,9 @@ void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
         snprintf(line, sizeof(line), "%s %s: %s", tag, name, text);
         /* The history is the Messaging dialog's Chat History in a multiplayer game; a single-player game's is the
          * Message Log, which 1.29.2 kept for the game's text, never a chat line (measured, #786). Both were kept. */
-        UI_ShowChatLine(to, line, !G_IsSinglePlayer());
+        bool const history = !G_IsSinglePlayer();
+        if (!G_ChatSquelched(other, sender)) UI_ShowChatLine(to, line, history);
+        else if (history) UI_LogChatLine(to, line);
     }
 }
 
@@ -190,6 +193,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
     if (!ent || !ent->client || !text || !*text) return;
     /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
     if (G_ChatCheat(ent, text) || UI_ChatGameTimer(ent, text)) return; /* "/time" is no chat either (#564) */
+    if (G_ChatSlashCommand(ent, text)) return; /* "/squelch" went out to everyone (#2969) */
     number = ent->client->ps.number;
     G_ChatDeliver(ent, text, all);
     strlcpy(g_chat_text, text, sizeof(g_chat_text));

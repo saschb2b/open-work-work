@@ -11,10 +11,24 @@ simulation.
 ## Alliance editing
 
 Each visible player row uses the existing directional alliance matrix. The Ally,
-Share Vision, and Share Units checkboxes edit a per-player draft. Share Units
-requires both passive alliance and shared vision. The Ally box switches
-`ALLIANCE_PASSIVE`, the two help flags, `ALLIANCE_SHARED_XP` and
-`ALLIANCE_SHARED_SPELLS` together, because a player who is only passive is
+Share Vision, and Share Units checkboxes edit a per-player draft. A box that takes
+no click is grey. Measured on 2026-12-24 in a LAN game of two 1.29.2 machines with
+Lock Teams off (`tools/oww.py retail --lan`, a map that logs `GetPlayerAlliance` 0 to
+9 both ways, #2924):
+
+| Clicks, then Accept | Settings toward the other player |
+|---|---|
+| none | 0 of 10 |
+| Ally | `ALLIANCE_PASSIVE`, both help flags, `ALLIANCE_SHARED_XP`, `ALLIANCE_SHARED_SPELLS` |
+| Share Vision and Share Units after it | those, `ALLIANCE_SHARED_VISION` and `ALLIANCE_SHARED_CONTROL`, not the advanced control |
+| Ally cleared, with all three set | `ALLIANCE_SHARED_VISION` alone |
+| Share Vision without Ally | `ALLIANCE_SHARED_VISION` alone |
+
+Share Units is grey until both Ally and Share Vision are ticked, and loses its tick
+as soon as one of them is cleared. Here it could be ticked at any time and ticked the
+other two along with itself. Only a change of `ALLIANCE_PASSIVE` raised
+`EVENT_PLAYER_ALLIANCE_CHANGED`. The other player's settings stay as they are. The
+Ally box switched `ALLIANCE_PASSIVE` alone before #2931: a player who is only passive is
 [neutral to spells](spell-target-refusals.md#what-the-side-words-mean). Accept
 commits the changed flags plus the Allied Victory player state; Cancel discards
 the draft. Each row
