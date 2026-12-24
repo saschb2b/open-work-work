@@ -39,6 +39,7 @@ nav:
   - Copy the Game Files From Another Launcher: launcher-lan-share.md
   - Usage Statistics: usage-statistics.md
   - The Map Browser: map-browser.md
+  - The Replay List: replay-list.md
   - The World Editor:
     # Filled from docs/editor.md's "Pages" table by tools/mkdocs_editor_nav.py (hooks: below): a new editor
     # page adds its row there, not a line here.

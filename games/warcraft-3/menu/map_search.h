@@ -1,10 +1,10 @@
 /*
  * map_search.h — how a player finds a map or a game by scraps of its name, spelled right or nearly so
- * (docs/map-browser.md#how-a-search-matches). One matcher serves the three lists with a search box: the maps on disk
- * (screens/lan_join.c), Online Maps (screens/map_browser.c) and the Internet games (online_list.c). It says how close
- * each row is, the note above each group of rows and which letters of a name matched. The rest is the maps on disk:
- * the catalog's entries, which menu_map_catalog.c fills, the players filter and the sort. Pure functions of their
- * arguments, so tests check them without a screen.
+ * (docs/map-browser.md#how-a-search-matches). One matcher serves the four lists with a search box: the maps on disk
+ * (screens/lan_join.c), Online Maps (screens/map_browser.c), the Internet games (online_list.c) and the replays
+ * (replay_list.c). It says how close each row is, the note above each group of rows and which letters of a name
+ * matched. The rest is the maps on disk: the catalog's entries, which menu_map_catalog.c fills, the players filter and
+ * the sort. Pure functions of their arguments, so tests check them without a screen.
  */
 #ifndef MAP_SEARCH_H
 #define MAP_SEARCH_H
@@ -50,7 +50,7 @@ typedef struct {
 /* The grey notes of one list of results, kept while its rows are added in order (MapSearch_Note). */
 typedef struct {
     cstring_t query;
-    cstring_t what;   /* what the list holds: "map" or "game" */
+    cstring_t what;   /* what the list holds: "map", "game" or "replay" */
     cstring_t places; /* the note above MAP_MATCH_TEXT's rows: where this list looks besides the name */
     mapMatch_t above; /* the group of the last row, once there is one */
     bool started;     /* a row was added */

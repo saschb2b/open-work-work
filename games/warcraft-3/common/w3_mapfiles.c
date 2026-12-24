@@ -339,8 +339,8 @@ static mcField_t const blob_file[] = {
 
 /* The byte order marks a war3map.wts may start with: UTF-8's own, and its three bytes re-encoded as UTF-8 through a
  * Windows code page, as localized Blizzard maps carry them (CP1252 in 76 of the 187 German 1.29.2 maps, CP1250 in the
- * Polish ones; menu_map_data.c's UI_MapRemoveBom). The STRING line after the mark is an entry: the maps' war3map.w3i
- * refer to it (RagingStream.w3x's name is TRIGSTR_001). */
+ * Polish ones; the game and the menu read past any of them, MapStrings_Text in common/mapinfo.h). The STRING line after
+ * the mark is an entry: the maps' war3map.w3i refer to it (RagingStream.w3x's name is TRIGSTR_001). */
 static struct { uint8_t len; char const *bytes; } const wts_boms[] = {
     { 3, "\xEF\xBB\xBF" },
     { 6, "\xC3\xAF\xC2\xBB\xC2\xBF" },

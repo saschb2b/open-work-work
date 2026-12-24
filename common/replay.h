@@ -143,6 +143,24 @@ static inline bool Replay_HasView(replayHeader_t const *hdr, uint32_t p, replayV
            !(hdr->flags & REPLAY_FLAG_GUEST) && !(hdr->perspectives[p].flags & REPLAY_PERSPECTIVE_COMPUTER)));
 }
 
+/* The name of the map a replay was played on: the lobby's, or for a game started without one the archive's without its
+ * folder and type. */
+static inline void Replay_MapName(replayHeader_t const *hdr, string_t out, size_t size) {
+    cstring_t base = hdr->map;
+    for (cstring_t p = base; *p; p++)
+        if (*p == '\\' || *p == '/') base = p + 1;
+    cstring_t const dot = strrchr(base, '.');
+    if (hdr->map_name[0]) snprintf(out, size, "%s", hdr->map_name);
+    else snprintf(out, size, "%.*s", (int)(dot ? (size_t)(dot - base) : strlen(base)), base);
+}
+
+/* sv_replay_autosave: whether a finished game's replay is kept beside LastReplay.owr, and how it is named. */
+typedef enum {
+    REPLAY_AUTOSAVE_OFF,
+    REPLAY_AUTOSAVE_DATE, /* 1.29.2's name, the minute it was saved: "Replay_2026_12_14_2130" */
+    REPLAY_AUTOSAVE_GAME, /* the day, the map and the players: "2026-12-14 Twisted Meadows, Anna vs Ben" */
+} replayAutosave_t;
+
 bool Replay_Create(replayWriter_t *w, cstring_t path, replayHeader_t const *hdr);
 void Replay_Write(replayWriter_t *w, replayRecord_t type, uint32_t perspective, uint32_t view, void const *data,
                   uint32_t size);
@@ -160,6 +178,7 @@ void Replay_Tick(replayRecording_t *rec, uint32_t time, uint32_t framenum);
 void Replay_WriteWork(replayRecording_t *rec, replayRecord_t type, uint32_t perspective);
 void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t first, replayRecord_t rest, uint32_t perspective);
 void Replay_WriteSignon(replayRecording_t *rec, sizeBuf_t const *loading, uint32_t num_entities);
+void Replay_GameName(replayHeader_t const *hdr, string_t out, size_t size);
 bool Replay_End(replayRecording_t *rec, bool multiplayer);
 
 bool Replay_ReadHeader(cstring_t path, replayHeader_t *hdr);

@@ -232,10 +232,6 @@ static void UI_MapRemoveBom(string_t buffer) {
         return;
     if (bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
         memmove(buffer, buffer + 3, strlen(buffer + 3) + 1);
-    /* Localized Blizzard maps carry the BOM re-encoded through CP1250 (C4 8F C2 BB C5 BC). */
-    else if (bytes[0] == 0xC4 && bytes[1] == 0x8F && bytes[2] == 0xC2 && bytes[3] == 0xBB &&
-             bytes[4] == 0xC5 && bytes[5] == 0xBC)
-        memmove(buffer, buffer + 6, strlen(buffer + 6) + 1);
 }
 
 /* The start of the line after p's, past one "\r\n", "\n" or "\r". */
@@ -267,14 +263,12 @@ static cstring_t UI_ReadTrigStringText(cstring_t body, mapTrigStr_t *entry) {
     return *p ? t + 1 : p;
 }
 
-/* Parse the body of a war3map.wts into info->strings. `buffer` is modified (BOM removed). */
-void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info) {
-    cstring_t cursor;
+/* Parse the body of a war3map.wts into info->strings. */
+void UI_ParseTrigStrings(cstring_t text, mapInfo_t *info) {
+    cstring_t cursor = MapStrings_Text(text);
     mapTrigStr_t *entry = NULL;
     char line[MAX_TRIGSTR_LENGTH];
 
-    UI_MapRemoveBom(buffer);
-    cursor = buffer;
     while (*cursor) {
         cstring_t const start = cursor, trimmed = (UI_ReadLine(&cursor, line, sizeof(line)), UI_SkipSpace(line));
         if (!strncmp(trimmed, "STRING ", 7)) {

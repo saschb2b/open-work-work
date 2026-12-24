@@ -7,10 +7,10 @@
  * ignoring case and colour codes. In the name, folders, file and author a word is found anywhere, across the gaps
  * between words too, so "lost temple", "losttemple" and "LostTemple" find the same map; in the longer fields
  * (description, suggested players, tileset, size) it must start a word there, or "td" would find "light dims".
- * A word of four letters or more that is found nowhere may still match a word of the name, folders, file or author
- * with one typo (two from eight letters on). The list shows maps found by their name first, then maps found
- * elsewhere, then maps found only with a typo, each group below a note that says so; the chosen sort orders maps
- * within each of these groups.
+ * A number is found only from its first digit, or a day would be found inside a year. A word of four letters or more
+ * that is found nowhere may still match a word of the name, folders, file or author with one typo (two from eight
+ * letters on). The list shows maps found by their name first, then maps found elsewhere, then maps found only with a
+ * typo, each group below a note that says so; the chosen sort orders maps within each of these groups.
  */
 #include <ctype.h>
 #include <stdlib.h>
@@ -122,10 +122,10 @@ uint32_t MapSearch_Distance(cstring_t a, cstring_t b, uint32_t limit) {
 /* Where field has word with a typo: a whole word ("footman" for "footmen"), a word's start as long as the typed word
  * ("tempe" for "temple" is found as typed; "tmeple" for "temples" is a typo of its start), or two words typed as one
  * ("dotta" for "DotA", which the case split reads as "dot a"). Returns how many letters of field->squash these are,
- * *first the first of them; 0 when there is none. */
+ * *first the first of them; 0 when there is none. A number has no typos: one digit away is another day or version. */
 static size_t MapSearch_Typo(mapSearchField_t const *field, cstring_t word, size_t *first) {
     size_t const len = strlen(word);
-    uint32_t const limit = MapSearch_Typos(len);
+    uint32_t const limit = isdigit((unsigned char)*word) ? 0 : MapSearch_Typos(len);
     char cand[MAP_SEARCH_WORD];
     *first = 0;
     for (cstring_t p = field->words; limit && *p;) {
@@ -141,9 +141,20 @@ static size_t MapSearch_Typo(mapSearchField_t const *field, cstring_t word, size
     return 0;
 }
 
+/* Where word stands among field's letters with nothing between them, NULL for nowhere. A number begins where a number
+ * does: the 13 of a day is not in the 2130 of a time, nor version 5 in 15. */
+static char const *MapSearch_In(mapSearchField_t const *field, cstring_t word) {
+    for (cstring_t p = field->squash; (p = strstr(p, word)) != NULL; p++) {
+        size_t const at = (size_t)(p - field->squash);
+        if (!isdigit((unsigned char)*word) || !at || !isdigit((unsigned char)p[-1]) || field->from[at] != field->from[at - 1] + 1)
+            return p;
+    }
+    return NULL;
+}
+
 /* Whether word is in field: anywhere in a name-like field, at the start of one of its words in the others. */
 static bool MapSearch_Found(mapSearchField_t const *field, uint32_t index, cstring_t word) {
-    if (index < MSF_FUZZY_COUNT) return strstr(field->squash, word) != NULL;
+    if (index < MSF_FUZZY_COUNT) return MapSearch_In(field, word) != NULL;
     for (cstring_t p = field->words; (p = strstr(p, word)) != NULL; p++)
         if (p == field->words || p[-1] == ' ') return true;
     return false;
@@ -253,7 +264,7 @@ void MapSearch_Mark(cstring_t query, uiMapListItem_t *item, uint32_t cell) {
     snprintf(text, sizeof(text), "%.*s", (int)strcspn(item->name + start, "\t"), item->name + start);
     MapSearch_Normalize(query, &words), MapSearch_Normalize(text, &field);
     for (cstring_t w = words.words; (w = MapSearch_NextWord(w, word));) {
-        char const *found = strstr(field.squash, word);
+        char const *found = MapSearch_In(&field, word);
         size_t first = found ? (size_t)(found - field.squash) : 0;
         size_t const len = found ? strlen(word) : MapSearch_Typo(&field, word, &first);
         FOR_LOOP(i, len) {
