@@ -1143,7 +1143,7 @@ static void CL_ParseLobbyChat(sizeBuf_t *msg) {
     for (char *p = text; *p; p++) {
         if ((unsigned char)*p < 32 || *p == 127) *p = ' ';
     }
-    if (!text[0]) {
+    if (!text[0] || (!own && CL_MutedLobbyLine(text))) {
         return;
     }
     if (menu.LobbyChat) menu.LobbyChat(text, own != 0);

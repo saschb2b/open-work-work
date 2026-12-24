@@ -2797,7 +2797,7 @@ static void CL_ChatOpen_f(void) { CL_ChatOpenMode(0); }
 static void CL_ChatOpen2_f(void) { CL_ChatOpenMode(1); }
 
 static void CL_ChatClose(bool send) {
-    if (send && chat_text[0] && cls.state == ca_active) {
+    if (send && chat_text[0] && cls.state == ca_active && !CL_ChatMute(chat_text)) {
         MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
         SZ_Printf(&cls.netchan.message, "%s %s", chat_mode ? "say_all" : "say", chat_text);
     }

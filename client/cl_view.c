@@ -189,6 +189,7 @@ static void CL_SendBegin(void) {
     CL_SendCameraPreference();
     CL_SendUserText();
     CL_SendUserinfo(true);
+    CL_SendMutes();
     CL_CanvasWriteHud();
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, "begin");

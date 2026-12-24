@@ -6,8 +6,8 @@ are in [Video and Image Quality options](video-and-graphics-options.md). How a p
 [How the Options pages are built](options-pages.md).
 
 Every row sets one archived cvar that the client reads every frame, so a change applies at once. OK writes the config,
-Cancel and Escape put everything back. The in-game Esc dialog has the same rows except Game Port and Output Device
-([In-game Options](#in-game-options)).
+Cancel and Escape put everything back. The in-game Esc dialog has the same rows except Game Port, Output Device and
+Muted Players ([In-game Options](#in-game-options)).
 
 | Page | Row | Cvar | Values |
 |---|---|---|---|
@@ -34,6 +34,8 @@ Cancel and Escape put everything back. The in-game Esc dialog has the same rows 
 | Multiplayer | Their next orders and buildings | `cl_ally_orders` | checkbox, on by default: what each ally is about to order or to build, and where |
 | Multiplayer | What they have selected | `cl_ally_selections` | checkbox, on by default: a broken ring around what each ally has selected |
 | Multiplayer | My cursor, orders and selections | `cl_share_plans` | checkbox, on by default: off shows allies none of this player's |
+| Multiplayer | Chat From | `cl_chat_from` | All (0, the default), Allied Only (1), None (2): whose chat lines a game shows. One's own always, and the game's messages; `CVAR_USERINFO`, so the game decides ([Whose chat is shown](games/warcraft-3/chat.md#whose-chat-is-shown)) |
+| Multiplayer | Muted Players | `cl_muted_players` | the names muted with `/mute NAME`; a pick unmutes one. Main menu only ([Mute](games/warcraft-3/chat.md#mute)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |

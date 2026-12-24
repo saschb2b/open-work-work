@@ -329,6 +329,12 @@ class DesignSystemTest(unittest.TestCase):
         self.assertIn(f"{volume} is under Looks here and on Looks and Looks in {pages}", self.found((pages, line, line * 2)))
         self.assertIn(f"{volume} has no row in options_controls[]",
                       self.found((controls, "    [OPTC_VOLUME] = { \"s_volume\", OPT_VOLUME, 0.18f, \"Volume:\" },\n", "")))
+        self.assertIn(f"{controls}:16: OPTC_DEVICE has no choices; say what it lists in OWN_LISTS of tools/design_settings.py",
+                      self.found((controls, "\"s_device\"", "\"s_other\"")))
+
+    def test_a_key_of_retails_strings_reads_as_words(self):
+        self.assertEqual([design_settings.words_of(label) for label in ("OFF", "ALLIED_ONLY", "By side", "Chat From:")],
+                         ["Off", "Allied Only", "By side", "Chat From"])
 
 
 class RepositoryTest(unittest.TestCase):

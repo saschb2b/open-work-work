@@ -66,8 +66,13 @@ static optionsMenuItem_t const opt_dynamics[] = {
 [OPTC_AUDIO_MODE] = OPT_POPUP("s_dynamics", 0, "Audio Mode:", opt_dynamics),
 ```
 
-A list the screen has to make itself (`items` left out, as Output Device's) stands in the main menu only: the server
-writes the in-game dialog and can't know the player's devices.
+A list the screen has to make itself (`items` left out) stands in the main menu only: the server writes the in-game
+dialog and can't know what is on the player's machine. There are two. `tools/design_settings.py` names them, so that a
+row without choices is not one by mistake.
+
+- **Output Device** lists the computer's devices. The box shows the chosen one.
+- **Muted Players** lists what the player has gathered, and a pick takes one away. The box shows how many there are ("2
+  players", or None) and each line says what a click on it does ("Unmute Foe"), since nothing in the list is chosen.
 
 ## Related
 

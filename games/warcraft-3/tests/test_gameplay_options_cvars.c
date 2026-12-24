@@ -8,13 +8,17 @@
 void test_commands_setup(void);
 void test_commands_shipped_config(void); /* test_startup.c */
 
-/* Output Device alone is the main menu's: the game cannot list a player's devices, so it has no need to reach it. */
+/* A list of this machine's own names: Output Device's and Muted Players'. */
+static bool own_list(uint32_t i) { return options_controls[i].kind == OPT_CHOICE && !options_controls[i].items; }
+
+/* The own lists alone are the main menu's: the game cannot list a player's devices and is not told whom the player muted,
+ * so it has no need to reach them. */
 TEST(commands, options_cvars_are_archived_and_offered_to_ui) {
     test_commands_setup();
     Cvar_Init();
     FOR_LOOP(i, OPTC_COUNT) {
         uint32_t const flags = Cvar_Flags(options_controls[i].cvar) & (CVAR_UI | CVAR_ARCHIVE);
-        uint32_t const want = i == OPTC_OUTPUT_DEVICE ? CVAR_ARCHIVE : CVAR_UI | CVAR_ARCHIVE;
+        uint32_t const want = own_list(i) ? CVAR_ARCHIVE : CVAR_UI | CVAR_ARCHIVE;
         if (i == OPTC_MUSIC_VOLUME) continue; /* client/cl_music.c registers it, which this suite has a stand-in for */
         if (flags != want) fprintf(stderr, "%s: flags %#x, not %#x\n", options_controls[i].cvar, (unsigned)flags, (unsigned)want);
         T_EQ(flags, want);
@@ -27,12 +31,12 @@ TEST(commands, options_cvars_are_archived_and_offered_to_ui) {
 TEST(commands, the_shipped_config_keeps_to_each_options_rows_default) {
     test_commands_setup();
     Cvar_Init();
-    FOR_LOOP(i, OPTC_COUNT) if (i != OPTC_OUTPUT_DEVICE) Cvar_SetValue(options_controls[i].cvar, options_controls[i].fallback);
+    FOR_LOOP(i, OPTC_COUNT) if (!own_list(i)) Cvar_SetValue(options_controls[i].cvar, options_controls[i].fallback);
     test_commands_shipped_config();
     FOR_LOOP(i, OPTC_COUNT) {
         optionsControl_t const *row = &options_controls[i];
         float const value = Cvar_Value(row->cvar, -1);
-        if (i == OPTC_OUTPUT_DEVICE) continue; /* a name, not a number */
+        if (own_list(i)) continue; /* a name, not a number */
         if (value != row->fallback) fprintf(stderr, "%s: the shipped config.cfg says %g\n", row->cvar, value);
         T_FEQ(value, row->fallback, 0.0001f);
     }
@@ -76,5 +80,17 @@ TEST(commands, the_game_is_told_each_choice_of_the_multiplayer_page) {
         T_STREQ(Cvar_String(row->cvar, ""), "1");
         T_FEQ(row->fallback, 1.0f, 0.0001f);
     }
+    Cvar_EndConfig();
+}
+
+/* The game writes each machine's chat, so it is told whose lines to show, everyone's from the start (#2970). The list of
+ * muted players goes out to nobody: the client tells the game who of them plays (client/cl_mute.c). */
+TEST(commands, the_game_is_told_whose_chat_to_show_and_not_who_is_muted) {
+    test_commands_setup();
+    Cvar_Init();
+    T_ASSERT(Cvar_Flags("cl_chat_from") & CVAR_USERINFO);
+    T_STREQ(Cvar_String("cl_chat_from", ""), "0");
+    T_ASSERT(!(Cvar_Flags("cl_muted_players") & CVAR_USERINFO));
+    T_STREQ(Cvar_String("cl_muted_players", "-"), "");
     Cvar_EndConfig();
 }

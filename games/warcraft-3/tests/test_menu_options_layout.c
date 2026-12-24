@@ -233,7 +233,8 @@ TEST(menu_options_layout, a_change_on_a_control_sets_its_cvar) {
         frameDef_t *control = want ? OptionsPage_Control(mol_panel(&options_pages[p]), want) : NULL, *menu, *title;
         char action[64];
         T_ASSERT(!want || control);
-        if (!control || !strcmp(want->cvar, "s_device")) continue; /* a list of its own: test_menu_fdf.c */
+        /* Lists of this machine's own names: Output Device in test_menu_fdf.c, Muted Players in test_menu_options_cancel.c. */
+        if (!control || (want->kind == OPT_CHOICE && !want->items)) continue;
         mol_cvar[0][0] = mol_cvar[1][0] = '\0';
         if (want->kind == OPT_CHOICE) {
             menu = UI_PopupMenuFrame(control), title = UI_PopupTitleTextFrame(control);

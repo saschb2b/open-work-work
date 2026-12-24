@@ -49,6 +49,7 @@ bool CL_ChatActive(void);
 cstring_t CL_ChatText(void);
 uint32_t CL_ChatMode(void); /* the open line editor: 0 messagemode, 1 messagemode2 */
 void CL_ChatReset(void);
+#include "cl_mute.h" /* client/cl_mute.c: the players muted by name */
 
 typedef enum {
     key_game,

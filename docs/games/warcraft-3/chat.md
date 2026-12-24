@@ -62,7 +62,7 @@ not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the
 | A chat line enters that log in a multiplayer game only: a single-player game's log is the Message Log, which 1.29.2 kept for the game's text (#786) | `G_ChatDeliver` and `UI_ShowChatLine`; test `t_message_log_chat.c` |
 | An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
 | `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
-| The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
+| The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in. A recipient who hides the sender gets it in the history alone | `G_ChatDeliver`, `G_ChatHiddenMachines` in `player/chat_squelch.c` |
 | That colour: the player colour, or with the viewer's Ally Color Mode in the world MiscData's `TeamColorFilter` index for itself, an ally (passive) or an enemy; an observer keeps player colours (not measured) | `G_PlayerColorName` in `g_pause.c`, `G_ViewedTeamColor` in `g_teamcolor.c` |
 | Chat triggers (`TriggerRegisterPlayerChatEvent`) fire synchronously per registration for every target, with per-event `GetEventPlayerChatString*` context | `G_PlayerChat` in `player/g_chat.c`, `jass_callchattrigger_now` in `jass/jdo.c` |
 | The target is saved with the client (`gameClient_t.chat`, save version 193) | `g_save.c` |
@@ -101,6 +101,65 @@ The same table holds `/mapname`, `/fps`, `/apm` and `/ping`, which go out as cha
 
 Whether a replay of 1.29.2 shows the hidden lines was not tried. A replay of ours holds what its player was sent, so
 they are missing from it.
+
+The next two sections are ours. 1.29.2 has nothing like them.
+
+## Whose chat is shown
+
+Options, Multiplayer, "Chat From:" (`cl_chat_from`, #2970) says whose chat lines a game shows.
+
+| Choice | Shows |
+|---|---|
+| All (0, from the start) | every line this player is sent |
+| Allied Only (1) | the lines allies wrote. An observer's allies are the observers |
+| None (2) | nobody's |
+
+- **Who wrote a line decides, not how it was sent.** An ally's private line shows under Allied Only and an enemy's does
+  not, because a private line is the shortest way to an insult. None hides a friend's as well: a player who picks it
+  asks for silence. One's own lines always show, and a co-op partner's on the same map player.
+- **Only chat is hidden.** The game's messages, a map's texts, pause lines and minimap signals stay. A map's chat
+  triggers hear every line. A hidden line stands in the Chat History, as a squelched one does.
+- **Each machine chooses for itself.** The cvar is `CVAR_USERINFO`, so the game hears it before begin and at each
+  change, and keeps it by machine (`chat_from` in `player/chat_squelch.c`). If two co-op players on one map player
+  choose differently, a line is written for one of them only (`chatLine_t.hidden`). Nothing of it is saved.
+
+## Mute
+
+`/mute NAME` hides a player for good, until `/unmute NAME` (#2970). Both work in the chat of a game and of a lobby, and
+as `mute NAME` and `unmute NAME` at the console. Options, Multiplayer, "Muted Players:" in the main menu lists the names,
+and a pick there unmutes one. `/squelch` stays what it is in 1.29.2, for one game.
+
+- **It goes by the name alone.** On a LAN nothing else tells players apart. Whoever takes a muted name is muted, and a
+  muted player who takes another is heard again. So the answer says so: "Anyone called Foe is muted until you type
+  /unmute Foe." It stands among the chat lines when the name is muted and at the start of each game the name plays in.
+- **The name** is all that was typed, or its first word if nobody has that, compared whole and without case, as
+  `/squelch` reads one. In a lobby or a game somebody has to have it, or it has to be on the list: a name with a wrong
+  letter would stay on the list unseen.
+- **The list stays on the player's machine**, in `cl_muted_players`: a backslash between two names, since no name can hold
+  one, at most 32 names in 255 bytes (`common/mute_list.h`). A full list drops the name muted first and logs it.
+- **In a game it is the squelch**, set anew in each: the same bit (`chat.squelched`), so minimap signals go too, the Chat
+  History keeps the lines, chat triggers hear them, and `/unsquelch` lifts it for one game.
+- **In a lobby** the client leaves out the lines that begin with a muted name (`CL_MutedLobbyLine`).
+
+### What the game is told
+
+The client sends a `mute` command before begin, for each player of the lobby whose name is on the list, and one for each
+name typed in a game (`client/cl_mute.c`, `G_ChatMuteCommand`). It is an ordinary client command, no change to the
+protocol, and goes on the reliable stream.
+
+| Command | When |
+|---|---|
+| `mute 3 1 "Foe"` | the lobby has the name: the map player's number, as a map's script may have renamed that player. 1 mutes, 0 unmutes |
+| `mute - 0 "Foe"` | the name is on the list and nobody in the lobby has it |
+| `mute ? 1 "Foe"` | neither. A map may have given somebody the name: then the game takes it as `/squelch` does, for this game alone. Otherwise it answers "Nobody called Foe is here or muted." |
+
+So the server learns a name of the list only if somebody of that name plays there, or if it is typed in the game.
+
+**Why the client does not hide the lines by itself.** That would keep even those names from the server, but the client does
+not know who wrote a line. The game writes the chat as finished text, in one message layer with its own messages, and a
+map may rename players. The client would have to read names out of "[All] Foe: ..." in every language, or the sender
+would have to go over the wire, and the rules for allies, observers and co-op partners would exist twice. In a lobby the
+client does get each line as "NAME: text", so there it hides them and the server hears nothing.
 
 ## In-game chat lines
 
@@ -182,6 +241,13 @@ Root causes fixed in #2760:
   transmission, readback after a save/load, and viewer/HUD reset.
 - `wc3_chat_squelch.*` in `game/tests/t_chat_squelch.c`: each kind of line, the name, the words that are no command, a
   map's trigger, signals and the way back. `wc3_save.a_squelch_round_trips`: it survives a save.
+- `wc3_chat_from.*` in the same file: each choice against each kind of line, an observer, two co-op players who choose
+  differently, and that the history and triggers have every line.
+- `wc3_chat_mute.*` there: the game's side of `mute`, with a number, `-` and `?`. `client_mute.*` in
+  `client/cl_mute.c`: the list, what the server is sent, a muted player who comes back in another slot, the lobby's
+  chat and a full list.
+- `menu_lobby_chat.a_mute_is_no_line_for_the_lobby`: host and guest. `menu_options_cancel.muted_players_*`: the list in
+  Options, and that Cancel puts a name back. `commands.the_game_is_told_whose_chat_*`: which of the two cvars goes out.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.

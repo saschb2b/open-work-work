@@ -100,8 +100,11 @@ void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
         /* The history is the Messaging dialog's Chat History in a multiplayer game; a single-player game's is the
          * Message Log, which 1.29.2 kept for the game's text, never a chat line (measured, #786). Both were kept. */
         bool const history = !G_IsSinglePlayer();
-        if (!G_ChatSquelched(other, sender)) UI_ShowChatLine(to, line, history);
-        else if (history) UI_LogChatLine(to, line);
+        uint32_t const hidden = G_ChatHiddenMachines(other, sender);
+        if (hidden != G_ClientSelectionMask(other)) {
+            UI_ShowChatLine(to, line, history);
+            UI_HideChatLine(to, hidden);
+        } else if (history) UI_LogChatLine(to, line);
     }
 }
 
