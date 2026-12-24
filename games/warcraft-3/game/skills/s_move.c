@@ -51,6 +51,7 @@
 #define MOVE_REGROUP_REACH 1300.0f // world units; a groupmate farther off is not waited for: 1.29.2's waited at 1201, not at 1431 (#718)
 #define MOVE_REGROUP_HOLD 100 // ms; one group refresh: a waiting walker's own step refreshes its group (unit_movedistance) before it reads the stand, so the wait ends on the first refresh that finds no laggard; 200 stood a tick too long, 54 units of gap short of 1.29.2's
 #define MOVE_REGROUP_STUCK 10 // ticks of 100 ms; not measured: a laggard blocked this long is not waited for, so a member that cannot get on does not hold the group for good
+#define MOVE_REGROUP_ROOM 64.0f // world units; nobody waits with a walker this close behind it, a Footman's width: 24 Footmen file through a gap of 128 in 17 s, 1.29.2's in 15 (#3397); not measured by itself
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define MOVE_ZERO_COLLISION_WALK 13.0f // world units; the radius a walking unit of collision 0 meets other walkers with: of 1.29.2's Shades of collision 0 walking head-on, one stood on lines up to 24 apart and neither on lines 28 apart, so a pair meets within 24 to 28 (#969)
@@ -352,21 +353,48 @@ static float move_leg_left(edict_t const *ent) {
     return ent->goalentity ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) : 0.0f;
 }
 
+static bool move_leg_walker(edict_t const *ent) { return ent->movement && !M_IsDead((edict_t *)ent) && move_on_group_leg(ent); }
+
+/* Whether one of its owner's walkers comes along close behind this one: if this one stood, that one could not get on. The
+ * list is its own, as the group's refresh runs in the middle of other looks at trymove_colliders. */
+static bool move_followed(edict_t const *self, uint32_t now) {
+    edict_t *about[MAX_MOVE_COLLIDERS];
+    float const reach = self->collision + MOVE_REGROUP_ROOM;
+    vec2_t const p = self->s.origin2;
+    uint32_t const n = gi.BoxEdicts(&MAKE(box2_t, { p.x - reach, p.y - reach }, { p.x + reach, p.y + reach }), about, MAX_MOVE_COLLIDERS, move_leg_walker);
+    FOR_LOOP(i, n) {
+        edict_t const *b = about[i];
+        vec2_t const ahead = Vector2_sub(&p, &b->s.origin2), way = { cosf(b->movement->heading), sinf(b->movement->heading) };
+        if (b != self && b->s.player == self->s.player && b->movement->yield_until <= now && Vector2_dot(&ahead, &way) > 0) return true;
+    }
+    return false;
+}
+
 /* 1.29.2 (#718, docs/games/warcraft-3/formation-movement.md#waiting-for-a-straggler): once a group's leg has walked
  * MOVE_REGROUP_AFTER, a member stands while a groupmate within MOVE_REGROUP_REACH of it is more than MOVE_REGROUP_GAP
  * farther from its slot, and walks on once that one has closed to the gap. Four Footmen with a fifth 1000 behind stood
  * 0.7 to 1.9 s 3.5 s into the walk; with it 1500 behind they never waited. Open Work Work's group never waited. The
- * stand is the walker's yield stand (move_step_round), renewed by every group refresh that still finds a laggard. */
-static void move_regroup(edict_t *const *members, uint32_t n, uint32_t now) {
+ * stand is the walker's yield stand (move_step_round), renewed by every group refresh that still finds a laggard.
+ * Fix (#3397): nobody stands with a walker close behind it. In a gap they stood in the way of those they waited for: 5 of 24
+ * Footmen came through one 128 wide, and a computer's army took two minutes out of its own base. 1.29.2's file through. So
+ * the last ones are looked at first: whoever follows closely one that walks walks too. */
+static void move_regroup(edict_t **members, uint32_t n, uint32_t now) {
+    float left[MAX_SELECTED_ENTITIES];
+    FOR_LOOP(i, n) {
+        edict_t *member = members[i];
+        float const far = move_leg_left(member);
+        uint32_t at = i;
+        for (; at > 0 && left[at - 1] < far; at--) members[at] = members[at - 1], left[at] = left[at - 1];
+        members[at] = member, left[at] = far;
+    }
     FOR_LOOP(a, n) {
         float lag = 0.0f;
-        if (now - members[a]->movement->leg_started < MOVE_REGROUP_AFTER)
-            continue;
-        FOR_LOOP(b, n)
+        if (now - members[a]->movement->leg_started < MOVE_REGROUP_AFTER) continue;
+        FOR_LOOP(b, a)
             if (members[b]->movement->blocked_frames < MOVE_REGROUP_STUCK &&
                 Vector2_distance(&members[a]->s.origin2, &members[b]->s.origin2) <= MOVE_REGROUP_REACH)
-                lag = MAX(lag, move_leg_left(members[b]) - move_leg_left(members[a]));
-        if (lag > MOVE_REGROUP_GAP)
+                lag = MAX(lag, left[b] - left[a]);
+        if (lag > MOVE_REGROUP_GAP && !move_followed(members[a], now))
             members[a]->movement->yield_until = MAX(members[a]->movement->yield_until, now + MOVE_REGROUP_HOLD);
     }
 }

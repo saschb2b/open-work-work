@@ -75,6 +75,28 @@ own slot is the gap less 105.
 - **The speed holds.** The whole group walks the slowest member's speed throughout; `SetUnitMoveSpeed(f0, 100)` gave
   150 (the floor) and the group walked 150.
 
+### Through a gap
+
+Footmen six abreast and 80 apart, 500 before a wall 384 thick with a gap in it, every twelve of them on one
+`GroupPointOrderById` to a point 2200 behind it (`tools/parity/probes/group-gap.j`, December 2026,
+[#3397](https://github.com/saschb2b/open-work-work/issues/3397)). Seconds after the order until the first, the middle
+and the last one were through:
+
+| Footmen, gap, order | 1.29.2 | Open Work Work before | now |
+|---|---|---|---|
+| 12, 96, move | 5.9, 11.1, 14.7 | 4.1, 28.1, 35.0 | 3.8, 18.4, 21.7 |
+| 12, 128, move | 4.6, 8.1, 10.5 | 3.9, 7.8, 9.3 | 3.8, 7.6, 9.3 |
+| 24, 128, move | 4.4, 10.5, 15.4 | 5.2, 33.5, 38.3 | 3.7, 12.1, 16.8 |
+| 24, 128, AImove (a computer's captain gives it) | 5.2, 11.9, 16.0 | 4.9, 37.9, 46.2 | 3.9, 11.3, 14.5 |
+| 24, 192, move | 4.0, 9.1, 13.9 | 3.7, 6.0, 13.1 | 3.7, 6.0, 11.0 |
+| 12, 128, attack | 3.6, 6.1, 9.4 | 3.6, 8.1, 11.9 | 3.6, 8.1, 11.8 |
+
+- **1.29.2's file through without a break**, one every half second, though the first are more than 490 ahead of the
+  last by then.
+- **Ours stood still in the gap** for up to 17 s: whoever was in it waited for those behind, and they could not get past.
+  In a test with the walls elsewhere 5 of 24 came through and no more after that. A computer's army of 21 took 140 s for
+  the first 1000 out of its base, between two of its own buildings.
+
 ## How Open Work Work does it
 
 - **The preference** is per player and on at each map's start (`g_formation.c`, `G_FormationOn`, `G_SetFormationOn`,
@@ -99,7 +121,10 @@ own slot is the gap less 105.
   `MOVE_REGROUP_REACH` (1300) of it is more than `MOVE_REGROUP_GAP` (490) farther from its own slot. The stand is the
   walker's yield stand (`movement_t.yield_until`, [walkers standing aside](move-yield.md)), held one refresh at a
   time, so it ends on the first refresh that finds no laggard. A laggard blocked for a second (`blocked_frames`) is
-  not waited for: not measured, a guard so a member that cannot get on does not hold the group for good.
+  not waited for: not measured, a guard so a member that cannot get on does not hold the group for good. **Nobody waits
+  with a walker close behind** (`move_followed`, within `MOVE_REGROUP_ROOM`, 64 between their edges, of the same player
+  but of any group). The last members are looked at first, so a whole column moves on when its end does, and the front
+  of an open field still stands.
 - **The Options row.** Enable Formation Movement toggle is live on both Options pages (`OPTC_FORMATION_TOGGLE`,
   [Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 
@@ -114,6 +139,9 @@ own slot is the gap less 105.
   ([crowd melee](crowd-melee.md#the-march)), so a block files out row by row as 1.29.2's does.
 - Only a move's walk waits for a straggler; an attack-moving group does not, and 1.29.2's attack-move is not measured.
   Whether the 3.5 s is time or the distance walked (about 950 at 270) is not settled: every scene walked 270.
+- [Through a gap](#through-a-gap) of 96 ours still stop once, for 8 s after the fourth, and through 192 they are faster
+  than 1.29.2's (11.0 against 13.9 s). Whether 1.29.2's front waits behind the wall is not measured, only when each of
+  them is through.
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
   executable) is not measured.
 
@@ -127,5 +155,6 @@ own slot is the gap less 105.
   attack-move leg keeps its group.
 - `games/warcraft-3/game/tests/t_group_regroup.c`: four Footmen wait 3.5 s into the walk for a fifth 1000 behind and
   walk on 589 ahead of it (1.29.2: 592), never for one 1500 behind, and a save keeps the leg's start.
+- `games/warcraft-3/game/tests/t_group_gap.c`: five of the probe's scenes, each through its gap within 6 s of 1.29.2's.
 - `tests/test_net_formation_word.c`: the client's words for each mix of Shift, Alt and Ctrl and the two options.
 - `t_minimap_buttons.c` (the button's click), `t_options_gameplay.c` and `test_menu_fdf.c` (the Options rows).
