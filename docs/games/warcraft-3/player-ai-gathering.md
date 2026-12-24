@@ -135,6 +135,11 @@ orders for two seconds. All orders came at time zero. The first layout in `t_ai_
 (1152,320) and (-1152,-320), skipping (-1088,512), (1024,-640), (0,1216), (896,896), (-1152,1152) and
 (-1280,0). With trees only at x = 2048, 2304, 2560 and 2816 on the east axis there were no orders.
 
+So a town whose circle is bare gets no lumber any more. [Hard and Master](master-computer.md), our own computers, fill the
+slots that stay free with the next trees within 2000 (`BOT_TREE_FAR`, #3397). On Twisted Meadows an Undead's circle had
+25 trees at minute 10 of a game and none from minute 19 on, with 152 more up to 600 behind it. Its 16 Ghouls stood idle to
+the end, and without the lumber for a new Haunted Gold Mine it had no gold either.
+
 The probes ran on Plunder Isle with the custom script `ClearHarvestAI` + `HarvestWood(0, 20)` every second. Every
 tree within 1500 of the hall was removed and eight were placed by script at known distances. Each run had the five
 starting Peasants, then new ones. The probe names are those of #1226's measurement comments:

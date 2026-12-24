@@ -885,7 +885,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     /* With the last tree gone the pass goes on: the list may still hold gone ones, which get their worker (#2998). */
     target = G_BotHarvestTarget(player, town_id, resource);
     if (!target && (gold || !G_BotTownOrigin(player, town_id))) return;
-    if (!gold) G_BotPrepareTrees(&bot->towns[town_id]);
+    if (!gold) G_BotPrepareTrees(bot, town_id);
     town = G_BotTown(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
      * Wisp gathers at no other mine: the town's Tree of Life entangles a free mine first. Nothing did, so a Night

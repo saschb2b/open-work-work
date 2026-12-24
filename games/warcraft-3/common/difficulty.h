@@ -22,13 +22,44 @@ enum {
 
 /* A computer player's AI level: common.j's aidifficulty (AI_DIFFICULTY_NEWBIE/NORMAL/INSANE), which the Custom Game
  * and LAN name popups choose (GlobalStrings COMPUTER_NEWBIE/NORMAL/INSANE), lobbySlot_t.difficulty carries and the
- * game hands to GetAIDifficulty; common.ai's MeleeDifficulty() counts the same levels from 1 (MELEE_NEWBIE). */
+ * game hands to GetAIDifficulty; common.ai's MeleeDifficulty() counts the same levels from 1 (MELEE_NEWBIE).
+ * Hard and Master are not 1.29.2's: Open Work Work's own script plays both, a Master with an Insane's income and a Hard
+ * one without it (#2139, docs/games/warcraft-3/master-computer.md). */
 typedef enum {
     WC3_AI_DIFFICULTY_NEWBIE,
     WC3_AI_DIFFICULTY_NORMAL,
     WC3_AI_DIFFICULTY_INSANE,
+    WC3_AI_DIFFICULTY_HARD,
+    WC3_AI_DIFFICULTY_MASTER,
     WC3_AI_DIFFICULTY_COUNT,
 } wc3AiDifficulty_t;
+
+/* The levels from the weakest to the strongest, as the editor's Test Map steps through them and the lobby's name popup
+ * lists them. The numbers alone would put Hard behind Insane. */
+static wc3AiDifficulty_t const wc3_ai_ranks[WC3_AI_DIFFICULTY_COUNT] = {
+    WC3_AI_DIFFICULTY_NEWBIE,
+    WC3_AI_DIFFICULTY_NORMAL,
+    WC3_AI_DIFFICULTY_HARD,
+    WC3_AI_DIFFICULTY_INSANE,
+    WC3_AI_DIFFICULTY_MASTER,
+};
+
+/* Whether a computer of the level plays our script in place of its race's (ai/bot_master.h). */
+static inline bool WC3_AiPlaysOurScript(uint32_t level) {
+    return level == WC3_AI_DIFFICULTY_HARD || level == WC3_AI_DIFFICULTY_MASTER;
+}
+
+/* Whether its workers bring in twice the gold and lumber: an Insane's do in 1.29.2 (insane-income.j), and a Master's. */
+static inline bool WC3_AiEarnsDouble(uint32_t level) {
+    return level == WC3_AI_DIFFICULTY_INSANE || level == WC3_AI_DIFFICULTY_MASTER;
+}
+
+/* The level a map's or an AI's script reads. They know 1.29.2's three and compare with each in turn, so another value
+ * would fall through all their branches: ours answer as the one whose income they have. */
+static inline uint32_t WC3_ScriptAiDifficulty(uint32_t level) {
+    if (!WC3_AiPlaysOurScript(level)) return level;
+    return WC3_AiEarnsDouble(level) ? WC3_AI_DIFFICULTY_INSANE : WC3_AI_DIFFICULTY_NORMAL;
+}
 
 /* The campaign selector has three choices; Insane (3) remains valid as a
  * gamedifficulty handle, but is not an archived campaign-menu preference. */

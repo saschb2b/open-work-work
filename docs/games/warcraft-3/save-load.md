@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 349 (browser 209) has two more values of `ai_difficulty`, 3 for a Hard and 4 for a Master computer. Both play
+[`Scripts\OpenWorkWork.ai`](master-computer.md#saved-games) (#3397). The layout is as before. A saved script goes on only
+in the same program, so a game with one of them loads only in a version of ours whose script is the same. Regression:
+`wc3_ai_master.the_script_goes_on_after_a_load`.
+
 Version 348 (browser 208) no longer has `bot_t.flee_policy_last_scan`. A computer's Heroes [run from a hit](ai-unit-flee.md)
 and not on a look every quarter second (#3395). Regressions for the rest of that record:
 `wc3_bot_save.a_computers_next_mine_and_home_stand_after_a_load` and

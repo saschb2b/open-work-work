@@ -382,8 +382,6 @@ native UnitRemoveType                takes unit whichUnit, unittype whichUnitTyp
 native UnitDamageTarget              takes unit whichUnit, widget target, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native UnitDamagePoint               takes unit whichUnit, real delay, real radius, real x, real y, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native GetUnitCurrentOrder           takes unit whichUnit returns integer
-native AddUnitToStock                takes unit whichUnit, integer unitId, integer currentStock, integer stockMax returns nothing
-native RemoveUnitFromStock           takes unit whichUnit, integer unitId returns nothing
 native SetPlayerAbilityAvailable     takes player whichPlayer, integer abilid, boolean avail returns nothing
 native ConvertAttackType             takes integer i returns attacktype
 native ConvertDamageType             takes integer i returns damagetype
@@ -559,6 +557,8 @@ globals
     constant playerstate PLAYER_STATE_LUMBER_GATHERED = ConvertPlayerState(16)
     constant unitstate UNIT_STATE_LIFE = ConvertUnitState(0)
     constant unitstate UNIT_STATE_MAX_LIFE = ConvertUnitState(1)
+    constant unitstate UNIT_STATE_MANA = ConvertUnitState(2)
+    constant unitstate UNIT_STATE_MAX_MANA = ConvertUnitState(3)
     constant playerscore PLAYER_SCORE_UNITS_TRAINED = ConvertPlayerScore(0)
     constant playerscore PLAYER_SCORE_UNITS_KILLED = ConvertPlayerScore(1)
     constant playerscore PLAYER_SCORE_STRUCT_BUILT = ConvertPlayerScore(2)

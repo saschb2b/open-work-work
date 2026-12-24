@@ -128,10 +128,12 @@ VIDEO_MODES = ["640x480", "800x600", "1024x768", "1152x864", "1280x720", "1280x9
 
 # `release` is CI's release build (-O2 warns where -O0 does not, warnings are errors) in a tree of its own: make
 # does not notice a changed flag, so sharing build/bin with the debug build would need a `make clean` each way.
-RELEASE_TREE = ["BUILD=release", "FFMPEG=1", "WERROR=1", "BIN_DIR=build/release/bin", "LIB_DIR=build/release/lib"]
+# The programs find share/ beside bin/ (common/main.c), so each tree installs its own (install-share). Without it a
+# game started outside the repository, as `match` starts them, has neither our config.cfg nor our scripts.
+RELEASE_TREE = ["BUILD=release", "FFMPEG=1", "WERROR=1", "BIN_DIR=build/release/bin", "LIB_DIR=build/release/lib",
+                "SHARE_INSTALL=build/release/share"]
 # `test --asan` builds with AddressSanitizer and UndefinedBehaviorSanitizer in a tree of its own (docs/sanitizers.md).
 # Each report is printed and the run goes on, so one run names every finding of the tests it ran.
-# The programs find share/ beside bin/ (common/main.c), so the tree installs its own (install-share).
 ASAN_TREE = ["SANITIZE=1", "BIN_DIR=build/asan/bin", "LIB_DIR=build/asan/lib", "SHARE_INSTALL=build/asan/share"]
 SANITIZER_ENV = {"ASAN_OPTIONS": "halt_on_error=0:detect_leaks=0:detect_odr_violation=0",
                  "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0"}

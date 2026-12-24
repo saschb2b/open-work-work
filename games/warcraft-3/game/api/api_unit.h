@@ -321,6 +321,13 @@ uint32_t SetUnitState(jass_t *j) {
 //    (&whichUnit->health.value)[*whichUnitState] = newVal;
 //    return 0;
 //}
+/* Whether a handle is one of the edicts, told by its address. Fix (#3397): GetUnitState compared it with each of them, some
+ * thousands on a big map. That was a twelfth of what twelve computers' scripts cost, and custom maps ask it as often. */
+static bool handle_is_edict(handle_t handle) {
+    uintptr_t const at = (uintptr_t)handle - (uintptr_t)globals.edicts;
+    return at < globals.num_edicts * sizeof(edict_t) && at % sizeof(edict_t) == 0;
+}
+
 uint32_t GetUnitState(jass_t *j) {
     handle_t first = jass_checkhandle(j, 1, "unit");
     handle_t second = jass_checkhandle(j, 2, "unitstate");
@@ -331,12 +338,8 @@ uint32_t GetUnitState(jass_t *j) {
     /* Some retail scripts pass (unitstate, unit) to this native via the
      * Blizzard GetUnitStateSwap wrapper. Identify live edict handles by
      * membership before dereferencing either argument as a unit. */
-    FILTER_EDICTS(ent, true) {
-        if ((handle_t)ent == first) whichUnit = ent;
-        if ((handle_t)ent == second) whichUnit = ent;
-    }
-    if (whichUnit == (edict_t *)first) whichUnitState = second;
-    else if (whichUnit == (edict_t *)second) whichUnitState = first;
+    if (handle_is_edict(first)) whichUnit = first, whichUnitState = second;
+    else if (handle_is_edict(second)) whichUnit = second, whichUnitState = first;
 
     if (whichUnit && whichUnitState) {
         switch (*whichUnitState) {

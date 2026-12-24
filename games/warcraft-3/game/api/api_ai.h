@@ -172,7 +172,7 @@ uint32_t GetAiPlayer(jass_t *j) {
  * handle values 0/1/2 that GetAIDifficulty answers. */
 uint32_t MeleeDifficulty(jass_t *j) {
     player_t *player = jass_getcontext(j)->playerState;
-    return jass_pushinteger(j, player ? (int32_t)PLAYER_CLIENT(player)->jass.ai_difficulty + 1
+    return jass_pushinteger(j, player ? (int32_t)WC3_ScriptAiDifficulty(PLAYER_CLIENT(player)->jass.ai_difficulty) + 1
                                       : WC3_AI_DIFFICULTY_NORMAL + 1);
 }
 
@@ -180,7 +180,7 @@ uint32_t MeleeDifficulty(jass_t *j) {
 uint32_t GetAIDifficulty(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     uint32_t *difficulty = jass_newhandle(j, sizeof(*difficulty), "aidifficulty");
-    *difficulty = player ? PLAYER_CLIENT(player)->jass.ai_difficulty : WC3_AI_DIFFICULTY_NEWBIE;
+    *difficulty = player ? WC3_ScriptAiDifficulty(PLAYER_CLIENT(player)->jass.ai_difficulty) : WC3_AI_DIFFICULTY_NEWBIE;
     return 1;
 }
 

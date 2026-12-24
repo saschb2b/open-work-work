@@ -48,7 +48,9 @@ class Sides(unittest.TestCase):
     def test_a_side_is_a_race_and_a_level(self):
         self.assertEqual(match.side("undead:normal"), {"name": "undead:normal", "race": 3, "level": 1})
         self.assertEqual(match.side("human"), {"name": "human:insane", "race": 1, "level": 2})
-        for wrong in ("undeed", "human:hard", ""):
+        self.assertEqual(match.side("elf:hard"), {"name": "elf:hard", "race": 4, "level": 3})
+        self.assertEqual(match.side("orc:master"), {"name": "orc:master", "race": 2, "level": 4})
+        for wrong in ("undeed", "human:brutal", ""):
             with self.assertRaisesRegex(ValueError, "RACE"):
                 match.side(wrong)
 
