@@ -1,0 +1,7 @@
+// Imported by target-choice-computer.j: a melee script that gives no orders.
+function main takes nothing returns nothing
+    call SetMeleeAI()
+    loop
+        call Sleep(10.0)
+    endloop
+endfunction

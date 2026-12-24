@@ -356,8 +356,9 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
  * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
  * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
  * that player's idle units within the radius the attack their own idle scan would give them, the way back
- * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
- * gathering or building worker all have another move and are left alone. One fan-out per call, never recursive.
+ * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order and a gathering or
+ * building worker all have another move and are left alone. Fix (#1834): so was a unit in a fight of its own, which
+ * turns when the attacker is the better target (0xb249c0). One fan-out per call, never recursive.
  * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner
  * asks that ally for help and the ally answers it (G_PlayerAnswersCall); an idle worker (UNIT_TYPE_PEON) never
  * answers; a unit whose acquisition range a script set to 0 answers. The engine had called the victim's own units
@@ -390,9 +391,8 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
         if (ally == victim || !ally->inuse || !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
-            !ally->currentmove || ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) ||
-            M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
-            G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
+            !ally->currentmove || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) ||
+            G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) || G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             (captain && G_BotCaptainOf(ally) == captain) ||
             S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
@@ -404,7 +404,8 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
         /* And one its player sees (0xb1a100): 1.29.2's stood still while one struck beside them out of the fog, and ours went
          * for him wherever he was (ai-home-army.j, scene 17). A shot shows where it came from before it lands (S_RevealShot). */
         if (!G_FowPlayerCanHoverEntity(ally->s.player, attacker)) continue;
-        S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
+        if (ally->currentmove->think == ai_stand) S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
+        else if (!G_TurnsToHitter(ally, attacker)) continue;
         S_AttackCalled(ally, attacker);
     }
 }

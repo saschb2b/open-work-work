@@ -39,7 +39,7 @@ A player's units ask the questions marked P and no others:
 | 40, 35, 32, 31 | | the seeker does 1, more than 0.6, 0.4 or 0.2 times the damage to it |
 | 36 and up | | the level of a neutral unit |
 | 30 | P | its armour is not Fortified |
-| 29 | P | it can walk; a net, a stun, a pause and sleep are left aside |
+| 29 | P | it can walk; a net, a stun, a pause and sleep are left aside. A computer counts Serpent Wards in |
 | 28 | | it can walk and flies |
 | 27 | P | it is no worker, and one of its weapons hits me |
 | 26 | P | my weapon reaches it from where I stand |
@@ -119,9 +119,13 @@ questions above in the same way, one that fights back too.
 
 **A hit** (0xb19bd0, 0xb249c0) turns a unit that fights by itself to the enemy that hit it when that enemy is heavier than
 its target, or as heavy and nearer. It leaves the clock of the looks alone, so a unit that took somebody on for a hit
-looks round again as soon as an idle one would. A call for help is answered in the same way. A worker does not turn, nor
-does a unit with an `Attack` order on a unit. Nobody answers, idle or not, when the enemy stands more than 2000 away
-(0x112d800), or out of the weapon's reach of one that cannot walk or is on Hold Position.
+looks round again as soon as an idle one would. A worker does not turn, nor does a unit with an `Attack` order on a unit.
+Nobody answers, idle or not, when the enemy stands more than 2000 away (0x112d800), out of the weapon's reach of one that
+cannot walk or is on Hold Position, or where a shell would [never](#shells) go.
+
+**A call for help** of [a player's unit](guard-position.md#call-for-help-between-a-players-units) or of
+[a camp](neutral-creep-guard.md#who-answers) goes to the same place, so it turns whoever fights a worse enemy as well
+(0x67e330, 0xac62a0).
 
 ## In the engine
 
@@ -131,8 +135,8 @@ does a unit with an `Attack` order on a unit. Nobody answers, idle or not, when 
 | `G_FindNearestEnemy` | the best enemy within a range: idle units, attack-move, patrol, follow, Hold Position, towers, creeps |
 | `G_LookForBetter` | the look of a fighter, asked in each step of its attack (`attack_lets_go`) |
 | `G_TurnsToHitter`, `attack_answers_from` | a hit's: whether the enemy is worth it, and near enough |
-| `S_AttackCalled` | the answer to a call for help |
-| `unitOrders_t.target_look` | the time of the next look, saved (version 349) |
+| `S_AttackCalled` | the answer to a call for help, sent by `G_UnitCallForHelp` and a camp's `creep_answer` |
+| `unitOrders_t.target_look` | the time of the next look, saved (version 350) |
 
 Before, ours sorted three classes, took the nearest enemy of the best one and stayed with it. Two guesses made up for it
 in part: a chase changed for an enemy 100 nearer that it could strike, and a creep for one that hit it or its camp. Both
@@ -140,10 +144,56 @@ are gone, with `AI_RETARGET_MARGIN`.
 
 What stays beside the rule:
 
-- A chaser whose way standing bodies shut [turns to an open enemy](crowd-melee.md#the-rule).
+- A chaser whose way standing bodies shut [turns to an open enemy](crowd-melee.md#the-rule), and one on its way round them
+  leaves its target only for a heavier one.
 - A creep whose fight ends [takes the next enemy](neutral-creep-guard.md#when-the-target-dies-or-is-lost), else whoever
   still attacks it or its camp, and one that a Monster Lure called keeps the ward.
 - `SetSmartArtillery` does not touch the choice. In 1.29.2 it is a mark of the attack captain (0xacd8d1) that sends its
   siege units at a fortified foe. Ours only stores it.
 
 ## Checked against the game
+
+Each number is how many cases end as in 1.29.2, before and since the rule.
+
+| Probe | What it asks | Before | Now |
+|---|---|---|---|
+| `target-choice.j` | 46 rooms with two enemies for a player's unit, a Mortar Team or a creep; a better one that comes later; hits; flyers | 22 | 44 |
+| `target-choice-computer.j` | 16 rooms for the units of a computer with a melee script | 5 | 13 |
+| `acquire-fortified.j` | 25 pairs of armed, disarmed and paused buildings, machines and Footmen for a Water Elemental | 25 | 25 |
+| `acquire-swap.j` | 16 chases whose target moves away while another one comes near | 16 | 16 |
+
+The first two run on [an empty map](creep-opening-spells.md#which-enemies-each-spell-wants), the second with a computer as
+Player 1:
+
+```sh
+build/bin/maptool -scenario build/gen.w3x -data "$(cat .wc3data)/War3.mpq" -player 1,2,2 -save build/duel.w3x
+python3 tools/oww.py parity target-choice --ensure --timeout 300 --stock "$PWD/build/gen.w3x"
+python3 tools/oww.py parity target-choice-computer --ensure --timeout 300 --stock "$PWD/build/duel.w3x" \
+  --import Scripts/target-choice-computer.ai=tools/parity/probes/target-choice-computer.ai
+```
+
+The two of the first probe hang on which phase a unit's clock has. Two of the second (c1, c7) do so on the start of a
+chase: 0.5 s after they took their first enemy a Footman and a Knight have walked 72 and 62 here and about 124 and 160 there
+([#2319](https://github.com/saschb2b/open-work-work/issues/2319)), so the second one is not in reach yet at their first
+look. In the third (c15) 1.29.2's unit leaves for the next room, probably on a call.
+
+`acquire-fortified.j` with the armour type changed (`--import war3map.w3u=FILE`, `udty` Large for the Siege Engine, Farm and
+Tower, Fortified for the others) showed first that Fortified counts and "is a building" does not.
+
+**The end of a windup.** With `sw_wind` set, `acquire-swap.j` moves the target away at the first `attacked` event. A Witch
+Doctor and a Berserker still hit it at 750, a Water Elemental at 600: a shot that has begun reaches farther than one that
+starts, and is not called off when its target steps out of the ordinary range.
+
+**Among a player's own.** In `ally-defend.j` a creep that a Footman's call sent at his Farm leaves it for the Footman at
+4.3 s and hits him at 5.6 s. Ours takes the Farm at 0.5 s and the Footman at 2.0 s, and used to stay at the Farm (#2313).
+
+**Summons** (#1834, `hero-effects-*.j`): six disarmed enemies stand round the caster, and each of nine kinds goes for the
+same ones first now. Eight did since armour counts (`acquire-fortified.j`). The Hawk took a Footman before the Gryphon Rider.
+
+## Not matched yet
+
+- A unit that finds nobody tries the last enemy that hit it, up to 2000 away (0x7c of its attack). Ours forgets that enemy.
+- A creep on its way home answers a hit while it itself is within `MaxGuardDistance` of its place. Ours also asks where the
+  attacker stands.
+- Which phase a unit's clock has ([acquisition timing](neutral-creep-guard.md#acquisition-timing)), so who of a camp looks
+  first.

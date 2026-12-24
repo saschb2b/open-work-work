@@ -9,6 +9,8 @@
  */
 #include "t_utils.h"
 #include "../skills/attack_lost.h"
+#include "../units/call_for_help.h"
+#include "../units/creep_camp.h"
 #include "../units/target_choice.h"
 
 bool WriteGame(cstring_t filename);
@@ -274,6 +276,35 @@ TEST(wc3_target_choice, a_fighter_looks_half_as_far) {
     T_ASSERT(tgc_keeps(me, paused, 7000));
 }
 
+static bool tgc_goes_round(edict_t const *unit) {
+    wc3LocalRoute_t const *route = &unit->movement->local_route;
+    return route->valid && route->dynamic_detour && route->goal == unit->goalentity;
+}
+
+/* A line of its own shuts the way, so it goes round. All along the line another enemy is the nearest: turning to each, it
+ * walked up and down behind the line for good. A better one is worth the turn, and the way round to that one is looked for
+ * at once, not after 0.8 s against the backs of the line. */
+TEST(wc3_target_choice, one_that_goes_round_a_line_leaves_its_target_only_for_a_better_one) {
+    tgc_world();
+    edict_t *me = tgc_chooser(0), *paused = tgc_paused(TGC_ENEMY, 310, 0);
+    me->unitinfo.MoveSpeed = 100;
+    me->collision = 31;
+    FOR_LOOP(i, 5) {
+        edict_t *mate = tgc_dummy(0, 150, -128.0f + 64.0f * i);
+        mate->collision = 31;
+        mate->s.model = 1;
+        gi.LinkEntity(mate);
+    }
+    order_attack(me, paused);
+    tgc_paused(TGC_ENEMY, 240, 0);
+    T_ASSERT(tgc_keeps(me, paused, 1600));
+    T_ASSERT(tgc_goes_round(me));
+    edict_t *armed = tgc_flak(TGC_ENEMY, 240, 0);
+    T_ASSERT(tgc_keeps(me, paused, 2400));
+    tgc_keeps(me, NULL, 2600);
+    T_ASSERT(me->goalentity == armed && tgc_goes_round(me));
+}
+
 /* Another target undoes a swing short of its hit, and the wait for the next one with it. */
 TEST(wc3_target_choice, a_new_target_undoes_the_swing) {
     tgc_world();
@@ -340,6 +371,36 @@ TEST(wc3_target_choice, one_that_is_called_looks_when_it_was_due) {
     T_EQ(me->orders->target_look, due);
     tgc_keeps(me, NULL, due + FRAMETIME);
     T_ASSERT(me->goalentity == foot);
+}
+
+/* It also turns a unit that fights to a better enemy, in the way a hit does. Only who stood idle heard one. */
+TEST(wc3_target_choice, a_call_turns_a_fighter_to_a_better_enemy) {
+    tgc_world();
+    edict_t *me = tgc_chooser(0), *mate = tgc_dummy(0, 0, 200), *flak = tgc_flak(TGC_ENEMY, 80, 0);
+    edict_t *paused = tgc_paused(TGC_ENEMY, 0, 270), *foot = tgc_dummy(TGC_ENEMY, 0, 280);
+    order_attack(me, flak);
+    G_UnitCallForHelp(mate, paused);
+    T_ASSERT(me->goalentity == flak);
+    G_UnitCallForHelp(mate, foot);
+    T_ASSERT(me->goalentity == foot);
+    T_ASSERT(S_OrderAttack(me, flak));
+    G_UnitCallForHelp(mate, foot);
+    T_ASSERT(me->goalentity == flak);
+}
+
+/* #2979: so does the call of a camp. */
+TEST(wc3_target_choice, a_camps_call_turns_a_creep_to_a_better_enemy) {
+    tgc_world();
+    edict_t *creep = tgc_chooser(PLAYER_NEUTRAL_AGGRESSIVE), *mate = tgc_dummy(PLAYER_NEUTRAL_AGGRESSIVE, 0, 200);
+    G_CreepGuardInit(creep);
+    G_CreepGuardInit(mate);
+    G_CreepCampJoin(creep);
+    G_CreepCampJoin(mate);
+    edict_t *farm = tgc_building(MAKEFOURCC('h','h','o','u'), 0, 80), *foot = tgc_dummy(0, 0, 280);
+    order_attack(creep, farm);
+    G_CreepGuardAutoCombat(creep);
+    T_Damage(mate, foot, 1);
+    T_ASSERT(creep->goalentity == foot);
 }
 
 /* #2313: a creep that had taken a Farm leaves it for the Footman beside it, paused or not. It hacked away for good. */

@@ -2679,9 +2679,12 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
     /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
-     * says nothing about this one. */
+     * says nothing about this one. Its first route counts the standing bodies at once, as a leg's does (#1307): a
+     * Footman behind a fighting front that looked round each second (G_LookForBetter) walked straight at every new
+     * target first and never got round the end of the line. */
     if (self->goalentity != target && self->movement)
-        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0,
+        self->movement->dynamic_retry_valid = false;
     self->goalentity = target;
     self->orders->attack_ordered = origin == ATTACK_ORDERED;
     if (origin != ATTACK_ORDERED) G_TargetLookAfter(self, origin != ATTACK_ACQUIRED);

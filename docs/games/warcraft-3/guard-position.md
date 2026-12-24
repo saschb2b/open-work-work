@@ -85,9 +85,10 @@ the melee alliances set) gets the attack its own idle scan (`ai_stand`) would gi
 
 Who answers:
 
-- **Idle only**: the unit's current move thinks with `ai_stand`. Hold Position (its own stand move), a running or
-  Shift-queued order, a unit already attacking, one on its way back and a worker that is gathering,
-  returning resources or building all have another move and are never overridden.
+- **Idle, or in a fight of its own for a worse target**: the unit's current move thinks with `ai_stand`, or it
+  [turns to the attacker](target-choice.md#when-a-unit-looks) as it would after a hit (#1834). Hold Position (its own
+  stand move), a running or Shift-queued order, one on its way back and a worker that is gathering, returning resources or
+  building all have another move and are never overridden.
 - **Not a computer's attack group for one of its own**: its captain decides
   ([its orders](player-ai-captain-fight.md#its-orders)).
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
@@ -109,8 +110,8 @@ Who answers:
   (`S_RevealShot`), so units answer it.
 
 The call is one fan-out and never recursive: a helper is not a victim, so the radius is measured from the
-unit that was hit only. The scan is one pass over the edicts whose first tests are the owner and the idle move, so
-a hit on a unit in the middle of a battle (everyone already fighting) costs two comparisons per edict.
+unit that was hit only. The scan is one pass over the edicts whose first test is the owner. A unit near the victim that
+fights already has two targets weighed, which a unit in a battle causes once in 3 s.
 
 **Measured in 1.29.2** (2026-12-13), with the method of [pathing footprint](pathing-footprint.md#measured-in-1292):
 a scripted flat map (five players: the user, a computer player and three empty slots) had a Rifleman of player 2,

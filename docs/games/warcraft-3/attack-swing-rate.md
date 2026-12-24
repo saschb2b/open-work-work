@@ -350,14 +350,12 @@ attacks at 0.4, 1.8, 3.1 and 4.5 s. Setting 51 prevented all attacks. With that 
 explicit attack order both started four attacks, 1.3 to 1.4 s apart. First acquisition with
 the untouched default varied between engines, so count releases separately from impacts.
 
-The full scene still differs. Log `GetUnitCurrentOrder(ud_cast[32])` beside life and also
-record the target of attacks by `ud_cast[38]`. Retail's Priest had order 852063 (Heal) at
-2.5 s when the summon had 361 life, then 386 at 3.0 s. The [computer Priest](autocast.md)
-now heals here too, bringing native life at 5.5 s from 166 to 196 versus 209 in 1.29.2.
-With the idle reaction draw the Necromancer attacks the Footman at 0.6 s, then the summon at
-2.4 and 4.2 s after Cripple. The summon has 205 life at 5.5 s. Retail's Necromancer attacked
-a Footman at 0.5, 2.2 and 4.0 s. Only the Destroyer attacked the summon. Compare the probe's
-`devour swing` rows as well as life and the Priest's and Necromancer's current orders every 0.5 s.
+The full scene now differs only in its start (#2309). The [computer's Priest](autocast.md) heals the summon in both
+games. The Destroyer alone attacks it, in 1.29.2 at 0.1, 1.5, 2.8, 4.2 and 5.5 s and here 0.3 s later each time. The
+Necromancer attacks the Footman, there at 0.5, 2.2, 4.0 and 5.8 s and here 0.3 to 0.4 s later. So at 5.5 s, just after
+the fifth hit there and before it here, the summon has 209 life there and 243 here. Until units
+[weighed their targets](target-choice.md) the Necromancer went for the summon after Cripple. Compare the probe's
+`devour swing` rows, and `GetUnitCurrentOrder(ud_cast[32])` for the Priest.
 
 **An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
 sequence's own end, then stands ready until the next swing.** In 1.29.2 the next swing at the weapon deadline,

@@ -177,25 +177,18 @@ chasing far from its camp does not raise the camps it passes.
 
 ### Which enemies count
 
-Autonomous idle creeps ignore flying scouts. An awake guard can acquire a finished structure on its ordinary
-scan. On Lost Temple (#1916), the isolated Forest Troll Berserker at (-6788, -2780) left the Barracks at
-(-6272, -3072) alone at acquisition 200 and fired at 500. The centres are 592.8 apart. The scan counts
-collision radii (`wc3_camp_barracks`).
+A creep lets a flyer on its way pass and takes one that hovers ([who is asked](target-choice.md#who-is-asked)); among
+the rest it takes the [heaviest](target-choice.md#the-weight). A finished structure counts. On Lost Temple (#1916), the
+isolated Forest Troll Berserker at (-6788, -2780) left the Barracks at (-6272, -3072) alone at acquisition 200 and fired
+at 500. The centres are 592.8 apart, and the scan counts collision radii (`wc3_camp_barracks`).
 
-The full #1916 camp also has a Town Hall at (-6848, -2432). Run
-`python3 tools/oww.py parity tools/parity/probes/camp-split.j --record`. The four acquisition events
-in one frame describe one choice and its camp alert. Retail shares the Barracks at 0.289 s, then the
-Golem and western Berserker switch to the Hall at 0.373 and 0.378 s. Here the western Berserker
-shares the Hall at 0.300 s. The southern Berserker turns to the Barracks at 0.500 s. At 22 s food
-is 4 in both games and Barracks life is 1381 here (previously 1500) and 1274 in retail.
-
-The southern guard scans 736 from the Hall and 655 from the Barracks. The old centre cutoff of
-500 and the 100-unit chase margin each excluded the Barracks. When chasing a building beyond
-weapon reach, compare buildings by centre distance within the scan's collision edges. Keep the
-margin for moving targets. To reverse retail's initial alert, delay the Barracks to 0.55 s and
-omit training. Only the southern guard switches in retail, at 0.799 s. Here the Barracks misses
-its 0.500 s scan and the Hall is in reach before the next scan. The initial scan phases still differ
-(#2979).
+The full #1916 camp also has a Town Hall at (-6848, -2432) (`camp-split.j`). Whoever looks first picks for all, for its
+call hands the camp its own target. In 1.29.2 that is the southern Berserker, 655 from the Barracks and 736 from the
+Hall: all four take the Barracks at 0.289 s. Here it is the western one, and all four take the Hall at 0.300 s. A call
+also turns a creep that fights a worse enemy, or as good a one farther off, so in 1.29.2 the Golem and the western
+Berserker go over to the Hall at 0.373 and 0.378 s, their own calls behind them, and here the southern one to the Barracks
+at 0.500 s. Which creep looks first is the phase of its clock, whose rule is not known (#2979). At 22 s both games have 4
+food, and the Barracks 1384 life here (1500 before #1916) and 1274 there.
 
 A newly started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
@@ -212,9 +205,8 @@ Every notice (call for help, sale, construction, Monster Lure) hands each eligib
    enters guard combat.
 
 `t_construction_wake.c` covers a sleeping guard anchored 400 from a started building (woken, attacking), one at
-700 (asleep) and one under the Sleep spell (asleep, no order). Level-7+ creeps use
-an approximate wounded-unit/Hero preference, with distance tie-breaks.
-This scoring is not yet proven retail-equivalent.
+700 (asleep) and one under the Sleep spell (asleep, no order). A creep of level 7 or higher also
+[asks about life, armour and reach](target-choice.md#the-weight).
 
 ## Monster Lure
 
@@ -377,10 +369,10 @@ creep follows before its guard pulls it home is not measured.
 An idle unit does not see an enemy the moment it comes into range: it scans once every `AI_ACQUIRE_INTERVAL`
 (500 ms), on a frame of the cycle that is its own for life. `G_ShouldAcquireThisFrame` (`g_ai.c`) gates every such scan:
 `ai_stand`, Patrol, attack-move, Follow, Hold Position and the combat and idle cast turns. A unit in a fight of its own
-[looks on another clock](target-choice.md#when-a-unit-looks). `G_AcquirePhase` places the unit in the cycle by a hash of its entity number and `spawn_time`. All of that is
-server state, so the same game plays the same, a LAN guest's and a replay's view included, and no `G_Rand` draw is
-spent: phases drawn from the game's random stream would have shifted every later draw and needed a field in the
-save. Units made on one frame still land on different phases.
+[looks on another clock](target-choice.md#when-a-unit-looks). `G_AcquirePhase` places the unit in the cycle by a hash of
+its entity number and `spawn_time`. All of that is server state, so the same game plays the same, a LAN guest's and a
+replay's view included, and no `G_Rand` draw is spent: phases drawn from the game's random stream would have shifted
+every later draw and needed a field in the save. Units made on one frame still land on different phases.
 
 ### Measured in 1.29.2
 
@@ -500,8 +492,8 @@ creep leaving a fleeing target for the footman attacking it, chasing alone until
 (a player's footman, a creep a script ordered) keeping its target.
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
-for ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level
-target scoring, and multiplayer order replay. Passing unit tests will not by
+for ownership changes, retail camp membership, missed/absorbed hit leash refresh,
+and multiplayer order replay. Passing unit tests will not by
 itself establish retail parity. Build the affected WC3 target and run `make test`
 before committing, per `CONTRIBUTING.md`.
 

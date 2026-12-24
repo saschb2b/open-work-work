@@ -70,13 +70,13 @@ The fighters are the units that swung; deep and long are their spread across and
 
 | 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | after #1690 | now |
 |---|---|---|---|---|---|---|
-| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 | 7 |
+| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 | 4 |
 | Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 | 0 |
-| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 | 0, 2 |
-| Mean path walked | 670 | 1566 | 835 | 565 | 574 | 570 |
-| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 | 11 / 26 / 29 |
-| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 | 216, 889 |
-| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 | 95 |
+| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 | 0, 1 |
+| Mean path walked | 670 | 1566 | 835 | 565 | 574 | 645 |
+| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 | 11 / 27 / 32 |
+| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 | 350, 887 |
+| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 | 214 |
 
 How each engine plays it:
 
@@ -162,8 +162,15 @@ where 1.29.2 spreads the block over the move's grid on the way.
   stands until the next retry (`move_chase_hold`), facing as it was and keeping its order. That is retail's
   stop-start, not a pace.
 - **A chase the unit began itself turns to an enemy it can reach.** Every 0.8 s of a stall, the chase looks at its
-  target. If standing bodies shut the straight way to it, the chase takes the nearest enemy within acquisition range
+  target. If standing bodies shut the straight way to it, the chase takes the best enemy within acquisition range
   whose straight way is open (`G_FindOpenEnemy`, `M_ChaseCrowded`). An `Attack` order on a unit never switches.
+- **A new target's way round is looked for at once**, as a leg's is (`order_attack_internal` clears
+  `dynamic_retry_valid`), not after 0.8 s against the backs of the line.
+- **On its way round, a chaser leaves its target only for a heavier enemy** (`goes_round` in `target_choice.c`,
+  `BZ_COMPAT_GUESS`). 1.29.2 turns to one that is as good and nearer, wherever the chaser walks. Behind a line of its own
+  another enemy is the nearest every few steps: with the [look round](target-choice.md#when-a-unit-looks) alone, three
+  Footmen of the clash walked up and down behind it to the end (54 reversals, 44 of 48 swung), and one still did with
+  the way looked for at once (37, 46). With both nobody does (23, 48).
 - **What stays.** The turning, the speed-priority slide, standing aside ([move-yield.md](move-yield.md)), a group's
   regroup and a Move's arrival at a crowd are as they were. Only an Attack walking to a unit takes these rules.
 
@@ -197,12 +204,12 @@ Sources: Dave Pottinger, "Coordinated Unit Movement" (Game Developer, 1999); the
 
 | 25 s of the probe | 1.29.2 | before | now |
 |---|---:|---:|---:|
-| Reversals, all 48 units | 35 | 75 | 29 |
-| Of those, 2.5 to 5 s, 5 to 7.5 s (the blocks meet) | 5, 17 | 53, 16 | 15, 10 |
-| Units with 5 or more, the worst unit | 2, 5 | 4, 7 | 1, 5 |
-| Units that swung by 5 / 10 / 15 / 20 s | 23 / 41 / 46 / 48 | 29 / 45 / 48 / 48 | 17 / 42 / 48 / 48 |
-| Front length, Player 0 and 1 | 1399, 1366 | 1136, 1176 | 1210, 1247 |
-| Fighters deep, Player 0 and 1 | 196, 331 | 311, 294 | 209, 211 |
+| Reversals, all 48 units | 35 | 75 | 23 |
+| Of those, 2.5 to 5 s, 5 to 7.5 s (the blocks meet) | 5, 17 | 53, 16 | 8, 10 |
+| Units with 5 or more, the worst unit | 2, 5 | 4, 7 | 0, 3 |
+| Units that swung by 5 / 10 / 15 / 20 s | 23 / 41 / 46 / 48 | 29 / 45 / 48 / 48 | 19 / 42 / 48 / 48 |
+| Front length, Player 0 and 1 | 1399, 1366 | 1136, 1176 | 1114, 1226 |
+| Fighters deep, Player 0 and 1 | 196, 331 | 311, 294 | 446, 463 |
 
 At the meeting 1.29.2's blocked Footman stands, 0.3 to 0.6 s, then walks one way round for several steps and turns
 in: the re-path that `path-requeue.j` measured for one walker
@@ -232,10 +239,8 @@ its detour as stalled left a chaser walled off by a ring walking round it for go
 ## Not matched yet
 
 - **The length of the front** in `crowd-melee.j`. 1.29.2's line reaches about 1100 across the lane, Open Work Work's
-  about 890, so 29 Footmen swing where 1.29.2's 33 do. In the clash it is 1210 against 1400, and the first contacts
-  come later (17 swung by 5 s against 23). Most of the gap is the standing halves of the blocks: 9 of
-  Player 0's 12 join 1.29.2's fight and 5 join Open Work Work's, whose fronts meet about 40 farther from them. Reaching
-  to the enemy's edge did not change that scene.
+  about 890, and it is less straight. In the clash it is 1110 and 1230 against 1400, and the first contacts come later
+  (19 swung by 5 s against 23).
 - **An `Attack` order on a walled-off unit** circles the wall, gaining a few units now and then, as before.
 
 ## Running it

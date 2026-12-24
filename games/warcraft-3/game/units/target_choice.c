@@ -370,8 +370,15 @@ static bool look_passes_over(edict_t *self, edict_t const *ent, float dist) {
     return self->s.player < PLAYER_NEUTRAL_AGGRESSIVE && !G_FowPlayerCanHoverEntity(self->s.player, ent);
 }
 
+/* On its way round the bodies that shut the straight one. */
+static bool goes_round(edict_t const *unit) {
+    return unit->movement && unit->movement->local_route.valid && unit->movement->local_route.dynamic_detour;
+}
+
 /* The heaviest enemy within `range`, the nearest of equal ones. `cur`, the one it fights, is the first to beat. `skip` is
  * asked only of a candidate that would beat the best so far, so an expensive test runs a few times, not once per enemy.
+ * BZ_COMPAT_GUESS: whoever goes round a line of fighters to `cur` leaves it only for a heavier one. The nearest one changes
+ * all along that line, and a Footman behind it walked up and down for good (crowd-melee-all.j).
  * Range counts between the two edges (#1114): a player's standing Footman measured centres once, 491 at most where
  * 1.29.2's took Peasants walking in up to 536 away (acquire-walk-in-player.j), and a crowd's back rank stood out of the
  * fight (crowd-melee.md). */
@@ -382,7 +389,7 @@ static edict_t *target_find(edict_t *self, float range, edict_t *cur, bool (*ski
     uint32_t const count = range > 0 ? gi.BoxEdicts(&box, look_found, MAX_SIGHT_ENTITIES, look_filter) : 0;
     edict_t *best = cur;
     uint64_t most = cur ? G_TargetWeight(self, cur) : 0;
-    float nearest = cur ? Vector2_distance(&cur->s.origin2, &self->s.origin2) : FLT_MAX;
+    float nearest = !cur ? FLT_MAX : goes_round(self) ? 0 : Vector2_distance(&cur->s.origin2, &self->s.origin2);
     FOR_LOOP(i, count) {
         edict_t *ent = look_found[i];
         float const dist = Vector2_distance(&ent->s.origin2, &self->s.origin2);
