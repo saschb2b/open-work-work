@@ -146,7 +146,7 @@ static uint32_t replay_side(replayHeader_t const *hdr, uint32_t row) {
  * watched are left out, and more names than REPLAY_NAME_SIDES are counted: "Twisted Meadows, 12 players". */
 void Replay_GameName(replayHeader_t const *hdr, string_t out, size_t size) {
     uint32_t const count = MIN(hdr->num_players, BZ_REPLAY_MAX_PLAYERS);
-    char map[sizeof(hdr->map_name)], text[sizeof(hdr->map)], other[16];
+    char map[sizeof(hdr->map_name)], text[sizeof(hdr->map)], other[sizeof("Player 4294967295")];
     char sides[BZ_REPLAY_MAX_PLAYERS * (sizeof(UINAME) + 5)] = ""; /* every name with " and " before it */
     size_t used = 0;
     uint32_t playing = 0;
