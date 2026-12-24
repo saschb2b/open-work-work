@@ -1143,7 +1143,7 @@ static void CL_ParseLobbyChat(sizeBuf_t *msg) {
     for (char *p = text; *p; p++) {
         if ((unsigned char)*p < 32 || *p == 127) *p = ' ';
     }
-    if (!text[0]) {
+    if (!text[0] || (!own && CL_MutedLobbyLine(text))) {
         return;
     }
     if (menu.LobbyChat) menu.LobbyChat(text, own != 0);
@@ -1588,8 +1588,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 CL_ParseUIWindow(msg);
                 break;
             case svc_disconnect:
-                /* A presentation blackout that already sent its continue command asked to leave cleanly. */
-                CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
+                /* A presentation blackout that already sent its continue command asked to leave cleanly. A host that has
+                 * left hears its own server's goodbye over loopback, too: leaving again ended the scene over its menu. */
+                if (cls.state != ca_disconnected) CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
                 msg->readcount = msg->cursize;
                 goto done;
             default:

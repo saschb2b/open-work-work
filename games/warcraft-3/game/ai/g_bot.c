@@ -598,6 +598,14 @@ edict_t *G_BotTownMine(player_t *player, int32_t town) {
 /* The tree nearest a town: a new Wisp's job. A harvest pass's woodcutters go to G_BotNextTree's list instead. */
 edict_t *G_BotTownTree(player_t *player, int32_t town) { return G_BotHarvestTarget(player, town, RETURN_RESOURCE_LUMBER); }
 
+/* The next listed tree of the town a worker is at. */
+edict_t *G_BotWorkerTree(edict_t *unit) {
+    player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
+    for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
+        if (G_BotUnitAtTown(player, unit, town)) return G_BotNextTree(&level.bots[unit->s.player].towns[town]);
+    return NULL;
+}
+
 int32_t G_BotTownWithMine(player_t *player) {
     for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
         if (G_BotTownMine(player, town)) return town;
@@ -672,7 +680,7 @@ static botBuild_t G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int3
         float dist = Vector2_distance(&mine->s.origin2, &worker->s.origin2);
         if (!best || dist < best_dist) { best = worker; best_dist = dist; }
     }
-    return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2) ? BOT_BUILD_STARTED : BOT_BUILD_NONE;
+    return best && G_BotSendBuilder(best, class_id, &mine->s.origin2) ? BOT_BUILD_STARTED : BOT_BUILD_NONE;
 }
 
 /* qsort order of workers, the newest first: an edict's serial grows with each unit made (G_InitEdict). */
@@ -865,18 +873,6 @@ bool G_BotUpgrade(player_t *player, uint32_t upgrade_id) {
     return false;
 }
 
-/* At work on the resource now. For gold that is also an Acolyte at its Haunted Mine and a Wisp inside its Entangled
- * Mine or walking to board it; for lumber also a Wisp at its tree. Only Harvest's own two moves counted before. */
-static bool G_BotHarvesting(edict_t *unit, returnResource_t resource) {
-    abilityProc_t proc = unit->currentmove ? unit->currentmove->proc : NULL;
-    edict_t *mine;
-    if (resource != RETURN_RESOURCE_GOLD) return proc == CAbilityHarvest || proc == CAbilityWispHarvest;
-    if (proc == CAbilityGoldMine || proc == CAbilityAcolyteHarvest) return true;
-    if (proc == CAbilityBattlestations) mine = unit->orders ? unit->orders->resource_goal : NULL;
-    else mine = unit->s.renderfx & RF_HIDDEN ? S_CargoTransportForUnit(unit) : NULL; /* cargo is hidden: scan then */
-    return mine && S_GoldMineIsOverlay(mine);
-}
-
 /* A ClearHarvestAI pass preserves active jobs, then assigns each remaining worker once. */
 void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
@@ -886,7 +882,9 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
      * workers gather at the site and carry to the drop-off their own ability finds. */
     if (!bot || peons <= 0) return;
     if (!gold && !town_id) G_BotCallGhouls(bot);
-    if (!(target = G_BotHarvestTarget(player, town_id, resource))) return;
+    /* With the last tree gone the pass goes on: the list may still hold gone ones, which get their worker (#2998). */
+    target = G_BotHarvestTarget(player, town_id, resource);
+    if (!target && (gold || !G_BotTownOrigin(player, town_id))) return;
     if (!gold) G_BotPrepareTrees(bot, town_id);
     town = G_BotTown(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
@@ -922,7 +920,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         /* A woodcutter takes the town's next listed tree (#1226), with the lumber it has as well: 1.29.2's Ghouls went back
          * to the trees with ten each and brought home twenty (ai-wood-threat.j, scene 2). Ours went home first. */
         if (!gold && !(best->harvest && best->harvest->gold) && !(target = G_BotNextTree(&bot->towns[town_id]))) return;
-        if (G_BotGatherer(best, target)) continue;
+        if (target && G_BotGatherer(best, target)) continue;
         if ((best->harvest ? best->harvest->gold : 0))
             harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));
         else if ((best->harvest ? best->harvest->lumber : 0))

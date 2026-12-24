@@ -1,7 +1,8 @@
 /* test_server_replay_autosave.c — Automatically Save Replays (sv_replay_autosave, server/sv_replay.c): when a
  * recorded game ends, LastReplay.owr gets a copy in replays/Autosaved, as 1.29.2 keeps one in Replay\Autosaved:
- * Custom for a game on this computer, Multiplayer for a LAN game, named Replay_YYYY_MM_DD_HHMM by when it was saved;
- * with the option off there is none. A small game runs through the real server frame as in test_server_replay.c. */
+ * Custom for a game on this computer, Multiplayer for a LAN game, named Replay_YYYY_MM_DD_HHMM by when it was saved,
+ * or by its map and players when the player chose that (#2971); with the option off there is none. A small game runs
+ * through the real server frame as in test_server_replay.c. */
 #include <string.h>
 #include <time.h>
 
@@ -19,6 +20,7 @@ unsigned short bind_server_socket(void); /* test_server_net.c: the server's UDP 
 static edict_t sra_edicts[SRA_EDICTS];
 static gameClient_t sra_player;
 static struct game_export sra_ge;
+static lobbyState_t sra_lobby; /* the lobby the game was started from; none in most tests */
 
 static void sra_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
     (void)netsrc, (void)length, (void)data, (void)to;
@@ -50,6 +52,7 @@ static void sra_record_game(void) {
     FOR_LOOP(i, SRA_EDICTS) sra_edicts[i] = (edict_t){ .inuse = i > 0, .s = { .number = i, .model = i > 1 ? 2 : 0 } };
     sra_edicts[1].client = &sra_player;
     svs.initialized = true, svs.num_clients = 1;
+    svs.lobby = sra_lobby;
     svs.num_client_entities = MAX_PACKET_ENTITIES * 4;
     svs.client_entities = MemAlloc(sizeof(entityState_t) * svs.num_client_entities);
     strlcpy(sv.configstrings[CS_WORLD], "Maps\\(2)Autosave.w3m", sizeof(sv.configstrings[CS_WORLD]));
@@ -159,4 +162,33 @@ TEST(server_replay_autosave, off_keeps_only_the_last_replay) {
     after = time(NULL);
     T_STREQ(sra_autosaved("Custom", before, after), "");
     T_STREQ(sra_autosaved("Multiplayer", before, after), "");
+}
+
+/* Named by map and players, a rematch has the first game's name: it is kept beside it, not in its place. */
+TEST(server_replay_autosave, a_rematch_is_kept_beside_the_first_game) {
+    static cstring_t const endings[] = { "", " (2)", " (3)" };
+    char name[96], day[2][16];
+    long size = 0;
+    time_t const before = time(NULL);
+    test_client_stubs_clear_cvars();
+    Cvar_Set("sv_replay_autosave", "2");
+    sra_lobby = (lobbyState_t){ .active = true, .slot_count = 2, .map_name = "Twisted Meadows" };
+    sra_lobby.slots[0] = (lobbySlot_t){ .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .name = "Anna" };
+    sra_lobby.slots[1] = (lobbySlot_t){ .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .team = 1,
+                                        .name = "Ben" };
+    FOR_LOOP(i, 3) sra_record_game();
+    time_t const after = time(NULL);
+    strftime(day[0], sizeof(day[0]), "%Y-%m-%d", localtime(&before));
+    strftime(day[1], sizeof(day[1]), "%Y-%m-%d", localtime(&after));
+    T_STREQ(sra_autosaved("Custom", before, after), ""); /* not by the minute */
+    if (!strcmp(day[0], day[1])) FOR_LOOP(i, 3) { /* else midnight came in between and began the names anew */
+        snprintf(name, sizeof(name), "Autosaved/Custom/%s Twisted Meadows, Anna vs Ben%s%s", day[0], endings[i],
+                 BZ_REPLAY_EXTENSION);
+        uint8_t *const data = sra_read(sra_path(name), &size);
+        T_NOT_NULL(data);
+        free(data);
+        remove(sra_path(name));
+    }
+    sra_lobby = (lobbyState_t){ 0 };
+    test_client_stubs_clear_cvars();
 }

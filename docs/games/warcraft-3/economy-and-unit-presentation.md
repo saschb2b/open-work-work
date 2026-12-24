@@ -91,7 +91,8 @@ The `harvest` order on a tree, from a script's `IssueTargetOrder` or the compute
 gathering through `S_HarvestGather`, a Wisp's `Awha` as well as Harvest. The current order then reads `harvest`. In
 1.29.2 the Wisp walks to the tree and deposits 5 lumber every 8 s (`econ-trip.j`). Before
 [#1675](https://github.com/saschb2b/open-work-work/issues/1675), the order knew only Harvest's trees and refused a
-Wisp. The test is `games/warcraft-3/game/tests/t_wisp_harvest_order.c`.
+Wisp. The test is `games/warcraft-3/game/tests/t_wisp_harvest_order.c`. For a tree that is out of reach, taken or gone
+see [the next tree of a Wisp](worker-crowd-routing.md#the-next-tree-of-a-wisp).
 
 ### Resource Return Drop-Offs
 

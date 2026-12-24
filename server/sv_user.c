@@ -105,6 +105,7 @@ void SV_EnterClientView(client_t *cl) {
 }
 
 void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
+    bool const deferred = sv.defer_unicast; /* true while SV_ReadPackets reads this "begin" */
     uint32_t playernum;
 
     (void)argc;
@@ -127,7 +128,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     SV_ClientView(cl, CLIENT_VIEW_ENTER); /* a shared seat's second machine begins in a view of its own */
     ge->ClientBegin(cl->edict);
     SV_ClientView(cl, CLIENT_VIEW_EXIT);
-    sv.defer_unicast = false;
+    sv.defer_unicast = deferred;
     SV_RejoinBegin(cl);
     SV_PublishLoadingProgress();
     SV_StartBurst(cl);

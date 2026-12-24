@@ -1,13 +1,6 @@
 #ifdef BZ_TESTS
-#include "test.h"
-#include "../g_local.h"
+#include "t_utils.h"
 #include "../hud/score_screen_table.h"
-#include <unistd.h> /* dup/dup2 for the stderr-capture test */
-
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void setup_test_world(void);
-void unit_die(edict_t *self, edict_t *attacker);
-bool run_test_jass(cstring_t src);
 
 TEST(wc3_score, death_credit_separates_units_heroes_and_structures) {
     gameClient_t *killer_client = &game.clients[0];
@@ -156,44 +149,17 @@ static cstring_t score_debug_test_cvar_disabled(cstring_t name, cstring_t fallba
     return "0";
 }
 
-/* Exercise the real logging writer as well as the compile-time macro. Keep
- * stderr restored before reporting assertions, including on setup failures. */
+/* Exercise the real logging writer as well as the compile-time macro. */
 TEST(wc3_score, score_log_runtime_cvar_controls_output) {
     cstring_t (*saved_cvar)(cstring_t, cstring_t) = gi.CvarString;
-    FILE *capture = tmpfile();
-    int saved_stderr = dup(STDERR_FILENO);
-    char diagnostic[256] = { 0 };
-    bool redirected;
-
-    T_NOT_NULL(capture);
-    T_ASSERT(saved_stderr >= 0);
-    if (!capture || saved_stderr < 0) {
-        if (capture) fclose(capture);
-        if (saved_stderr >= 0) close(saved_stderr);
-        return;
-    }
-
-    fflush(stderr);
-    /* dup2 returns the new descriptor on POSIX but 0 on Windows' CRT; -1 is the failure both agree on. Comparing
-     * with STDERR_FILENO failed on Windows although stderr was redirected. */
-    redirected = dup2(fileno(capture), STDERR_FILENO) != -1;
-    if (redirected) {
-        gi.CvarString = score_debug_test_cvar_disabled;
-        BZ_WC3_SCORE_LOG("score gate marker=disabled");
-        gi.CvarString = score_debug_test_cvar_enabled;
-        BZ_WC3_SCORE_LOG("score gate marker=enabled");
-        fflush(stderr);
-    }
-    int const restored = dup2(saved_stderr, STDERR_FILENO);
-    close(saved_stderr);
+    bool const caught = test_log_begin();
+    gi.CvarString = score_debug_test_cvar_disabled;
+    BZ_WC3_SCORE_LOG("score gate marker=disabled");
+    gi.CvarString = score_debug_test_cvar_enabled;
+    BZ_WC3_SCORE_LOG("score gate marker=enabled");
+    cstring_t const diagnostic = test_log_end();
     gi.CvarString = saved_cvar;
-    if (redirected) {
-        rewind(capture);
-        diagnostic[fread(diagnostic, 1, sizeof(diagnostic) - 1, capture)] = '\0';
-    }
-    fclose(capture);
-    T_ASSERT(redirected);
-    T_ASSERT(restored != -1);
+    T_ASSERT(caught);
     T_ASSERT(strstr(diagnostic, "marker=disabled") == NULL);
 #ifdef BZ_WC3_DEBUG_SCORE
     T_ASSERT(strstr(diagnostic, "WC3_RESULT score gate marker=enabled") != NULL);

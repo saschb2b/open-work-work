@@ -171,6 +171,16 @@ typedef struct trigstr {
     struct trigstr *next;
 } mapTrigStr_t;
 
+/* A map's string file from its first line on. Localized Blizzard maps carry UTF-8's byte order mark encoded once more
+ * through a Windows code page (C3 AF C2 BB C2 BF in the German ones, C4 8F C2 BB C5 BC in the Polish), so the STRING
+ * line behind it was not seen for one, and 39 German maps, whose name that is, were listed as "TRIGSTR_001". The file's
+ * own text starts with "STRING" or a comment's "//", so any byte outside ASCII before that is a mark, whichever code
+ * page made it. */
+static inline cstring_t MapStrings_Text(cstring_t file) {
+    while ((unsigned char)*file >= 0x80) file++;
+    return file;
+}
+
 typedef enum {
     mod_int,
     mod_real,

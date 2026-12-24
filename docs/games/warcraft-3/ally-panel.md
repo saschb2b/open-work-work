@@ -16,6 +16,19 @@ What the info panel shows for a unit or building that the player does not own
 
 A Guard Tower shows the ally's resources beside its damage and armor.
 
+## What Everyone May Read
+
+A maphack hides nothing here: 1.29.2 shows a player these things of any unit they see, whether an enemy, an ally or the
+creeps own it (`tools/parity/probes/input-enemy-panel.j`, #2212). Ours sends and shows the same.
+
+| Selected | Shown |
+|---|---|
+| A Footman with two ranks of swords, one of armor, Inner Fire and Slow | both ranks on the icons, the damage and armor bonuses, both buffs |
+| A Farm with two ranks of masonry | the rank |
+| A Priest with both ranks of training | `Master` and the rank on its icon |
+| A Paladin of level 3 with three items | level, attributes and the items, their icons grey for who may not use them; no experience |
+| An Ogre Warrior of the creeps with Slow | the buff |
+
 ## In ours
 
 - `HUD_WriteAllyResources` (`games/warcraft-3/game/hud/hud_ally_panel.c`) fills `SimpleInfoPanelIconAlly` of

@@ -207,10 +207,10 @@ Protocol version 70 adds a float after a `TE_TEXT_TAG`'s font: the tag's exact e
 size and scales them to that em, as 1.29.2 spaces every text tag
 ([text glyph spacing](../text-glyph-spacing.md)). A v69 client would misread the message.
 
-Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
-edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
-multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
-letter whole.
+Protocol version 69 adds a bit to `uiLabel_t.flags`, now `UILABEL_KEEP_CROSSING`: a cut line (`UILABEL_CUT_AT_WRAP`)
+keeps the letter that crosses its end, as 1.29.2 cuts a multiboard cell
+([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that letter. Clients
+up to v0.22.0 cut it at the frame's edge; since #2987 it is drawn whole, a change of the drawing alone.
 
 Protocol version 81 adds `entityState_t.look_at`: what a part of the model points at, as an entity number or a packed
 ground point (`LookAtPackPoint`), 0 for nothing. The game fills it per viewer and leaves a target the viewer cannot see
@@ -267,11 +267,12 @@ it overflowed). The rest of this section applies to `NA_IP`.
   the map yet"). `CL_MapTransferSession` forgets the confirmation, the setup that answers the new `new` confirms again,
   and the host announces it once (`client_session.a_repeated_connection_reply_confirms_the_lobby_map_again`,
   `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`).
-- **Two streams.** `netchan.message` is unreliable: snapshots, sounds, layouts are sent once. `netchan.reliable` is resent
-  whenever a later packet is acknowledged without it. Live configstrings (`SV_QueuePendingConfigStrings`) use it, so a lost
-  datagram can no longer lose a unit name or image; the client uses it for `nodelta`, and a join, a game's start, its
-  windows and what a player answers them go through it ([over a lossy link](lossy-start.md)). One reliable batch is in flight at a
-  time; a configstring that does not fit is retried next frame. The message is never dropped to make room: a reliable
+- **Two streams.** `netchan.message` is unreliable: snapshots, sounds, effects, a client's pointer and camera are sent once.
+  `netchan.reliable` is resent whenever a later packet is acknowledged without it. All that is said once goes through it:
+  live configstrings (`SV_QueuePendingConfigStrings`), a join, a game's start, every command of a client, and the HUD layers,
+  windows and other messages a client keeps until the next one ([over a lossy link](lossy-start.md)). One reliable batch is
+  in flight at a time, so the server collects what a click makes the game tell a client
+  ([one message in flight](lossy-start.md#one-message-in-flight)). The message is never dropped to make room: a reliable
   message that does not fit beside it waits, and `Netchan_Transmit` sends it in a second packet straight after. A message
   that overflowed (truncated) is dropped with a log, as Quake 2 does, and `netchan.unreliable_sequence` then does not name
   that packet.
@@ -281,12 +282,13 @@ it overflowed). The rest of this section applies to `NA_IP`.
   independent of reliable delivery and acknowledgements.
 - **Datagram budget.** A startup reply plus whatever reliable message the same packet may carry (a new batch, or a resend of
   the one in flight) plus the 8-byte header stays within `BZ_SIGNON_SIZE`: `SV_SignonLimit` subtracts the pending reliable
-  bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a batch by `SV_DatagramLimit`
+  bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a loading client's batch by `SV_DatagramLimit`
   (`server_net.udp_signon_reply_and_reliable_stream_fit_one_datagram`). `BZ_SIGNON_SIZE` is `NETCHAN_DATAGRAM_SIZE`, so a
-  startup page is one unfragmented datagram and a lost one costs one page. In-game snapshots are not bounded by it: one
-  that is larger goes as fragments.
+  startup page is one unfragmented datagram and a lost one costs one page. Snapshots and the reliable stream of a client in
+  the game are not bounded by it: a packet that is larger goes as fragments.
 - **Acknowledgements.** A peer that received data answers with at least a bare header-only packet. A bare acknowledge is never
-  acknowledged back.
+  acknowledged back. The server answers a reliable message in the frame it reads it (`SV_SendAnswers`), other data with its
+  next snapshot.
 - **Deltas against what the client holds.** After sending, the server records which snapshot the packet carried, only if
   the netchan really put the message in it (`unreliable_sequence`); when the client acknowledges the packet, that snapshot
   becomes the delta base (`client->lastframe`), instead of "the last one sent". The `svc_frame`

@@ -113,7 +113,7 @@ static frameDef_t *OptionsMenu_PopupTitleText(frameDef_t *popup) {
     return text ? text : title;
 }
 
-static void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text) {
+void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text) {
     frameDef_t *title = OptionsMenu_PopupTitleText(popup);
 
     if (title) {

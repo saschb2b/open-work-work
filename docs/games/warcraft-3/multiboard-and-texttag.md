@@ -106,15 +106,15 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   the Modern HUD, which pins the resource bar to the screen's edge, so the board follows the bar in both. `ui_hud`
   dirties both board layers. The timer dialog keeps `hud.corner`, the full-width anchor.
 - **Leaderboard below.** With both shown, 1.29.2 draws the multiboard on top and the leaderboard below it, whichever
-  was displayed first. The leaderboard's top is `UI_MultiboardBottom` + 0.0044 (`HUD_BOARD_STACK_GAP`), or the stock
-  0.035 when no multiboard shows. `UI_WriteMultiboard` keeps each viewer's board bottom in `hud.multiboard_bottom` and
+  was displayed first, their right edges in one line. The leaderboard's top is `UI_MultiboardBottom` + 0.005
+  (`HUD_BOARD_STACK_GAP`), or the stock 0.035 when no multiboard shows. `UI_WriteMultiboard` keeps each viewer's board bottom in `hud.multiboard_bottom` and
   dirties the leaderboard when it changes, and `G_RunFrame` runs `G_UpdateLeaderboards` again after
   `G_UpdateMultiboards`, so a folded or resized board moves the leaderboard in the same frame. Tests:
   `wc3_board_stack.*`, `wc3_multiboard_layout.*`.
 - **Beside timer dialogs**: see [Boards and timer dialogs](#boards-and-timer-dialogs).
 - **How the placement was measured** (#466). Probe maps on `(2)BootyBay.w3m` as for the widths below: a Paladin for
-  Player(0), a 4x4 "rc" board, and variants adding a timer dialog, a one-row leaderboard (`LeaderboardSetSizeByItemCount`
-  or it stays hidden), or showing the leaderboard before the board. 1.29.2 ran with `-window` on Xvfb, framebuffer read
+  Player(0), a 4x4 "rc" board, and variants adding a timer dialog, a one-row leaderboard,
+  or showing the leaderboard before the board. 1.29.2 ran with `-window` on Xvfb, framebuffer read
   with `-fbdir`: a 1024x576 screen gives a 640x360 window (600 px per FDF unit), a 2560x1440 screen a 1920x1080 one
   (1800 px). Border extents in 4:3 FDF coordinates: the board's border 0.0261 down, right edge 0.7967 (0.0033 inside
   the 4:3 edge); a leaderboard alone 0.0378 down, right edge 0.7917; stacked, the leaderboard's border 0.0111 below the
@@ -135,14 +135,15 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
 - **Widths.** `MultiboardSetItemWidth`'s value is FDF units as it stands (0.8 is the 4:3 screen), although
   TriggerStrings calls it "% of the total screen width": BattleShips' 10/5.5/3.3/3.7 % columns are
   0.10/0.055/0.033/0.037. A cell never sized is 0.03 wide on its own. Each row lays its cells out by its own widths,
-  but only row 0's widths size the board; wider rows below run past its border. The title strip is as wide as the title
-  (client-measured, padded by the strip's `BackdropCornerSize` each side) or wide enough for the body to span row 0
-  and both margins. The native frame `hud.multiboard_width` carries the strip's left edge.
-- **Side margins** (#531). At 800×600, probe `mb1` has 160 px of cells in row 0 and a 178 px gold border. Text
-  starts 9 px inside that border. Allowing 3 px of art outside the gold gives 0.012 per side from the frame edge.
-  The first icon on the 1800 px/unit probe also starts about 15 px inside the gold. Subtract the list container's
-  own left anchor when positioning both kinds of cell. The 0.005 background inset alone left only 2 px inside the
-  gold. Tests include `wc3_multiboard_insets.*` and `wc3_multiboard_layout.*`.
+  0.001 apart, but only row 0's widths size the board; wider rows below run past its border. The title strip is as wide
+  as the title and 0.03, or as row 0's cells and 0.002 for each of them, whichever is more, and the body hangs from the
+  strip. The native frame `hud.multiboard_width` carries the strip's left edge.
+- **Side margins** (#531, [#2987](https://github.com/saschb2b/open-work-work/issues/2987)). At 2000 px a unit the gold
+  borders of boards of 1, 2, 3, 4, 6 and 8 columns stand the cells + 4 px a column + 20 px apart, and the first cell
+  starts 0.0125 from the body's left edge. One margin of 0.012 on both sides was right for three columns and left a
+  board of eight 21 px too narrow. Subtract the list container's own left anchor when positioning a cell. Scenes:
+  `tools/parity/probes/input-board-places.j` and `input-board-sizes.j` at 1600x1200. Tests: `wc3_board_places.*`,
+  `wc3_multiboard_insets.*`, `wc3_multiboard_layout.*`.
 - **How the widths were measured.** Three 4x4 probe boards ("rc" in each cell) on a copy of `(2)BootyBay.w3m`, run in
   1.29.2 on a hidden display ([retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display),
   framebuffer read with Xvfb `-fbdir`) at 1024x576, 962 px per FDF unit. Unsized cells step 30 px; 0.10, 0.06 and
@@ -170,14 +171,16 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   and the list's vtable (`0xe9ad98`) slots 0x13c, 0x140 and 0x144 store the insets (+0x210..+0x21c), row height
   (+0x240) and gap (+0x244).
 - **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
-  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white.
+  0.001 above and below, and the text beside one starts 0.005 right of it. Text is one line in the cell's
+  `MultiboardSetItemValueColor` or white, in the skin's `MasterFont` at `MiscUI.txt`'s `[FontHeights]` `LeaderBoard`:
+  0.011 in `War3x.mpq`, 0.010 in the German game (`UI_BoardRowFont`; we took the title's font).
   The text ends at the cell's right edge
   ([#974](https://github.com/saschb2b/open-work-work/issues/974)): it is the first line the text wraps to in the
-  rest of the cell's width, and a word wider than that is cut pixel by pixel at the cell's right edge, a letter across
-  it drawn in part ([#1345](https://github.com/saschb2b/open-work-work/issues/1345)). The game sends the text frame
-  that width with `UILABEL_CUT_AT_WRAP | UILABEL_CLIP` (`MultiboardCell`); the client clips the text at the frame's
-  edges (`DRAW_CLIP`), and a cut line under a clip keeps the glyph across its end (`R_CutsWholeGlyphs` in
-  `renderer/r_font.c`). The leaderboard's labels have no clip and drop that glyph whole, as 1.29.2's do (#521). Probe
+  rest of the cell's width, and a word wider than that ends with the letter that crosses the edge, drawn whole; a text
+  in the next cell is drawn over it. The game sends the text frame that width with
+  `UILABEL_CUT_AT_WRAP | UILABEL_KEEP_CROSSING` (`MultiboardCell`,
+  [cut at the wrap](../../text-line-breaking.md#cut-at-the-wrap)). The leaderboard's labels drop that letter whole, as
+  1.29.2's do (#521). Probe
   `mb1` (8x3 board of label, "54", "Z" rows on qm1, 1.29.2 at 800x600, 2026-12-13) drew:
 
   | Label | Cell | Retail drew |
@@ -196,12 +199,13 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   `BZ_WC3_MB_NAME_MIN_WIDTH`), so a name of wide letters past it is cut at the column rather than running into the
   gold column.
 
-  A 22-row probe at 1024x768 (`Inactive` in cells 0.024 + 0.001·r wide, `zMidouz` in 0.008 + 0.001·r, each beside a
-  `|` cell) showed the cut: the `v` of `Inactive` only its left stroke at 0.029, widening about a column a row until
-  whole at about 0.034, and the `M` of `zMidouz` cut through its middle at 0.008 to 0.012, the next `|` against the
-  cut. Ours dropped the crossing letter whole: Tree Tag's Status column read `Inactiv` and Map Tong Hop's `zMi`, where
-  retail showed `Inactive` and `zMid`. Tests: `wc3_multiboard_cell_clip.*`, `client_layout.a_clipped*`,
-  `renderer_font_cut_clip.*`.
+  The letter across the edge: `Inactive` in cells of 0.024 + 0.001 a row (`input-board-cell-cut.j` at 1600x1200) ends
+  in a whole `v` from 0.026 and a whole `e` from 0.032, beside a cell with a text, an icon or nothing and in the last
+  column. An earlier probe with a `|` in the next cell looked like a letter cut at the edge
+  ([#1345](https://github.com/saschb2b/open-work-work/issues/1345)): the `|` and its shadow lay over its rest. Ours
+  dropped the letter, so Tree Tag's Status column read `Inactiv` and Map Tong Hop's `zMi` for `Inactive` and `zMid`,
+  and then cut it at the edge. Tests: `wc3_multiboard_cell_clip.*`, `renderer_font_keep_crossing.*`,
+  `client_layout.a_label_may_keep*`.
 - **Title color.** `MultiboardSetTitleTextColor` stores the colour on the board (`title_color`, saved); a board
   whose colour was never set (alpha 0) keeps `EscMenuLabelTextTemplate`'s gold `FontColor`, and so does Team
   Resources. The title frame is one FDF frame for every board, so `MultiboardWrite` sets the colour for that write and
@@ -253,7 +257,7 @@ Showing a dialog lays nothing out. So (#485):
   throughout.
 - **A leaderboard alone hangs from the dialog row.** With no multiboard drawn, a leaderboard whose viewer sees a timer
   dialog draws below the dialog row, its left edge at the row's left end and its right edge on the board column's
-  edge, without the 0.006 inset it has alone at the top (its border 7 px further right at 1280 x 720 than the
+  edge, without the 0.005 inset it has alone at the top (its border 7 px further right at 1280 x 720 than the
   board's at the top, in Burbenog TD and Map Tong Hop). At 16:9 the row stands right of the board column, so the board
   shrinks to its title's first letters and its values (Map Tong Hop's "zMidouz" under "Duel in:"; probe: board at
   2 s, dialog at 12 s, dialog hidden at 31 s). It moves there when

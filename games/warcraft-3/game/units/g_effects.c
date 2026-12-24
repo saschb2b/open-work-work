@@ -33,8 +33,9 @@ void G_CustomizeEffectBoundary(edict_t const *entity, entityState_t *state) {
     SET_FLAG(state->flags, EF_NO_BOUNDARY_TINT, exempt);
 }
 
-/* Transient renderer command: one temp event per native call, never entity or save state. */
-uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation) {
+/* Transient renderer command: one temp event per native call, never entity or save state. A script's goes to all
+ * (MULTICAST_ALL: 1.29.2 shows its crater in fog and on masked ground), a spell's to who sees its middle. */
+uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation, multicast_t to) {
     terrainDeform_t descriptor;
     vec3_t origin;
     if (!deformation) return 0;
@@ -51,7 +52,7 @@ uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation) {
     gi.Write(PF_LONG, &(int32_t){ (int32_t)descriptor.count });
     gi.Write(PF_LONG, &(int32_t){ (int32_t)descriptor.update_ms });
     gi.Write(PF_BYTE, &(int32_t){ (int32_t)descriptor.flags });
-    gi.multicast(&origin, MULTICAST_ALL);
+    gi.multicast(&origin, to);
     return descriptor.id;
 }
 

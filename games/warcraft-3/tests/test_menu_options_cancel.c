@@ -69,6 +69,7 @@ static void moc_start(void) {
     moc_copy(moc_outside);
     FOR_LOOP(i, OPTC_COUNT) Cvar_SetValue(options_controls[i].cvar, options_controls[i].fallback);
     Cvar_Set(options_controls[OPTC_OUTPUT_DEVICE].cvar, "Speakers");
+    Cvar_Set(options_controls[OPTC_MUTED_PLAYERS].cvar, "Foe\\Zoe");
     FOR_LOOP(i, sizeof(moc_rows) / sizeof(*moc_rows)) Cvar_Set(moc_rows[i].cvar, moc_rows[i].value);
     moc_copy(moc_before);
 }
@@ -111,10 +112,11 @@ static void moc_pick(frameDef_t *popup, int32_t value) {
     Cbuf_Execute();
 }
 
-/* One change of each kind on four pages, Game Port typed and entered last: each applies at once. */
+/* One change of each kind on five pages, Game Port typed and entered last: each applies at once. */
 static void moc_change(void) {
     frameDef_t *panel = moc_page(OPTP_INTERFACE), *slider, *port = UI_FindFrame("GamePortEditBox");
     moc_tick(moc_control(panel, OPTC_GAME_TIMER));
+    moc_pick(moc_control(moc_page(OPTP_MULTIPLAYER), OPTC_MUTED_PLAYERS), 1);
     panel = moc_page(OPTP_VIDEO);
     moc_pick(moc_control(panel, OPTC_FPS_LIMIT), 120);
     moc_pick(UI_FindFrame("ResolutionMenu"), 1);
@@ -127,6 +129,7 @@ static void moc_change(void) {
     M_GetAPI(mi).KeyEvent(MOC_RETURN, 0, true, M_Time());
     Cbuf_Execute();
     T_STREQ(Cvar_String("cl_game_timer", ""), "0");
+    T_STREQ(Cvar_String("cl_muted_players", ""), "Zoe");
     T_STREQ(Cvar_String("com_maxfps", ""), "120");
     T_STREQ(Cvar_String("vid_mode", ""), "1");
     T_STREQ(Cvar_String("s_device", ""), "Headset");
@@ -178,6 +181,38 @@ TEST(menu_options_cancel, ok_keeps_the_changes_of_the_visit) {
     T_STREQ(Cvar_String("cl_mine_workers", ""), "0");
     moc_leave("CancelButton");
     T_ASSERT(moc_holds(kept));
+    moc_end(&saved);
+}
+
+/* Muted Players says how many names are muted and lists them (#2970). A pick lets that one go and the list shows the
+ * others, until it is empty, whose one row does nothing. */
+TEST(menu_options_cancel, muted_players_are_listed_and_let_go) {
+    menuImport_t saved = mi;
+    frameDef_t *popup, *menu, *title;
+    moc_start();
+    moc_open();
+    popup = moc_control(moc_page(OPTP_MULTIPLAYER), OPTC_MUTED_PLAYERS);
+    menu = popup ? UI_PopupMenuFrame(popup) : NULL, title = popup ? UI_PopupTitleTextFrame(popup) : NULL;
+    T_NOT_NULL(menu);
+    T_NOT_NULL(title);
+    if (menu && title) {
+        T_STREQ(title->Text, "2 players");
+        T_EQ(menu->Menu.ItemCount, 2);
+        T_STREQ(menu->Menu.Items[0].text, "Unmute Foe");
+        moc_pick(popup, 2), optionsMenuScreen.refresh(0);
+        T_STREQ(Cvar_String("cl_muted_players", ""), "Foe");
+        T_STREQ(title->Text, "1 player");
+        T_EQ(menu->Menu.ItemCount, 1);
+        moc_pick(popup, 1), optionsMenuScreen.refresh(0);
+        T_STREQ(Cvar_String("cl_muted_players", "-"), "");
+        T_STREQ(title->Text, UI_GetString("NONE"));
+        moc_pick(popup, 0), optionsMenuScreen.refresh(0);
+        T_STREQ(title->Text, UI_GetString("NONE"));
+        Cbuf_AddText("menu_unmute 3\n"), Cbuf_Execute();
+        T_STREQ(Cvar_String("cl_muted_players", "-"), "");
+    }
+    moc_leave("CancelButton");
+    T_ASSERT(moc_holds(moc_before));
     moc_end(&saved);
 }
 

@@ -66,6 +66,7 @@ typedef struct  font {
     float size;
     int height;
     int ascent;
+    float above; // the part of the file's ascent and descent that lies above the baseline (R_MiddleBaseline)
 } font_t;
 
 /* The fonts one text run draws with: its own, the fallbacks at its size, and pick, the fallback that has most of
@@ -299,6 +300,7 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     float scale = stbtt_ScaleForMappingEmToPixels(&font->stbfont, size);
     font->height = (ascent - descent + linegap) * scale + 0.5;
     font->ascent = ascent * stbtt_ScaleForMappingEmToPixels(&font->stbfont, font->size) + 0.5;
+    font->above = ascent > descent ? (float)ascent / (float)(ascent - descent) : 0.0f;
 
     /* Glyph pages bake lazily in R_GetGlyphSet on first measure/draw, so unused fonts cost zero rasterization. */
     font->next = r_fonts;
@@ -551,28 +553,40 @@ static bool R_WrapBefore(cstring_t p, float room, bool word_start, bool cut, tex
     return !R_TextFitsWidth(room - R_RunStep(run, codepoint, next));
 }
 
-/* Whether a cut line ends before its first glyph that does not fit whole. Under a clip it keeps the glyph across its
- * end and the clip draws the part inside, as 1.29.2 cuts a multiboard cell's text pixel by pixel (#1345): "Inactive"
- * drew as "Inactiv" where retail showed the "v"'s left stroke. */
-static bool R_CutsWholeGlyphs(uint32_t flags) { return (flags & DRAW_CUT_AT_WRAP) && !(flags & DRAW_CLIP); }
+/* Whether a cut line ends before its first glyph that does not fit whole. With DRAW_KEEP_CROSSING it ends where a
+ * wrapped line would, after the glyph that crosses its end, and that glyph is drawn whole, as 1.29.2 cuts a multiboard
+ * cell's text (#2987): "Inactive" in 52 px beside an empty cell is "Inactiv", its "v" 11 px past the cell. We cut that
+ * glyph at the cell's edge: the picture that showed half of it had the next cell's text and shadow over the rest. */
+static bool R_CutsWholeGlyphs(uint32_t flags) { return (flags & DRAW_CUT_AT_WRAP) && !(flags & DRAW_KEEP_CROSSING); }
 
 /* Whether a line `used` wide breaks before p, or ends there with DRAW_CUT_AT_WRAP. A line keeps its first glyph
- * whatever the room, so plain wrapping always advances; a cut line keeps it only where it fits, as 1.29.2's squeezed
- * leaderboard shows no letter of a label (#521): its first glyph drew whatever the room before. */
+ * whatever the room, so plain wrapping always advances; a cut line keeps it only where it fits, or begins, as 1.29.2's
+ * squeezed leaderboard shows no letter of a label (#521): its first glyph drew whatever the room before. */
 static bool R_LineEndsBefore(drawText_t const *arg, cstring_t p, float used, bool word_start, textRun_t const *run) {
     bool const cut = R_CutsWholeGlyphs(arg->flags);
-    if (used <= 0.0f) return cut && R_WrapBefore(p, arg->textWidth, false, true, run);
+    if (used <= 0.0f) return (arg->flags & DRAW_CUT_AT_WRAP) && R_WrapBefore(p, arg->textWidth, false, cut, run);
     return R_WrapBefore(p, arg->textWidth - used, word_start, cut, run);
+}
+
+/* How far below its middle a line in the middle of its box has its baseline, in UI units. 1.29.2 centres a box one em
+ * tall and sets the baseline on a whole pixel of it, at the part of the font's ascent and descent that is above: a
+ * FRIZQT line of 20 px has it 6 px under the middle of its row, one of 22 px too. We centred the font's own line box,
+ * 1.215 em of FRIZQT, so every such text stood 1 px lower at 20 px and 2 px at 22 (#2987). */
+static float R_MiddleBaseline(font_t const *font) {
+    rect_t const scene = R_UISceneRect();
+    float const pixels = scene.h > 0.0f && tr.drawableSize.height ? tr.drawableSize.height / scene.h : 0.0f;
+    float em = INV_SCALE_Y(font->size);
+    if (pixels <= 0.0f) return (font->above - 0.5f) * em;
+    em = MAX(1.0f, roundf(em * pixels));
+    return (roundf(font->above * em) - 0.5f * em) / pixels;
 }
 
 static vec2_t get_position(drawText_t const *arg) {
     vec2_t pos = { 0 };
     vec2_t size = R_GetTextSize(arg);
-    /* Middle alignment centers the painted glyph span (last line is a full font height even when lineAdvance is
-     * tighter) and lets overflowing multi-line button labels spill symmetrically instead of pinning to rect.y. */
-    float const painted_h = arg->lineAdvance > 0
-        ? size.y - arg->lineAdvance + R_GetFontHeight((font_t *)arg->font)
-        : size.y;
+    /* Middle alignment centers the lines, a tight lineAdvance between them or not, and lets overflowing multi-line
+     * button labels spill symmetrically instead of pinning to rect.y. */
+    float const lines = size.y - (arg->lineAdvance > 0 ? arg->lineAdvance : R_GetFontHeight((font_t *)arg->font));
     switch (arg->halign) {
         case FONT_JUSTIFYRIGHT: pos.x = arg->rect.x + arg->rect.w - size.x; break;
         case FONT_JUSTIFYCENTER: pos.x = arg->rect.x + (arg->rect.w - size.x) / 2; break;
@@ -580,7 +594,9 @@ static vec2_t get_position(drawText_t const *arg) {
     }
     switch (arg->valign) {
         case FONT_JUSTIFYBOTTOM: pos.y = arg->rect.y + arg->rect.h - size.y; break;
-        case FONT_JUSTIFYMIDDLE: pos.y = arg->rect.y + (arg->rect.h - painted_h) / 2; break;
+        case FONT_JUSTIFYMIDDLE:
+            pos.y = arg->rect.y + (arg->rect.h - lines) / 2 + R_MiddleBaseline(arg->font) - INV_SCALE_Y(arg->font->ascent);
+            break;
         case FONT_JUSTIFYTOP: pos.y = arg->rect.y; break;
     }
     if (arg->valign == FONT_JUSTIFYBOTTOM && pos.y < arg->rect.y) pos.y = arg->rect.y;

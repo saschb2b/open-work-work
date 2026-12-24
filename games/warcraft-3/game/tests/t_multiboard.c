@@ -778,8 +778,7 @@ TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
     multiboard_t *board;
     mbCaptureSaved_t saved;
     float const cols_w[4] = { 0.08f, 0.055f, 0.045f, 0.03f };
-    float expected_list = 0.08f + 0.055f + 0.045f + 0.03f; /* row 0's widths, FDF units as 1.29.2 draws them */
-    float expected_strip;
+    float expected_strip = 0.08f + 0.055f + 0.045f + 0.03f + 4 * 0.002f; /* row 0's widths, 0.002 a column more */
 
     setup_test_world();
     G_SetClientConnected(viewer, true);
@@ -803,8 +802,6 @@ TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
     UI_WriteMultiboard(viewer);
     mb_restore_capture(saved);
 
-    /* Two measured 0.012 margins, fixture's 0.026 square button and 0.0061 strip overlap. */
-    expected_strip = expected_list + 0.024f - 0.026f + 0.0061f;
     T_FEQ(mb_min_strip_width, expected_strip, 0.0005f);
 }
 

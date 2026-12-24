@@ -27,11 +27,17 @@ small proxy frame in C. Warsmash ships a project-owned `UI\FrameDef\SmashUI\Unit
 that file is not a retail MPQ source and must not be introduced as an Open Work Work data dependency. Open Work Work's portrait remains a runtime
 proxy, with its coordinates kept in parity with the reference runtime layout.
 
-### Menu text shadows
+### Text shadows
 
-`UI_FrameText` passes the FDF template's `FontShadowColor` and `FontShadowOffset` to the renderer. As with
-`FontJustificationOffset`, negate Y to convert upward FDF offsets to downward screen coordinates. This keeps
-campaign titles legible when the right edge of a wide window places them over bright scenery.
+1.29.2 counts `FontShadowOffset` in screen widths and heights, not in UI units: 0.002 lies 3 pixels right and 2 down at
+1600x1200 and 2 by 2 at 1024x768, 0.001 lies 2 by 1 at 1600x1200 (a dialog's title, a leaderboard's title and rows,
+[#2987](https://github.com/saschb2b/open-work-work/issues/2987), `tools/parity/probes/input-board-places.j`).
+`UI_SHADOW_OFFSET` (`games/warcraft-3/common/ui_constants.h`) turns the FDF's value into UI units and its upward Y down,
+for `UI_FrameText` in the menu and for `SCR_GetDrawText`, which gets the value in `uiLabel_t.shadowx/shadowy`. Taken as
+UI units, 0.002 lay 4 by 4 pixels off and a title stood in front of its own ghost. A text 1.29.2 makes in code has the
+shadow its code gives it: black at (0.001, -0.001) for the rows of both boards (`UI_BoardRowLabel`).
+
+The shadow keeps campaign titles legible when the right edge of a wide window places them over bright scenery.
 
 ### Passive FDF tooltips
 

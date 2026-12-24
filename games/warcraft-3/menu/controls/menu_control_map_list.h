@@ -42,14 +42,16 @@ static void UI_MapListRowText(uiMapListItem_t const *item, bool selected, string
 }
 
 /* Draw a row's tab-separated cells at the control's column edges, each clipped to its own column so a long game
- * name cannot run under the next cell. */
+ * name cannot run under the next cell. The last one has the rest of the row: a folder among replays or a note is one
+ * cell, and was cut off where the next column would start. */
 static void UI_DrawMapListCells(refExport_t *renderer, uiMapListControl_t const *control, font_t const *font,
                                 cstring_t text, rect_t const *row, rect_t const *clip, color32_t color) {
     char cell[256];
     for (uint32_t i = 0; i < UI_MAP_LIST_COLUMNS && text; i++) {
         cstring_t const tab = strchr(text, '\t');
         float const left = row->x + control->Columns[i] * row->w;
-        float const right = i + 1 < UI_MAP_LIST_COLUMNS && control->Columns[i + 1] > 0.0f ? row->x + control->Columns[i + 1] * row->w : row->x + row->w;
+        bool const last = !tab || i + 1 == UI_MAP_LIST_COLUMNS || control->Columns[i + 1] <= 0.0f;
+        float const right = row->x + (last ? 1.0f : control->Columns[i + 1]) * row->w;
         rect_t const cell_rect = MAKE(rect_t, left + 0.004f, row->y, right - left - 0.008f, row->h);
         rect_t cell_clip = cell_rect;
         snprintf(cell, sizeof(cell), "%.*s", tab ? (int)(tab - text) : (int)strlen(text), text);
@@ -165,7 +167,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         }
 
         item = &state->items[index];
-        selected = index == state->selected;
+        selected = index == state->selected && item->kind != UI_MAP_ITEM_NOTE; /* "No replay found." had the blue bar */
         row_rect.y += row_height * (float)row - row_offset;
         if (row_rect.y + row_rect.h <= clip.y || row_rect.y >= clip.y + clip.h) {
             continue;

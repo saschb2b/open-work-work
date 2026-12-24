@@ -5025,11 +5025,14 @@ TEST(menu_fdf, lan_create_reads_selected_map_once) {
     mi = saved;
 }
 
-/* Localized Blizzard maps start their war3map.wts with the UTF-8 BOM re-encoded through CP1250, which hid
- * STRING 0 (the map name) and left the raw TRIGSTR_000 in the list. */
+/* Localized Blizzard maps start their war3map.wts with the UTF-8 BOM re-encoded through a Windows code page, which hid
+ * the first string (the map name) and left the raw TRIGSTR_000 in the list: the Polish maps' CP1250 first, then the
+ * German ones' CP1252. 80 maps of the German Frozen Throne begin so, and 39 of them with their own name, Twisted Meadows
+ * ("Wiesenwogen") among them. */
 TEST(menu_fdf, map_strings_survive_mangled_bom) {
     menuImport_t saved = mi;
     char mangled[] = "\xC4\x8F\xC2\xBB\xC5\xBCSTRING 0\r\n{\r\nGrabie\xC5\xBC\r\n}\r\n\r\nSTRING 1\r\n{\r\n1na1\r\n}\r\n";
+    char german[] = "\xC3\xAF\xC2\xBB\xC2\xBFSTRING 1\r\n{\r\nWiesenwogen\r\n}\r\n\r\nSTRING 2\r\n{\r\n1 gg. 1\r\n}\r\n";
     char real[] = "\xEF\xBB\xBFSTRING 0\r\n{\r\nName\r\n}\r\n";
     mapInfo_t info;
     char out[64];
@@ -5044,6 +5047,14 @@ TEST(menu_fdf, map_strings_survive_mangled_bom) {
     T_STREQ(out, "Grabie\xC5\xBC");
     UI_ResolveMapInfoString(&info, "TRIGSTR_001", out, sizeof(out));
     T_STREQ(out, "1na1");
+    UI_FreeMapInfo(&info);
+
+    memset(&info, 0, sizeof(info));
+    UI_ParseTrigStrings(german, &info);
+    UI_ResolveMapInfoString(&info, "TRIGSTR_001", out, sizeof(out));
+    T_STREQ(out, "Wiesenwogen");
+    UI_ResolveMapInfoString(&info, "TRIGSTR_002", out, sizeof(out));
+    T_STREQ(out, "1 gg. 1");
     UI_FreeMapInfo(&info);
 
     memset(&info, 0, sizeof(info));

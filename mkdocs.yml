@@ -39,6 +39,7 @@ nav:
   - Copy the Game Files From Another Launcher: launcher-lan-share.md
   - Usage Statistics: usage-statistics.md
   - The Map Browser: map-browser.md
+  - The Replay List: replay-list.md
   - The World Editor:
     # Filled from docs/editor.md's "Pages" table by tools/mkdocs_editor_nav.py (hooks: below): a new editor
     # page adds its row there, not a line here.
@@ -96,7 +97,7 @@ nav:
     - Cursor Confinement: architecture/cursor-confinement.md
     - Server: architecture/server.md
     - Network: architecture/network.md
-    - Start-up over a Lossy Link: architecture/lossy-start.md
+    - LAN Games over a Lossy Link: architecture/lossy-start.md
     - Internet Rejoin: architecture/internet-rejoin.md
     - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md

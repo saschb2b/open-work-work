@@ -53,10 +53,10 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define HUD_HERO_SHORTCUT_TOP_Y  0.0350f
 /* 1.29.2 hangs the multiboard right under the resource bar (ResourceBar.fdf, 0.0218 tall), flush with its right edge,
  * and a shown leaderboard below it. Probes at 16:9 (docs/games/warcraft-3/multiboard-and-texttag.md#hud) put the
- * board's border 0.0261 down and 0.0111 above the leaderboard's; both values below match those borders to a pixel
- * at 1800 px a unit, the border art drawing about 0.003 inside each frame edge. */
+ * board's border 0.0261 down, the border art drawing about 0.003 inside each frame edge, and at 2000 px a unit the
+ * leaderboard's first gold line 26 px below the multiboard's last one. */
 #define HUD_MULTIBOARD_TOP_Y 0.0233f // FDF units; Multiboard frame's top, 1.29.2's border at 0.0261 less our art inset
-#define HUD_BOARD_STACK_GAP 0.0044f // FDF units; multiboard frame bottom to leaderboard top, 0.0111 between borders
+#define HUD_BOARD_STACK_GAP 0.005f // FDF units; multiboard frame bottom to leaderboard top; 0.0044 was a pixel high (#2987)
 /* The Hero buttons and the idle-worker one, as large as a command button (UI_COMMAND_SIZE), fitted to 1.29.2's
  * pictures at 1600x1200 (input-card-grid.j). They were 0.0375 with a picture 0.925 of that, two pixels small. */
 #define WC3_HUD_SHORTCUT_X        0.00375f // UI units from the screen's left edge
@@ -204,6 +204,8 @@ void UI_WriteTextFrameSized(float x, float y, float w, float h, cstring_t text, 
 void UI_WriteCommandTextFrame(float x, float y, float w, float h, cstring_t text, cstring_t command, color32_t color, uiFontJustificationH_t align, uint32_t font_size);
 void UI_WriteBackdropFrame(float x, float y, float w, float h, cstring_t background, cstring_t edge);
 void UI_WriteTextAreaFrame(float x, float y, float w, float h, cstring_t text, color32_t color, uint32_t font_size, float inset);
+float UI_DataFontHeight(cstring_t key, float stock); /* UI units */
+uint32_t UI_DataFont(cstring_t key, float stock);
 void UI_WriteTooltipFrame(void);
 void UI_AppendMessageText(string_t out, uint32_t out_size, cstring_t text);
 cstring_t UI_FormatMessageText(cstring_t text);
@@ -271,6 +273,8 @@ void UI_LoadHudCorner(void);
 void UI_WriteBoardColumn(gameClient_t const *client);
 void UI_LoadHudMultiboard(void);
 float UI_MultiboardBottom(gameClient_t *client);
+uint32_t UI_BoardRowFont(void); /* hud_multiboard.c: the rows of both boards */
+uiLabel_t UI_BoardRowLabel(uint32_t font, uiFontJustificationH_t align);
 void UI_WriteFrameValue(frameDef_t const *frame, float value);
 void UI_WriteFrameWithChildrenSizedToText(uiSizeToTextParams_t const *params);
 uint32_t UI_GetWrittenFrameNumber(frameDef_t const *frame);

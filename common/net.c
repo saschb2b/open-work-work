@@ -561,6 +561,14 @@ bool Netchan_MessageToReliable(struct netchan *netchan) {
     return true;
 }
 
+/* Bytes of the reliable stream the next packet can carry: the message in flight once the peer has acknowledged a later
+ * packet without it, so it was lost, or a new one while none is in flight. 0 while the stream waits for the peer. */
+uint32_t Netchan_ReliableDue(struct netchan *netchan) {
+    if (!netchan->inflight_length) return Netchan_Reliable(netchan)->cursize;
+    return netchan->incoming_acknowledged > netchan->last_reliable_sequence &&
+           netchan->incoming_reliable_acknowledged != netchan->reliable_sequence ? netchan->inflight_length : 0;
+}
+
 /* Start a new session on this channel; buffers and the remote address stay as they are. */
 void Netchan_Reset(struct netchan *netchan) {
     netchan->inflight_length = 0;
@@ -649,7 +657,7 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
     sizeBuf_t *reliable = Netchan_Reliable(netchan);
     bool const sequenced = Netchan_IsSequenced(netchan);
     uint32_t const room = out_size - (sequenced ? NETCHAN_HEADER_SIZE : 0);
-    uint32_t reliable_length = 0;
+    uint32_t reliable_length = Netchan_ReliableDue(netchan);
 
     /* An overflowed message holds a truncated payload (Q2 drops it the same way); so does one too large for a packet. */
     if (netchan->message.overflowed || netchan->message.cursize > room) {
@@ -671,10 +679,6 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
         return send.cursize;
     }
 
-    /* The peer dropped the in-flight reliable message if a later packet was acknowledged without it. */
-    if (netchan->inflight_length && netchan->incoming_acknowledged > netchan->last_reliable_sequence &&
-        netchan->incoming_reliable_acknowledged != netchan->reliable_sequence) reliable_length = netchan->inflight_length;
-    if (!netchan->inflight_length) reliable_length = reliable->cursize;
     if (reliable_length + netchan->message.cursize > room) reliable_length = 0; // waits for the next packet
     if (reliable_length && !netchan->inflight_length) {
         if (netchan->tap) netchan->tap(netchan, reliable->data, reliable->cursize, true);

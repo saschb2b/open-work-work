@@ -23,11 +23,13 @@ static edict_t sod_edicts[16];
 static gameClient_t sod_players[4];
 static struct game_export sod_ge;
 
-/* What the observer's client got: the last snapshot's header, the unit's x and the camera in it, the last "chat". */
+/* What the observer's client got: the last snapshot's header, the unit's x and the camera in it, the last "chat" and the
+ * last console line, with the snapshot it came in front of. */
 static struct {
     struct netchan rx;
-    uint32_t packets, frames, framenum, time, chat;
+    uint32_t packets, frames, framenum, time, chat, line_after;
     float unit_x, view_y;
+    char line[16];
 } sod_seen;
 
 static bool sod_observer_seat(uint32_t player, cstring_t name, uint32_t *delay) {
@@ -64,6 +66,9 @@ static void sod_parse(sizeBuf_t *msg) {
         if (cmd == svc_ui_entity_stats) {
             sod_seen.chat = (uint32_t)MSG_ReadByte(msg);
             sod_seen.chat |= (uint32_t)MSG_ReadByte(msg) << 8;
+        } else if (cmd == svc_console_print) {
+            MSG_ReadStringN(msg, sod_seen.line, sizeof(sod_seen.line));
+            sod_seen.line_after = sod_seen.framenum;
         } else if (cmd == svc_rejoin) {
             FOR_LOOP(i, 3) MSG_ReadStringN(msg, text, sizeof(text));
         } else if (cmd == svc_frame) {
@@ -180,6 +185,44 @@ TEST(server_observer_delay, a_late_observer_sees_the_game_as_it_was_a_minute_ago
         T_EQ((uint32_t)sod_seen.view_y, (uint32_t)(100 + i));
     }
     T_ASSERT(sod_seen.frames >= 19u);
+    sod_teardown();
+}
+
+/* A message the game says once, to the observer alone; returns the game frame whose record takes it. */
+static uint32_t sod_say(client_t *cl, cstring_t line) {
+    MSG_WriteByte(&sv.multicast, svc_console_print), MSG_WriteString(&sv.multicast, line);
+    PF_Unicast(cl->edict);
+    return sv.framenum + 1;
+}
+
+/* What lasts, such as a HUD layer, comes out with its frame onto the reliable stream. It went out once, and a lost packet
+ * left the observer without it until the game wrote the next (#3057). While that stream has no room, because the
+ * observer has not answered for long, the record stays in the line with all it holds: it overflowed the stream, which
+ * drops everything waiting there. */
+TEST(server_observer_delay, what_lasts_comes_out_for_certain_and_waits_for_room) {
+    client_t *cl = sod_game();
+    if (!cl) return sod_teardown();
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
+    FOR_LOOP(i, SOD_DELAY * 1000 / FRAMETIME + 3) sod_frame(cl);
+    uint32_t const first = sod_say(cl, "first");
+    T_EQ(cl->netchan.inflight_length, 0); T_EQ(reliable->cursize, 0); /* nothing of it goes out now */
+    sod_frame(cl);
+    uint32_t const second = sod_say(cl, "second");
+    FOR_LOOP(i, SOD_DELAY * 1000 / FRAMETIME - 1) sod_frame(cl);
+    T_STREQ(sod_seen.line, "");
+    sod_frame(cl);
+    T_STREQ(sod_seen.line, "first");
+    T_EQ(sod_seen.line_after, first - 1); T_EQ(sod_seen.framenum, first); /* in front of its own frame's snapshot */
+    T_ASSERT(cl->netchan.inflight_length > 0); /* resent until the observer has it */
+
+    reliable->cursize = reliable->maxsize; /* it answers nothing, and what it missed fills the stream */
+    FOR_LOOP(i, 3) cl->lastmessage = svs.realtime, SV_Frame(FRAMETIME);
+    T_EQ(sod_seen.framenum, first); T_STREQ(sod_seen.line, "first");
+    T_EQ(reliable->cursize, reliable->maxsize); T_ASSERT(!reliable->overflowed);
+    SZ_Clear(reliable);
+    sod_frame(cl);
+    T_STREQ(sod_seen.line, "second");
+    T_EQ(sod_seen.framenum, second);
     sod_teardown();
 }
 

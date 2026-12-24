@@ -69,8 +69,8 @@ TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     }
     uiMapListState_t const *rows = list->MapListControl.State;
     T_ASSERT(rows && rows->count == 2 && rows->selected == 0);
-    T_STREQ(rows->items[0].name, "2026-12-12 21.30.00 (2)Rivercross");
-    T_STREQ(rows->items[1].name, "Old Game");
+    T_STREQ(rows->items[0].name, "2026-12-12 21.30.00 (2)Rivercross\tRivercross\tAlice, Computer\t12:34");
+    T_STREQ(rows->items[1].name, "Old Game"); /* nothing is known of it but its name */
     /* the newest is selected: its players, length and players' lines beside the map */
     T_STREQ(mvr_frame("NumPlayersValue")->Text, "2");
     T_STREQ(mvr_frame("ViewReplayRowLabel0")->Text, "Fixture Game Time:");

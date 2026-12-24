@@ -192,7 +192,7 @@ struct MapInfoPane_s;
 void UI_ShowMapInfoAuth(struct MapInfoPane_s const *pane, bool shown);
 frameDef_t *UI_MapPreviewNote(struct MapInfoPane_s const *pane, cstring_t name);
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info, bool lobby);
-void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info);
+void UI_ParseTrigStrings(cstring_t text, mapInfo_t *info);
 bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_size);
 #define BZ_MAP_UNKNOWN "UI\\Widgets\\Glues\\Minimap-Unknown.blp" // question mark for a concealed preview
 void UI_ShowMapPreview(frameDef_t *image, cstring_t preview);

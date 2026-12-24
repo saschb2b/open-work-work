@@ -49,7 +49,7 @@ static void check_bottom(cstring_t text, float advance, bool shadow) {
     T_FEQ(drawn.rect.y + drawn.rect.h, bounds.y + bounds.h, 0.0001f);
     T_FEQ(drawn.clip.y, bounds.y, 0.0001f);
     T_FEQ(drawn.clip.w, bounds.w, 0.0001f);
-    float const ink = drawn.rect.y + (lines - 1) * advance + DESC_FONT_H + (shadow ? 0.001f : 0);
+    float const ink = drawn.rect.y + (lines - 1) * advance + DESC_FONT_H + (shadow ? 0.001f * UI_BASE_HEIGHT : 0);
     T_FEQ(drawn.clip.y + drawn.clip.h, MAX(bounds.y + bounds.h, ink), 0.0001f);
     SCR_Clear(NULL);
     SCR_ClearLayoutLayer(LAYER_MESSAGE);

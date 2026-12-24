@@ -25,26 +25,17 @@ static bool sv_deferred_pause_cvar;
 static bool sv_deferred_pause_value;
 static bool SV_ProcessExternalMap(void);
 
-/* One latest transition, as before. Local presentations are separate so a
- * save or cinematic cannot replace a pending destination. Only the host
- * drains presentation, after the server tick (and any worker) has finished. */
-#define SV_SESSION_PRESENTATION_MAX 16
 /* com_profile 2's per-tick snapshot split (SV_FrameInternal's [SV_TICK] line): `on` for the tick being sent, and the
  * milliseconds SV_BuildClientFrame took for all clients, the visibility scan apart from encoding and sending. */
 static struct { bool on; double build; } sv_tick;
+/* One latest transition, which the host takes after the server tick (and any worker) has finished. */
 static sessionRequest_t sv_session_transition;
 static uint32_t sv_session_asked; /* svs.realtime when the first of the pending transitions was asked for */
-static sessionRequest_t sv_session_presentation[SV_SESSION_PRESENTATION_MAX];
-static uint32_t sv_session_presentation_count;
 
-void SV_ClearSessionRequests(void) {
-    sv_session_transition.type = SESSION_NONE;
-    sv_session_presentation_count = 0;
-}
+void SV_ClearSessionRequests(void) { sv_session_transition.type = SESSION_NONE; }
 
 void SV_RequestSession(sessionAction_t action, cstring_t arg) {
     sessionRequest_t pending = { .type = action };
-    bool local_only = false;
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
     switch (action) {
@@ -94,39 +85,15 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         if (!arg || !*arg || strlen(arg) >= sizeof(pending.arg)) return;
         strlcpy(pending.arg, arg, sizeof(pending.arg));
         break;
-    case SESSION_MOVIE:
-    case SESSION_MODEL_CINEMATIC:
-        if (Cvar_Integer("dedicated", 0)) return;
-        if (!arg || !*arg || strlen(arg) >= sizeof(pending.arg)) return;
-        local_only = true;
-        strlcpy(pending.arg, arg, sizeof(pending.arg));
-        break;
     default:
         return;
     }
 
-    if (local_only) {
-        if (sv_session_presentation_count == SV_SESSION_PRESENTATION_MAX) {
-            fprintf(stderr, "SV_RequestSession: local presentation queue full\n");
-            return;
-        }
-        sv_session_presentation[sv_session_presentation_count++] = pending;
-    } else {
-        if (sv_session_transition.type != SESSION_NONE)
-            fprintf(stderr, "SV_RequestSession: replacing pending transition %u with %u\n",
-                    (unsigned)sv_session_transition.type, (unsigned)pending.type);
-        else sv_session_asked = svs.realtime;
-        sv_session_transition = pending;
-    }
-}
-
-bool SV_TakeSessionPresentation(sessionRequest_t *request) {
-    if (!sv_session_presentation_count) return false;
-    *request = sv_session_presentation[0];
-    sv_session_presentation_count--;
-    memmove(sv_session_presentation, sv_session_presentation + 1,
-            sv_session_presentation_count * sizeof(sv_session_presentation[0]));
-    return true;
+    if (sv_session_transition.type != SESSION_NONE)
+        fprintf(stderr, "SV_RequestSession: replacing pending transition %u with %u\n",
+                (unsigned)sv_session_transition.type, (unsigned)pending.type);
+    else sv_session_asked = svs.realtime;
+    sv_session_transition = pending;
 }
 
 bool SV_TakeSessionTransition(sessionRequest_t *request) {
@@ -149,6 +116,15 @@ static bool SV_ProcessDedicatedSession(void) {
 
 bool SV_IsActive(void) {
     return svs.initialized && (sv.state == ss_lobby || sv.state == ss_game);
+}
+
+/* Another machine is in this session. */
+bool SV_HasGuests(void) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *client = &svs.clients[i];
+        if (client->state >= cs_connected && client->netchan.remote_address.type != NA_LOOPBACK) return true;
+    }
+    return false;
 }
 
 bool SV_HasExternalControl(void) {
@@ -246,11 +222,14 @@ void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) { MSG_WriteConfigString(m
 
 static bool SV_QueueConfigString(client_t *client, uint32_t i) {
     uint32_t size = SV_ConfigStringWireSize(i);
-    sizeBuf_t *reliable = Netchan_Reliable(&client->netchan), *delayed = SV_DelayConfigStrings(client);
+    sizeBuf_t *reliable = Netchan_Reliable(&client->netchan), *delayed = SV_DelayReliable(client);
     /* Fix (#2210): a delayed observer got configstrings live, a delay ahead of the snapshots that use them. */
     if (delayed) return SV_AppendConfigString(delayed, i), true;
-    /* One reliable batch shares a datagram with at most a startup reply, which SV_SignonLimit shrinks to make room. */
-    uint32_t limit = MIN(SV_DatagramLimit(&client->netchan), reliable->maxsize);
+    /* One reliable batch shares a datagram with at most a startup reply, which SV_SignonLimit shrinks to make room. A
+     * player in the game gets no such reply, and its HUD is on the same stream: a name waits behind that, not for the
+     * datagram to be free of it, or the layer that shows the name would go ahead. */
+    uint32_t limit = client->state == cs_spawned ? reliable->maxsize
+                                                 : MIN(SV_DatagramLimit(&client->netchan), reliable->maxsize);
 
     if (size + 32 > limit) {
         fprintf(stderr, "SV_QueueConfigString: configstring %u exceeds message limit\n", (unsigned)i);
@@ -291,6 +270,14 @@ void SV_QueuePendingConfigStrings(void) {
     }
 }
 
+/* Q2 "rate": the link stays busy until everything sent has drained at the client's modem speed, reliable stream and
+ * netchan headers included (only the snapshot message used to be charged, and then no answer to a command was). */
+static void SV_ChargeRate(client_t *client, uint32_t bytes) {
+    uint32_t const rate = (uint32_t)Cvar_Integer("sv_rate", 0);
+    if (rate && bytes && Netchan_IsSequenced(&client->netchan))
+        client->rate_clear_msec = MAX(svs.realtime, client->rate_clear_msec) + (uint32_t)((uint64_t)bytes * 1000 / rate);
+}
+
 void SV_SendClientDatagram(client_t *client) {
     uint32_t bytes;
     /* A modem still draining the last snapshot skips this one; the next delta is against what it acknowledged. */
@@ -304,11 +291,7 @@ void SV_SendClientDatagram(client_t *client) {
         if (sv_tick.on) sv_tick.build += Com_MonotonicMilliseconds() - start;
         bytes = SV_WriteFrameToClient(client);
     }
-    /* Q2 "rate": the link stays busy until everything sent has drained at the client's modem speed, reliable stream
-     * and netchan headers included (only the snapshot message used to be charged). */
-    uint32_t const rate = (uint32_t)Cvar_Integer("sv_rate", 0);
-    if (rate && bytes && Netchan_IsSequenced(&client->netchan))
-        client->rate_clear_msec = MAX(svs.realtime, client->rate_clear_msec) + (uint32_t)((uint64_t)bytes * 1000 / rate);
+    SV_ChargeRate(client, bytes);
 }
 
 /* Flush any un-synced config strings to all clients, then send a per-frame
@@ -324,8 +307,7 @@ static void SV_SendClientMessages(void) {
         } else if (client->state == cs_connected || client->state == cs_spawned) {
             /* Q2 sends pending messages or a keepalive while a client has no gameplay frames. */
             /* Reliable data behind a batch still unacknowledged waits: it used to send a svc_nop every server frame. */
-            bool const ready = Netchan_Reliable(&client->netchan)->cursize && !client->netchan.inflight_length;
-            if (client->netchan.message.cursize || ready || svs.realtime >= sv.keepalive) {
+            if (client->netchan.message.cursize || Netchan_ReliableDue(&client->netchan) || svs.realtime >= sv.keepalive) {
                 if (!client->netchan.message.cursize) MSG_WriteByte(&client->netchan.message, svc_nop);
                 Netchan_Transmit(NS_SERVER, &client->netchan);
             }
@@ -346,12 +328,19 @@ static void SV_ProcessPacket(netadr_t *from, sizeBuf_t *net_message, int r) {
     }
     client_t *client = SV_FindClientByAddr(from);
     if (client && client->state != cs_zombie && client->state != cs_free) {
-        if (Netchan_IsSequenced(&client->netchan)) {
-            if (!Netchan_Process(&client->netchan, net_message)) {
-                if (client->netchan.peer_behind) SV_AnnounceRestart(client);
+        struct netchan *chan = &client->netchan;
+        if (Netchan_IsSequenced(chan)) {
+            uint8_t const heard = chan->incoming_reliable_sequence;
+            if (!Netchan_Process(chan, net_message)) {
+                if (chan->peer_behind) SV_AnnounceRestart(client);
                 return;
             }
             SV_AcknowledgeFrames(client);
+            /* A reliable stream has one message in flight. The guest's next commands wait for the answer to the ones it
+             * just sent, and what waits here for the message it just acknowledged: with the next snapshot either came up
+             * to 100 ms late, for each click of a row. */
+            if (chan->incoming_reliable_sequence != heard || Netchan_ReliableDue(chan))
+                sv.answers |= 1u << (client - svs.clients);
         }
         client->lastmessage = svs.realtime;
         SV_ParseClientMessage(net_message, client);
@@ -378,7 +367,20 @@ static void SV_CheckTimeouts(void) {
     SV_RejoinFrame();
 }
 
-/* Read and dispatch all pending client messages from the network buffers. */
+/* One packet to every client that SV_ReadPackets owes one: what its commands made the game tell it and the
+ * acknowledgement its next ones wait for. */
+static void SV_SendAnswers(void) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t *client = &svs.clients[i];
+        if (sv.answers & (1u << i) && (client->state == cs_connected || client->state == cs_spawned))
+            SV_ChargeRate(client, Netchan_Transmit(NS_SERVER, &client->netchan));
+    }
+    sv.answers = 0;
+}
+
+/* Read and dispatch all pending client messages from the network buffers. A selection makes the game write the command
+ * card, the info panel and more, each a message of its own. They go out together once everything is read: sent one by
+ * one, all behind the first would wait for the client to acknowledge that on the reliable stream. */
 static void SV_ReadPackets(void) {
     static uint8_t net_message_buffer[MAX_MSGLEN];
     static sizeBuf_t net_message = {
@@ -389,12 +391,15 @@ static void SV_ReadPackets(void) {
     };
     netadr_t from;
     int r;
+    sv.answers = 0, sv.defer_unicast = true;
     while ((r = NET_GetLoopPacket(NS_SERVER, &from, &net_message)) != 0) {
         SV_ProcessPacket(&from, &net_message, r);
     }
     while ((r = NET_GetPacket(NS_SERVER, &from, &net_message)) != 0) {
         SV_ProcessPacket(&from, &net_message, r);
     }
+    sv.defer_unicast = false;
+    SV_SendAnswers();
 }
 
 static int SV_FindIndex(cstring_t name, int start, int max, bool create) {

@@ -40,8 +40,7 @@ void CL_SetCameraPosition(vec2_t position) {
     cl.camera_prediction.scrolling = false;
     cl.camera_prediction.origin = position;
     cl.camera_prediction.focus_ms = cl.time;
-    MSG_WriteByte(&cls.netchan.message, clc_input);
-    MSG_WriteInput(&cls.netchan.message, &(inputCmd_t){ .action = BZ_INPUT_FOCUS, .focus = position });
+    CL_SendInput(&(inputCmd_t){ .action = BZ_INPUT_FOCUS, .focus = position });
 }
 
 void CL_ClearMinimap(void) {

@@ -23,5 +23,6 @@ typedef struct {
 
 int32_t G_BotWalk(botWalk_t *walk);
 void G_BotForgetWalks(void);
+edict_t *G_NearestTreeOnFoot(edict_t const *worker, edict_t *const *trees, uint32_t count);
 
 #endif

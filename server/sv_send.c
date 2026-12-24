@@ -43,15 +43,40 @@ sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size) {
     return cl->start_burst && size <= reliable->maxsize - reliable->cursize ? reliable : &cl->netchan.message;
 }
 
-/* Where a message of the game to one player goes. A window opens and closes once, and its player waits for it: a lost
- * dialog or score screen left a guest looking at a game that was over, black where the map had faded it out (#3240). So
- * windows take the reliable stream, behind the images and fonts they name and in front of the replay's offer, at which
- * a guest's own recording ends. Every other message is replaced by the next of its kind and stays unreliable. */
-static sizeBuf_t *SV_UnicastMessage(client_t *cl, sizeBuf_t const *msg) {
+/* What the client shows or plays until the next of its kind: a HUD layer (the command card, the chat and the resource bar
+ * are some), a window, the selection, the targeting cursor, a floating text, a console line, the music and its volume.
+ * The game says it once. The rest is gone in a moment and wrong when it comes late (effects, sounds, signals), or is
+ * told again anyway: the fog's rows and the Hero buttons' bars are swept (docs/architecture/network.md, "Two streams"). */
+static bool SV_Lasting(sizeBuf_t const *msg) {
+    switch (msg->cursize ? msg->data[0] : svc_bad) {
+    case svc_layout:
+    case svc_window:
+    case svc_set_selection:
+    case svc_cursor:
+    case svc_cursor_splat:
+    case svc_console_print:
+    case svc_music:
+    case svc_sound_bus_gain:
+        return true;
+    case svc_temp_entity:
+        return msg->cursize > 1 && msg->data[1] == TE_TEXT_TAG;
+    default:
+        return false;
+    }
+}
+
+/* Where a message of the game to one player goes. What lasts takes the reliable stream, as Quake 2 unicasts a layout,
+ * behind the images and fonts it names and in front of the replay's offer, at which a guest's own recording ends. It
+ * went out once: a packet lost in a LAN game left the guest with the command card of the unit selected before, until
+ * the game changed it again (#3057), or looking at a game that was over (#3240). A client still signing on needs the
+ * stream's room for its pages. */
+static sizeBuf_t *SV_GameStream(client_t *cl, sizeBuf_t const *msg) {
     sizeBuf_t *out = SV_ClientMessage(cl, msg->cursize), *reliable = Netchan_Reliable(&cl->netchan);
-    if (out != &cl->netchan.message || msg->data[0] != svc_window || !Netchan_IsSequenced(&cl->netchan)) return out;
+    if (out == reliable || cl->state != cs_spawned || !SV_Lasting(msg) || !Netchan_IsSequenced(&cl->netchan)) return out;
+    if (SV_Delayed(cl)) reliable = SV_DelayReliable(cl);
     if (msg->cursize <= reliable->maxsize - reliable->cursize) return reliable;
-    fprintf(stderr, "PF_Unicast: no room for a window of %u bytes to %s; it goes out once\n", (unsigned)msg->cursize, cl->name);
+    fprintf(stderr, "SV_GameStream: no room for message %u of %u bytes to %s; it goes out once\n", msg->data[0],
+            (unsigned)msg->cursize, cl->name);
     return out;
 }
 
@@ -69,7 +94,7 @@ void PF_Unicast(edict_t *ent) {
      * layout that references a resource slot it has not registered yet; a recorded computer's perspective gets them
      * the same way (SV_ReplayConfigString). */
     SV_QueuePendingConfigStrings();
-    if (!client && SV_ReplayComputerEvents(ent, sv.multicast.data, sv.multicast.cursize)) {
+    if (!client && SV_ReplayComputerEvents(ent, &sv.multicast, NULL)) {
         SZ_Clear(&sv.multicast); /* a computer's entity, recorded: what its own client would have received */
         return;
     }
@@ -91,8 +116,9 @@ void PF_Unicast(edict_t *ent) {
             cl->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
             Netchan_Transmit(NS_SERVER, &cl->netchan);
         SV_ReplayKeep(cl, sv.multicast.data, sv.multicast.cursize);
-        SZ_Write(SV_UnicastMessage(cl, &sv.multicast), sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_GameStream(cl, &sv.multicast), sv.multicast.data, sv.multicast.cursize);
         if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
+        else sv.answers |= 1u << (cl - svs.clients);
     }
     SZ_Clear(&sv.multicast);
 }
@@ -133,17 +159,21 @@ void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {
     SZ_Write(msg, payload->data, payload->cursize);
 }
 
+/* MULTICAST_PVS goes to the players who see origin, every other value to all. Quake 2 sends an effect to those whose
+ * view reaches it; here everything went to everyone, so an Earthquake in the fog told each machine where it was cast
+ * (#2206, docs/architecture/fog-leaks.md). */
 void SV_Multicast(vec3_t const *origin, multicast_t to) {
-    SV_ReplayComputerEvents(NULL, sv.multicast.data, sv.multicast.cursize);
+    vec3_t const *seen = to == MULTICAST_PVS || to == MULTICAST_PVS_R ? origin : NULL;
+    SV_ReplayComputerEvents(NULL, &sv.multicast, seen);
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */
         if (client->state != cs_connected && client->state != cs_spawned) continue;
-        SZ_Write(SV_ClientMessage(client, sv.multicast.cursize), sv.multicast.data, sv.multicast.cursize);
+        if (seen && !SV_ClientSeesPoint(client, seen)) continue;
+        SZ_Write(SV_GameStream(client, &sv.multicast), sv.multicast.data, sv.multicast.cursize);
     }
     SZ_Clear(&sv.multicast);
 }
-
 
 /* Resolve an entity-backed unicast target without assuming that a game's
  * player number is identical to the engine connection slot.  UI/game APIs

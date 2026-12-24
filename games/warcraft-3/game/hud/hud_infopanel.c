@@ -1930,7 +1930,9 @@ static void WriteInventoryTitle(void) {
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", 11);
     label.textalignx = FONT_JUSTIFYCENTER;
     label.textaligny = FONT_JUSTIFYMIDDLE;
-    UI_SetFrameRect(&frame, 0.516f, 0.4684375f, 0.071f, 0.01125f);
+    /* 1.29.2's baseline is 956 px down at 1600x1200. The rectangle was 0.001 higher, to make up for a middle line that
+     * stood that much too low in it (R_MiddleBaseline, #2987). */
+    UI_SetFrameRect(&frame, 0.516f, 0.4694375f, 0.071f, 0.01125f);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 

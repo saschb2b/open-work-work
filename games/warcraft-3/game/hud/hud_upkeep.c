@@ -1,8 +1,10 @@
 #include "hud_local.h"
 #include "upkeep_notice.h"
 
-#define WC3_UPKEEP_NOTICE_HOLD_MS 10000u
-#define WC3_UPKEEP_NOTICE_FADE_MS 3000u
+#define WC3_UPKEEP_NOTICE_HOLD_MS 10000u // game milliseconds; a notice is opaque this long, as in 1.29.2
+#define WC3_UPKEEP_NOTICE_FADE_MS 3000u // game milliseconds; and fades for this long after it
+#define WC3_UPKEEP_NOTICE_TOP 0.047f // FDF units down from the top; 1.29.2's letters begin at 0.053, as ours do from here
+#define WC3_UPKEEP_NOTICE_HEIGHT 0.028f // FDF units; one line of its 22-point font with what hangs below, such as a "p"
 
 typedef struct {
     uint32_t tier, started_at;
@@ -49,6 +51,11 @@ void UI_UpdateUpkeepNotice(edict_t *ent) {
     }
 }
 
+float UI_UpkeepNoticeBottom(gameClient_t const *client) {
+    uint32_t const player = client->ps.number;
+    return player < MAX_CLIENTS && upkeep_notices[player].alpha ? WC3_UPKEEP_NOTICE_TOP + WC3_UPKEEP_NOTICE_HEIGHT : 0.0f;
+}
+
 void UI_WriteUpkeepNotice(gameClient_t const *client) {
     uint32_t const player = client->ps.number;
     if (player >= MAX_CLIENTS || !upkeep_notices[player].alpha) return;
@@ -69,6 +76,6 @@ void UI_WriteUpkeepNotice(gameClient_t const *client) {
         .shadow = MAKE(color32_t, 0, 0, 0, notice->alpha),
     };
     frame.textLength = strlen(frame.text);
-    UI_SetFrameRect(&frame, 0.0f, 0.047f, UI_BASE_WIDTH, 0.035f);
+    UI_SetFrameRect(&frame, 0.0f, WC3_UPKEEP_NOTICE_TOP, UI_BASE_WIDTH, WC3_UPKEEP_NOTICE_HEIGHT);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }

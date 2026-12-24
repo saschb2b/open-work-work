@@ -30,4 +30,21 @@ TEST(wc3_trigstr_lines, a_string_keeps_its_line_breaks_and_blank_lines) {
     CM_FreeMapInfo(&info);
 }
 
+/* Localized Blizzard maps carry UTF-8's byte order mark encoded once more through a Windows code page. The first entry,
+ * the map's own name in 39 of the 80 German ones, went unread behind it and showed as TRIGSTR_001. */
+TEST(wc3_trigstr_lines, the_first_string_is_read_behind_a_mangled_mark) {
+    static cstring_t const marks[] = { "", "\xEF\xBB\xBF", "\xC3\xAF\xC2\xBB\xC2\xBF", "\xC4\x8F\xC2\xBB\xC5\xBC" };
+    static mapInfo_t info;
+    char wts[128];
+
+    FOR_LOOP(i, sizeof(marks) / sizeof(*marks)) {
+        snprintf(wts, sizeof(wts), "%sSTRING 1\r\n{\r\nWiesenwogen\r\n}\r\n\r\nSTRING 2\r\n{\r\n\xC3\x84hren\r\n}\r\n", marks[i]);
+        memset(&info, 0, sizeof(info));
+        CM_ParseStrings(wts, &info);
+        T_ASSERT(tsl_text(&info, 1) && !strcmp(tsl_text(&info, 1), "Wiesenwogen"));
+        T_STREQ(tsl_text(&info, 2), "\xC3\x84hren"); /* a text's own letters stay */
+        CM_FreeMapInfo(&info);
+    }
+}
+
 #endif

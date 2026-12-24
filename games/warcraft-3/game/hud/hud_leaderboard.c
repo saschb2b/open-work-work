@@ -1,14 +1,20 @@
 #include "hud_local.h"
 
-/* 1.29.2 keeps LeaderBoard.fdf's width (0.17) whatever its text and cuts what does not fit (#496); measured on probe
- * maps at 960 px per UI unit. The title and gap values are the FDF's own anchors. */
+/* 1.29.2 keeps LeaderBoard.fdf's width (0.17) whatever its text and cuts what does not fit (#496), and its height
+ * follows the size the script set, not the rows; measured on probe maps at 960 and, for #2987, 2000 px per UI unit.
+ * The title and gap values are the FDF's own anchors, the list's set up in code at 0x6331a0. */
+#define LEADERBOARD_EDGE_X         0.005f // UI units; a board alone, in from the board column's right edge; was 0.006
 #define LEADERBOARD_TITLE_X        0.02f  // UI units; the FDF's LeaderboardTitle TOPLEFT x, from the board's left edge
 #define LEADERBOARD_TITLE_Y        0.015f // UI units; its TOPLEFT y below the board's top edge
 #define LEADERBOARD_TITLE_GAP      0.002f // UI units; the FDF's LeaderboardListContainer TOPLEFT y below the title
-#define LEADERBOARD_BOTTOM_PAD     0.015f // UI units; below the last row, as the title's top inset: 2- and 3-row probes
-#define LEADERBOARD_TEXT_HEIGHT    0.012f // UI units; row height when the title frame has no font size
-#define LEADERBOARD_LABEL_X        0.016f // UI units; 1.29.2 labels start this far in from the board's left edge
-#define LEADERBOARD_VALUE_X        0.0166f // UI units; 1.29.2 values end this far in from the board's right edge
+#define LEADERBOARD_TITLE_HEIGHT   0.012f // UI units; the title's line when its frame has no font size
+#define LEADERBOARD_HEIGHT         0.036f // UI units; a board of size 0: 0x62aaad's 0.035 and the list's top inset
+#define LEADERBOARD_LIST_TOP       0.001f // UI units; the list's inset above its first row
+#define LEADERBOARD_ROW_HEIGHT     0.012f // UI units; a row's line
+#define LEADERBOARD_ROW_PITCH      0.013f // UI units; from a row to the next, 0.001 apart; was 1.25 title fonts, 0.01375
+#define LEADERBOARD_MAX_SIZE       48 // rows; the largest size the height takes, 0x62aa88
+#define LEADERBOARD_LABEL_X        0.015f // UI units; 1.29.2 labels start this far in from the board's left edge
+#define LEADERBOARD_VALUE_X        0.015f // UI units; 1.29.2 values end this far in from the board's right edge
 #define LEADERBOARD_VALUE_GAP      0.005f // UI units; 1.29.2 cut labels 0.004-0.009 left of their value's text
 #define LEADERBOARD_LABEL_END_X    0.005f // UI units; a label with its value hidden ends this far in from the board's
                                           // right edge: the FDF's backdrop inset (Sheep Tag's cut at about 0.0057)
@@ -21,15 +27,14 @@ typedef struct {
     color32_t color;
     uiFontJustificationH_t align;
     bool right_anchored;
+    uint32_t font; /* UI_BoardRowFont */
     uint32_t value; /* a label's row value frame: the label ends LEADERBOARD_VALUE_GAP left of its text; 0, hidden */
     bool team; // color.r is a player colour index the viewer's palette resolves (UIFLAG_TEAM_COLOR)
 } leaderboardTextParams_t;
 
 typedef struct {
-    uint32_t rows;
-    uint32_t visible_rows;
+    uint32_t rows; /* drawn: the items that fit the list */
     bool has_title;
-    float row_height;
     float title_height;
     float list_top;
     float total_height;
@@ -37,29 +42,20 @@ typedef struct {
 
 /* Pure geometry of one board.  The shared frameDef only ever holds the last
  * authored board, so stacked panels derive each viewer's offset from here.
- * The stock list container reserves substantially more vertical space than
- * a campaign counter needs; size the visible board to its actual rows so a
- * one-line objective is only one text row tall instead of several blanks.
- * The title is one line of its font size, as the FDF's TEXT frame with no height. */
+ * The title is one line of its font size, as the FDF's TEXT frame with no height; without one the list starts higher
+ * in the same board, which then holds a row more: why LeaderboardResizeBJ takes one off an untitled board's size.
+ * A board of size 0, or never given one, is its title alone or one row. We fitted the board to its items and drew
+ * them all, so a size below their number cut nothing and one above it left no blank rows (#2987). */
 static leaderboardLayout_t LeaderboardLayout(leaderboard_t const *board) {
     frameDef_t const *title = hud.leaderboard.LeaderboardTitle;
-    leaderboardLayout_t layout = { 0 };
-    /* The BJ LeaderboardResize helper subtracts one from the requested size
-     * when the title is blank. That size is not a cap on authored rows: maps
-     * can use trailing rows as separators and headings (e.g. "High Scores"). */
-    layout.rows = MAX(board->item_count,
-                      board->size_by_item_count >= 0 ? (uint32_t)board->size_by_item_count : 0u);
-    layout.rows = MAX(1u, MIN(layout.rows, (uint32_t)MAX_LEADERBOARD_ITEMS));
-    layout.visible_rows = board->item_count ? MAX(1u, MIN(board->item_count, layout.rows)) : 0;
-    layout.has_title = board->show_label && board->label[0];
-    layout.row_height = title && title->Font.Size > 0.0f
-        ? MAX(LEADERBOARD_TEXT_HEIGHT, title->Font.Size * 1.25f)
-        : LEADERBOARD_TEXT_HEIGHT;
-    layout.title_height = !layout.has_title ? 0.0f
-        : title && title->Font.Size > 0.0f ? title->Font.Size : LEADERBOARD_TEXT_HEIGHT;
-    layout.list_top = LEADERBOARD_TITLE_Y + layout.title_height
-        + (layout.title_height > 0.0f ? LEADERBOARD_TITLE_GAP : 0.0f);
-    layout.total_height = layout.list_top + layout.visible_rows * layout.row_height + LEADERBOARD_BOTTOM_PAD;
+    int32_t const size = MAX(0, MIN(board->size_by_item_count, LEADERBOARD_MAX_SIZE));
+    leaderboardLayout_t layout = { .has_title = board->show_label && board->label[0] };
+    if (layout.has_title)
+        layout.title_height = title && title->Font.Size > 0.0f ? title->Font.Size : LEADERBOARD_TITLE_HEIGHT;
+    layout.list_top = LEADERBOARD_TITLE_Y + layout.title_height + LEADERBOARD_TITLE_GAP;
+    layout.total_height = LEADERBOARD_HEIGHT + size * LEADERBOARD_ROW_PITCH;
+    float const room = MAX(0.0f, layout.total_height - layout.list_top - LEADERBOARD_LIST_TOP);
+    layout.rows = MIN(board->item_count, (uint32_t)(room / LEADERBOARD_ROW_PITCH));
     return layout;
 }
 
@@ -98,19 +94,13 @@ static color32_t LeaderboardItemColor(struct gleaderboarditem_s const *item, boo
  * neither widens the board nor spills into the next row, as in 1.29.2. Returns the written frame's number. */
 static uint32_t WriteLeaderboardText(leaderboardTextParams_t const *params) {
     uiFrame_t frame;
-    uiLabel_t label;
+    uiLabel_t label = UI_BoardRowLabel(params->font, params->align);
     memset(&frame, 0, sizeof(frame));
-    memset(&label, 0, sizeof(label));
     frame.flags.type = FT_STRING;
     frame.parent = params->parent;
     frame.text = params->text;
     frame.color = params->color.a ? params->color : COLOR32_WHITE;
     if (params->team) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
-    label.font = hud.leaderboard.LeaderboardTitle
-        ? UI_LiveFont(hud.leaderboard.LeaderboardTitle->Font.Index)
-        : GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-    label.textalignx = params->align;
-    label.textaligny = FONT_JUSTIFYMIDDLE;
     frame.size.height = params->h;
     if (params->right_anchored) {
         UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, -LEADERBOARD_VALUE_X, false);
@@ -153,7 +143,7 @@ void UI_LoadHudLeaderboards(void) {
         ResetFramePoints(hud.leaderboard.Leaderboard);
         UI_SetPoint(hud.leaderboard.Leaderboard,
                     FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
-                    -HUD_HERO_SHORTCUT_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
+                    -LEADERBOARD_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
     }
 
     /* The FDF title is JUSTIFYCENTER in a TEXT frame as wide as its text, so a title that fits starts at its 0.02
@@ -174,7 +164,7 @@ static void WriteLeaderboard(edict_t *ent) {
     leaderboardLayout_t layout;
     float top_y, mb_bottom, row;
     uint32_t const player = ent->client->ps.number;
-    uint32_t parent;
+    uint32_t parent, font;
 
     board = G_PlayerLeaderboard(player);
     root = hud.leaderboard.Leaderboard;
@@ -195,11 +185,12 @@ static void WriteLeaderboard(edict_t *ent) {
     }
 
     /* 1.29.2 hangs a shown multiboard above the board, whichever was displayed first (#466): the leaderboard then
-     * sits HUD_BOARD_STACK_GAP below the multiboard. Alone it hangs from the timer dialog row its viewer sees, its
-     * left edge at the row's left end and its right edge on the board column's, without its own inset, so at 16:9,
-     * where the row stands right of the board column, it shrinks to its title's first letters and its values (Map
-     * Tong Hop's "zMidouz" under "Duel in:", #521; Burbenog TD's "Welcome" under "Voting Time": 7 px wider at 1280
-     * than with the inset, which it kept here too); with no dialog it is at the stock top, LeaderBoard.fdf's width.
+     * sits HUD_BOARD_STACK_GAP below the multiboard, the right edges in one line (#2987; it kept the inset it has
+     * alone, LEADERBOARD_EDGE_X). Alone it hangs from the timer dialog row its viewer sees, its left edge at the row's
+     * left end and its right edge on the board column's, without its own inset, so at 16:9, where the row stands right
+     * of the board column, it shrinks to its title's first letters and its values (Map Tong Hop's "zMidouz" under
+     * "Duel in:", #521; Burbenog TD's "Welcome" under "Voting Time": 7 px wider at 1280 than with the inset, which it
+     * kept here too); with no dialog it is at the stock top, LeaderBoard.fdf's width.
      * TODO: past a 1.87:1 screen the row's left end is right of the Classic HUD's board column and the span is
      * negative; retail is not measured there. */
     mb_bottom = UI_MultiboardBottom(ent->client);
@@ -209,7 +200,8 @@ static void WriteLeaderboard(edict_t *ent) {
     ResetFramePoints(root);
     root->Width = hud.leaderboard_width; /* both anchors below make it anchor-sized (UI_ApplyFramePoints) */
     if (row > 0.0f) UI_SetPoint(root, FRAMEPOINT_TOPLEFT, &hud.corner, FRAMEPOINT_TOPRIGHT, -row, -top_y);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, row > 0.0f ? 0.0f : -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
+                row > 0.0f || mb_bottom > 0.0f ? 0.0f : -LEADERBOARD_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
         fprintf(stderr, "Human06Diag leaderboard draw client=%u board=%p items=%u label=\"%s\" displayed=0x%08x\n",
@@ -244,11 +236,11 @@ static void WriteLeaderboard(edict_t *ent) {
     }
 
     /* The rows span the board; WriteLeaderboardText insets each label and value as 1.29.2 does. */
-    UI_SetHidden(container, layout.visible_rows == 0);
+    UI_SetHidden(container, layout.rows == 0);
     ResetFramePoints(container);
     UI_SetPoint(container, FRAMEPOINT_TOPLEFT, root, FRAMEPOINT_TOPLEFT, 0.0f, -layout.list_top);
     UI_SetPoint(container, FRAMEPOINT_TOPRIGHT, root, FRAMEPOINT_TOPRIGHT, 0.0f, -layout.list_top);
-    container->Height = layout.visible_rows * layout.row_height;
+    container->Height = LEADERBOARD_LIST_TOP + layout.rows * LEADERBOARD_ROW_PITCH;
 
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_LEADERBOARD);
@@ -257,15 +249,16 @@ static void WriteLeaderboard(edict_t *ent) {
     /* The board keeps LeaderBoard.fdf's width; it was sized to its widest text, so long labels widened it (#496). */
     UI_WriteFrameWithChildren(root, &hud.boards);
     parent = UI_GetWrittenFrameNumber(container);
-    FOR_LOOP(i, MIN(board->item_count, layout.rows)) {
+    font = UI_BoardRowFont();
+    FOR_LOOP(i, layout.rows) {
         struct gleaderboarditem_s const *item = &board->items[i];
         char text[MAX_TRIGSTR_LENGTH], number[32];
         bool label_team = false, value_team = false;
         color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item, &label_team);
         color32_t value_color = item->value_color_set ? item->value_color : LeaderboardItemColor(item, &value_team);
         leaderboardTextParams_t label_params = {
-            .parent = parent, .y = (float)i * layout.row_height, .h = layout.row_height,
-            .text = NULL, .color = label_color,
+            .parent = parent, .y = LEADERBOARD_LIST_TOP + i * LEADERBOARD_ROW_PITCH, .h = LEADERBOARD_ROW_HEIGHT,
+            .text = NULL, .color = label_color, .font = font,
             .align = FONT_JUSTIFYLEFT, .right_anchored = false, .team = label_team,
         };
         leaderboardTextParams_t value_params = label_params;

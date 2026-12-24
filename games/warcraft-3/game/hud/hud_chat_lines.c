@@ -9,6 +9,7 @@
 
 typedef struct {
     uint32_t fade_start;
+    uint32_t hidden; /* the machines (G_ClientViewBit) of a co-op player it stays off, as each chose whose chat it shows */
     uint8_t alpha;
     char text[1024];
 } chatLine_t;
@@ -39,9 +40,15 @@ void UI_ShowChatLine(edict_t *ent, cstring_t text, bool record_in_log) {
     chatLine_t *line = stack->lines;
     line->fade_start = G_Time() + WC3_CHAT_HOLD_MS;
     line->alpha = UINT8_MAX;
+    line->hidden = 0;
     snprintf(line->text, sizeof(line->text), "%s", UI_FormatMessageText(UI_LevelStringSafe(text)));
     if (record_in_log) UI_MessageLogAppend(ent, line->text);
     UI_InvalidateDialoguePresentation(ent);
+}
+
+/* The player's newest line stays off these of its machines (G_ChatHiddenMachines). */
+void UI_HideChatLine(edict_t const *ent, uint32_t machines) {
+    if (ent->client->ps.number < MAX_CLIENTS) chat_lines[ent->client->ps.number].lines[0].hidden = machines;
 }
 
 /* A line the player hides (player/chat_squelch.c): it stands in the history alone. */
@@ -97,10 +104,12 @@ void UI_WriteChatLines(gameClient_t const *client) {
         .shadow = hud.msg_text.Font.ShadowColor,
     };
 
+    uint32_t const machine = G_ClientViewBit(client);
     uint32_t previous = UI_PARENT;
     FOR_LOOP(i, stack->count) {
         chatLine_t const *line = stack->lines + i;
         if (!line->alpha) break;
+        if (line->hidden & machine) continue; /* it takes no place either */
         uiFrame_t frame = {
             .flags.type = FT_TEXT,
             .parent = box.number,
@@ -112,7 +121,7 @@ void UI_WriteChatLines(gameClient_t const *client) {
         frame.flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
         UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0, false);
         UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0, false);
-        UI_SetFramePoint(&frame.points.y[FPP_MAX], i ? FPP_MIN : FPP_MAX, previous, 0, true);
+        UI_SetFramePoint(&frame.points.y[FPP_MAX], previous == UI_PARENT ? FPP_MAX : FPP_MIN, previous, 0, true);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
         previous = frame.number;
     }

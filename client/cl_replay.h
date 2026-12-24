@@ -46,6 +46,7 @@ void CL_RecordSnapshot(bool applied);
 void CL_RecordMessageEnd(void);
 void CL_RecordLoadingScreen(uint8_t const *data, uint32_t size);
 void CL_RecordLobby(lobbyState_t const *lobby);
+lobbyState_t const *CL_RecordedLobby(void);
 bool CL_RecordActive(void);
 void CL_RecordStop(void);
 

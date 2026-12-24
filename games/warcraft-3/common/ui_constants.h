@@ -10,6 +10,9 @@
 #define UI_MIN_ASPECT  (4.0f / 3.0f) // ratio; authored WC3 canvas aspect
 #define UI_FRAMEPOINT_SCALE 32767.0 // signed wire units per FDF unit; packs layout anchor offsets
 #define UI_FONT_COORD_SCALE 1000.0f // font coordinates per FDF unit; converts authored font heights
+/* An FDF FontShadowOffset, y up, as a vec2_t of UI units, y down. 1.29.2 counts it in screen widths and heights: 0.002
+ * lay 3 by 2 pixels off at 1600x1200. Taken as UI units it lay 4 by 4, a title before its own ghost (#2987). */
+#define UI_SHADOW_OFFSET(x, y) { (x) * UI_BASE_WIDTH, -(y) * UI_BASE_HEIGHT }
 #define UI_TEXTTAG_INDENT 0.1f // share of what the canvas is wider than 4:3's; 1.29.2 drew a world text's left edge on
                                // its position at 1024x768 and 32 px right of it at 1280x720, anywhere on the screen
                                // (input-gain-place.j, #2139); CL_FloatingTextLayout's indent

@@ -30,6 +30,7 @@
 #include "../generated/team_setup.h"
 #include "common/difficulty.h"
 #include "common/game_options.h"
+#include "common/mute_list.h"
 
 #define GAME_SETUP_CHAT_LINE 384 // bytes; one chat line with colour tags (64-byte speaker + 256-byte text + |c/|r);
                                  // ChatTextArea's TextAreaMaxLines decides how many lines it keeps
@@ -735,10 +736,13 @@ static void GameSetup_PublishLobby(void) {
     mi.Cmd_ExecuteText(command);
 }
 
+/* "/mute NAME" is no line for the others: it runs the client's command of that name, which answers in the chat box
+ * (client/cl_mute.c). It went out for everyone to read, as any line did. */
 static void GameSetup_SubmitChat(void) {
-    cstring_t text;
+    cstring_t text, name;
     char command[512];
     size_t used = 0;
+    bool on;
 
     if (setup.skirmish || !UI_EditHasFocus(setup.frames.ChatEditBox)) {
         return; /* the solo screen has no lobby yet to talk to */
@@ -749,10 +753,11 @@ static void GameSetup_SubmitChat(void) {
     }
 
     command[0] = '\0';
-    GameSetup_AppendText(command, sizeof(command), &used, "lobby_say ");
-    GameSetup_AppendQuotedValue(command, sizeof(command), &used, text);
+    name = MuteList_Command(text, &on);
+    GameSetup_AppendText(command, sizeof(command), &used, !name ? "lobby_say " : on ? "mute " : "unmute ");
+    GameSetup_AppendQuotedValue(command, sizeof(command), &used, name ? name : text);
     GameSetup_AppendText(command, sizeof(command), &used, "\n");
-    if (GameSetup_IsHost()) {
+    if (name || GameSetup_IsHost()) {
         mi.Cmd_ExecuteText(command);
     } else if (mi.ServerCommand) {
         mi.ServerCommand(command);

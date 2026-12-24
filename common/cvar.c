@@ -857,7 +857,7 @@ static void Cvar_InitOptions(void) {
     Cvar_GetD("cl_subtitles",     "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "show cinematic and gameplay dialogue text");
     Cvar_GetD("sv_replay_autosave", "0",               CVAR_ARCHIVE | CVAR_UI,
-              "keep a dated copy of every recorded game beside replays/LastReplay.owr");
+              "keep a copy of every recorded game beside replays/LastReplay.owr: 0=no, 1=named by date, 2=by map and players");
     Cvar_GetD("ui_hud_mode",      "0",                 CVAR_ARCHIVE | CVAR_UI, "HUD layout: 0=classic, 1=modern (full-width edge-anchored)");
     Cvar_GetD("cl_camera_edge_scroll", "0",            CVAR_ARCHIVE | CVAR_UI, "1=the camera scrolls when the mouse touches the screen's edge");
     Cvar_GetD("cl_camera_scroll_speed", "0",           CVAR_ARCHIVE | CVAR_UI,
@@ -897,4 +897,8 @@ static void Cvar_InitOptions(void) {
               "1=see what each ally has selected");
     Cvar_GetD("cl_share_plans",   "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "0=your allies see none of your pointer, next orders and selection, whatever they turned on");
+    Cvar_GetD("cl_chat_from",     "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "whose chat lines a game shows you: 0=everyone's, 1=your allies' alone, 2=nobody's; your own always");
+    Cvar_GetD("cl_muted_players", "",                  CVAR_ARCHIVE,
+              "names muted for good, the first in front, a backslash between two; /mute NAME in chat adds one (common/mute_list.h)");
 }

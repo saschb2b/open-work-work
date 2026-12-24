@@ -1,0 +1,15 @@
+# The stages of input-board-sizes.j at 1600x1200, one picture each.
+wait 2
+move 300 300
+console s1; wait 1.5; shot m1
+console s2; wait 1.5; shot m2
+console s3; wait 1.5; shot m3
+console s4; wait 1.5; shot m4
+console s5; wait 1.5; shot m5
+console s6; wait 1.5; shot m6
+console s7; wait 1.5; shot m7
+console s8; wait 1.5; shot m8
+console s9; wait 1.5; shot m9
+console s10; wait 1.5; shot m10
+console s11; wait 1.5; shot m11
+console s12; wait 1.5; shot m12

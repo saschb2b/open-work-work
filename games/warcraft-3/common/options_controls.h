@@ -111,6 +111,11 @@ static optionsMenuItem_t const opt_bar_colors[] = { /* r_health_bar_colors: wc3H
     { "By side", 1 },
     { "Blue and orange", 2 },
 };
+static optionsMenuItem_t const opt_chat_from[] = { /* cl_chat_from: chatFrom_t (player/chat_squelch.h) */
+    { "ALL", 0 },
+    { "ALLIED_ONLY", 1 },
+    { "NONE", 2 },
+};
 
 /* The settings, page by page as the player meets them. */
 typedef enum {
@@ -139,6 +144,8 @@ typedef enum {
     OPTC_ALLY_ORDERS,
     OPTC_ALLY_SELECTIONS,
     OPTC_SHARE_PLANS,
+    OPTC_CHAT_FROM, /* docs/games/warcraft-3/chat.md */
+    OPTC_MUTED_PLAYERS,
     /* Video */
     OPTC_GAMMA, /* retail's own row, as the Gameplay page's are */
     OPTC_FPS_LIMIT,
@@ -198,6 +205,8 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
     [OPTC_ALLY_ORDERS] = { "cl_ally_orders", OPT_CHECK, 1, "Their next orders and buildings" },
     [OPTC_ALLY_SELECTIONS] = { "cl_ally_selections", OPT_CHECK, 1, "What they have selected" },
     [OPTC_SHARE_PLANS] = { "cl_share_plans", OPT_CHECK, 1, "My cursor, orders and selections" },
+    [OPTC_CHAT_FROM] = OPT_POPUP("cl_chat_from", 0, "Chat From:", opt_chat_from), /* issue #2970 */
+    [OPTC_MUTED_PLAYERS] = { "cl_muted_players", OPT_CHOICE, 0, "Muted Players:" }, /* names; common/mute_list.h */
 
     [OPTC_GAMMA] = { "r_gamma", OPT_GAMMA, 1, NULL },
     [OPTC_FPS_LIMIT] = OPT_POPUP("com_maxfps", 64, "FPS Limit:", opt_fps),

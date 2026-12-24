@@ -345,6 +345,9 @@ enum {
     /* Real-time milliseconds between simulation ticks; empty or out-of-range defaults to FRAMETIME. */
     CS_TICK_MSEC = 16,
     CS_MINIMAP_WORLD = 17, // optional world rectangle "x y width height", "default" restores the map projection
+    /* What every client shows once its game is over, a model scene's path and then a movie's; empty for none. */
+    CS_END_MODEL = 18,
+    CS_END_MOVIE = 19,
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,
@@ -1055,7 +1058,7 @@ typedef enum {
     TERRAIN_DEFORM_RANDOM,
 } terrainDeformType_t;
 
-#define TERRAIN_DEFORM_PERMANENT (1u << 0) // flag; the deformation ignores duration_ms and stays until stopped
+#define TERRAIN_DEFORM_PERMANENT (1u << 0) // flag; the deformation ignores duration_ms and every stop: it is the ground
 #define TERRAIN_DEFORM_LIMIT_NEGATIVE (1u << 1) // flag; heights are clamped at zero so the surface never dips
 
 #define TERRAIN_DEFORM_FLOATS 8 // floats; the widest variant (wave) and the fixed float count of the wire payload
@@ -1363,7 +1366,7 @@ typedef struct {
 #define UILABEL_CUT_AT_WRAP (1u << 0) // label flag; a line that would wrap at the frame's width ends there (#496)
 #define UILABEL_HIDE_OVERFLOW (1u << 1) // label flag; a text wider than its frame is not drawn at all (#732)
 #define UILABEL_ICONS (1u << 2) // label flag; allow inline <Icon,N> images only in text authored for them (#534)
-#define UILABEL_CLIP (1u << 3) // label flag; the text is cut pixel by pixel at its frame's left and right edges (#1345)
+#define UILABEL_KEEP_CROSSING (1u << 3) // label flag; a cut line keeps the letter that crosses its end, whole (#2987)
 #define UILABEL_ELLIPSIS (1u << 4) // label flag; a text wider than its frame ends in "..." after what fits (timer titles)
 #define UILABEL_LINES_SHIFT 8 // bits; the high byte of uiLabel_t.flags is the most lines drawn, 0 = all (#516)
 #define UILABEL_MAX_LINES(n) ((uint16_t)((n) << UILABEL_LINES_SHIFT)) /* flags for at most n lines, wrapped counted */

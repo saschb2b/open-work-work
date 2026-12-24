@@ -85,7 +85,7 @@ static cstring_t CM_ReadTrigStringText(cstring_t body, mapTrigStr_t *entry) {
 /* An entry is read as World Editor writes it and WTS_Read in w3_mapfiles.c reads it: a line starting with STRING, any
  * comment lines, a line starting with "{", the text, and the first line starting with "}". */
 void CM_ParseStrings(cstring_t text, mapInfo_t *info) {
-    cstring_t cursor = text;
+    cstring_t cursor = MapStrings_Text(text);
     mapTrigStr_t *entry = NULL;
     char line[MAX_TRIGSTR_LENGTH];
 
