@@ -11,7 +11,7 @@
  * slot's Control and Race. "u0,c2,n0": player 1 a Random user, player 2 an Orc computer, player 3 left out. A long
  * word adds the slot's Team, Color, Handicap and AI Difficulty after colons, as a lobby slot gives them: the team and
  * the colour from 0 (below W3_TEST_SLOTS), the handicap in percent (1 to 100), the difficulty as wc3AiDifficulty_t's
- * number (0 Newbie to 3 Master). "u0:1:2:80:1": a Random user on Team 2 in Teal at 80%. */
+ * number (0 Newbie to 2 Insane, then our own 3 Hard and 4 Master). "u0:1:2:80:1": a Random user on Team 2 in Teal at 80%. */
 #define W3_TEST_PLAYERS "wc3_test_players"
 #define W3_TEST_REVEAL "wc3_test_reveal"     /* "1": the user's fog of war off, as iseedeadpeople (Disable Fog of War) */
 #define W3_TEST_NOVICDEF "wc3_test_novicdef" /* "1": no victory and no defeat, as itvexesme and strengthandhonor */

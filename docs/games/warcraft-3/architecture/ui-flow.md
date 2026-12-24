@@ -319,7 +319,7 @@ narrower-looking buttons are the transparent margins of `GlueScreen-Button1-Bord
 
 | Part | Source |
 |---|---|
-| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order, then our own "Computer (Master)", [a stronger computer](../master-computer.md) (#2139). It is no retail string, so it reads the same in every language; the row indexes `slot_rows` (type and AI level) |
+| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order. [Our own computers](../master-computer.md) (#2139) stand among them by their strength, "Computer (Hard)" before Insane and "Computer (Master)" after it. They are no retail strings, so they read the same in every language; the row indexes `slot_rows` (type and AI level) |
 | Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
 | Team title | `TEAM_FORMAT` (`Team %d`) |
 | Handicap rows and title | the FDF's own `HandicapPopupMenuMenu` rows (`PERCENT_100` ... `PERCENT_50`); the percentage is read from the row's text and sent as `lobbySlot_t.handicap` |
@@ -350,7 +350,7 @@ PlayerSlot.fdf (its race and team widths are deliberately non-retail, 0.09), the
 local and Computer slots, and the races of `Maps\Transport.w3m` and `Maps\FixedSettings.w3m` (`wc3fixturegen.py
 fixed`: Fixed Player Settings, Orc and Night Elf). `menu_fdf.lan_lobby_slots_keep_open_and_mark_the_local_slot`
 covers the LAN host and a guest's echo. `menu_fdf.custom_game_slot_difficulty_and_handicap` clicks Computer (Insane),
-Computer (Master) and 70% in both editions and checks Start's `lobby_slot` line;
+(Hard), (Master) and 70% in both editions and checks Start's `lobby_slot` line;
 `menu_fdf.lan_lobby_echo_shows_ai_difficulty_and_handicap` checks a guest's titles.
 
 ### The slot list: force names and the scrollbar

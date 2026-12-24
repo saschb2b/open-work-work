@@ -116,7 +116,6 @@ native GetPlayerStartLocation takes player whichPlayer returns integer
 native GetStartLocationX takes integer whichStartLocation returns real
 native GetStartLocationY takes integer whichStartLocation returns real
 native GetUnitFoodUsed takes unit whichUnit returns integer
-native GetUnitName takes unit whichUnit returns string
 native GetUnitState takes unit whichUnit, unitstate whichUnitState returns real
 native GroupAddUnit takes group whichGroup, unit whichUnit returns nothing
 native GroupClear takes group whichGroup returns nothing
@@ -124,7 +123,6 @@ native GroupEnumUnitsInRange takes group whichGroup, real x, real y, real radius
 native GroupEnumUnitsOfPlayer takes group whichGroup, player whichPlayer, boolexpr filter returns nothing
 native GroupRemoveUnit takes group whichGroup, unit whichUnit returns nothing
 native HaveSavedReal takes hashtable table, integer parentKey, integer childKey returns boolean
-native I2S takes integer i returns string
 native InitHashtable takes nothing returns hashtable
 native IsPlayerAlly takes player whichPlayer, player otherPlayer returns boolean
 native IsPlayerEnemy takes player whichPlayer, player otherPlayer returns boolean
@@ -134,7 +132,6 @@ native IssueTargetOrder takes unit whichUnit, string order, widget targetWidget 
 native LoadInteger takes hashtable table, integer parentKey, integer childKey returns integer
 native LoadReal takes hashtable table, integer parentKey, integer childKey returns real
 native R2I takes real r returns integer
-native R2S takes real r returns string
 native RemoveSavedReal takes hashtable table, integer parentKey, integer childKey returns nothing
 native SaveInteger takes hashtable table, integer parentKey, integer childKey, integer value returns nothing
 native SaveReal takes hashtable table, integer parentKey, integer childKey, real value returns nothing

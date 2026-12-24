@@ -30,6 +30,7 @@
 #define ED_TM_RACES 5       // playerRace_t values a slot can take: Random, then Human to Night Elf
 #define ED_TM_SPEEDS 3      // the game's speeds, Slow to Fast (g_game_speed.c)
 #define ED_TM_HCAPS 6       // handicaps a slot steps through: 50% to 100% by 10, the lobby's HandicapPopupMenu rows
+#define ED_TM_DIFF_DEF 1    // place in wc3_ai_ranks; Normal, as the lobby seats a computer
 #define ED_TM_COLS 7        // the pop-over's columns: a slot's name, then six steppers
 
 /* World Editor's strings of the pop-over: the AI Editor's Test Configuration, the races and the game speeds. */
@@ -40,7 +41,8 @@ typedef enum {
     TM_SPEED, TM_SLOW, TM_NORMAL, TM_FAST,          /* Slow to Fast by the game's speed */
     TM_OPTIONS, TM_SHOWMAP, TM_NOVICDEF,
     TM_TEAM, TM_COLOR, TM_HANDICAP, TM_AIDIFF, TM_TEAMNUM,
-    TM_EASY, TM_AINORMAL, TM_INSANE, TM_MASTER,     /* by wc3AiDifficulty_t; the last is ours, so no World Editor string */
+    TM_EASY, TM_AINORMAL, TM_INSANE,                /* by wc3AiDifficulty_t */
+    TM_HARD, TM_MASTER,                             /* and our own levels, which World Editor has no strings for */
     TM_COLOR_00,                                   /* WESTRING_UNITCOLOR_00 on, a player colour each */
     TM_COUNT = TM_COLOR_00 + W3_TEST_SLOTS
 } edTmText_t;
@@ -91,7 +93,7 @@ static struct {
     uint8_t team[MAP_WIDE_PLAYER_SLOTS];          /* from 0 */
     uint8_t color[MAP_WIDE_PLAYER_SLOTS];         /* a player colour, from 0 */
     uint8_t hcap[MAP_WIDE_PLAYER_SLOTS];          /* the handicap's step: 50% + 10% each */
-    uint8_t diff[MAP_WIDE_PLAYER_SLOTS];          /* wc3AiDifficulty_t */
+    uint8_t diff[MAP_WIDE_PLAYER_SLOTS];          /* the AI level's place in wc3_ai_ranks, weakest first */
     uint32_t count;                               /* numbers up to the last slot */
     uint32_t teams;                               /* teams a slot steps through; 0 when the map's forces fix them */
     uint32_t speed;
@@ -107,7 +109,8 @@ static struct {
 void Ed_LoadTestMap(stbIniCache_t const *strings) {
     memset(&edtm, 0, sizeof(edtm));
     edtm.speed = ED_TM_SPEED_DEF;
-    FOR_LOOP(i, TM_MASTER) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
+    FOR_LOOP(i, TM_HARD) Ed_Resolve(strings, ed_tm_keys[i], edtm.text[i]);
+    snprintf(edtm.text[TM_HARD], sizeof(edtm.text[TM_HARD]), "Hard");
     snprintf(edtm.text[TM_MASTER], sizeof(edtm.text[TM_MASTER]), "Master");
     FOR_LOOP(c, W3_TEST_SLOTS) {
         char key[ED_MAX_STRING];
@@ -150,7 +153,7 @@ static void Ed_TMReset(void) {
         edtm.count = MAX(edtm.count, p->number + 1);
         edtm.race[p->number] = (uint8_t)(adjustable || p->race >= ED_TM_RACES ? kPlayerRaceNone : p->race);
         edtm.team[p->number] = Ed_TMForce(w3i, p->number), edtm.color[p->number] = (uint8_t)p->number;
-        edtm.hcap[p->number] = ED_TM_HCAPS - 1, edtm.diff[p->number] = WC3_AI_DIFFICULTY_NORMAL;
+        edtm.hcap[p->number] = ED_TM_HCAPS - 1, edtm.diff[p->number] = ED_TM_DIFF_DEF;
     }
     /* the lobby's teams are the players' own unless the map groups its slots by its forces (g_game_options.c's
      * G_LobbyChoosesTeams): then each slot its own, in order */
@@ -183,7 +186,7 @@ uint32_t Ed_TestMapArgs(cstring_t *out) {
                                 W3_TEST_CONTROLS[edtm.slot[i] ? edtm.control[i] : W3_TEST_NONE], edtm.race[i]);
         if (edtm.full && edtm.slot[i])
             len += (size_t)snprintf(edtm.players + len, sizeof(edtm.players) - len, ":%u:%u:%u:%u", edtm.team[i],
-                                    edtm.color[i], 50u + 10u * edtm.hcap[i], edtm.diff[i]);
+                                    edtm.color[i], 50u + 10u * edtm.hcap[i], wc3_ai_ranks[edtm.diff[i]]);
     }
     if (len) Ed_TMSet(out, &n, W3_TEST_PLAYERS, edtm.players);
     if (edtm.speed != ED_TM_SPEED_DEF) Ed_TMSet(out, &n, W3_TEST_SPEED, ed_tm_speeds[edtm.speed]);
@@ -248,7 +251,7 @@ static void Ed_TMSlot(uint32_t i) {
     snprintf(name, sizeof(name), "%u%%", 50u + 10u * edtm.hcap[i]);
     edtm.full |= Ed_TMStepper(&edtm.hcap[i], ED_TM_HCAPS, name, true);
     bool const cpu = edtm.control[i] == W3_TEST_COMPUTER;
-    edtm.full |= Ed_TMStepper(&edtm.diff[i], WC3_AI_DIFFICULTY_COUNT, edtm.text[TM_EASY + edtm.diff[i]], cpu);
+    edtm.full |= Ed_TMStepper(&edtm.diff[i], WC3_AI_DIFFICULTY_COUNT, edtm.text[TM_EASY + wc3_ai_ranks[edtm.diff[i]]], cpu);
 }
 
 /* The pop-over's width: the name, each stepper with its arrows, the gaps between the columns and the padding. */

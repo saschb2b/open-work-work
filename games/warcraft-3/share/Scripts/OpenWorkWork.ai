@@ -109,8 +109,6 @@ globals
     real array ow_watch_x               // our towers
     real array ow_watch_y
     integer ow_watches      = 0
-    integer ow_levels       = 0         // of our Heroes together
-    real ow_told            = 0.0
     real ow_home_x          = 0.0
     real ow_home_y          = 0.0
 
@@ -984,7 +982,6 @@ function ow_look_own takes nothing returns nothing
     set ow_wait = 0.0
     set ow_towns = 0
     set ow_watches = 0
-    set ow_levels = 0
     call GroupEnumUnitsOfPlayer(ow_group, ow_me, null)
     loop
         set u = FirstOfGroup(ow_group)
@@ -1004,9 +1001,6 @@ function ow_look_own takes nothing returns nothing
                 endif
             else
                 set w = ow_weigh(u)
-                if IsUnitType(u, UNIT_TYPE_HERO) then
-                    set ow_levels = ow_levels + GetUnitLevel(u)
-                endif
                 if w > 0.0 then
                     set ow_men[ow_count] = u
                     set ow_mass[ow_count] = w
@@ -1277,10 +1271,6 @@ endfunction
 //============================================================================
 //  The army
 //============================================================================
-function ow_say takes string what returns nothing
-    call DisplayText(GetAiPlayer(), "OW " + I2S(R2I(ow_time())) + " " + what + " own " + R2S(ow_own) + " here " + R2S(ow_here) + " wait " + R2S(ow_wait) + " fit " + R2S(ow_fit) + " foe " + R2S(ow_foe) + " threat " + R2S(ow_threat) + " near " + R2S(ow_near) + " raid " + R2S(ow_raid) + " pals " + R2S(ow_pals) + " side " + R2S(ow_side) + " plea " + R2S(ow_plea) + " food " + I2S(ow_food()) + "/" + I2S(ow_food_cap()) + " army " + I2S(ow_army_food) + " gold " + I2S(GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_GOLD)) + " wood " + I2S(GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_LUMBER)) + " air " + R2S(ow_foes_air) + " shoot " + R2S(ow_foes_shoot) + "\n")
-endfunction
-
 function ow_begin takes integer job, unit goal returns nothing
     if ow_called and job != OW_ATTACK and job != OW_GATHER then
         call SetAllianceTarget(null)
@@ -1293,21 +1283,6 @@ function ow_begin takes integer job, unit goal returns nothing
     set ow_way = 1000000.0
     set ow_way_left = 1000000.0
     set ow_way_since = ow_since
-    if job == OW_HELP then
-        call ow_say("help")
-    elseif job == OW_GATHER then
-        call ow_say("gather for " + GetUnitName(goal))
-    elseif job == OW_REST then
-        call ow_say("rest")
-    elseif job == OW_CREEP then
-        call ow_say("creep " + GetUnitName(goal))
-    elseif job == OW_ATTACK then
-        call ow_say("attack " + GetUnitName(goal))
-    elseif job == OW_DEFEND then
-        call ow_say("defend")
-    else
-        call ow_say("retreat")
-    endif
 endfunction
 
 function ow_call takes integer id, integer most returns nothing
@@ -1533,7 +1508,6 @@ function ow_attack takes nothing returns nothing
         return
     endif
     if ow_goal != null and ow_stuck(GetUnitState(ow_goal, UNIT_STATE_LIFE)) then
-        call ow_say("no way to " + GetUnitName(ow_goal))
         call GroupAddUnit(ow_spare, ow_goal)
         set ow_goal = null
     endif
@@ -1546,11 +1520,9 @@ function ow_attack takes nothing returns nothing
             call ow_begin(OW_REST, null)
             return
         endif
-        call ow_say("next " + GetUnitName(ow_goal))
     endif
     // Whoever was trained meanwhile comes after, but not one by one.
     if ow_wait >= 8.0 and ow_wait >= 0.25 * ow_here then
-        call ow_say("reinforce")
         call ow_muster()
     endif
     call AttackMoveKill(ow_goal)
@@ -1646,10 +1618,6 @@ function ow_step takes nothing returns nothing
     call ow_look_allies()
     call ow_look_enemies()
     call ow_hear()
-    if ow_time() >= ow_told then
-        set ow_told = ow_time() + 60.0
-        call ow_say("STATUS mines " + I2S(ow_mines) + " halls " + I2S(ow_towns) + " towers " + I2S(ow_watches) + " levels " + I2S(ow_levels) + " workers " + I2S(ow_done(ow_worker)) + " tier " + I2S(ow_level) + " job " + I2S(ow_job) + " size " + I2S(CaptainGroupSize()))
-    endif
     if ow_alarm() then
         call ow_defend()
         return

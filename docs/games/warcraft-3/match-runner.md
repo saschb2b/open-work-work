@@ -2,7 +2,7 @@
 
 `tools/oww.py match MAP A B` plays two computers against each other, several games at once and without a window, and
 counts who wins. It answers "is this computer stronger than that one" with a number, for changes to the
-[player AI](player-ai.md) and to [the Master](master-computer.md), our own stronger computer
+[player AI](player-ai.md) and to [our own computers](master-computer.md), Hard and Master
 ([#2139](https://github.com/saschb2b/open-work-work/issues/2139)).
 
 ```bash
@@ -12,11 +12,11 @@ tools/oww.py match "Maps/(2)PlunderIsle.w3m" undead:insane undead:normal --minut
 tools/oww.py match "Maps/FrozenThrone/(2)EchoIsles.w3x" human human:normal --import "Scripts/human.ai=build/mine/human.ai"
 ```
 
-- A side is `RACE[:LEVEL]`: `human`, `orc`, `undead`, `elf` or `random`, at `easy`, `normal`, `insane` (the default) or
-  `master`.
+- A side is `RACE[:LEVEL]`: `human`, `orc`, `undead`, `elf` or `random`, at `easy`, `normal`, `hard`, `insane` (the
+  default) or `master`.
 - `--import PATH=FILE` writes a file into the map, as in `tools/oww.py parity`. A script there replaces 1.29.2's for
-  **both** sides if they play that race, so compare two scripts through two races or two series. A Master of that race
-  [plays it too](master-computer.md#maps-with-a-computer-of-their-own).
+  **both** sides if they play that race, so compare two scripts through two races or two series. A Hard or Master computer
+  of that race [plays it too](master-computer.md#maps-with-a-computer-of-their-own).
 - `--minutes` (60) ends a game nobody has won, `--jobs` (half the processors) sets how many run at once, `--timeout`
   (3600) how many wall seconds one may take, `--debug` takes the debug build, `--name` names the folder.
 - An hour of game time takes about four minutes with six games at once on the reference machine.
@@ -117,7 +117,7 @@ stays at home for the rest of the game. The Moon Well stands in a ring of trees 
 nobody, and `AnyPlayerAttack` in `common.ai` has no target for the army. The width is 1.29.2's own rule, so its computers
 should stand still there too. Nobody has watched them do it.
 
-How the Master does against Insane is on [its own page](master-computer.md#measured).
+How our own computers do against 1.29.2's is on [their own page](master-computer.md#measured).
 
 ## Tests
 

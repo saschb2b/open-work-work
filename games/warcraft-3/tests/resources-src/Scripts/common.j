@@ -382,7 +382,7 @@ native UnitRemoveType                takes unit whichUnit, unittype whichUnitTyp
 native UnitDamageTarget              takes unit whichUnit, widget target, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native UnitDamagePoint               takes unit whichUnit, real delay, real radius, real x, real y, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native GetUnitCurrentOrder           takes unit whichUnit returns integer
-native SetPlayerAbilityAvailable    takes player whichPlayer, integer abilid, boolean avail returns nothing
+native SetPlayerAbilityAvailable     takes player whichPlayer, integer abilid, boolean avail returns nothing
 native ConvertAttackType             takes integer i returns attacktype
 native ConvertDamageType             takes integer i returns damagetype
 native ConvertWeaponType             takes integer i returns weapontype

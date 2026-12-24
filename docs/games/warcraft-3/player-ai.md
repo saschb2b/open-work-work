@@ -395,8 +395,9 @@ returns it as an `aidifficulty` handle; AI-script `MeleeDifficulty()` returns it
 difficulty-dependent behaviour is Blizzard's own: `common.ai` and the race scripts branch on `MeleeDifficulty()`
 (`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches). The engine adds one
 thing, as 1.29.2's does: an Insane computer's workers bring
-[twice the gold and lumber](food-and-upkeep.md#what-upkeep-takes) (#2139). The popup's last row, Computer (Master), is
-no level of 1.29.2's: [a Master](master-computer.md) plays a script of ours, and both natives answer Insane for it.
+[twice the gold and lumber](food-and-upkeep.md#what-upkeep-takes) (#2139). Two rows of the popup, Computer (Hard) and
+Computer (Master), are no levels of 1.29.2's: [a script of ours](master-computer.md) plays them, and both natives answer
+Normal for a Hard one and Insane for a Master, as their incomes are.
 AI difficulty is independent from map difficulty; do not derive the former from the latter, nor from race or team.
 `aidifficulty` is a value-like JASS enum handle and must remain in the VM's payload-comparison type table.
 `wc3_bot.melee_difficulty_uses_common_ai_integer_scale`, `wc3_api.ai_difficulty_answers_each_players_lobby_level` and
