@@ -16,10 +16,10 @@ Blight is global terrain state. The JASS setter natives validate their `player` 
 
 ## Rasterization and pathing ownership
 
-WC3 Blight is authored on 128-world-unit terrain corners and read per 32-unit cell. The plane, `level.blight.cells`, holds both: the cell on a tile's south-west corner holds that corner, which the client draws the terrain texture from, and the tile's other 15 cells hold its read, which `IsPointBlighted` returns ([What one corner covers](#what-one-corner-covers)). `G_BlightInit()` lays each corner the shared pathing flags mark blighted (each cell carries its nearest corner's Blight, `w3_pathing.c`) as `SetBlight` lays one. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
+WC3 Blight is authored on 128-world-unit terrain corners and read per 32-unit cell. The plane, `level.blight.cells`, holds both: the cell on a tile's south-west corner tells whether that corner [shows Blight](#which-corners-show-blight), which the client draws the terrain texture from, the cell on its north-east corner whether [that corner's ground is dirt](#the-ground-under-blight-turns-to-dirt), and the tile's other 14 cells hold its read, which `IsPointBlighted` returns ([What one corner covers](#what-one-corner-covers)). `G_BlightInit()` takes each corner the shared pathing flags mark blighted (each cell carries its nearest corner's Blight, `w3_pathing.c`): it shows Blight as the map has it, and the four tiles round it read blighted. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
 
-`G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` aggregate the
-number of actually changed 32-unit cells returned by `G_SetBlightCorner`.
+`G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` count the
+32-unit cells `G_PaintBlight` actually changed.
 Add operations update existing destructables only when at least one cell
 changes; repeated growth ticks over already-blighted terrain skip the
 otherwise global `G_BlightUpdateDestructables` edict traversal. Remove
@@ -38,19 +38,23 @@ Measured in 1.29.2 with `tools/parity/probes/blight-grid.j` (packed as below; bo
 `games/warcraft-3/game/tests/t_blight_raster.c` ([#932](https://github.com/saschb2b/open-work-work/issues/932)):
 
 - **Reading.** Blighting a corner blights the 256x256 of the four tiles round it. `WC3_IsBlightedAt`
-  (`games/warcraft-3/common/terrain.h`) reads the cell under the point (in a tile's corner cell, the cell east of it)
-  for the server and for the client's placement preview.
+  (`games/warcraft-3/common/terrain.h`) reads the cell under the point (in a tile's south-west cell the one east of it,
+  in its north-east cell the one west of it) for the server and for the client's placement preview.
 - **Removing** (`create-dispel-grid.j`, [#1029](https://github.com/saschb2b/open-work-work/issues/1029)).
   `SetBlight(..., false)`, `SetBlightPoint(..., false)` and a Blight Dispel step clear the four tiles round each corner
   they take, even where a corner of those tiles stays blighted: radius 64 inside a disc leaves a 256x256 hole round
-  the nearest corner, radius 192 the union of its circle's holes. The terrain texture still follows the corners, so the
-  corners round a hole keep drawing Blight over ground that reads clear. Until #1029 a point read blighted while any
-  corner of its tile was, so a corner removed inside a disc left no hole.
+  the nearest corner, radius 192 the union of its circle's holes. Until #1029 a point read blighted while any corner of
+  its tile was, so a corner removed inside a disc left no hole.
 - **`SetBlightPoint`** takes the corner `(int)(p / 128 + 0.5)` on each axis, a C cast in world coordinates: a point
   west or south of world 0 moves one corner up, even one on a corner. (-512, -1024) blights the corner (-384, -896).
 - **`SetBlight`** takes the corner nearest the point, halves rounded away from zero, and round it a filled midpoint
   circle of n = `(int)(radius / 128 + 0.5)` corners. Radii under 192 take the centre alone; n = 2 takes the 12
-  corners within two of the centre but the one two to the east. Half-widths of the rows of corners, centre row first:
+  corners within two of the centre but the one two to the east. Half-widths of the rows of corners are below.
+- **`SetBlightRect`** moves each side to the nearest corner, halves away from zero, and turns the tiles between them: a
+  rectangle whose sides meet at one corner turns none (`blight-rect.j`, 14 rectangles laid and cleared). It took every
+  tile round a corner inside it, one more to the west and south, until #3092.
+
+Rows of a circle's corners, centre row first:
 
 | n (radius) | 1.29.2 |
 | --- | --- |
@@ -70,8 +74,37 @@ northernmost, so a hole ends 128 short of its circle to the north. n = 2 clears 
 (`blight-growth-death.j`'s grids for n 2, 3, 4 and 6; `G_BlightTopRow`,
 [#2726](https://github.com/saschb2b/open-work-work/issues/2726)).
 
-Not measured: `SetBlightRect` (it takes the corners inside the rectangle), map-authored Blight (read by the same rule),
-and Dispel Magic's radius (`G_DispelBlightRadius` takes `SetBlight`'s circle).
+Not measured: map-authored Blight (read by the same rule) and Dispel Magic's radius (`G_DispelBlightRadius` takes
+`SetBlight`'s circle).
+
+## Which corners show Blight
+
+1.29.2 draws Blight by terrain corners, from tiles it counts apart from the cells `IsPointBlighted` reads. Read from the
+program (`Warcraft III.exe` 0x733830, 0x732260) and checked against pictures of points, circles, holes and rectangles and
+against 961 corners all over Lost Temple (`blight-refused.j`) for
+[#3092](https://github.com/saschb2b/open-work-work/issues/3092):
+
+- **A corner shows Blight while all four tiles round it count.** A cleared hole therefore hides every corner beside it:
+  4 by 4 of them for one `SetBlightPoint`, and a circle cleared with its own radius leaves nothing.
+- **What counts** is wider than what reads blighted. `SetBlightPoint` reads blighted in the four tiles round its corner and
+  counts nine, so it shows on that corner and the ones east, north and north-east of it. A rectangle counts one more
+  column to the east and row to the north, so it shows from the corner after its western and southern sides. A circle of
+  n = 2 is whole here, with the corner two to the east.
+- **Not every corner can.** A corner stays as it is, and never turns to dirt, when its ground tile is not `buildable` in
+  `TerrainArt\Terrain.slk`, when water stands over it, or at a cliff: when the layers of a cell round it differ, or at the
+  side of a ramp, whose middle takes Blight. Points there read blighted all the same. Of 221 corners with Blight on all
+  sides 65 stayed for one of these, the other 156 turned.
+- **The map's outermost corners** keep what the map gave them. The map's own Blight shows as painted, whatever stands there.
+
+`G_DrawBlight` and `G_CornerTakesBlight` (`g_blight.c`) do this with `W3_CliffCorner` and `W3_DrownedCorner`
+(`common/w3_blight.h`), and note what counts in the cell on each tile's south-west corner. Until #3092 the corners painted
+showed Blight: a cleared circle left its northernmost row black, a hole was one corner wide, and Blight lay on water and on
+the ground beside cliffs.
+
+Not modelled: a flag the program sets on some cells while a map loads (0x8, probably under special terrain doodads) keeps
+their corners clear too.
+
+Tests: `wc3_blight_ground.*`, whose rows are 1.29.2's pictures, and `wc3_blight_remove_tiles.*`.
 
 ## Blight Growth (`Abli`)
 
@@ -141,12 +174,13 @@ keeps.
 
 ## The ground under Blight turns to dirt
 
-1.29.2 changes the terrain tile where Blight comes, for good. Open Work Work does not yet
-([#3092](https://github.com/saschb2b/open-work-work/issues/3092)): cleared Blight shows the old ground again. Measured with
-`tools/parity/probes/blight-terrain-type.j` and `blight-ground.j`:
+1.29.2 changes the terrain tile where Blight comes, for good: cleared Blight leaves dirt where grass was. Measured for
+[#3092](https://github.com/saschb2b/open-work-work/issues/3092) with `tools/parity/probes/blight-terrain-type.j`,
+`blight-ground.j` and the pictures of `input-blight-dirt.j`:
 
-- **When.** In the frame of `SetBlight` `GetTerrainType` still reads the old tile, 0.02 s later the new one. Clearing the
-  Blight, by script or by Blight Dispel, changes nothing back.
+- **When.** In the moment of `SetBlight` `GetTerrainType` still reads the old tile, 0.02 s later the new one. Blight cleared
+  and laid again within one moment turns nothing more. Clearing the Blight, by script or by Blight Dispel, changes
+  nothing back.
 - **Which tile.** The map's ground tile with the lowest `blightPri` in `TerrainArt\Terrain.slk`. The variance stays.
 
 | Map | Ground of the sites | Under Blight |
@@ -156,13 +190,30 @@ keeps.
 | Plains Of Snow | `Nsnw`, `Ngrs`, `Nice` | `Ndrd` |
 | Forestwalk | `Adrt`, `Arck`, `Avin`, `Agrs`, `Alvd`, `Adrg`, `Agrd`, `Adrd` | `Adrt` |
 
-- **Where.** Each corner that becomes blighted, and each of the 24 corners within two steps of it with a chance of one in
-  ten (423 of 4176 corners round 174 single ones). The scattered corners are not blighted. A corner already blighted does
-  not roll again, one that was clear for a second does.
+- **Where.** Each corner that starts to [show Blight](#which-corners-show-blight), and by chance the 24 corners within two
+  steps of it that show none and could. A corner already blighted does not roll again, one that was clear for a second
+  does. The chances are the Dirt Chance Table in `UI\MiscData.txt`'s `[Blight]` (read in the program at 0x732060):
 
-Not measured: Blight drawn in the World Editor, and corners beside cliffs.
+| Steps along the axes | Key | Chance | Turned round 39 lone corners of Lost Temple |
+|---|---|---|---|
+| 1 and 0 | `DCT_s1` | 5 % | 5.1 % |
+| 2 and 0 | `DCT_s2` | 10 % | 11.5 % |
+| 1 and 1 | `DCT_d1` | 5 % | 4.5 % |
+| 2 and 1 | `DCT_sd` | 15 % | 12.5 % |
+| 2 and 2 | `DCT_d2` | 20 % | 15.4 % |
 
-The client knows only which corners are blighted now, so it cannot draw the dirt of earlier Blight without more state.
+- **Blight painted in World Editor** lies on that dirt already: all 4530 blighted corners of eleven campaign maps hold the
+  map's tile with the lowest `blightPri`. A map's own Blight therefore turns nothing at the start.
+
+`G_TurnBlightedGround` (`g_blight.c`) turns the corners an earlier moment blighted, before the next change of the Blight,
+the next `GetTerrainType` (`G_GroundTypeAtPoint`) or the next message to a client. The dirt has its place in the Blight
+plane, in the cell on each tile's north-east corner (`WC3_IsDirtCorner`), so saves and clients get it without a field of
+its own. The renderer puts the dirt in place of the map's tile and bakes the changed 32x32-tile segments anew
+(`w3m/r_war3map_dirt.c`). A cliff paints its own tile over it.
+
+The map editor's Blight brush leaves the ground as it was, where World Editor's puts the dirt.
+
+Tests: `wc3_blight_ground.*` and `renderer_terrain.a_corner_blight_turned_to_dirt_is_drawn_with_it`.
 
 ## Trees and other destructables on Blight
 
@@ -206,7 +257,11 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
 - **`create-dispel-grid.j`**: every 32-unit cell round Blight Dispel structures, `SetBlight(..., false)` and
   `SetBlightPoint(..., false)` ([Blight Dispel keeps a living source's Blight](#blight-dispel-keeps-a-living-sources-blight)).
 - **`blight-terrain-type.j`**, **`blight-ground.j`**: [the ground under Blight](#the-ground-under-blight-turns-to-dirt),
-  with `python3 tools/oww.py parity NAME --record`. Ours answers with the old tiles.
+  with `python3 tools/oww.py parity NAME`. The corners beside new Blight that turn too are random in both games, so rows
+  that name them differ from run to run.
+- **`blight-refused.j`**: `SetBlightPoint` at 961 corners all over Lost Temple, with their ground, cliff level and pathing
+  before it and the ground tile after ([which corners show Blight](#which-corners-show-blight)).
+- **`blight-rect.j`**: the tiles 14 rectangles turn, on a flat map (`--stock`, made with `maptool -newmap` and `-jassgen`).
 - **`blight-growth-clock.j`**, **`blight-growth-death.j`**: [the steps of a frame](#the-steps-of-a-frame) and
   [a dead source](#a-dead-source), both with `python3 tools/oww.py parity NAME --ensure`.
 - **`blight-grid.j`**: the tiles `SetBlight` radii 0 to 1200 and `SetBlightPoint` blight, on and off a corner, at a corner on each side of world 0 ([What one corner covers](#what-one-corner-covers)). It has its own `main`, so it is packed with `maptool -script` as above, without a splice.
@@ -236,7 +291,7 @@ The target model renders Blight as terrain texture selection rather than as a sq
 - the WC3 terrain renderer recomputes all 128-unit corners and active flags from the full synchronized 32-unit plane on generation change, counts emitted tiles and allocates exactly six vertices each, builds a dedicated Blight terrain layer with the normal terrain shader, and draws it after normal ground layers but before cliffs; solid tiles use the atlas's opaque variation and partial tiles use its authored alpha edge masks via `SetTileUV()`. Authored W3E Blight remains visible without falling back to normal ground;
 - the placement preview lets WC3 overlay the synchronized Blight bit on each footprint sample before applying required/prevented flags; the server remains authoritative when the order arrives;
 - [destructables on Blight](#trees-and-other-destructables-on-blight) get their dead texture from the server, as the image of their entity;
-- remaining: retail verification of the buildable-ground raster edge cases where Warsmash consults ground-texture metadata rather than only WPM pathing.
+- not drawn yet: the green puffs of 1.29.2 over Blight (`UI\MiscData.txt` `[Blight]`: `PuffModel` `Environment\BlightDoodad\BlightDoodad.mdl` for 3 s, asked every 2.5 s with a chance of 0.7 % a corner), and Blight on the minimap, dark blue there (about 16, 32, 128).
 
 ## Verification
 
@@ -261,9 +316,8 @@ Manual campaign/custom-map verification should also exercise `SetBlight*`/`IsPoi
 
 ## Cliff Boundaries
 
-The renderer's cached corner mask rejects `R_CliffOwnsCorner` before sampling network or authored Blight. Any adjacent cell omitted
-by `R_TileHasGround` owns that corner, including the low neighbour of a two-cell ramp. This preserves the cliff type's ground border
-instead of painting Blight across its lip. Reapply this restriction on every mask generation so later spread cannot repaint it.
-The gameplay Blight plane, save data and network mask retain their existing meaning; this is terrain presentation eligibility.
-`renderer_terrain.blight_preserves_cliff_corners` covers spread and a subsequent generation. See
+The game shows no Blight at a cliff ([which corners show Blight](#which-corners-show-blight)). The renderer asks the same
+question (`W3_CliffCorner`) of every corner a mask has, on every mask generation, since the map editor paints a mask of its own.
+A cell without ground (`R_TileHasGround`) gets no Blight either way. `renderer_terrain.blight_preserves_cliff_corners` covers
+spread and a subsequent generation. See
 [map renderer cliff ownership](architecture/map-renderer.md#shared-normal-welding-and-undead04).

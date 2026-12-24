@@ -15,6 +15,7 @@ typedef struct {
 	uint32_t id;
 	cstring_t dir;
 	cstring_t file;
+	int32_t blightPri; /* the lowest of a map's ground tiles is the dirt Blight leaves (WC3_BlightDirt) */
 } w3TerrainArt_t;
 
 typedef struct {

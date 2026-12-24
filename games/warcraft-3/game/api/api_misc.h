@@ -1238,10 +1238,11 @@ uint32_t RemoveSaveDirectory(jass_t *j) {
     cstring_t name = jass_checkstring(j, 1);
     return jass_pushboolean(j, gi.EditStorage(GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_REMOVE, name, NULL));
 }
-/* The loaded W3E supplies the palette rawcode and ground variation where these natives returned zero. */
+/* The loaded W3E supplies the palette rawcode and ground variation where these natives returned zero; where Blight was,
+ * the ground is its dirt. */
 uint32_t GetTerrainType(jass_t *j) {
     vec2_t const point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
-    return jass_pushinteger(j, CM_W3GroundTypeAtPoint(&point));
+    return jass_pushinteger(j, G_GroundTypeAtPoint(&point));
 }
 uint32_t GetTerrainVariance(jass_t *j) {
     vec2_t const point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
@@ -1251,16 +1252,22 @@ uint32_t IsPointBlighted(jass_t *j) {
     vec2_t point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     return jass_pushboolean(j, G_IsPointBlighted(&point));
 }
-/* PATHING_TYPE_* (common.j) to the war3map.wpm bit that forbids it, or 0 when there is none. ANY, PEONHARVESTPATHING,
- * BLIGHTPATHING and AMPHIBIOUSPATHING have no single bit; what retail reads for them has not been measured, so each is
- * reported once and answers "pathable" without changing anything. */
-static uint8_t TerrainPathingBit(jass_t *j, int index) {
+/* PATHING_TYPE_* of common.j that stand for no war3map.wpm bit of their own. */
+enum { PATHING_PEON_HARVEST = 4, PATHING_AMPHIBIOUS = 7 };
+/* A PATHING_TYPE_* to the war3map.wpm bits that forbid it when all of them are set, or 0 when there are none. On 961
+ * points of Lost Temple (blight-refused.j) 1.29.2 closes PEONHARVESTPATHING exactly where walking is closed and
+ * AMPHIBIOUSPATHING only where floating is too; both read open everywhere here. An edit of these two, ANY and
+ * BLIGHTPATHING (open on all those points) are unmeasured: each is reported once and answers "pathable" without
+ * changing anything. */
+static uint8_t TerrainPathingBits(jass_t *j, int index, bool edit) {
     static uint8_t const bits[] = { [1] = WC3_PATH_UNWALKABLE, [2] = WC3_PATH_UNFLYABLE, [3] = WC3_PATH_UNBUILDABLE,
-                                    [6] = WC3_PATH_UNSWIMMABLE, [7] = 0 };
+                                    [PATHING_PEON_HARVEST] = WC3_PATH_UNWALKABLE, [6] = WC3_PATH_UNSWIMMABLE,
+                                    [PATHING_AMPHIBIOUS] = WC3_PATH_UNWALKABLE | WC3_PATH_UNSWIMMABLE };
     static uint32_t reported;
     uint32_t const *type = jass_checkhandle(j, index, "pathingtype");
     if (!type) return 0;
-    if (*type < sizeof(bits) && bits[*type]) return bits[*type];
+    bool const known = !edit || (*type != PATHING_PEON_HARVEST && *type != PATHING_AMPHIBIOUS);
+    if (known && *type < sizeof(bits) && bits[*type]) return bits[*type];
     if (*type < 32 && !(reported & (1u << *type))) {
         reported |= 1u << *type;
         fprintf(stderr, "WC3 terrain pathing: pathing type %u is not supported\n", (unsigned)*type);
@@ -1272,15 +1279,15 @@ static uint8_t TerrainPathingBit(jass_t *j, int index) {
  * destructables. Nothing stands off the map. */
 uint32_t IsTerrainPathable(jass_t *j) {
     vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
-    uint8_t const bit = TerrainPathingBit(j, 3);
+    uint8_t const bits = TerrainPathingBits(j, 3, false);
     uint8_t flags;
     if (!CM_GetTerrainPathingFlagsAt(&at, &flags)) return jass_pushboolean(j, true);
-    return jass_pushboolean(j, flags & bit);
+    return jass_pushboolean(j, bits && (flags & bits) == bits);
 }
 /* false blocks the type in the 32-unit pathing cell at (x, y) and true opens it; Castle Fight walls its lanes so. */
 uint32_t SetTerrainPathable(jass_t *j) {
     vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
-    uint8_t const bit = TerrainPathingBit(j, 3);
+    uint8_t const bit = TerrainPathingBits(j, 3, true);
     bool const open = jass_checkboolean(j, 4);
     if (bit && !G_SetTerrainPathable(&at, bit, !open))
         fprintf(stderr, "WC3 SetTerrainPathable: (%.0f, %.0f) is off the map\n", at.x, at.y);

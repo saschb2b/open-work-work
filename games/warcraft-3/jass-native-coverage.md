@@ -718,11 +718,14 @@ so the next order already routes around a new wall; Castle Fight v1.12 walls its
 | `WALKABILITY` (1) | `WC3_PATH_UNWALKABLE` 0x02 |
 | `FLYABILITY` (2) | `WC3_PATH_UNFLYABLE` 0x04 |
 | `BUILDABILITY` (3) | `WC3_PATH_UNBUILDABLE` 0x08 |
+| `PEONHARVESTPATHING` (4), reading only | `WC3_PATH_UNWALKABLE` 0x02 |
 | `FLOATABILITY` (6) | `WC3_PATH_UNSWIMMABLE` 0x40 |
+| `AMPHIBIOUSPATHING` (7), reading only | both `WC3_PATH_UNWALKABLE` and `WC3_PATH_UNSWIMMABLE` |
 
-`ANY`, `PEONHARVESTPATHING`, `BLIGHTPATHING` and `AMPHIBIOUSPATHING` have no single bit and what retail reads for them
-has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers false and changes
-nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
+Types 4 and 7 are what 1.29.2 answers at 961 points of Lost Temple (`tools/parity/probes/blight-refused.j`);
+`BLIGHTPATHING` (5) was open at all of them. What `ANY` and `BLIGHTPATHING` read elsewhere and what `SetTerrainPathable`
+does with these four has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers
+false and changes nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
 and a load lays them over the `war3map.wpm` it reads again (save version 168,
 [save/load](../../docs/games/warcraft-3/save-load.md)).
 

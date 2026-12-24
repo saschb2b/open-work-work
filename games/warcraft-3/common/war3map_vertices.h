@@ -173,14 +173,20 @@ static inline w3eCell_t W3E_ClassifyCell(w3eWindow_t const *w) {
     return cell;
 }
 
-/* Cell (x, y) of a grid as 1.29.2 draws it. */
-static inline w3eCell_t W3E_ClassifyGridCell(w3eGrid_t const *g, int x, int y) {
+/* The window of cell (x, y) of a grid. */
+static inline w3eWindow_t W3E_GridWindow(w3eGrid_t const *g, int x, int y) {
     w3eWindow_t w = { .on = 0 };
     FOR_LOOP(i, 16) {
         int const vx = x - 1 + (int)(i & 3), vy = y - 1 + (int)(i >> 2);
         if (vx < 0 || vy < 0 || vx >= (int)g->width || vy >= (int)g->height) continue;
         w.v[i >> 2][i & 3] = g->get(g->map, (uint32_t)vx, (uint32_t)vy), w.on |= (uint16_t)(1u << i);
     }
+    return w;
+}
+
+/* Cell (x, y) of a grid as 1.29.2 draws it. */
+static inline w3eCell_t W3E_ClassifyGridCell(w3eGrid_t const *g, int x, int y) {
+    w3eWindow_t const w = W3E_GridWindow(g, x, y);
     return W3E_ClassifyCell(&w);
 }
 

@@ -155,7 +155,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Disease Cloud carriers, cloud model, Plague Ward, Meat Wagon's Plague Toss | [docs/games/warcraft-3/disease-cloud.md](games/warcraft-3/disease-cloud.md) |
 | WC3 aura target masks, when an aura starts and stops to help and who gets it, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
-| WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), the dirt it leaves, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
+| WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), which corners show it (not water, cliffs, rock), the dirt it leaves, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 craters, ripples, waves and shaking ground: who sees a deformation in fog, what a script's stop ends, the renderer's registry | [docs/games/warcraft-3/terrain-deformation.md](games/warcraft-3/terrain-deformation.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
 | WC3 camera viewport/bounds, cinematic camera state, cinematic bars, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |

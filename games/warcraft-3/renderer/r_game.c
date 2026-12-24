@@ -55,6 +55,7 @@ static slkField_t const terrain_schema[] = {
     { "", offsetof(w3TerrainArt_t, id), STB_SLK_FOURCC },
     { "dir", offsetof(w3TerrainArt_t, dir), STB_SLK_STR },
     { "file", offsetof(w3TerrainArt_t, file), STB_SLK_STR },
+    { "blightPri", offsetof(w3TerrainArt_t, blightPri), STB_SLK_INT },
     { NULL, 0, 0 },
 };
 

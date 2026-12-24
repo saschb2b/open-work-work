@@ -352,7 +352,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 208 no longer has the clock of a computer's look for Heroes that should run (native 348). */
 /* Browser version 209 has computers of the levels Hard and Master, which play a script of ours (native 349). */
 /* Browser version 210 has when a unit in a fight of its own next looks for a better target (native 350). */
-static uint32_t const save_version = 210;
+/* Browser version 211 has the ground that Blight turned to dirt (native 351). */
+static uint32_t const save_version = 211;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -644,7 +645,8 @@ static uint32_t const save_version = 210;
 /* Version 349 has playerScript_t.ai_difficulty 3 and 4, Hard and Master: their bot_t.script is ours (ai/g_bot_master.c,
  * #3397). */
 /* Version 350 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
-static uint32_t const save_version = 350;
+/* Version 351 has the ground Blight turned to dirt in one cell of each tile of the Blight plane (#3092). */
+static uint32_t const save_version = 351;
 
 #endif
 

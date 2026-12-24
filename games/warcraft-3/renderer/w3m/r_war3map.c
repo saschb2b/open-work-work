@@ -331,6 +331,7 @@ static void R_W3ClearTerrainDeformations(void) {
     w3_deform_bounds_valid = false;
     w3_terrain_offsets_active = false;
     memset(w3_deformations, 0, sizeof(w3_deformations));
+    R_W3ClearDirt();
 }
 
 static void R_W3SetMapTerrainOffsets(war3map_t *map) {
@@ -368,13 +369,15 @@ static void R_W3KeepAuthoredGround(war3map_t const *map) {
         FOR_LOOP(i, w3_terrain_offset_count) w3_authored_ground[i] = ((war3mapVertex_t const *)map->vertices)[i].ground;
 }
 
-/* A rebuilt segment's corners start from the map's own ground again; its cliffs and its clean neighbours' paint them
- * anew before its ground is baked (R_W3EmitChangedTerrain). */
+/* A rebuilt segment's corners start from the map's own ground again, or from the dirt Blight left there; its cliffs and
+ * its clean neighbours' paint them anew before its ground is baked (R_W3EmitChangedTerrain). */
 static void R_W3RestoreAuthoredGround(war3map_t const *map, uint32_t sx, uint32_t sy) {
     if (!w3_authored_ground) return;
     for (uint32_t y = sy * SEGMENT_SIZE; y <= (sy + 1) * SEGMENT_SIZE; y++)
-        for (uint32_t x = sx * SEGMENT_SIZE; x <= (sx + 1) * SEGMENT_SIZE; x++)
-            ((war3mapVertex_t *)GetWar3MapVertex(map, x, y))->ground = w3_authored_ground[x + y * map->width];
+        for (uint32_t x = sx * SEGMENT_SIZE; x <= (sx + 1) * SEGMENT_SIZE; x++) {
+            uint32_t const i = x + y * map->width;
+            ((war3mapVertex_t *)GetWar3MapVertex(map, x, y))->ground = R_W3DirtGround(i, w3_authored_ground[i]);
+        }
 }
 
 /* A deformed or edited segment rebuilds its own water and cliff layers; its slice of each whole-map ground buffer
@@ -1121,6 +1124,7 @@ static void _W3M_SetSceneFog(void) {
 
 void _W3M_DrawWorld(void) {
     R_W3UpdateTerrainDeformations();
+    if (R_W3TurnDirt(tr.world, &tr.viewDef.terrain_mask, R_W3MarkMapVertex)) w3_terrain_rebuild_pending = true;
     if (w3_terrain_rebuild_pending) {
         R_W3EmitChangedTerrain();
         w3_terrain_rebuild_pending = false;

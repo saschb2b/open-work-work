@@ -4384,7 +4384,16 @@ line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) {
     return test_renderer_screen_ray_active ? test_renderer_screen_ray : (line3_t){0};
 }
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
-w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
+/* Three of Lordaeron's ground tiles with their blightPri, no art; an unknown tile gives the empty row as r_game.c does. */
+w3TerrainArt_t const *R_TerrainArt(uint32_t id) {
+    static w3TerrainArt_t const zero, rows[] = {
+        { .id = MAKEFOURCC('L','g','r','s'), .blightPri = 4 },
+        { .id = MAKEFOURCC('L','d','r','t'), .blightPri = 2 },
+        { .id = MAKEFOURCC('L','d','r','o'), .blightPri = 1 },
+    };
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) if (rows[i].id == id) return rows + i;
+    return &zero;
+}
 void R_ShutdownFogOfWar(void) {}
 void R_InitFogOfWar(uint32_t width, uint32_t height) { (void)width; (void)height; }
 static bool test_segment_water; /* a tileset with water art: every segment gets its (here empty) water layer */
@@ -4543,6 +4552,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #define _W3M_ClearMap R_TestClearMap
 #define _W3M_RegisterMap R_TestUnusedRegisterMap
 #include "games/warcraft-3/renderer/w3m/r_war3map_shade.c"
+#include "games/warcraft-3/renderer/w3m/r_war3map_dirt.c"
 #include "games/warcraft-3/renderer/w3m/r_war3map.c"
 #undef _W3M_ClearMap
 #undef _W3M_RegisterMap
@@ -7069,6 +7079,7 @@ TEST(renderer_terrain, map_editor_height_edit_keeps_the_cliff_ground) {
 }
 
 #include "tests/test_renderer_cliff_rebuild.inc"
+#include "tests/test_renderer_dirt.inc"
 
 TEST(renderer_terrain, blight_preserves_cliff_corners) {
     war3mapVertex_t verts[25]; uint8_t cells[256];
