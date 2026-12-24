@@ -4,9 +4,11 @@
 // What it does differently from them:
 //   - ow_buy goes on to the next wish when one cannot be paid yet, and holds its price back, so gold does not lie idle.
 //   - It takes a second mine as soon as its army has cleared it, and builds towers against an enemy who is stronger.
-//   - Its army answers the enemy's: flyers against one that cannot hit them, shooters against flyers (ow_shares).
-//   - ow_step compares the armies. It attacks when it is stronger, together, and goes home when it would lose.
-//   - Its shooters aim at one enemy at a time (ow_aim).
+//   - Its army is made of the soldiers and Heroes that fight best for what they cost (ow_kit), and answers the
+//     enemy's (ow_shares).
+//   - ow_step compares the armies. An even one it leaves alone in the open (ow_shuns) and fights at its own town. It
+//     attacks an enemy who is far weaker (ow_dares), which one often is after such a visit.
+//   - It leaves a fight that it would lose, by a Scroll of Town Portal if a Hero has one (ow_yields).
 globals
     player ow_me            = null
 
@@ -31,6 +33,7 @@ globals
 
     integer array ow_heroes             // the three Heroes, 0 to 2
     integer array ow_skill              // what each learns, 11 rows apart, by his level
+    boolean array ow_met                // whether he has been here already
 
     // The army: what it is made of, and the share of its food each kind gets at the hall's three levels.
     integer array ow_kind
@@ -57,14 +60,16 @@ globals
     hashtable ow_memo       = null      // rows below
     constant integer OW_VAIN  = 0       // by a building's type: since when nobody could begin it
     constant integer OW_BUSY  = 1       // by a building's type: until when it does research
-    constant integer OW_AIM   = 2       // by a unit: the enemy it was told to shoot
     integer ow_gold         = 0         // left of this pass
     integer ow_wood         = 0
     integer ow_level        = 1         // the finished hall's level
     integer ow_mines        = 1
+    integer ow_open         = 1         // those that are worked: the hall there is finished
     integer ow_loggers      = 0         // Ghouls that stay at the trees
     integer ow_more_loggers = 0         // workers at lumber beyond the usual, below 0 for fewer
     real ow_wood_look       = 90.0      // when to think about them next
+    integer ow_lack         = 0         // what the first wish of this pass that could not be paid was short of: lumber 1, gold 2
+    integer ow_lacked       = 0         // passes that lacked lumber, less those that lacked gold
     integer ow_army_food    = 0
     integer ow_limit        = 50        // food it goes up to now
     unit ow_squatter        = null      // a creep that holds the next mine
@@ -79,9 +84,11 @@ globals
     real ow_here            = 0.0       // those around the lead
     real ow_wait            = 0.0       // those at home while the troop is away
     real ow_fit             = 1.0       // the life it has left, 0 to 1
-    unit array ow_prey                  // enemies near the lead
-    real array ow_prey_mass
-    integer ow_preys        = 0
+    real array ow_host_x                // all enemy soldiers: where each is and what he weighs
+    real array ow_host_y
+    real array ow_host_w
+    integer ow_hosts        = 0
+    integer ow_order_move   = 0         // the number of the order to walk
     real array ow_troops                // by player: an enemy's soldiers
     real array ow_forts                 // and his towers; below 0 for everybody who is no enemy at play
     integer array ow_yards              // his buildings, but for those our army found no way to
@@ -91,6 +98,7 @@ globals
     real ow_foes_air        = 0.0       // the part of all enemies that flies
     real ow_foes_shoot      = 1.0       // the part of them that hits flyers
     real ow_near            = 0.0       // enemies around the lead
+    real ow_near_far        = 0.0       // the nearest of them
     real ow_near_x          = 0.0
     real ow_near_y          = 0.0
     real ow_raid            = 0.0       // enemies at our own towns
@@ -111,6 +119,14 @@ globals
     integer ow_watches      = 0
     real ow_home_x          = 0.0
     real ow_home_y          = 0.0
+    unit ow_base            = null      // our hall that is nearest to where the game began
+    unit ow_market          = null      // our shop
+    integer ow_scrolls      = 0         // those our Heroes carry
+    integer ow_balm         = 0         // what the race's shop sells for wounds, 0 for nothing
+    integer ow_balms        = 0         // those our Heroes carry
+    unit ow_shopper         = null      // the Hero with room for more who is nearest to the shop
+    real ow_sold            = 0.0       // no purchase before this time
+    real ow_mending         = 0.0       // until then the wounds close
 
     // What the army is doing.
     constant integer OW_REST    = 0
@@ -120,6 +136,7 @@ globals
     constant integer OW_RETREAT = 4
     constant integer OW_HELP    = 5     // an ally's town is under attack
     constant integer OW_GATHER  = 6     // before an attack with allies
+    constant integer OW_PORTAL  = 7     // a Hero reads the scroll that takes the army home
     integer ow_job          = OW_REST
     unit ow_goal            = null
     player ow_victim        = null      // whom it attacks
@@ -127,6 +144,7 @@ globals
     real ow_shy             = 0.0       // no attack before this time
     real ow_tired           = 0.0       // no creeps before this time
     boolean ow_claim        = false     // it is clearing the next mine
+    boolean ow_soon         = false     // and has beaten most of the creeps there
     real ow_way             = 0.0       // the nearest it has come to its goal
     real ow_way_left        = 0.0       // what was left of its goal then
     real ow_way_since       = 0.0       // and when that was
@@ -151,6 +169,13 @@ function ow_min takes integer a, integer b returns integer
     return b
 endfunction
 
+function ow_least takes real a, real b returns real
+    if a < b then
+        return a
+    endif
+    return b
+endfunction
+
 function ow_max takes integer a, integer b returns integer
     if a > b then
         return a
@@ -162,6 +187,9 @@ endfunction
 //  The races
 //============================================================================
 function ow_soldier takes integer id, integer maker, integer need, integer rank, integer s1, integer s2, integer s3 returns nothing
+    if GetFoodUsed(id) == 0 then
+        return                                                          // Reign of Chaos does not have him
+    endif
     set ow_kind[ow_kinds] = id
     set ow_maker[ow_kinds] = maker
     set ow_need[ow_kinds] = need
@@ -236,31 +264,24 @@ function ow_kit_human takes nothing returns nothing
     set ow_tower_base = 'hwtw'
     set ow_tower_need = 'hlum'          // Lumber Mill
     set ow_crew = 6
+    set ow_balm = 'sreg'                // Scroll of Regeneration
     set ow_open_house = 6
     set ow_open_barracks = 7
     call ow_turn('hpea', 'hmil')
     call ow_turn('hwtw', 'hgtw')
-    call ow_turn('hwtw', 'hctw')
-    call ow_turn('hwtw', 'hatw')
     call ow_hero(0, 'Hamg', 'AHwe', 'AHab', 'AHbz', 'AHmt')             // Archmage: Water Elemental first
-    call ow_hero(1, 'Hmkg', 'AHtb', 'AHtc', 'AHbh', 'AHav')             // Mountain King: Storm Bolt
-    call ow_hero(2, 'Hpal', 'AHhb', 'AHad', 'AHds', 'AHre')             // Paladin: Holy Light
-    call ow_soldier('hfoo', 'hbar', 0, 1, 60, 20, 5)                    // Footman
-    call ow_soldier('hrif', 'hbar', 'hbla', 1, 40, 40, 25)              // Rifleman
-    call ow_soldier('hmpr', 'hars', 0, 2, 0, 12, 10)                    // Priest
-    call ow_soldier('hspt', 'hars', 'hvlt', 2, 0, 24, 15)               // Spell Breaker
-    call ow_soldier('hmtm', 'harm', 0, 2, 0, 5, 5)                      // Mortar Team
-    call ow_soldier('hkni', 'hbar', 'hlum', 3, 0, 0, 30)                // Knight
-    call ow_soldier('hgry', 'hgra', 0, 3, 0, 0, 20)                     // Gryphon Rider
-    call ow_research('Rhra', 3, 'hbla', 1)                              // Black Gunpowder
-    call ow_research('Rhla', 3, 'hbla', 1)                              // Studded Leather Armor
+    call ow_hero(1, 'Hpal', 'AHhb', 'AHad', 'AHds', 'AHre')             // Paladin: Holy Light
+    call ow_hero(2, 'Hmkg', 'AHtb', 'AHtc', 'AHbh', 'AHav')             // Mountain King: Storm Bolt
+    call ow_soldier('hfoo', 'hbar', 0, 1, 70, 35, 10)                   // Footman
+    call ow_soldier('hrif', 'hbar', 'hbla', 1, 30, 15, 5)               // Rifleman
+    call ow_soldier('hsor', 'hars', 0, 2, 0, 28, 25)                    // Sorceress
+    call ow_soldier('hmpr', 'hars', 0, 2, 0, 22, 20)                    // Priest
+    call ow_soldier('hkni', 'hbar', 'hlum', 3, 0, 0, 40)                // Knight
     call ow_research('Rhme', 3, 'hbla', 1)                              // Iron Forged Swords
     call ow_research('Rhar', 3, 'hbla', 1)                              // Iron Plating
+    call ow_research('Rhra', 3, 'hbla', 2)                              // Black Gunpowder
     call ow_research('Rhpt', 2, 'hars', 2)                              // Priest Training
-    call ow_research('Rhri', 1, 'hbla', 3)                              // Long Rifles
     call ow_research('Rhan', 1, 'hbar', 3)                              // Animal War Training
-    call ow_research('Rhhb', 1, 'hgra', 3)                              // Storm Hammers
-    call ow_research('Rhlh', 2, 'hlum', 2)                              // Improved Lumber Harvesting
 endfunction
 
 function ow_kit_orc takes nothing returns nothing
@@ -274,31 +295,27 @@ function ow_kit_orc takes nothing returns nothing
     set ow_tower = 'owtw'               // Watch Tower
     set ow_tower_need = 'ofor'          // War Mill
     set ow_crew = 7
+    set ow_balm = 'hslv'                // Healing Salve
     set ow_open_house = 6
     set ow_open_barracks = 7
     call ow_turn('ohun', 'otbk')
-    call ow_hero(0, 'Ofar', 'AOsf', 'AOcl', 'AOfs', 'AOeq')             // Far Seer: Feral Spirit
-    call ow_hero(1, 'Otch', 'AOws', 'AOae', 'AOsh', 'AOre')             // Tauren Chieftain: War Stomp
-    if GetUnitGoldCost('Oshd') > 0 then
+    call ow_hero(0, 'Obla', 'AOcr', 'AOmi', 'AOwk', 'AOww')             // Blademaster: Critical Strike first
+    call ow_hero(1, 'Ofar', 'AOsf', 'AOcl', 'AOfs', 'AOeq')             // Far Seer: Feral Spirit
+    if GetFoodUsed('Oshd') > 0 then
         call ow_hero(2, 'Oshd', 'AOhw', 'AOhx', 'AOsw', 'AOvd')         // Shadow Hunter: Healing Wave
     else
-        call ow_hero(2, 'Obla', 'AOcr', 'AOmi', 'AOwk', 'AOww')         // Reign of Chaos, Blademaster: Critical Strike
+        call ow_hero(2, 'Otch', 'AOws', 'AOae', 'AOsh', 'AOre')         // Reign of Chaos, Tauren Chieftain: War Stomp
     endif
-    call ow_soldier('ogru', 'obar', 0, 1, 75, 35, 20)                   // Grunt
-    call ow_soldier('ohun', 'obar', 'ofor', 1, 25, 20, 15)              // Troll Headhunter
-    call ow_soldier('owyv', 'obea', 0, 2, 0, 20, 20)                    // Wind Rider
-    call ow_soldier('orai', 'obea', 0, 2, 0, 8, 8)                      // Raider
-    call ow_soldier('okod', 'obea', 'ofor', 2, 0, 5, 5)                 // Kodo Beast
-    call ow_soldier('oshm', 'osld', 0, 2, 0, 12, 12)                    // Shaman
-    call ow_soldier('ocat', 'obar', 'ofor', 2, 0, 4, 4)                 // Demolisher
-    call ow_soldier('otau', 'otto', 0, 3, 0, 0, 25)                     // Tauren
+    call ow_soldier('ogru', 'obar', 0, 1, 65, 35, 10)                   // Grunt
+    call ow_soldier('ohun', 'obar', 'ofor', 1, 35, 30, 25)              // Troll Headhunter
+    call ow_soldier('owyv', 'obea', 0, 2, 0, 25, 25)                    // Wind Rider
+    call ow_soldier('okod', 'obea', 'ofor', 2, 0, 10, 10)               // Kodo Beast
+    call ow_soldier('otau', 'otto', 0, 3, 0, 0, 30)                     // Tauren
     call ow_research('Rome', 3, 'ofor', 1)                              // Steel Melee Weapons
     call ow_research('Roar', 3, 'ofor', 1)                              // Steel Unit Armor
-    call ow_research('Rost', 2, 'osld', 2)                              // Shaman Training
-    call ow_research('Rovs', 1, 'obea', 2)                              // Envenomed Spears
     call ow_research('Rora', 3, 'ofor', 2)                              // Steel Ranged Weapons
+    call ow_research('Rovs', 1, 'obea', 2)                              // Envenomed Spears
     call ow_research('Rwdm', 1, 'obea', 2)                              // War Drums
-    call ow_research('Roen', 1, 'obea', 2)                              // Ensnare
     call ow_research('Rows', 1, 'otto', 3)                              // Pulverize
     call ow_research('Robk', 1, 'obar', 3)                              // Berserker Upgrade
     call ow_research('Robs', 1, 'obar', 3)                              // Berserker Strength
@@ -320,29 +337,18 @@ function ow_kit_undead takes nothing returns nothing
     set ow_open_house = 3
     set ow_open_barracks = 3
     call ow_turn('uzig', 'uzg1')
-    call ow_turn('uzig', 'uzg2')
-    call ow_turn('ugar', 'ugrm')
-    call ow_hero(0, 'Udea', 'AUdc', 'AUau', 'AUdp', 'AUan')             // Death Knight: Death Coil
-    call ow_hero(1, 'Ulic', 'AUfn', 'AUfu', 'AUdr', 'AUdd')             // Lich: Frost Nova
-    if GetUnitGoldCost('Ucrl') > 0 then
-        call ow_hero(2, 'Ucrl', 'AUim', 'AUts', 'AUcb', 'AUls')         // Crypt Lord: Impale
-    else
-        call ow_hero(2, 'Udre', 'AUcs', 'AUav', 'AUsl', 'AUin')         // Reign of Chaos, Dreadlord: Carrion Swarm
-    endif
-    call ow_soldier('ugho', 'usep', 0, 1, 55, 20, 10)                   // Ghoul
-    call ow_soldier('ucry', 'usep', 'ugrv', 1, 45, 50, 35)              // Crypt Fiend
-    call ow_soldier('ugar', 'usep', 'ugrv', 2, 0, 15, 10)               // Gargoyle
-    call ow_soldier('uobs', 'uslh', 'utom', 2, 0, 12, 10)               // Obsidian Statue
-    call ow_soldier('umtw', 'uslh', 0, 2, 0, 5, 5)                      // Meat Wagon
-    call ow_soldier('uabo', 'uslh', 0, 3, 0, 0, 30)                     // Abomination
-    call ow_soldier('ufro', 'ubon', 0, 3, 0, 0, 15)                     // Frost Wyrm
-    call ow_research('Rura', 3, 'ugrv', 1)                              // Creature Attack
-    call ow_research('Rucr', 3, 'ugrv', 1)                              // Creature Carapace
+    call ow_hero(0, 'Ulic', 'AUfn', 'AUfu', 'AUdr', 'AUdd')             // Lich: Frost Nova first
+    call ow_hero(1, 'Udre', 'AUcs', 'AUav', 'AUsl', 'AUin')             // Dreadlord: Carrion Swarm
+    call ow_hero(2, 'Udea', 'AUdc', 'AUau', 'AUdp', 'AUan')             // Death Knight: Death Coil
+    call ow_soldier('ugho', 'usep', 0, 1, 65, 45, 15)                   // Ghoul
+    call ow_soldier('ucry', 'usep', 'ugrv', 1, 35, 30, 15)              // Crypt Fiend
+    call ow_soldier('uban', 'utod', 0, 2, 0, 25, 20)                    // Banshee
+    call ow_soldier('uabo', 'uslh', 0, 3, 0, 0, 50)                     // Abomination
     call ow_research('Rume', 3, 'ugrv', 1)                              // Unholy Strength
     call ow_research('Ruar', 3, 'ugrv', 1)                              // Unholy Armor
-    call ow_research('Ruwb', 1, 'usep', 2)                              // Web
+    call ow_research('Rura', 3, 'ugrv', 2)                              // Creature Attack
+    call ow_research('Rucr', 3, 'ugrv', 2)                              // Creature Carapace
     call ow_research('Rugf', 1, 'usep', 3)                              // Ghoul Frenzy
-    call ow_research('Rufb', 1, 'ubon', 3)                              // Freezing Breath
 endfunction
 
 function ow_kit_elf takes nothing returns nothing
@@ -359,22 +365,24 @@ function ow_kit_elf takes nothing returns nothing
     set ow_open_house = 6
     set ow_open_barracks = 7
     call ow_turn('edoc', 'edcm')
-    call ow_hero(0, 'Edem', 'AEmb', 'AEev', 'AEim', 'AEme')             // Demon Hunter: Mana Burn
-    call ow_hero(1, 'Emoo', 'AEar', 'AHfa', 'AEst', 'AEsf')             // Priestess of the Moon: Trueshot Aura
-    call ow_hero(2, 'Ekee', 'AEer', 'AEah', 'AEfn', 'AEtq')             // Keeper of the Grove: Entangling Roots
-    call ow_soldier('earc', 'eaom', 0, 1, 65, 20, 10)                   // Archer
-    call ow_soldier('esen', 'eaom', 'edob', 1, 35, 20, 10)              // Huntress
-    call ow_soldier('edry', 'eaoe', 0, 2, 0, 25, 20)                    // Dryad
-    call ow_soldier('edoc', 'eaoe', 0, 2, 0, 24, 40)                    // Druid of the Claw
-    call ow_soldier('ebal', 'eaom', 'edob', 2, 0, 5, 5)                 // Glaive Thrower
-    call ow_soldier('echm', 'edos', 0, 3, 0, 0, 15)                     // Chimaera
+    if GetFoodUsed('Ewar') > 0 then
+        call ow_hero(0, 'Ewar', 'AEfk', 'AEsh', 'AEbl', 'AEsv')         // Warden: Fan of Knives first
+        call ow_hero(2, 'Edem', 'AEmb', 'AEev', 'AEim', 'AEme')         // Demon Hunter: Mana Burn
+    else
+        call ow_hero(0, 'Edem', 'AEmb', 'AEev', 'AEim', 'AEme')         // Reign of Chaos has no Warden
+        call ow_hero(2, 'Emoo', 'AEar', 'AHfa', 'AEst', 'AEsf')         // Priestess of the Moon: Trueshot Aura
+    endif
+    call ow_hero(1, 'Ekee', 'AEer', 'AEah', 'AEfn', 'AEtq')             // Keeper of the Grove: Entangling Roots
+    call ow_soldier('earc', 'eaom', 0, 1, 65, 30, 25)                   // Archer
+    call ow_soldier('esen', 'eaom', 'edob', 1, 35, 10, 5)               // Huntress
+    call ow_soldier('edry', 'eaoe', 0, 2, 0, 40, 40)                    // Dryad
+    call ow_soldier('emtg', 'eaoe', 'eden', 2, 0, 20, 30)               // Mountain Giant
     call ow_research('Resm', 3, 'edob', 1)                              // Strength of the Moon
     call ow_research('Rema', 3, 'edob', 1)                              // Moon Armor
     call ow_research('Resw', 3, 'edob', 2)                              // Strength of the Wild
     call ow_research('Rerh', 3, 'edob', 2)                              // Reinforced Hides
     call ow_research('Reib', 1, 'eaom', 2)                              // Improved Bows
     call ow_research('Resi', 1, 'eaoe', 2)                              // Abolish Magic
-    call ow_research('Redc', 2, 'eaoe', 2)                              // Druid of the Claw Training
     call ow_research('Remk', 1, 'eaom', 3)                              // Marksmanship
 endfunction
 
@@ -396,31 +404,20 @@ function ow_kit takes nothing returns nothing
     set ow_spare = CreateGroup()
     set ow_memo = InitHashtable()
     set ow_clock = CreateTimer()
+    set ow_order_move = OrderId("move")
     call TimerStart(ow_clock, 1000000.0, false, null)
 endfunction
 
 // Which building another one waits for, besides the hall's level.
 function ow_before takes integer id returns integer
-    if id == 'hgra' then                                                // Gryphon Aviary: Lumber Mill
-        return 'hlum'
-    elseif id == 'harm' then                                            // Workshop: Blacksmith
-        return 'hbla'
-    elseif id == 'otto' then                                            // Tauren Totem: War Mill
+    if id == 'otto' then                                                // Tauren Totem: War Mill
         return 'ofor'
-    elseif id == 'uslh' then                                            // Slaughterhouse: Graveyard
+    elseif id == 'uslh' or id == 'utod' then                            // Slaughterhouse, Temple of the Damned: Graveyard
         return 'ugrv'
-    elseif id == 'ubon' then                                            // Boneyard: Sacrificial Pit
-        return 'usap'
     elseif id == 'eaoe' then                                            // Ancient of Lore: Hunter's Hall
         return 'edob'
-    elseif id == 'edos' then                                            // Chimaera Roost: Ancient of Wind
-        return 'eaow'
     endif
     return 0
-endfunction
-
-function ow_is_flyer takes integer id returns boolean
-    return id == 'hgry' or id == 'owyv' or id == 'ugar' or id == 'ufro' or id == 'echm'
 endfunction
 
 // Whether a kind of unit shoots, and so hits flyers.
@@ -477,6 +474,10 @@ function ow_done takes integer id returns integer
     return ow_number(id, true, -1)
 endfunction
 
+function ow_heroes_here takes nothing returns integer
+    return GetUnitCountDone(ow_heroes[0]) + GetUnitCountDone(ow_heroes[1]) + GetUnitCountDone(ow_heroes[2])
+endfunction
+
 function ow_food takes nothing returns integer
     return GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_FOOD_USED)
 endfunction
@@ -503,9 +504,15 @@ function ow_buy takes integer qty, integer id, integer base, integer town return
     loop
         exitwhen have >= qty
         if wood > 0 and wood > ow_wood then
+            if ow_lack == 0 then
+                set ow_lack = 1
+            endif
             set ow_wood = ow_wood - wood
             return
         elseif gold > 0 and gold > ow_gold then
+            if ow_lack == 0 then
+                set ow_lack = 2
+            endif
             set ow_gold = ow_gold - gold
             set ow_wood = ow_wood - wood
             return
@@ -527,6 +534,18 @@ function ow_buy takes integer qty, integer id, integer base, integer town return
         exitwhen not made
         set have = have + 1
     endloop
+endfunction
+
+// A Hero, or one who died back. That costs a part of his price and no lumber, but the natives name all of it, and an army
+// without lumber waited for him to the end of the game.
+function ow_enlist takes integer which returns nothing
+    if ow_met[which] and ow_all(ow_heroes[which]) == 0 then
+        if SetProduce(1, ow_heroes[which], -1) then
+            set ow_gold = ow_gold - 250
+        endif
+    else
+        call ow_buy(1, ow_heroes[which], 0, -1)
+    endif
 endfunction
 
 function ow_build takes integer id returns nothing
@@ -589,7 +608,7 @@ function ow_shares takes nothing returns nothing
         else
             set s = ow_share1[i]
         endif
-        if ow_is_flyer(ow_kind[i]) then
+        if ow_kind[i] == 'owyv' then                                    // Wind Riders, the only flyers we train
             if ow_foes_shoot < 0.2 then
                 set s = s * 3
             elseif ow_foes_shoot < 0.35 then
@@ -622,22 +641,52 @@ function ow_observe takes nothing returns nothing
     set ow_gold = GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_GOLD)
     set ow_wood = GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_LUMBER)
     set ow_mines = GetMinesOwned()
+    set ow_open = 0
+    loop
+        exitwhen i > 3
+        if TownHasMine(i) and TownHasHall(i) then
+            set ow_open = ow_open + 1
+        endif
+        set i = i + 1
+    endloop
+    set i = 0
+    if ow_claimer != ow_hall[1] then
+        set ow_open = ow_min(ow_mines, ow_done(ow_claimer))             // the Undead have no hall there
+    endif
 
-    // The crew at the trees follows the need for lumber.
+    // The crew at the trees follows what the first wish that could not be paid was short of, pass by pass.
+    if ow_lack == 1 then
+        set ow_lacked = ow_lacked + 1
+    elseif ow_lack == 2 then
+        set ow_lacked = ow_lacked - 1
+    endif
+    set ow_lack = 0
     if ow_time() >= ow_wood_look then
         set ow_wood_look = ow_time() + 12.0
-        if ow_wood < 80 and ow_gold > 150 then
-            set ow_more_loggers = ow_min(ow_more_loggers + 1, 5)
-        elseif ow_wood > 350 then
+        if ow_lacked >= 5 and ow_gold > 400 then
+            set ow_more_loggers = ow_min(ow_more_loggers + 2, 10)
+        elseif ow_lacked >= 5 then
+            set ow_more_loggers = ow_min(ow_more_loggers + 1, 10)
+        elseif ow_lacked <= -8 and ow_wood > 250 then
             set ow_more_loggers = ow_max(ow_more_loggers - 1, -3)
         endif
+        set ow_lacked = 0
     endif
     if ow_logger != ow_worker then
         set ow_loggers = ow_max(1, 2 + ow_level + ow_more_loggers)
     endif
 
     call ow_shares()
-    set ow_army_food = 5 * (GetUnitCountDone(ow_heroes[0]) + GetUnitCountDone(ow_heroes[1]) + GetUnitCountDone(ow_heroes[2]))
+    set ow_army_food = 0
+    loop
+        exitwhen i == 3
+        if GetUnitCountDone(ow_heroes[i]) > 0 then
+            set ow_met[i] = true
+            set ow_army_food = ow_army_food + 5
+        endif
+        set i = i + 1
+    endloop
+    set i = 0
     loop
         exitwhen i == ow_kinds
         set ow_has[i] = ow_all(ow_kind[i])
@@ -657,7 +706,7 @@ function ow_observe takes nothing returns nothing
     // More than 50 food costs upkeep, so it has to be worth it.
     if ow_gold > 1800 then
         set ow_limit = 100
-    elseif ow_gold > 500 or ow_mines > 1 then
+    elseif ow_gold > 650 or ow_open > 1 then
         set ow_limit = ow_max(ow_limit, 80)
     elseif ow_army_food < 25 then
         set ow_limit = 50
@@ -670,13 +719,13 @@ function ow_houses takes nothing returns nothing
     if ow_gold > 600 then
         set want = want + 8
     endif
-    if coming < ow_min(want, 100) then
+    if coming < ow_min(want, ow_limit + 10) then
         call ow_buy(ow_all(ow_house) + 1, ow_house, 0, -1)
     endif
 endfunction
 
 function ow_workers takes nothing returns nothing
-    local integer want = 5 * ow_max(1, ow_mines)
+    local integer want = 5 * ow_max(1, ow_open)
     if ow_logger == ow_worker then
         set want = want + ow_crew + ow_more_loggers
         if ow_level > 1 then
@@ -699,9 +748,9 @@ function ow_ripe takes nothing returns boolean
         return false
     endif
     if next == 2 then
-        return ow_army_food >= 24 or (ow_army_food >= 17 and ow_mines > 1)
+        return ow_army_food >= 13
     endif
-    return ow_army_food >= 36
+    return ow_army_food >= 32
 endfunction
 
 // The next mine: the army clears the creeps off it, then a worker builds there. A second mine pays its hall and its
@@ -718,8 +767,8 @@ function ow_expand takes nothing returns nothing
     endif
     set ow_squatter = GetExpansionFoe()
     if ow_squatter != null then
-        // While the army is at it, save for the hall.
-        if not ow_claim then
+        // Once the army has beaten most of them, save for the hall.
+        if not ow_soon then
             return
         endif
     elseif ow_gold >= GetUnitGoldCost(ow_claimer) and ow_wood >= GetUnitWoodCost(ow_claimer) then
@@ -796,11 +845,12 @@ endfunction
 function ow_guard takes nothing returns nothing
     local integer town = 0
     local integer qty = 0
-    if ow_time() > 600.0 and ow_threat > ow_own then
+    // Soldiers go where they are needed, so with an ordinary income there are few towers.
+    if ow_time() > 720.0 and ow_threat > ow_own and ow_gold > 500 and ow_wood > 200 then
         set qty = 6
-    elseif ow_time() > 450.0 and ow_threat > 0.8 * ow_own then
+    elseif ow_time() > 600.0 and ow_threat > 0.8 * ow_own and ow_gold > 300 and ow_wood > 200 then
         set qty = 4
-    elseif ow_time() > 330.0 then
+    elseif ow_time() > 510.0 or (ow_time() > 330.0 and ow_threat > 1.2 * ow_own) then
         set qty = 2
     endif
     loop
@@ -838,7 +888,7 @@ function ow_plan takes nothing returns nothing
         set town = town + 1
     endloop
     if ow_done(ow_altar) > 0 then
-        call ow_buy(1, ow_heroes[0], 0, -1)
+        call ow_enlist(0)
     endif
     // A hall that can pay its next level begins no other worker.
     if not ripe or ow_gold < GetUnitGoldCost(ow_hall[next]) - GetUnitGoldCost(ow_hall[ow_level]) or ow_wood < GetUnitWoodCost(ow_hall[next]) - GetUnitWoodCost(ow_hall[ow_level]) then
@@ -852,19 +902,25 @@ function ow_plan takes nothing returns nothing
         call ow_buy(1, ow_barracks, 0, -1)
     endif
     call ow_train(13)
+    if ow_shopper != null and ow_balm != 0 and ow_balms == 0 then
+        set ow_gold = ow_gold - 100
+    endif
     call ow_expand()
     call ow_guard()
     if ripe then
         call ow_buy(1, ow_hall[next], ow_hall[ow_level], -1)
     endif
     if ow_level > 1 then
-        call ow_buy(1, ow_heroes[1], 0, -1)
+        call ow_enlist(1)
     endif
     call ow_works(20)
     if ow_level > 2 then
-        call ow_buy(1, ow_heroes[2], 0, -1)
+        call ow_enlist(2)
     endif
     call ow_train(24)
+    if ow_shopper != null and ow_scrolls == 0 and ow_level > 1 then
+        set ow_gold = ow_gold - 350
+    endif
     if ow_army_food >= 20 then
         call ow_study(2)
         call ow_build(ow_shop)
@@ -913,18 +969,37 @@ function ow_apart takes unit a, unit b returns real
     return ow_far(GetUnitX(a), GetUnitY(a), GetUnitX(b), GetUnitY(b))
 endfunction
 
+// Where in his pack a Hero has that item, or for 0 where he has room for one. -1 for nowhere.
+function ow_slot_of takes unit hero, integer id returns integer
+    local integer slot = 0
+    loop
+        exitwhen slot == UnitInventorySize(hero)
+        if GetItemTypeId(UnitItemInSlot(hero, slot)) == id then
+            return slot
+        endif
+        set slot = slot + 1
+    endloop
+    return -1
+endfunction
+
 // What a unit weighs in a fight.
 function ow_weigh takes unit u returns real
     local real w
     local real most = GetUnitState(u, UNIT_STATE_MAX_LIFE)
-    if most <= 0.0 or IsUnitType(u, UNIT_TYPE_PEON) then
+    if most <= 0.0 or IsUnitType(u, UNIT_TYPE_PEON) or IsUnitIllusion(u) then
         return 0.0
     elseif IsUnitType(u, UNIT_TYPE_HERO) then
-        set w = 5.0 + 1.5 * GetUnitLevel(u)
+        // Half of what he does he does with his spells, and creeps take his mana as well.
+        set w = 6.5 + 1.7 * GetUnitLevel(u)
+        if GetUnitState(u, UNIT_STATE_MAX_MANA) > 0.0 then
+            set w = w * (0.7 + 0.3 * GetUnitState(u, UNIT_STATE_MANA) / GetUnitState(u, UNIT_STATE_MAX_MANA))
+        endif
     else
+        // A soldier is of about the level that he eats: a Footman 2 and 2, a Grunt 3 and 3, a Knight 4 and 4. So a creep
+        // or a summoned unit weighs what its level says.
         set w = GetUnitFoodUsed(u)
         if w == 0.0 then
-            set w = 0.7 * GetUnitLevel(u)
+            set w = GetUnitLevel(u)
         endif
     endif
     return w * (0.3 + 0.7 * GetUnitState(u, UNIT_STATE_LIFE) / most)
@@ -968,6 +1043,19 @@ function ow_find_lead takes nothing returns nothing
     endif
 endfunction
 
+function ow_find_shopper takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i == ow_count or ow_market == null
+        if IsUnitType(ow_men[i], UNIT_TYPE_HERO) and ow_slot_of(ow_men[i], 0) >= 0 then
+            if ow_shopper == null or ow_apart(ow_men[i], ow_market) < ow_apart(ow_shopper, ow_market) then
+                set ow_shopper = ow_men[i]
+            endif
+        endif
+        set i = i + 1
+    endloop
+endfunction
+
 // Our own: who fights, where they stand and how they fare, and where our halls and towers are.
 function ow_look_own takes nothing returns nothing
     local unit u
@@ -982,25 +1070,43 @@ function ow_look_own takes nothing returns nothing
     set ow_wait = 0.0
     set ow_towns = 0
     set ow_watches = 0
+    set ow_base = null
+    set ow_market = null
+    set ow_scrolls = 0
+    set ow_balms = 0
+    set ow_shopper = null
     call GroupEnumUnitsOfPlayer(ow_group, ow_me, null)
     loop
         set u = FirstOfGroup(ow_group)
         exitwhen u == null
         call GroupRemoveUnit(ow_group, u)
-        if UnitAlive(u) then
+        if UnitAlive(u) and not IsUnitIllusion(u) then
             if IsUnitType(u, UNIT_TYPE_STRUCTURE) then
                 set id = GetUnitTypeId(u)
                 if id == ow_hall[1] or id == ow_hall[2] or id == ow_hall[3] then
                     set ow_town_x[ow_towns] = GetUnitX(u)
                     set ow_town_y[ow_towns] = GetUnitY(u)
                     set ow_towns = ow_towns + 1
+                    if ow_base == null or ow_far(GetUnitX(u), GetUnitY(u), ow_home_x, ow_home_y) < ow_far(GetUnitX(ow_base), GetUnitY(ow_base), ow_home_x, ow_home_y) then
+                        set ow_base = u
+                    endif
                 elseif ow_is_tower(id) then
                     set ow_watch_x[ow_watches] = GetUnitX(u)
                     set ow_watch_y[ow_watches] = GetUnitY(u)
                     set ow_watches = ow_watches + 1
+                elseif id == ow_shop then
+                    set ow_market = u
                 endif
             else
                 set w = ow_weigh(u)
+                if IsUnitType(u, UNIT_TYPE_HERO) then
+                    if ow_slot_of(u, 'stwp') >= 0 then
+                        set ow_scrolls = ow_scrolls + 1
+                    endif
+                    if ow_balm != 0 and ow_slot_of(u, ow_balm) >= 0 then
+                        set ow_balms = ow_balms + 1
+                    endif
+                endif
                 if w > 0.0 then
                     set ow_men[ow_count] = u
                     set ow_mass[ow_count] = w
@@ -1016,6 +1122,7 @@ function ow_look_own takes nothing returns nothing
         set ow_fit = life / most
     endif
     call ow_find_lead()
+    call ow_find_shopper()
     if ow_lead != null and ow_far(GetUnitX(ow_lead), GetUnitY(ow_lead), ow_home_x, ow_home_y) > 2500.0 then
         loop
             exitwhen i == ow_count
@@ -1073,13 +1180,21 @@ function ow_meet takes unit u, real w returns nothing
     local real x = GetUnitX(u)
     local real y = GetUnitY(u)
     local integer i = 0
-    if ow_lead != null and ow_far(x, y, GetUnitX(ow_lead), GetUnitY(ow_lead)) < 1600.0 then
+    local real far = 1000000.0
+    set ow_host_x[ow_hosts] = x
+    set ow_host_y[ow_hosts] = y
+    set ow_host_w[ow_hosts] = w
+    set ow_hosts = ow_hosts + 1
+    if ow_lead != null then
+        set far = ow_far(x, y, GetUnitX(ow_lead), GetUnitY(ow_lead))
+    endif
+    if far < 1600.0 then
         set ow_near = ow_near + w
-        set ow_near_x = x
-        set ow_near_y = y
-        set ow_prey[ow_preys] = u
-        set ow_prey_mass[ow_preys] = w
-        set ow_preys = ow_preys + 1
+        if far < ow_near_far then
+            set ow_near_far = far
+            set ow_near_x = x
+            set ow_near_y = y
+        endif
     endif
     loop
         exitwhen i == ow_sites
@@ -1148,9 +1263,10 @@ function ow_look_enemies takes nothing returns nothing
     local real air = 0.0
     local real shoot = 0.0
     set ow_near = 0.0
+    set ow_near_far = 1000000.0
     set ow_raid = 0.0
     set ow_plea = 0.0
-    set ow_preys = 0
+    set ow_hosts = 0
     if ow_time() >= ow_spare_until then
         call GroupClear(ow_spare)
         set ow_spare_until = ow_time() + 240.0
@@ -1172,6 +1288,8 @@ function ow_look_enemies takes nothing returns nothing
                     if IsUnitType(u, UNIT_TYPE_STRUCTURE) then
                         if ow_is_tower(GetUnitTypeId(u)) then
                             set ow_forts[p] = ow_forts[p] + 4.0
+                        elseif GetUnitTypeId(u) == 'otrb' then
+                            set ow_forts[p] = ow_forts[p] + 1.5         // Peons shoot out of an Orc Burrow
                         endif
                         if not IsUnitInGroup(u, ow_spare) then
                             set ow_yards[p] = ow_yards[p] + 1
@@ -1268,6 +1386,21 @@ function ow_cover takes real x, real y returns real
     return sum
 endfunction
 
+// Whether enemies about that place are too strong for a fight in the open. There both lose the same at even strength, and
+// even when ours is a third stronger, while an enemy who comes to our town leaves most of his army there.
+function ow_shuns takes real x, real y returns boolean
+    local integer i = 0
+    local real sum = 0.0
+    loop
+        exitwhen i == ow_hosts
+        if ow_far(ow_host_x[i], ow_host_y[i], x, y) < 4500.0 then
+            set sum = sum + ow_host_w[i]
+        endif
+        set i = i + 1
+    endloop
+    return sum > 8.0 and sum > 0.75 * (ow_here + ow_side)
+endfunction
+
 //============================================================================
 //  The army
 //============================================================================
@@ -1280,6 +1413,7 @@ function ow_begin takes integer job, unit goal returns nothing
     set ow_goal = goal
     set ow_since = ow_time()
     set ow_claim = false
+    set ow_soon = false
     set ow_way = 1000000.0
     set ow_way_left = 1000000.0
     set ow_way_since = ow_since
@@ -1326,47 +1460,63 @@ function ow_muster takes nothing returns nothing
     endloop
 endfunction
 
-// The shooters aim together: at the enemy near them who is worth most for the blows he still takes. A unit gets that
-// order once for each target, because another one would begin its shot again.
-function ow_aim takes nothing returns nothing
-    local integer i = 0
-    local unit best = null
-    local real most = 0.0
-    local real worth
-    if ow_lead == null then
-        return
-    endif
-    loop
-        exitwhen i == ow_preys
-        if UnitAlive(ow_prey[i]) and IsUnitVisible(ow_prey[i], ow_me) and ow_apart(ow_prey[i], ow_lead) < 900.0 then
-            set worth = ow_prey_mass[i] / (100.0 + GetUnitState(ow_prey[i], UNIT_STATE_LIFE))
-            if worth > most then
-                set most = worth
-                set best = ow_prey[i]
-            endif
-        endif
-        set i = i + 1
-    endloop
-    if best == null then
-        return
-    endif
-    set i = 0
-    loop
-        exitwhen i == ow_count
-        if UnitAlive(ow_men[i]) and ow_shoots(GetUnitTypeId(ow_men[i])) and ow_apart(ow_men[i], best) < 750.0 then
-            if LoadInteger(ow_memo, GetHandleId(ow_men[i]), OW_AIM) != GetHandleId(best) then
-                call SaveInteger(ow_memo, GetHandleId(ow_men[i]), OW_AIM, GetHandleId(best))
-                call IssueTargetOrder(ow_men[i], "attack", best)
-            endif
-        endif
-        set i = i + 1
-    endloop
-    set best = null
-endfunction
-
 function ow_go_home takes nothing returns nothing
     call ow_begin(OW_RETREAT, null)
     call CaptainGoHome()
+endfunction
+
+// A Hero who is nearly dead leaves a fight that the others go on with. AddAssault does not call him again before he is well.
+function ow_spare_heroes takes nothing returns nothing
+    local integer i = 0
+    if ow_lead == null or ow_base == null or ow_job == OW_PORTAL or not CaptainInCombat(true) then
+        return
+    endif
+    loop
+        exitwhen i == ow_count
+        if IsUnitType(ow_men[i], UNIT_TYPE_HERO) and GetUnitState(ow_men[i], UNIT_STATE_LIFE) < 0.25 * GetUnitState(ow_men[i], UNIT_STATE_MAX_LIFE) then
+            if GetUnitCurrentOrder(ow_men[i]) != ow_order_move and ow_apart(ow_men[i], ow_base) > 1200.0 and ow_apart(ow_men[i], ow_lead) < 1500.0 then
+                call IssueTargetOrder(ow_men[i], "move", ow_base)
+            endif
+        endif
+        set i = i + 1
+    endloop
+endfunction
+
+// A Hero with the army reads his Scroll of Town Portal, which takes all of them home five seconds later.
+function ow_read takes nothing returns boolean
+    local integer i = 0
+    local integer slot
+    if ow_lead == null or ow_base == null or ow_apart(ow_lead, ow_base) < 2500.0 then
+        return false
+    endif
+    loop
+        exitwhen i == ow_count
+        if IsUnitType(ow_men[i], UNIT_TYPE_HERO) and ow_apart(ow_men[i], ow_lead) < 900.0 then
+            set slot = ow_slot_of(ow_men[i], 'stwp')
+            if slot >= 0 and UnitUseItemTarget(ow_men[i], UnitItemInSlot(ow_men[i], slot), ow_base) then
+                return true
+            endif
+        endif
+        set i = i + 1
+    endloop
+    return false
+endfunction
+
+// Out of a fight that goes wrong. With a scroll the army leaves as it stands, as soon as the others are the stronger ones.
+// On foot it is hit in the back all the way: that cost it half of its strength and the others next to nothing, where a
+// fight at even strength costs both the same. So without one it goes only when it has no chance.
+function ow_yields takes nothing returns boolean
+    local real force = ow_here + ow_side + ow_cover(ow_near_x, ow_near_y)
+    if force >= 0.9 * ow_near then
+        return false
+    elseif ow_read() then
+        call ow_begin(OW_PORTAL, null)
+        return true
+    elseif force >= 0.55 * ow_near then
+        return false
+    endif
+    call ow_go_home()
+    return true
 endfunction
 
 function ow_set_out takes integer job, unit goal returns nothing
@@ -1390,16 +1540,34 @@ function ow_stuck takes real left returns boolean
     return ow_time() - ow_way_since > 45.0
 endfunction
 
-// Whether the army is strong enough for an attack: clearly stronger, or as large as it gets and no weaker. With
-// thousands of gold in the bank it can afford to lose.
+// What of those around the lead would set out: AddAssault leaves whoever has less than half of his life at home.
+function ow_able takes nothing returns real
+    local integer i = 0
+    local real sum = 0.0
+    loop
+        exitwhen i == ow_count
+        if GetUnitState(ow_men[i], UNIT_STATE_LIFE) >= 0.5 * GetUnitState(ow_men[i], UNIT_STATE_MAX_LIFE) and ow_apart(ow_men[i], ow_lead) < 1500.0 then
+            set sum = sum + ow_mass[i]
+        endif
+        set i = i + 1
+    endloop
+    return sum
+endfunction
+
+// Whether the army is strong enough for an attack: far stronger, or as large as it gets and still stronger. An enemy at
+// home trains new soldiers all the while, and what he has there helps him. With thousands of gold in the bank it can
+// afford to lose.
 function ow_dares takes nothing returns boolean
-    local real force = ow_here + 0.8 * ow_band
-    if force >= 1.25 * ow_foe + 6.0 then
+    local real force = ow_able() + 0.8 * ow_band
+    if ow_level > 1 and ow_scrolls == 0 and ow_shopper != null and force < 2.0 * ow_foe then
+        return false                                                    // a scroll saves half of an army that has met a stronger one
+    endif
+    if force >= ow_foe + 0.8 * ow_threat + 8.0 then
         return true
     elseif ow_food() >= 90 and GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_GOLD) > 3000 then
         return force >= 0.6 * ow_foe
     endif
-    return ow_food() >= ow_limit - 5 and ow_army_food > 40 and force >= 1.1 * ow_foe
+    return ow_food() >= ow_max(ow_limit, 80) - 5 and ow_army_food > 40 and force >= ow_foe + 0.3 * ow_threat
 endfunction
 
 // Whether an ally has just named what to attack together, and it is worth a try.
@@ -1435,9 +1603,23 @@ function ow_set_out_against takes unit goal returns nothing
     call CaptainAttack(ow_place_x, ow_place_y)
 endfunction
 
+// The nearest camp of creeps that weigh no more than that. GetCreepCamp knows them by the camp they belong to, and two
+// camps can stand so close to each other that both of them come.
+function ow_pasture takes real most returns unit
+    local integer levels = R2I(most)
+    local unit goal
+    loop
+        set goal = GetCreepCamp(0, levels, ow_here > 25.0)
+        exitwhen goal == null or ow_camp(goal) <= 1.15 * most
+        set levels = levels * 2 / 3
+    endloop
+    return goal
+endfunction
+
 // The army stands together and is well: what next.
 function ow_choose takes nothing returns nothing
     local unit goal
+    local real force = ow_able()
     if ow_asked() then
         call ow_set_out_against(ow_common)
         return
@@ -1455,29 +1637,49 @@ function ow_choose takes nothing returns nothing
     if ow_time() < ow_tired then
         return
     elseif ow_squatter != null and UnitAlive(ow_squatter) then
-        if ow_here >= 1.4 * ow_camp(ow_squatter) then
+        if force >= 1.4 * ow_camp(ow_squatter) and not ow_shuns(GetUnitX(ow_squatter), GetUnitY(ow_squatter)) then
             call ow_set_out(OW_CREEP, ow_squatter)
             set ow_claim = true
             return
         endif
     endif
-    set goal = GetCreepCamp(0, R2I(0.6 * ow_here), ow_here > 25.0)
+    set goal = ow_pasture(0.6 * force)
     if goal == null then
-        set goal = GetCreepCamp(0, R2I(0.85 * ow_here), ow_here > 25.0)
+        set goal = ow_pasture(0.72 * force)
     endif
-    if goal != null then
+    if goal != null and not ow_shuns(GetUnitX(goal), GetUnitY(goal)) then
         call ow_set_out(OW_CREEP, goal)
+    else
+        set ow_tired = ow_time() + 10.0
     endif
 endfunction
 
 function ow_defend takes nothing returns nothing
+    local real cover = ow_cover(ow_raid_x, ow_raid_y)
+    local real far
+    local real least = 0.0
+    local integer i = 0
+    local integer best = -1
     if ow_job != OW_DEFEND then
         call ow_begin(OW_DEFEND, null)
     endif
     call ow_muster()
-    // Together, and where the towers are, unless they are few.
-    if ow_here + ow_side + ow_cover(ow_raid_x, ow_raid_y) >= 0.9 * ow_raid then
+    if ow_here + ow_side >= 0.9 * ow_raid or (cover > 0.0 and ow_here + ow_side + cover >= 0.6 * ow_raid) then
         call CaptainAttack(ow_raid_x, ow_raid_y)
+        return
+    endif
+    // Against a stronger one together, at the tower that he is nearest to.
+    loop
+        exitwhen i == ow_watches
+        set far = ow_far(ow_watch_x[i], ow_watch_y[i], ow_raid_x, ow_raid_y)
+        if best < 0 or far < least then
+            set best = i
+            set least = far
+        endif
+        set i = i + 1
+    endloop
+    if best >= 0 then
+        call CaptainAttack(ow_watch_x[best], ow_watch_y[best])
     else
         call CaptainGoHome()
     endif
@@ -1502,9 +1704,12 @@ function ow_help takes nothing returns nothing
 endfunction
 
 function ow_attack takes nothing returns nothing
-    if ow_near > 1.2 * (ow_here + ow_side) + 1.0 or ow_fit < 0.3 or CaptainGroupSize() == 0 then
+    if CaptainGroupSize() == 0 or (ow_fit < 0.3 and ow_near < 3.0) then
         set ow_shy = ow_time() + 45.0
         call ow_go_home()
+        return
+    elseif ow_yields() then
+        set ow_shy = ow_time() + 45.0
         return
     endif
     if ow_goal != null and ow_stuck(GetUnitState(ow_goal, UNIT_STATE_LIFE)) then
@@ -1525,22 +1730,29 @@ function ow_attack takes nothing returns nothing
     if ow_wait >= 8.0 and ow_wait >= 0.25 * ow_here then
         call ow_muster()
     endif
-    call AttackMoveKill(ow_goal)
+    // His soldiers first, his houses once nobody stands by them. The fast ones wait for the others on the way.
+    if ow_near > 4.0 then
+        call CaptainAttack(ow_near_x, ow_near_y)
+    elseif ow_here < 0.7 * (ow_own - ow_wait) and ow_lead != null and ow_apart(ow_lead, ow_goal) > 2500.0 then
+        call CaptainAttack(GetUnitX(ow_lead), GetUnitY(ow_lead))
+    else
+        call AttackMoveKill(ow_goal)
+    endif
 endfunction
 
 // Enemies have come upon the army while it was at something else.
 function ow_clash takes nothing returns nothing
-    if ow_here + ow_side >= 1.1 * ow_near then
+    if not ow_yields() then
         call CaptainAttack(ow_near_x, ow_near_y)
-    else
-        call ow_go_home()
     endif
 endfunction
 
 function ow_creep takes nothing returns nothing
     if ow_near > 3.0 then
         call ow_clash()
-    elseif ow_fit < 0.45 then
+    elseif ow_lead != null and ow_far(GetUnitX(ow_lead), GetUnitY(ow_lead), ow_home_x, ow_home_y) > 2000.0 and ow_shuns(GetUnitX(ow_lead), GetUnitY(ow_lead)) then
+        call ow_go_home()
+    elseif ow_fit < 0.45 or (ow_goal != null and UnitAlive(ow_goal) and ow_here < 0.9 * ow_camp(ow_goal)) then
         call ow_go_home()
     elseif ow_asked() then
         call ow_set_out_against(ow_common)
@@ -1554,6 +1766,7 @@ function ow_creep takes nothing returns nothing
         set ow_tired = ow_time() + 60.0
         call ow_go_home()
     else
+        set ow_soon = ow_claim and ow_camp(ow_goal) <= 0.3 * ow_here
         call AttackMoveKill(ow_goal)
     endif
 endfunction
@@ -1575,17 +1788,86 @@ function ow_gather takes nothing returns nothing
     endif
 endfunction
 
+// Whether a Hero is on his way to our shop: for a scroll that takes the army home, and for what closes wounds, which
+// Humans and Orcs have nothing else for. The engine's own shopping (SetHeroesBuyItems) buys whatever is dearest, again and
+// again.
+function ow_shopping takes nothing returns boolean
+    local integer gold = GetPlayerState(ow_me, PLAYER_STATE_RESOURCE_GOLD)
+    local integer id = 0
+    if ow_shopper == null or ow_time() < ow_sold or ow_near > 0.0 then
+        return false
+    elseif ow_balm != 0 and ow_balms == 0 and gold >= 100 and ow_army_food >= 13 then
+        set id = ow_balm
+    elseif ow_scrolls == 0 and ow_level > 1 and gold >= 350 then
+        set id = 'stwp'
+    else
+        return false
+    endif
+    if IssueNeutralImmediateOrderById(ow_me, ow_market, id) then
+        return false
+    elseif ow_apart(ow_shopper, ow_market) < 350.0 then
+        set ow_sold = ow_time() + 30.0
+        return false
+    elseif ow_apart(ow_shopper, ow_market) > 2500.0 or ow_job != OW_REST then
+        return false
+    endif
+    return IssueTargetOrder(ow_shopper, "move", ow_market)
+endfunction
+
+// Reads a Scroll of Regeneration once it closes wounds of 900 hit points, 225 for each. The engine's Heroes read one when
+// three around them miss all of the 225, and by then others are dead.
+function ow_mend takes nothing returns nothing
+    local integer i = 0
+    local integer k
+    local real sum
+    if ow_balm != 'sreg' or ow_balms == 0 or ow_near > 0.0 or ow_time() < ow_mending or CaptainInCombat(true) then
+        return
+    endif
+    loop
+        exitwhen i == ow_count
+        if IsUnitType(ow_men[i], UNIT_TYPE_HERO) and ow_slot_of(ow_men[i], ow_balm) >= 0 then
+            set sum = 0.0
+            set k = 0
+            loop
+                exitwhen k == ow_count
+                if ow_apart(ow_men[k], ow_men[i]) < 550.0 then
+                    set sum = sum + ow_least(225.0, GetUnitState(ow_men[k], UNIT_STATE_MAX_LIFE) - GetUnitState(ow_men[k], UNIT_STATE_LIFE))
+                endif
+                set k = k + 1
+            endloop
+            if sum >= 900.0 and UnitUseItem(ow_men[i], UnitItemInSlot(ow_men[i], ow_slot_of(ow_men[i], ow_balm))) then
+                set ow_mending = ow_time() + 30.0
+                return
+            endif
+        endif
+        set i = i + 1
+    endloop
+endfunction
+
 function ow_rest takes nothing returns nothing
     call ow_muster()
-    if ow_lead == null or GetUnitCountDone(ow_heroes[0]) + GetUnitCountDone(ow_heroes[1]) + GetUnitCountDone(ow_heroes[2]) == 0 then
+    // Blight and Moon Wells heal who stays at home. The badly hurt do, one more at each step, until they are well again.
+    if (ow_worker == 'uaco' or ow_worker == 'ewsp') and CaptainIsHome() then
+        call RemoveInjuries()
+    endif
+    if ow_lead == null or ow_heroes_here() == 0 then
         return
     endif
     if ow_near > 3.0 then
         call ow_clash()
         return
     endif
+    if ow_shopping() then
+        return
+    elseif ow_time() < ow_mending and ow_fit < 0.9 then
+        return                                                          // a blow would end it
+    endif
+    if ow_far(GetUnitX(ow_lead), GetUnitY(ow_lead), ow_home_x, ow_home_y) > 2000.0 and ow_shuns(GetUnitX(ow_lead), GetUnitY(ow_lead)) then
+        call CaptainGoHome()
+        return
+    endif
     // Whoever was trained meanwhile waits at home, and wounds heal there.
-    if ow_time() - ow_since < 40.0 and (ow_fit < 0.6 or ow_own - ow_here > 4.0 + 0.1 * ow_own + 2.0 * ow_loggers) then
+    if ow_time() - ow_since < 40.0 and (ow_fit < 0.7 or ow_own - ow_here > 4.0 + 0.1 * ow_own + 2.0 * ow_loggers) then
         call CaptainGoHome()
         return
     endif
@@ -1618,6 +1900,17 @@ function ow_step takes nothing returns nothing
     call ow_look_allies()
     call ow_look_enemies()
     call ow_hear()
+    // Nobody disturbs the one who reads. The captain is wherever the fight was, and his men would walk back to him.
+    if ow_job == OW_PORTAL then
+        if ow_time() - ow_since < 6.0 then
+            return
+        endif
+        if ow_lead != null and ow_base != null and ow_apart(ow_lead, ow_base) < 2500.0 then
+            call TeleportCaptain(GetUnitX(ow_lead), GetUnitY(ow_lead))
+        endif
+        call ow_begin(OW_REST, null)
+    endif
+    call ow_mend()
     if ow_alarm() then
         call ow_defend()
         return
@@ -1628,7 +1921,8 @@ function ow_step takes nothing returns nothing
         call ow_begin(OW_REST, null)
     endif
     if ow_job == OW_RETREAT then
-        if not (CaptainIsHome() or CaptainIsEmpty() or ow_time() - ow_since > 60.0) then
+        // Whoever follows it and is no stronger is fought.
+        if not (CaptainIsHome() or CaptainIsEmpty() or ow_time() - ow_since > 60.0 or (ow_near > 3.0 and ow_here + ow_side + ow_cover(ow_near_x, ow_near_y) >= 0.9 * ow_near)) then
             call CaptainGoHome()
             return
         endif
@@ -1648,14 +1942,14 @@ endfunction
 
 function ow_army takes nothing returns nothing
     loop
-        exitwhen GetUnitCountDone(ow_heroes[0]) > 0
+        exitwhen ow_heroes_here() > 0
         call Sleep(2.0)
     endloop
     loop
         call ow_step()
-        call ow_aim()
+        call ow_spare_heroes()
         call Sleep(1.0)
-        call ow_aim()
+        call ow_spare_heroes()
         call Sleep(1.0)
     endloop
 endfunction
@@ -1666,8 +1960,8 @@ function main takes nothing returns nothing
     call ow_kit()
     call SetMeleeAI()
     call SetDefendPlayer(true)
-    call SetGroupsFlee(true)
-    call SetHeroesBuyItems(true)
+    call SetGroupsFlee(false)
+    call SetHeroesBuyItems(false)
     call SetHeroesFlee(true)
     call SetHeroesTakeItems(true)
     call SetIgnoreInjured(true)

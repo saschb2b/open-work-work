@@ -11,6 +11,25 @@
 #define OMC_ERRORS 8 // errors; how many of the script's the failing test prints
 #define OMC_TOWN 1200.0f // distance; the computer's town west of the middle and its enemy's east of it
 
+/* The Heroes and soldiers of omc_races, which the fixture archive does not have: gold, lumber, food and seconds. The script tells by
+ * the food who is in the game at all, because Reign of Chaos has not everybody. */
+static const char omc_units_slk[] =
+    "ID;PWXL;N;E\nB;X5;Y9;D0\n"
+    "C;X1;Y1;K\"unitBalanceID\"\nC;X2;K\"goldcost\"\nC;X3;K\"lumbercost\"\nC;X4;K\"fused\"\nC;X5;K\"bldtm\"\n"
+    "C;X1;Y2;K\"Hamg\"\nC;X2;K425\nC;X3;K100\nC;X4;K5\nC;X5;K55\n"
+    "C;X1;Y3;K\"Ofar\"\nC;X2;K425\nC;X3;K100\nC;X4;K5\nC;X5;K55\n"
+    "C;X1;Y4;K\"Udea\"\nC;X2;K425\nC;X3;K100\nC;X4;K5\nC;X5;K55\n"
+    "C;X1;Y5;K\"Edem\"\nC;X2;K425\nC;X3;K100\nC;X4;K5\nC;X5;K55\n"
+    "C;X1;Y6;K\"hfoo\"\nC;X2;K135\nC;X3;K0\nC;X4;K2\nC;X5;K20\n"
+    "C;X1;Y7;K\"ogru\"\nC;X2;K200\nC;X3;K0\nC;X4;K3\nC;X5;K30\n"
+    "C;X1;Y8;K\"ucry\"\nC;X2;K215\nC;X3;K40\nC;X4;K3\nC;X5;K30\n"
+    "C;X1;Y9;K\"earc\"\nC;X2;K130\nC;X3;K10\nC;X4;K2\nC;X5;K20\nE\n";
+/* What brings a Hero back, which it does not have either: the Altar's Revive=1 and MiscGame.txt's factors. */
+static const char omc_misc[] =
+    "[Misc]\nReviveBaseFactor=.40\nReviveLevelFactor=.10\nReviveBaseLumberFactor=0\nReviveLumberLevelFactor=0\n"
+    "ReviveMaxFactor=4.0\nReviveTimeFactor=0.65\nReviveMaxTimeFactor=2.0\nHeroMaxReviveCostLumber=0\n";
+static UnitProfile_t const omc_altar = { .revive = "1" };
+
 /* What sets the levels apart, by wc3AiDifficulty_t: the level other scripts read, and the gold a trip of 10 brings in. */
 static struct { uint32_t read, gold; bool ours; } const omc_levels[WC3_AI_DIFFICULTY_COUNT] = {
     [WC3_AI_DIFFICULTY_NEWBIE] = { WC3_AI_DIFFICULTY_NEWBIE, 10, false },
@@ -137,6 +156,9 @@ static edict_t *omc_hall(uint32_t id, uint32_t player, float x) {
     return hall;
 }
 
+/* This test's rows of UnitBalance and those they stand in for, from omc_begin to omc_end. */
+static slkTestData_t *omc_units, *omc_stock;
+
 /* A town of the race with a Hero and four soldiers, and an enemy who has a hall and two Footmen. */
 static bot_t *omc_begin(omcRace_t const *it) {
     player_t *player = &game.clients[CAPT_BOT].ps;
@@ -144,6 +166,8 @@ static bot_t *omc_begin(omcRace_t const *it) {
     reset_entities();
     setup_test_world();
     capt_world(NULL);
+    omc_units = parse_slk_string(omc_units_slk);
+    omc_stock = G_SetSLKRows("UnitBalance", omc_units);
     info = (mapInfo_t *)level.mapinfo;
     level.time = 1000;
     info->players[CAPT_BOT].playerType = kPlayerTypeComputer;
@@ -167,34 +191,68 @@ static bot_t *omc_begin(omcRace_t const *it) {
     return level.bots + CAPT_BOT;
 }
 
+static void omc_end(void) {
+    G_BotStop(CAPT_BOT);
+    reset_entities();
+    G_SetSLKRows("UnitBalance", omc_stock);
+    free_slk_rows(omc_units);
+}
+
+static omcRace_t const omc_races[] = {
+    { kPlayerRaceHuman, MAKEFOURCC('h','t','o','w'), MAKEFOURCC('h','p','e','a'), MAKEFOURCC('H','a','m','g'), MAKEFOURCC('h','f','o','o') },
+    { kPlayerRaceOrc, MAKEFOURCC('o','g','r','e'), MAKEFOURCC('o','p','e','o'), MAKEFOURCC('O','f','a','r'), MAKEFOURCC('o','g','r','u') },
+    { kPlayerRaceUndead, MAKEFOURCC('u','n','p','l'), MAKEFOURCC('u','a','c','o'), MAKEFOURCC('U','d','e','a'), MAKEFOURCC('u','c','r','y') },
+    { kPlayerRaceNightElf, MAKEFOURCC('e','t','o','l'), MAKEFOURCC('e','w','s','p'), MAKEFOURCC('E','d','e','m'), MAKEFOURCC('e','a','r','c') },
+};
+
 /* An error stops a computer's script and closes it, so one that is there after minutes has played without any. */
 TEST(wc3_ai_master, the_script_plays_every_race) {
-    static omcRace_t const races[] = {
-        { kPlayerRaceHuman, MAKEFOURCC('h','t','o','w'), MAKEFOURCC('h','p','e','a'), MAKEFOURCC('H','a','m','g'), MAKEFOURCC('h','f','o','o') },
-        { kPlayerRaceOrc, MAKEFOURCC('o','g','r','e'), MAKEFOURCC('o','p','e','o'), MAKEFOURCC('O','f','a','r'), MAKEFOURCC('o','g','r','u') },
-        { kPlayerRaceUndead, MAKEFOURCC('u','n','p','l'), MAKEFOURCC('u','a','c','o'), MAKEFOURCC('U','d','e','a'), MAKEFOURCC('u','c','r','y') },
-        { kPlayerRaceNightElf, MAKEFOURCC('e','t','o','l'), MAKEFOURCC('e','w','s','p'), MAKEFOURCC('E','d','e','m'), MAKEFOURCC('e','a','r','c') },
-    };
-    FOR_LOOP(i, sizeof(races) / sizeof(*races)) {
-        bot_t *bot = omc_begin(races + i);
+    FOR_LOOP(i, sizeof(omc_races) / sizeof(*omc_races)) {
+        bot_t *bot = omc_begin(omc_races + i);
         capt_run(10000);
         T_NOT_NULL(bot->vm);
         T_NOT_NULL(bot->hero_levels);
         T_EQ(ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units), 5); /* the Hero and the four soldiers */
         capt_run(180000);
         T_NOT_NULL(bot->vm);
-        G_BotStop(CAPT_BOT);
+        omc_end();
     }
-    reset_entities();
+}
+
+/* GetUnitGoldCost and GetUnitWoodCost name a dead Hero's whole price, 425 and 100, but his revival costs a part of the gold and no
+ * lumber. The script waited for that lumber: a Night Elf's army was gone from minute 14 to 19 of a game with 4156 gold. */
+TEST(wc3_ai_master, a_dead_hero_comes_back_without_lumber) {
+    stbIniCache_t const misc = game.config.misc;
+    bot_t *bot = omc_begin(omc_races);
+    player_t *player = &game.clients[CAPT_BOT].ps;
+    edict_t *altar = omc_hall(MAKEFOURCC('h','a','l','t'), CAPT_BOT, -OMC_TOWN - 400), *hero = NULL;
+    game.config.misc = (stbIniCache_t){ 0 };
+    Stb_IniCacheLoadBuffer(&game.config.misc, omc_misc);
+    game.clients[CAPT_BOT].jass.handicap_revive = 1.0f; /* G_InitMapPlayer's default; the test world skips it */
+    altar->data.UnitProfile = &omc_altar;
+    FILTER_EDICTS(it, it->inuse && it->class_id == omc_races[0].hero) hero = it;
+    T_NOT_NULL(hero);
+    capt_run(5000);
+    hero->data.UnitBalance = G_UnitBalance(omc_races[0].hero); /* the captain's fixture made him a Footman, who does not come back */
+    unit_die(hero, NULL);
+    unit_begin_decay(hero);
+    hero->wait = (float)FRAMETIME / 1000.0f; /* one step, whatever DissipateTime the archive has */
+    unit_decay_think(hero);
+    T_ASSERT(G_HeroAwaitsRevival(hero));
+    player->stats[PLAYERSTATE_RESOURCE_GOLD] = 4000;
+    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+    capt_run(5000);
+    T_NOT_NULL(bot->vm);
+    T_ASSERT(G_HeroIsReviving(hero));
+    omc_end();
+    Stb_IniCacheFree(&game.config.misc);
+    game.config.misc = misc;
 }
 
 /* Its clock, its groups and what it remembers of each unit travel with a saved game. */
 TEST(wc3_ai_master, the_script_goes_on_after_a_load) {
-    static omcRace_t const human = {
-        kPlayerRaceHuman, MAKEFOURCC('h','t','o','w'), MAKEFOURCC('h','p','e','a'), MAKEFOURCC('H','a','m','g'), MAKEFOURCC('h','f','o','o')
-    };
     cstring_t const file = Test_TempPath("ai-master.bin");
-    bot_t *bot = omc_begin(&human);
+    bot_t *bot = omc_begin(omc_races);
     capt_run(30000);
     T_ASSERT(WriteGame(file));
     G_BotShutdown();
@@ -204,7 +262,6 @@ TEST(wc3_ai_master, the_script_goes_on_after_a_load) {
     T_EQ(game.clients[CAPT_BOT].jass.ai_difficulty, WC3_AI_DIFFICULTY_MASTER);
     capt_run(60000);
     T_NOT_NULL(bot->vm);
-    G_BotStop(CAPT_BOT);
-    reset_entities();
+    omc_end();
 }
 #endif

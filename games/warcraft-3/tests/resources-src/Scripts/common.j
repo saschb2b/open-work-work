@@ -557,6 +557,8 @@ globals
     constant playerstate PLAYER_STATE_LUMBER_GATHERED = ConvertPlayerState(16)
     constant unitstate UNIT_STATE_LIFE = ConvertUnitState(0)
     constant unitstate UNIT_STATE_MAX_LIFE = ConvertUnitState(1)
+    constant unitstate UNIT_STATE_MANA = ConvertUnitState(2)
+    constant unitstate UNIT_STATE_MAX_MANA = ConvertUnitState(3)
     constant playerscore PLAYER_SCORE_UNITS_TRAINED = ConvertPlayerScore(0)
     constant playerscore PLAYER_SCORE_UNITS_KILLED = ConvertPlayerScore(1)
     constant playerscore PLAYER_SCORE_STRUCT_BUILT = ConvertPlayerScore(2)
