@@ -42,9 +42,11 @@ void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
 
 /* The step of one that a captain leads is over. At its end the unit has raised 851974, and the captain says what is next.
  * Another order in its place, the captain's own or a script's, ends it as well, and that one goes on. One the captain at
- * home still waits for is a new one to it, as before the step. */
+ * home still waits for is a new one to it, as before the step. One that has left its captain since then (NULL), for the
+ * trees say, is on its own. */
 void G_BotStepEnded(botCaptain_t *captain, botHoming_t *it) {
     if (G_BotOwnStep(it)) return;
-    it->state = G_BotCaptainDefends(captain) && G_BotCaptainMisses(captain, it->unit) ? BOT_HOMING_OUT : BOT_HOMING_HOME;
-    if (G_GetIssuedOrderId(it->unit) == ORDER_ID_NAMELESS) G_BotCaptainNext(captain, it->unit);
+    bool const missed = captain && G_BotCaptainDefends(captain) && G_BotCaptainMisses(captain, it->unit);
+    it->state = missed ? BOT_HOMING_OUT : BOT_HOMING_HOME;
+    if (captain && G_GetIssuedOrderId(it->unit) == ORDER_ID_NAMELESS) G_BotCaptainNext(captain, it->unit);
 }

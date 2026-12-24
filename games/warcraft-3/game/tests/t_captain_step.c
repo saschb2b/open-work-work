@@ -9,6 +9,8 @@
 #include "test.h"
 #include "t_home_army_fixture.h"
 
+void SP_monster_tree(edict_t *self);
+
 #define CSB_LIFE 100.0f // hit points; under the 150 from which on a blow steps nobody back
 #define CSB_STEP 189.0f // world units; the length of the step
 #define CSB_NEAR 150.0f // world units west of the home, where an enemy stands beside those there
@@ -227,5 +229,59 @@ TEST(wc3_captain_step, who_met_him_first_decides_where_they_go) {
         T_ASSERT(hom_all("AImove", early ? CAPT_BASE - CSB_NEAR : CAPT_BASE, 0));
         hom_done();
     }
+}
+
+/* The columns of 1.29.2's Ahrl that a Ghoul gathers wood with. */
+static char const csb_wood_slk[] =
+    "ID;PWXL;N;E\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Rng1\"\nC;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataB1\"\nC;Y1;X6;K\"Dur1\"\n"
+    "C;Y2;X1;K\"Ahrl\"\nC;Y2;X2;K\"Ahrl\"\nC;Y2;X3;K128\nC;Y2;X4;K3\nC;Y2;X5;K20\nC;Y2;X6;K1\nE\n";
+
+#define CSB_HALL (CAPT_BASE + 2 * HOM_FAR) // world x; the hall of a town that hears nothing of a blow at the army's home
+
+/* A tree this far from that hall. */
+static edict_t *csb_tree(float off) {
+    edict_t *tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), CSB_HALL, off);
+    SP_monster_tree(tree);
+    G_AddDestructable(tree);
+    G_GetDestructable(tree)->item_table = (uint32_t)-1;
+    tree->targtype = TARG_TREE;
+    tree->health.value = tree->health.max_value = 100;
+    return tree;
+}
+
+/* Whatever takes one out of its captain's group in the middle of a step, the step ends as any walk does: a wood pass at a town
+ * whose own trees are gone, a second CreateCaptains, or RemoveInjuries by a script without an army at home. It was then read as
+ * the step of a unit that answers a hit on its walk home, there was no attacker to look for, and the game crashed (a Ghoul on
+ * Lost Temple, minute 31). With a tree left the pass sends it there out of the step. */
+TEST(wc3_captain_step, one_that_loses_its_captain_ends_its_step_alone) {
+    enum { WOOD, BARE, RECREATED, INJURED, WAYS };
+    static UnitAbilities_t const gathers = { .abilList = "Ahrl" };
+    slkTestData_t *rows = parse_slk_string(csb_wood_slk), *old = G_SetSLKRows("AbilityData", rows);
+    player_t *player = &game.clients[CAPT_BOT].ps;
+    FOR_LOOP(way, WAYS) {
+        edict_t *foe = way == INJURED ? csb_wave(false) : csb_home(false), *tree = csb_tree(way == BARE ? 1300 : 500);
+        edict_t *hurt = (way == INJURED ? capt_captain() : hom_guards())->units[0];
+        if (way != INJURED) {
+            hom_hall()->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
+            capt_put(hom_hall(), CSB_HALL, 0);
+            T_EQ(G_BotTown(player, 0), hom_hall());
+        }
+        hurt->data.UnitAbilities = &gathers;
+        csbBlow_t const blow = csb_blow(foe, hurt);
+        capt_frame();
+        T_EQ(G_BotHomingOf(hurt)->state, BOT_HOMING_STEP);
+        if (way == WOOD || way == BARE) G_BotHarvest(player, 0, 1, false);
+        if (way == RECREATED) G_BotCreateCaptains(player);
+        if (way == INJURED) G_BotRemoveInjuries(player);
+        T_NULL(G_BotCaptainOf(hurt));
+        capt_run(4000);
+        T_EQ(G_BotHomingOf(hurt)->state, BOT_HOMING_HOME);
+        T_EQ(hurt->currentmove && hurt->currentmove->proc == CAbilityHarvest && hurt->goalentity == tree, way == WOOD);
+        T_ASSERT(csb_got(&blow, way == WOOD ? "851986@S 851974 851971:widget " : "851986@S 851974 "));
+        hom_done();
+    }
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
 }
 #endif
