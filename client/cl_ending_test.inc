@@ -28,6 +28,7 @@ static bool CL_TestEndingLength(model_t const *model, cstring_t anim, uint32_t *
 
 static void CL_TestEndingRelease(model_t *model) { (void)model; }
 static void CL_TestEndingCameras(uintptr_t instance) { (void)instance; }
+static void CL_TestEndingFilm(drawCinematicFrame_t const *frame) { (void)frame; } /* with FFmpeg, as in CI */
 
 static void CL_TestEndingNames(cstring_t model, cstring_t movie) {
     strlcpy(cl.configstrings[CS_END_MODEL], model, sizeof(cl.configstrings[CS_END_MODEL]));
@@ -40,7 +41,7 @@ void CL_TestEndingBegin(cstring_t model, cstring_t movie) {
     cl_ending_test.re = re, cl_ending_test.loads = 0, cl_ending_test.loaded[0] = '\0';
     re.LoadModel = CL_TestEndingLoad, re.GetModelInfo = CL_TestEndingInfo;
     re.GetModelAnimationDuration = CL_TestEndingLength, re.ReleaseModel = CL_TestEndingRelease;
-    re.ReleaseEntityCameraEvents = CL_TestEndingCameras;
+    re.ReleaseEntityCameraEvents = CL_TestEndingCameras, re.DrawCinematicFrame = CL_TestEndingFilm;
     CL_TestEndingNames(model, movie);
 }
 
