@@ -315,6 +315,8 @@ TEST(wc3_api, unit_state_natives_map_life_and_mana_fields) {
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(1)) == 200.0, \"unit max life\")\n"
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(2)) == 45.0, \"unit mana\")\n"
         "  call BJassAssert(GetUnitState(u, ConvertUnitState(3)) == 100.0, \"unit max mana\")\n"
+        "  call BJassAssert(GetUnitState(ConvertUnitState(1), u) == 200.0, \"the two the other way round\")\n"
+        "  call BJassAssert(GetUnitState(null, ConvertUnitState(1)) == 0.0, \"no unit\")\n"
         "endfunction\n"));
     FOR_LOOP(i, globals.num_edicts)
         if (globals.edicts[i].inuse && globals.edicts[i].class_id == MAKEFOURCC('h','f','o','o') &&

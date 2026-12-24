@@ -204,15 +204,22 @@ static void jass_stepfunction(jass_t *j, jassEvalFrame_t const *frame) {
     jass_popeval(j);
 }
 
-/* Put what a call names on the stack. Its arguments go above it. */
+/* Put what a call names on the stack. Its arguments go above it. Fix (#3397): an operator, the most frequent call of all,
+ * was looked for among the script's functions first and then among the 168 natives that take or return rawcodes. That was
+ * a quarter of what twelve computers' scripts cost. */
 static void jass_pushcallee(jass_t *j, jassEvalFrame_t *frame) {
     cstring_t const name = frame->token->primary;
+    jassCFunction_t native = find_operator(name);
+    if (native) {
+        jass_pushcfunction(j, native);
+        return;
+    }
     if ((frame->func = find_function(j, name))) {
         if (frame->func->native && !frame->func->nativefunc) jass_missingcall(j, name, true);
         jass_pushfunction(j, frame->func);
         return;
     }
-    jassCFunction_t const native = find_cfunction(j, name);
+    native = find_cfunction(j, name);
     if (!native) jass_missingcall(j, name, false);
     jass_pushcfunction(j, native);
     jass_rawcode_lookup(name, &frame->mask, &frame->order_mask);
