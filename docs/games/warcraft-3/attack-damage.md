@@ -477,7 +477,8 @@ share: the aimed unit, everyone in the rings, and the band behind a line weapon'
 the rest of the hit (`attack_hit_lands`: critical strike, bonuses, Bash, on-hit effects) without a second roll. A hit
 on a unit that reaches `S_ResolveAttackHitWithArrow` directly rolls there and counts as an area hit when its weapon is
 `artillery`, `aline` or `msplash`. At a share of 0 (`MissDamageReduction=0` from a map's Misc) the shell lands and
-nobody takes damage or an on-hit effect.
+nobody takes damage or an on-hit effect. A blow [out of Wind Walk](invisibility.md#wind-walk-lifecycle) asks for no
+miss at all.
 
 | Part | Source |
 |---|---|

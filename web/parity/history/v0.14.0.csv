@@ -3,7 +3,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Computer players,Clarity use by computer Priests with inventory,I1654,1654,2026-12-15,2026-12-15,2533,,
 2026-12-14,Gameplay,Hero mana regeneration with zero authored mana,I1691,1691,2026-12-14,2026-12-15,2502,2026-12-15,2502
 2026-12-14,Gameplay,Paused Hero life and mana regeneration,I1692,1692,2026-12-14,2026-12-15,2400,2026-12-15,2400
-2026-12-14,Computer players,Captain targeting and direct attack move orders,I1734,1734,2026-12-14,2026-12-15,2523,,
+2026-12-14,Computer players,Captain targeting and direct attack move orders,I1734,1734,2026-12-14,2026-12-15,2523,2026-12-22,3374
 2026-12-14,Computer players,Completion of computer direct attacks,I1737,1737,2026-12-14,2026-12-19,3018,2026-12-19,3018
 2026-12-14,Gameplay,Kill experience at the configured Hero level cap,I1738,1738,2026-12-14,2026-12-15,2507,2026-12-15,2507
 2026-12-14,Map scripts,Cyclone buff on a Talon target,I1742,1742,2026-12-14,2026-12-15,2439,2026-12-15,2439
@@ -131,9 +131,9 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,2026-12-15,2700,2026-12-15,2700
 2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,,,,
 2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,2026-12-14,2026-12-19,3017,2026-12-19,3017
-2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,,,,
+2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,2026-12-22,3374,2026-12-22,3374
 2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,,,,
-2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,,,,
+2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,2026-12-24,3421,2026-12-24,3421
 2026-12-14,Gameplay,"Day clock starts one timer sample late after Lost Temple setup",I2359,2359,2026-12-14,2026-12-15,2568,2026-12-15,2568
 2026-12-14,Interface,"The Abomination’s info panel omits the Undead label",I2363,2363,2026-12-14,2026-12-15,2548,2026-12-15,2548
 2026-12-14,Interface,"Ability tooltips use wider line spacing and wrap differently from 1.29.2",I2364,2364,2026-12-14,2026-12-15,2573,,

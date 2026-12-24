@@ -67,6 +67,15 @@ after a walk home. Nobody is gathered because another one was released.
 `CaptainInCombat(false)` and `TownThreatened()` are true for as long as it holds the attacker for its enemy, so for a computer
 without an army too each further hit makes them last another three looks.
 
+### Ghouls
+
+| Rule | Where |
+|---|---|
+| While the town has an attacker, each `HarvestWood` at the main town gives the captain every unit without one that gathers as a Ghoul does (ability class `Ahrl`), out of its work too and also with no tree left. A `HarvestWood` for another town calls nobody | 0xabf1f0, 0xac9090 |
+| No wood pass gives a Ghoul work then: it ends at the first `ugho` without any. Peasants and Wisps go on | 0xabf606 |
+| Without an attacker a pass takes [the newest first](player-ai-gathering.md#which-worker-a-pass-sends), whichever captain has them. After `SetSlowChopping(true)`, which `common.ai` calls for every campaign computer, it leaves those with a captain alone | 0xabf4f0, 0xabf64e |
+| Neither captain takes one that carries lumber ([what the natives change](player-ai-captain-walk.md#what-its-natives-change)) | 0xabaeb0 |
+
 ## Recorded
 
 Plunder Isle, points relative to the computer's start location. Its Town Hall stands there, and the home is (256, 288). The
@@ -116,6 +125,18 @@ for the first time at 6.5 s:
 | Three Riflemen are a wave, he stands at its goal | the same |
 | Three Footmen are the wave, he is moved 1500 away at 14.0 | they follow him and strike again at 19.6 |
 
+`ai-wood-threat.j`, 6 scenes with a Necropolis and a wood pass every two seconds. He comes 1500 west of the home at 10.0 and
+hits the Necropolis from 10.5 on, once a second:
+
+| Scene | 1.29.2 |
+|---|---|
+| Three Ghouls at the trees, six hits | the pass at 10.5 gives each 851974 and `move` on the captain, and in that instant all get `AImove` to him. `attack` as each arrives, at 13.3, 14.2 and 15.7 |
+| The same, one hit | the pass at 12.0 calls them. At 14.0 the captain lets him go, and the pass of that instant sends them back to the trees with the ten lumber each has |
+| Two Ghouls, and two Abominations at the home | the Abominations set out at 10.5, and the pass at 11.5 has the Ghouls follow. He dies at 24.9, and the pass at 25.5 sends the Ghouls back |
+| `SetSlowChopping`, and a wave takes two of three Ghouls | the two stay with it through every pass. The pass at 13.0 calls the third |
+| Three Peasants | they stay at the trees |
+| No enemy, `SetSlowChopping`, and from 8 s on the script asks for a wave of all three each second | 852660 for each, and for whoever still has lumber again at the next calls. Two have brought theirs home by 10.2 and are taken, the third at 11.2. They stay until `SetSlowChopping(false)`, and the next pass takes all three back |
+
 `ai-gather-held.j` has [who holds the others back](player-ai-released-units.md#gathering-at-the-home), `ally-defend.j` what
 [a hit on an ally's building](player-ai-unit-homing.md#an-allys-building-is-hit) does, and `ai-captain-step.j` what the
 wounded do that [step back from a hit](ai-unit-flee.md#what-follows-a-step), all with the same captain.
@@ -126,7 +147,8 @@ Two clocks run in these recordings, half a second apart in most of them. The loo
 ## In the engine
 
 - `ai/g_bot_home_army.c`: who joins (`G_BotEnlist`, `G_BotTakePost`), what becomes of an order (`G_BotArmyArrive`), the way
-  on (`G_BotArmyGoOn`) and home (`G_BotArmyReturn`). Everything else is the attack captain's code, asked with
+  on (`G_BotArmyGoOn`) and home (`G_BotArmyReturn`), and the Ghouls of an attacked town (`G_BotCallGhouls` and
+  `G_BotKeepsGhoul`, asked by the wood pass). Everything else is the attack captain's code, asked with
   `G_BotCaptainDefends` where the two differ.
 - `ai/g_bot_threat.c`: `G_BotTownHit` weighs a hit on the town, `threat_alarm` sends the captains, `G_BotThreatTick` has the
   captain take the attacker and let him go. `units/call_for_help.h` has who hears a hit and the pause between two calls.
@@ -135,16 +157,17 @@ Two clocks run in these recordings, half a second apart in most of them. The loo
   `StopGathering` or `CreateCaptains`.
 - `botThreat_t` and `botCaptain_t` in `ai/bot_state.h` are [saved](save-load.md) with a running AI.
 
-Tests: `t_home_army.c`, `t_home_army_gather.c`, `t_home_army_alarm.c`, `t_home_army_end.c`, `t_captain_step.c`,
-`t_bot_ally_defend.c`, `t_ally_defend_callbacks.c`, `t_town_threatened.c`, `t_player_call_for_help.c`.
+Tests: `t_home_army.c`, `t_home_army_gather.c`, `t_home_army_alarm.c`, `t_home_army_end.c`, `t_home_army_wood.c`,
+`t_captain_step.c`, `t_bot_ally_defend.c`, `t_ally_defend_callbacks.c`, `t_town_threatened.c`, `t_player_call_for_help.c`.
 
 ## Left open
 
 - 1.29.2's captain is a mover with a size of its own, and its units hold it up on the way and at the enemy as well: it came
   1.7 s after a straight walk in scene 7 of `ai-home-army.j`. Ours only sets out late, and all of them get the `attack` about
   a second earlier.
-- While its town has an attacker, `HarvestWood` at town 0 sends every Ghoul without a captain to the one at home and none to
-  the trees (0xabf1f0, 0xabf606). Ours leaves an undead's Ghouls at the trees while the town burns.
+- An Ancient that `AddAssault` takes also gets the order to uproot and 851974 (0xabb089). Ours stays rooted.
+- In one of the attack captain's states, not looked into further, `AddAssault` hands the wave's units under half of their
+  life to the captain at home, but no Hero (0xabc940). Ours leaves that to `RemoveInjuries`.
 - It orders its group newest first. Ours goes by the places in the formation.
 - The last unit to come home gives 851974 twice at the first gathering of most scenes, once later. Ours gives it once.
 - A main hall of the computer's that comes into the captain's sight, half as far as its group may spread, while it is over

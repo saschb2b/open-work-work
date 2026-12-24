@@ -5,6 +5,7 @@
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_repair_site.h"
 #include "common/ui_command_grid.h"
 #include "jass/jass.h"
 
@@ -8880,6 +8881,7 @@ TEST(wc3_building, primary_human_builder_ignores_datad_but_extra_builder_require
     T_ASSERT(G_GetBuildwork(primary)->primary);
     T_ASSERT(primary->build == building);
     T_ASSERT(G_GetConstruction(building)->primary_builder == primary);
+    T_FEQ(G_GetConstruction(building)->speed, 1.0f, 0.001f); /* he does not count as his own helper */
 
     T_ASSERT(!S_OrderRepair(extra, building, MAKEFOURCC('A','r','e','p')));
     T_ASSERT(!G_GetBuildwork(extra) || G_GetBuildwork(extra)->ability == 0);

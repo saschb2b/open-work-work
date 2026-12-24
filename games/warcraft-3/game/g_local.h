@@ -906,7 +906,8 @@ struct client_s {
     edict_t *rally_indicator;
     playerMessage_t message;
     messageLog_t message_log;
-    struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
+    /* Enter's chatTo_t, a private line's player number, and what chat_squelch.c hides: signals, a bit per player. */
+    struct { uint8_t to, player, hides_signals; uint32_t squelched; } chat; /* saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
     wc3VolumeGroups_t volume_groups;
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
@@ -2042,7 +2043,8 @@ typedef struct {
     component_t component;
     bool paused;
     constructionType_t type;
-    edict_t *primary_builder; /* Human Repair owner; only meaningful for Human construction */
+    edict_t *primary_builder; /* Human sites: the first builder, who raises it; ask S_SiteBuilder (s_repair_site.c) */
+    float speed;              /* Human sites: building time per second, 0 without a first builder at work */
     edict_t *worker;          /* Orc/Night Elf internal worker; Undead summoner while casting */
     uint32_t worker_spawn_time; /* validates worker pointer across remove/reuse */
     bool worker_inside;
@@ -2091,7 +2093,8 @@ typedef struct {
 typedef struct {
     component_t component;
     uint32_t ability;
-    bool primary;
+    bool primary;    /* the first builder of a Human site, from the moment he is at work there */
+    uint32_t look;   /* level.time at which it next looks for that builder; 0: not at work; s_repair_site.c */
     bool self_given; /* the worker's own: an autocast's or its building site's; the spell events name no place (#3201) */
     float gold_wait;   /* seconds until the next gold is paid; s_repair_cost.c */
     float lumber_wait; /* the same for lumber */
@@ -2594,7 +2597,7 @@ typedef struct {
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
-    uint32_t hero_order; /* a Hero's place among his owner's buttons, 0: his edict's serial (player/shortcuts.h) */
+    struct { uint32_t number, made, place; } hero_row; /* a Hero's button: his count at his first player, when he came, his place there (g_shortcuts.c) */
     heroability_t ranks[MAX_HERO_ABILITIES];
     heroabilitystatus_t statuses[MAX_UNIT_STATUSES];
     /* Derived index of occupied timed statuses; rebuilt after spawn/load. */
@@ -3102,7 +3105,6 @@ typedef struct {
     bool repair_policy_dirty;
     uint32_t item_policy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero item policy */
     uint32_t hero_buy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero shop purchases */
-    uint32_t flee_policy_last_scan; /* BZ_COMPAT_GUESS cadence for individual flee evaluation */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
@@ -3225,6 +3227,7 @@ struct level_locals {
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     groupIds_t group_ids; /* saved */
     uint32_t edict_serial; /* last edict_t.serial given out; saved, so a reused slot never repeats a loaded handle's */
+    uint32_t heroes_made[MAX_PLAYERS]; /* the last hero_row.number each player's Heroes got; saved */
     uint32_t minimap_terrain_image; /* BlzChangeMinimapTerrainTex: image configstring index overriding war3mapMap */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
@@ -3512,8 +3515,6 @@ uint32_t G_BotCaptainGroupSize(player_t *);
 bool G_BotCaptainIsFull(player_t *);
 bool G_BotCaptainRetreating(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
-void G_BotUpdateIndividualFlee(player_t *);
-void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
 void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
@@ -4341,7 +4342,6 @@ bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);
 bool S_SetRepairAutocast(edict_t *ent, bool enabled);
 bool S_RepairSmart(edict_t *ent, edict_t *target);
 void S_CancelRepair(edict_t *ent);
-bool S_RepairWorkerAdvancingHumanConstruction(edict_t const *worker, edict_t const *building);
 void G_SetPlayerTechMaxAllowed(gameClient_t *client, uint32_t techid, int32_t maximum);
 int32_t G_GetPlayerTechMaxAllowed(gameClient_t *client, uint32_t techid);
 void G_SetPlayerTechResearched(gameClient_t *client, uint32_t techid, int32_t level_value);

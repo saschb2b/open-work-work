@@ -412,8 +412,8 @@ autocast path, so authored target categories, alliances, acquisition range, reso
 rules remain authoritative. Existing dirty-policy reconciliation applies changes to current units, and unit-ready handling
 applies the policy to newly trained or created workers.
 
-`SetUnitsFlee` steps a unit 189 straight away from the enemy whose attack lands on it under 150 life, and
-`SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)).
+`SetUnitsFlee` and `SetHeroesFlee` have a wounded unit and a wounded Hero step out of the reach of the enemy that hits
+them, as the hit lands ([when a computer's unit steps back](ai-unit-flee.md)).
 `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by `ItemData.prio`;
 `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already within an accessible
 shop's activation range. A Hero checks carried potions and keeps its Town Portal scroll whatever these two settings say
@@ -594,8 +594,8 @@ base is a building the map marks TownHall. Footmen Frenzy 9.0 and 5.0 give each 
 `mechanical,townhall` and no return ability, and run World Editor AI scripts whose attack loop needs `GetEnemyBase`.
 That looks [from the computer's own halls](player-ai-enemy-targets.md), found nothing, and the computer players never
 attacked. `wc3_bot_enemy.base_is_looked_for_from_any_building_the_map_calls_a_town_hall` covers it, and that
-`UnitRemoveType(u, UNIT_TYPE_TOWNHALL)` takes a unit out of the towns. A mine belongs to the nearest gold drop-off or
-town (`G_BotMineOwner`), and a town's mine may be its Haunted or Entangled mine
+`UnitRemoveType(u, UNIT_TYPE_TOWNHALL)` takes a unit out of the towns. A mine belongs to the nearest gold drop-off, or
+the nearest town that can work it (`G_BotMineOwner`), and a town's mine may be its Haunted or Entangled mine
 ([gathering](player-ai-gathering.md#towns-and-mines)).
 
 ### Towns Outlive Their Halls
@@ -873,8 +873,8 @@ Both require a running computer script.
 - **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk on a hit under `BOT_HERO_LAST_LIFE` (100) hit points:
   retail's Mountain King and Archmage drank it at 87.5 and 90 though they missed more than it gives long before,
   and a Paladin at 90 on the first hit, never while it only attacked or stood quiet.
-- **Town Portal.** `SetHeroesFlee` walks a Hero below 30% life away from an enemy near
-  (`G_BotUpdateIndividualFlee`) with its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
+- **Town Portal.** `SetHeroesFlee` has a Hero with little life [run from a hit](ai-unit-flee.md) (`G_BotFleeHit`) with
+  its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
   engine read the scroll at that moment until #580's measurement. The walk order breaks no teleport already begun
   (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
   In #1653's seated TFT control, place a Hall at the computer start and give separated Paladins at
@@ -914,17 +914,17 @@ Both require a running computer script.
   Hall, 1077 kept the scroll and 1076 started the channel. South of it, both items gave the same edge.
   In the south runs native started both channels on the 5.2 s hit, retail at 5.34 s. At 11 s
   the Staff carrier was back with its Staff. At 12 s the scroll carrier was back with an empty slot.
-  The engine checks distance from the hit unit to the town's Hall for a computer with a defense
-  captain home. Tests use `bot_portal_hit.inc` and `bot_staff_defend.inc`. Other Hall sizes, multiple
-  ready carriers and the choice between two teleport items have not been isolated.
+  The engine checks distance from the hit unit to the town's Hall for a computer whose script has
+  called `CreateCaptains`. Tests use `bot_portal_hit.inc` and `bot_staff_defend.inc`. Other Hall sizes,
+  multiple ready carriers and the choice between two teleport items have not been isolated.
 
   At 300/1200 life and 3000 from the Hall, `StopGathering` and `CreateCaptains` alone kept the Staff.
   Adding only `SetHeroesFlee(true)` started the channel at 3.48 s. The flight setting alone left
   the Hero idle. At 300 from the Hall, the two setup calls alone sufficed for defense. The engine
-  checks the defense captain's home for both paths. It can still answer under an idle script
-  because it assigns a default home at startup when the town has a mine. An explicit walk order
-  alone did not reproduce the retail escape. Neither did `SetHeroesFlee(true)` with a bare
-  `SetCaptainHome(3, -5184., 2944.)` and no captain creation.
+  asks for both paths whether `CreateCaptains` ran (`botThreat_t.captains`). It used to ask for the
+  defense captain's home, which every computer with a town has from the start, so ours also answered
+  under an idle script. An explicit walk order alone did not reproduce the retail escape. Neither did
+  `SetHeroesFlee(true)` with a bare `SetCaptainHome(3, -5184., 2944.)` and no captain creation.
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
@@ -1114,7 +1114,7 @@ this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than r
 
 With `BOT_GROUPS_FLEE` the captain weighs both sides twice a second while it fights (`G_BotCaptainWeigh` in
 `ai/g_bot_captain_odds.c`), and what it found last counts when an attack hits a member (`G_BotCaptainHit` in
-`ai/g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the damage) or when its enemy
+`ai/g_bot_captain.c`, which `attack_hit_reacts` calls after the damage event) or when its enemy
 is lost, away from its home. The rule is [measured](player-ai-captain-measured.md#group-retreat) and read in 1.29.2's code
 ([#3390](https://github.com/saschb2b/open-work-work/issues/3390)). The captain enters `BOT_CAPTAIN_RETREATING` before
 homeward orders are issued, so the next JASS event pass observes the state. Retreat clears live members' combat targets and

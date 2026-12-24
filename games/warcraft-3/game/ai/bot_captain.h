@@ -105,6 +105,8 @@ bool G_BotTakePost(edict_t *unit);
 void G_BotEnlist(edict_t *unit);
 void G_BotEnlistAll(bot_t *bot);
 void G_BotArmyBack(edict_t *unit);
+void G_BotCallGhouls(bot_t *bot);
+bool G_BotKeepsGhoul(bot_t const *bot, edict_t const *unit);
 void G_BotArmyOrdered(edict_t *unit, uint32_t order);
 void G_BotArmyArrive(botCaptain_t *captain, botHoming_t *it);
 void G_BotArmyGoOn(botCaptain_t *captain);
@@ -119,6 +121,7 @@ botHoming_t *G_BotTrackHome(edict_t *unit);
 bool G_BotOwnStep(botHoming_t const *it);
 void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain);
 void G_BotHomeTaken(edict_t const *unit);
+void G_BotBringLumber(edict_t *unit);
 void G_BotMoveWidgets(bot_t *bot);
 
 #endif

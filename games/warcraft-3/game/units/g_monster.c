@@ -10,6 +10,7 @@
  */
 #include "g_local.h"
 #include "hud/card_order.h"
+#include "player/shortcuts.h"
 #include "script/handle_ids.h"
 #include "skills/s_move_ability.h"
 #include "units/acquisition.h"
@@ -558,6 +559,7 @@ static void unit_spawn_combat(edict_t *self) {
              * points. Seed the level-derived point budget before the map
              * script applies its authored SelectHeroSkill calls. */
             G_HeroInitializeProgression(self);
+            G_HeroShortcutJoins(self);
         }
     }
     self->unit_state->attack1.type = unit_attack_type(&w->attack1);

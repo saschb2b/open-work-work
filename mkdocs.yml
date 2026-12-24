@@ -9,6 +9,7 @@ docs_dir: docs
 
 hooks:
   - tools/mkdocs_editor_nav.py
+  - tools/mkdocs_raw_paths.py
 
 validation:
   links:
@@ -119,6 +120,7 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.22.0: releases/v0.22.0.md
       - Open Work Work 0.21.1: releases/v0.21.1.md
       - Open Work Work 0.21.0: releases/v0.21.0.md
       - Open Work Work 0.20.0: releases/v0.20.0.md

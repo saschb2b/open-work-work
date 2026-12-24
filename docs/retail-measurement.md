@@ -54,6 +54,9 @@ The game log is `build/logs/retail.log`.
   MAP in its `Maps\Download` folder, and the input script opens Custom Game, picks it and sets the slots.
   `tools/parity/probes/insane-income.txt` is one that does. `-loadfile` and `oww parity` give every computer the
   Normal level.
+- **Pictures of the main menu** need `--menu` too. A map without `config` drops the player to the menu, but 1.29.2 then
+  leaves the snow, the light rays and the star out of the scene. After a normal start it draws them as we do
+  (2026-12-24, #3161).
 - Arguments after `--` go to the game, for example `-- -nativefullscr`.
 
 ## Medium models in runs before 2026-12-19

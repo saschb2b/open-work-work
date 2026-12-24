@@ -39,6 +39,8 @@ layout follows Cyberworld Endless's release notes.
   tag: the alt text says what is really in it, counters included.
 - Pictures live in `docs/images/<tag>/` and are named by paths relative to the page (`../images/vX.Y.Z/...`).
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
+  On the site a page is one folder deeper than its source, and MkDocs leaves the paths of raw HTML as they are, so
+  `tools/mkdocs_raw_paths.py` corrects them. The strict docs build fails on a picture that is missing.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.
 - Write the title and each highlight heading to stand alone. Older launchers read just those lines from
@@ -48,6 +50,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.22.0](v0.22.0.md) covers computer armies that fight as one, allies' plans, health bars by side, army and item keys, the new Options pages, Zeppelins, Blight, Random Farm TD and game files copied over the network.
 - [Open Work Work 0.21.1](v0.21.1.md) fixes creep camps and their opening spells, the end of LAN games, revive buttons on full command cards, custom Hero skills, walking buildings and old key bindings.
 - [Open Work Work 0.21.0](v0.21.0.md) covers lightning, splashes and shadows in water, flat model parts that face the camera, summons, and rescues, corpses and animations in custom maps.
 - [Open Work Work 0.20.0](v0.20.0.md) covers towers that aim, clicks on items and behind trees, LAN games over a VPN, a forgiving map search, Frozen Throne models and custom-map orders.

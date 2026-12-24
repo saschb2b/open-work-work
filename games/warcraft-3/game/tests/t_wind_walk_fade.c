@@ -19,18 +19,21 @@
 #define WF_ROLL 10 // damage of every weapon, without a die
 #define WF_BONUS 40 // damage; the rows' DataC
 
-/* Wind Walk and Storm Bolt as 1.29.2's AbilityData.slk has them at rank 1, and a Wind Walk without a fade (AOw0). */
+/* Wind Walk and Storm Bolt as 1.29.2's AbilityData.slk has them at rank 1, a Wind Walk without a fade and without DataD
+ * (AOw0), an Evasion that always evades (ACes) and a Curse that always misses. */
 static char const wf_abilities[] =
-    "ID;PWXL;N;E\nB;X13;Y4;D0\n"
+    "ID;PWXL;N;E\nB;X14;Y6;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Dur1\"\n"
     "C;X7;K\"HeroDur1\"\nC;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataC1\"\nC;X11;K\"BuffID1\"\nC;X12;K\"Rng1\"\n"
-    "C;X13;K\"levels\"\n"
+    "C;X13;K\"levels\"\nC;X14;K\"DataD1\"\n"
     "C;X1;Y2;K\"AOwk\"\nC;X2;K\"AOwk\"\nC;X3;K\"air,ground,enemy,neutral\"\nC;X4;K75\nC;X5;K1\nC;X6;K20\nC;X7;K20\n"
-    "C;X8;K0.6\nC;X9;K0.1\nC;X10;K40\nC;X11;K\"BOwk\"\nC;X13;K1\n"
+    "C;X8;K0.6\nC;X9;K0.1\nC;X10;K40\nC;X11;K\"BOwk\"\nC;X13;K1\nC;X14;K1\n"
     "C;X1;Y3;K\"AHtb\"\nC;X2;K\"AHtb\"\nC;X3;K\"air,ground,enemy,neutral,organic\"\nC;X4;K75\nC;X5;K9\nC;X6;K5\nC;X7;K3\n"
     "C;X8;K100\nC;X11;K\"BPSE\"\nC;X12;K600\nC;X13;K1\n"
     "C;X1;Y4;K\"AOw0\"\nC;X2;K\"AOwk\"\nC;X3;K\"air,ground,enemy,neutral\"\nC;X4;K75\nC;X5;K1\nC;X6;K20\nC;X7;K20\n"
     "C;X8;K0\nC;X9;K0.1\nC;X10;K40\nC;X11;K\"BOwk\"\nC;X13;K1\n"
+    "C;X1;Y5;K\"ACes\"\nC;X2;K\"AEev\"\nC;X8;K1\nC;X13;K1\n"
+    "C;X1;Y6;K\"Acrs\"\nC;X2;K\"Acrs\"\nC;X8;K1\nC;X11;K\"Bcrs\"\nC;X13;K1\n"
     "E\n";
 
 static UnitWeapons_t const wf_weapons = { .attacksEnabled = 1, .castPoint = 0.4f, .castBackSwing = 0.5f };
@@ -289,6 +292,41 @@ TEST(wc3_wind_walk_fade, his_blow_in_the_fade_is_an_ordinary_one) {
     wf_run(5);
     T_ASSERT(WF_LIFE - w.foe->health.value > lost + WF_BONUS);
     T_NULL(unit_findstatus(w.walker, WF_BUFF));
+    wf_end(w);
+}
+
+/* DataD ("Never miss"), 1 at every stock rank. 1.29.2 (wind-walk-evasion.j, #3395): the blow out of Wind Walk hit a
+ * Footman who always evades and all twelve times a cursed Blademaster dealt it, and the blows after it missed as ever.
+ * Every one could miss here, and he stayed hidden then. */
+static void wf_blow(uint32_t walk, bool cursed, bool lands) {
+    wfWorld_t w = wf_begin(walk, WF('h', 'f', 'o', 'o'), 90, cursed ? 0 : WF('A', 'C', 'e', 's'));
+    float life;
+    if (cursed) T_NOT_NULL(unit_applystatus(w.walker, &MAKE(status_application_t, .buff = "Bcrs", .level = 1, .duration = 20.0f)));
+    T_ASSERT(wf_walk(w.walker));
+    wf_run(WF_FADE + 1);
+    T_ASSERT(wf_hidden(w.walker));
+    T_ASSERT(wf_order(w.walker, "attack", w.foe));
+    wf_run(5);
+    life = w.foe->health.value;
+    T_EQ(WF_LIFE - life > WF_BONUS, lands);
+    T_EQ(unit_findstatus(w.walker, WF_BUFF) == NULL, lands);
+    wf_run(20); /* another blow, an ordinary one once the Wind Walk is over; the Footman's life regenerates meanwhile */
+    T_ASSERT(w.foe->health.value >= life - 0.01f);
+    wf_end(w);
+}
+
+TEST(wc3_wind_walk_fade, his_blow_out_of_it_cannot_be_evaded) { wf_blow(WF_WALK, false, true); }
+TEST(wc3_wind_walk_fade, his_blow_out_of_it_lands_through_a_curse) { wf_blow(WF_WALK, true, true); }
+TEST(wc3_wind_walk_fade, a_copy_without_data_d_can_miss) { wf_blow(WF('A', 'O', 'w', '0'), false, false); }
+
+/* The blow in the fade is an ordinary one in this too: 1.29.2's never reached the Footman who evades. */
+TEST(wc3_wind_walk_fade, his_blow_in_the_fade_can_be_evaded) {
+    wfWorld_t w = wf_begin(WF_WALK, WF('h', 'f', 'o', 'o'), 90, WF('A', 'C', 'e', 's'));
+    T_ASSERT(wf_walk(w.walker));
+    T_ASSERT(wf_order(w.walker, "attack", w.foe));
+    wf_run(WF_FADE + 10);
+    T_ASSERT(wf_unhurt(w.foe));
+    T_ASSERT(wf_hidden(w.walker));
     wf_end(w);
 }
 

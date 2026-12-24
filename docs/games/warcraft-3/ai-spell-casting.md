@@ -282,7 +282,9 @@ script's hit and Magic Defense were left out. Tests: `wc3_ai_stance.*`.
 Mana Shield waits for an enemy hit. `S_TryUnitAIHitCast` checks the life just **before** the hit on a survivor.
 A level 10 Sea Witch, with 925 or 2000 maximum life and full mana, raised it at 97 through 100 HP, never at
 101 through 104. A paused Footman and a paused Sorceress dealing a single scripted hit gave the same result.
-Neither low life alone nor attacking the paused enemy triggered the order.
+Neither low life alone nor attacking the paused enemy triggered the order. The order comes before the damage event, and
+before the unit [steps back](ai-unit-flee.md#the-rule), as 1.29.2 asks a unit's abilities for their answer in the order of
+their list (0x6678c0). Cannibalize and Ethereal Form answer a hit at the same moment.
 
 `games/warcraft-3/game/tests/t_ai_cast_toggle.c` (`'wc3_ai_cast_toggle.*'`): a creep Footman shot by a Piercing
 attacker switches Defend on and fights on, one fighting Normal attackers does not, nor does a human player's; a creep

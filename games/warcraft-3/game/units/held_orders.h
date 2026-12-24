@@ -27,6 +27,7 @@ bool G_HoldCaptainOrder(edict_t *unit, uint32_t order, vec2_t const *point); /* 
 heldOrder_t G_OwnOrder(edict_t const *unit); /* the order it carries out, without a component; order 0 for none */
 void G_PublishOrderEvents(edict_t *unit, heldOrder_t const *order); /* its events alone; the unit's order stays */
 bool G_IsOrderEvent(uint32_t type);  /* an EVENTTYPE: one of the six that G_PublishOrderEvents raises */
+bool G_IsCastEvent(uint32_t type);   /* an EVENTTYPE: one of the ten from SPELL_CHANNEL to SPELL_ENDCAST */
 void G_StunBegins(edict_t *unit, edict_t *source); /* after the status: by whom, NULL for Sleep and Aerial Shackles */
 bool G_StunLeavesOrder(edict_t const *unit); /* as its stun ends: it goes on with its own order, a script's or a click's */
 void G_UnpauseOrders(edict_t *unit); /* PauseUnit(u, false): its own order's event, unless a "stop" waits */

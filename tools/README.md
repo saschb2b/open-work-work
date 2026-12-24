@@ -187,7 +187,7 @@ below this index.
 | `frida/`, `ghidra/` | Retail 1.29.2 measurement: read-only traces and evidence-backed binary maps ([audio analysis](../docs/games/warcraft-3/audio-retail-analysis.md)) |
 | `parity/` | Retail and Open Work Work side by side, probes, golden renders ([parity harness](parity/README.md)) |
 | `release_notes.py`, `update_manifest.py` | A release's notes and its `update.json` ([releasing](../docs/releasing.md)) |
-| `mkdocs_editor_nav.py` | The mkdocs hook that builds the editor section of the wiki |
+| `mkdocs_editor_nav.py`, `mkdocs_raw_paths.py` | The mkdocs hooks: the editor section of the wiki, and the pictures its pages show in raw HTML ([release notes](../docs/releases/overview.md)) |
 | `prepare_sc2api_proto.py` | Blizzard's s2client-proto schemas made buildable here |
 | `unity_shards.awk` | The Makefile's split of a unity module into parallel shards ([parallel unity shards](../docs/build-and-renderer-platforms.md#parallel-unity-shards)) |
 | `build-windows.ps1`, `ipad/`, `android/`, `docker-sandbox/` | Platform builds and the development sandbox (`android/build_probe.py`, `android/setup_sdk.sh`, `make test-android-build`; [Windows](../docs/windows-build.md), [iPad](../packaging/ipad/README.md), [Android](../docs/android.md), [sandbox](../docs/docker-sandbox-dependencies.md)) |

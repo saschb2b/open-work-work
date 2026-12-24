@@ -12,6 +12,7 @@
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../skills/s_cargo_query.h"
+#include "../skills/s_repair_site.h"
 #include "../world/g_day_night.h"
 #include "script/jass_ability_presentation.h"
 
@@ -1319,10 +1320,7 @@ static float G_ConstructionQueueProgress(edict_t const *build, construction_t co
     float progress = dur > 0.0f ? MAX(0.0f, MIN(site->progress / dur, 1.0f)) : 1.0f;
     bool paused = G_UnitHasFlag(build, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(build);
     if (site->type == CONSTRUCTION_HUMAN) {
-        bool working = false;
-        FOR_LOOP(i, globals.num_edicts)
-            if (S_RepairWorkerAdvancingHumanConstruction(&g_edicts[i], build)) { working = true; break; }
-        paused = paused || !working;
+        paused = paused || !S_SiteBuilder(build);
         *duration = (uint32_t)dur;
     } else {
         float const rate = MAX(1.0f, G_PlayerWorkRate(build->s.player));

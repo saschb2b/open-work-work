@@ -1,1 +1,0 @@
-- **The green frame on a button looks as it does in Warcraft III.** It is now the game's own picture, a deeper green that lets the icon's border shine through. Maps that bring their own picture for it get theirs.

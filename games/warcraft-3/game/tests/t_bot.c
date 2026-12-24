@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "t_step_rows.h"
 #include "t_utils.h"
 #include "jass/jass.h"
 #include "../skills/s_skills.h"
@@ -1874,7 +1875,7 @@ TEST(wc3_bot, convert_units_finds_authored_added_and_ranked_abilities) {
     }
 }
 
-/* The unit hit under 150 life steps BOT_FLEE_UNIT_STEP straight away from the Ogre, not to its hall (#868). */
+/* The unit hit under 150 life steps 100 beyond the Ogre's reach straight away from it, not to its hall (#868). */
 TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     player_t *player = &game.clients[2].ps;
     edict_t *hall, *unit, *enemy;
@@ -1888,8 +1889,8 @@ TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     unit->svflags |= SVF_MONSTER;
     G_InitUnitOrders(enemy);
     enemy->svflags |= SVF_MONSTER;
-    unit->unit_state->attack1.type = ATK_NORMAL;
-    enemy->unit_state->attack1.type = ATK_NORMAL;
+    step_rows(unit, false);
+    step_rows(enemy, false);
     G_SetPlayerAlliance(player, &game.clients[1].ps, ALLIANCE_PASSIVE, false);
     level.bots[2].flags = BOT_UNITS_FLEE;
     level.time = 1000;
@@ -1900,7 +1901,7 @@ TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     T_NOT_NULL(unit->currentmove);
     T_EQ(unit->currentmove->proc, CAbilityMove);
     T_NOT_NULL(unit->goalentity);
-    if (unit->goalentity) T_FEQ(unit->goalentity->s.origin2.x, 500.0f - 189.0f, 1.0f);
+    if (unit->goalentity) T_FEQ(unit->goalentity->s.origin2.x, 500.0f - 190.0f, 0.1f);
     T_NOT_NULL(enemy);
 }
 

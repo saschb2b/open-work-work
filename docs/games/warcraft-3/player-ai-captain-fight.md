@@ -119,8 +119,6 @@ Tests: `t_captain_combat.c`, `t_captain_goal_cleared.c`, `t_captain_losses.c`, `
 
 ## Left open
 
-- A member that a flyer hits at home runs 549 from it in 1.29.2 with `move` (`ai-captain-creeps.j`, scene 7: a Footman
-  and a Gryphon Rider). Ours goes 300 with `attack`.
 - A member left a paused enemy at once for one that can fight. Ours stays at the first until he is dead.
 - 1.29.2's attack captain counts its looks without a blow only while its enemy can move and is over 800 from it, and only
   for units that fight hand to hand (0xacd941). A building or an enemy in reach that nobody can get at therefore holds it

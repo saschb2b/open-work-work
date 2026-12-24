@@ -199,6 +199,18 @@ The blow that ends it shows its bonus over him in the critical strike's style, "
 without a test for 0, so a copy without a bonus shows "0!", read there and not seen on the screen. A blow that takes no
 bonus, as on a building, has no text. Test: `wc3_combat_text.a_strike_out_of_wind_walk_shows_its_bonus`.
 
+That blow cannot miss: DataD ("Never miss") is 1 at every stock rank of `AOwk` and `ANwk`
+([#3395](https://github.com/saschb2b/open-work-work/issues/3395)). Measured with
+`tools/parity/probes/wind-walk-evasion.j`: it hit a Footman who always evades, and all twelve times a cursed
+Blademaster (33%) dealt it. The blows after it missed as ever, and so did one that landed in
+[the fade](#the-fade-before-wind-walk-hides). Nothing read the field here, so the opening blow could miss, and he stayed
+hidden then. `S_WindWalkBlowLands` answers for `attack_hit_share` (`skills/s_attack.c`) before Evasion, Drunken Haze,
+Curse and the [high ground](attack-damage.md#high-ground-miss) are rolled. That the haze and the high ground count too,
+and that a copy with DataD 0 can miss, follows from the field's name and is not measured. The critical strikes have the
+same field (DataE of `AOcr`, `ACct` and `ANdb`, 0 in the stock data), which is not read yet. Tests:
+`wc3_wind_walk_fade.his_blow_out_of_it_cannot_be_evaded`, `his_blow_out_of_it_lands_through_a_curse`,
+`a_copy_without_data_d_can_miss` and `his_blow_in_the_fade_can_be_evaded`.
+
 ### The fade before Wind Walk hides
 
 **1.29.2 gives the caster `BOwk` and its speed at the cast but hides him only when DataA ("Transition Time (seconds)",

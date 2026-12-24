@@ -203,10 +203,15 @@ static void G_BotAttackEnded(edict_t *unit) {
 }
 
 /* G_EndCurrentOrder ended `order`, given on a point, at a target or on neither. An attack without either only stops the
- * unit (#3096): 1.29.2's raised no 851974 after it (neutral-orders.j), and ours did. */
+ * unit (#3096): 1.29.2's raised no 851974 after it (neutral-orders.j), and ours did. AddAssault gives one behind its 852660
+ * (0x699d90). */
 void G_BotOrderEnded(edict_t *unit, uint32_t order, bool point, bool target) {
     if (order == G_OrderId("attack") && (point || target)) G_BotAttackEnded(unit);
     else if (point && order == G_OrderId("move")) G_BotMoveEnded(unit);
+    else if (order == ORDER_ID_BRING_LUMBER) {
+        G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
+        G_EndCurrentOrder(unit);
+    }
 }
 
 /* The old timer mistook a move into trees for a late order. Removing the trees at the same point removed
@@ -335,14 +340,23 @@ static void G_BotSetGatherer(edict_t *unit, bool add) {
     G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, add);
 }
 
+/* AddAssault's word to a Ghoul that carries lumber (0xabb008): it brings that home first, and then it stands. It has no work
+ * from then on until a pass gives it some. */
+void G_BotBringLumber(edict_t *unit) {
+    if (!S_HarvestIssueReturnResources(unit)) return;
+    G_BotSetGatherer(unit, false);
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_BRING_LUMBER, unit->s.player, "");
+}
+
 /* 1.29.2's harvest passes count only workers the AI itself sent to work: one the map or a recycle ordered to the
  * mine is assigned again (#1170). Without a target, asks whether the AI sent the unit. With one, marks it, and for
  * a worker without cargo publishes 851974 then smart on the tree or harvest on the free mine, as 1.29.2 did; the
- * old silent start, a Wisp's at a tree until #2139, left map triggers without either. False leaves the order to the
- * caller. */
+ * old silent start, a Wisp's at a tree until #2139, left map triggers without either. One with lumber goes to a tree in the
+ * same way, unless AddAssault has it bring that home (0x690590). False leaves the order to the caller. */
 bool G_BotGatherer(edict_t *unit, edict_t *target) {
     bot_t *bot = &level.bots[unit->s.player];
     bool const wood = target && target->targtype == TARG_TREE;
+    bool const fills = wood && G_GetCurrentOrderId(unit) != ORDER_ID_BRING_LUMBER;
     if (!target) {
         FOR_EACH_ARRAY(botHoming_t, it, bot->gatherers) if (it->unit == unit && it->spawn_time == unit->spawn_time) return true;
         return false;
@@ -351,7 +365,7 @@ bool G_BotGatherer(edict_t *unit, edict_t *target) {
     /* A Ghoul at its tree is no longer to be gathered at the home: 1.29.2 left it there, ours called it back once. */
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
         if (it->unit == unit && it->spawn_time == unit->spawn_time) it->state = BOT_HOMING_HOME, it->foe = NULL;
-    if ((unit->harvest && (unit->harvest->gold || unit->harvest->lumber)) ||
+    if ((unit->harvest && (unit->harvest->gold || (unit->harvest->lumber && !fills))) ||
         !(wood ? S_HarvestGathers(unit, RETURN_RESOURCE_LUMBER) :
         !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
