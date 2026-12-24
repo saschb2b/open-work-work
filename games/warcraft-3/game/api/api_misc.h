@@ -1287,7 +1287,7 @@ uint32_t SetTerrainPathable(jass_t *j) {
     return 0;
 }
 static uint32_t TerrainDeformEmit(jass_t *j, terrainDeform_t *deformation) {
-    uint32_t id = G_SendTerrainDeformation(deformation);
+    uint32_t id = G_SendTerrainDeformation(deformation, MULTICAST_ALL);
     uint32_t *handle = jass_newhandle(j, sizeof(*handle), "terraindeformation");
     if (!handle) return 1;
     *handle = id;

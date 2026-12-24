@@ -94,7 +94,7 @@ void PF_Unicast(edict_t *ent) {
      * layout that references a resource slot it has not registered yet; a recorded computer's perspective gets them
      * the same way (SV_ReplayConfigString). */
     SV_QueuePendingConfigStrings();
-    if (!client && SV_ReplayComputerEvents(ent, sv.multicast.data, sv.multicast.cursize)) {
+    if (!client && SV_ReplayComputerEvents(ent, &sv.multicast, NULL)) {
         SZ_Clear(&sv.multicast); /* a computer's entity, recorded: what its own client would have received */
         return;
     }
@@ -159,12 +159,17 @@ void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {
     SZ_Write(msg, payload->data, payload->cursize);
 }
 
+/* MULTICAST_PVS goes to the players who see origin, every other value to all. Quake 2 sends an effect to those whose
+ * view reaches it; here everything went to everyone, so an Earthquake in the fog told each machine where it was cast
+ * (#2206, docs/architecture/fog-leaks.md). */
 void SV_Multicast(vec3_t const *origin, multicast_t to) {
-    SV_ReplayComputerEvents(NULL, sv.multicast.data, sv.multicast.cursize);
+    vec3_t const *seen = to == MULTICAST_PVS || to == MULTICAST_PVS_R ? origin : NULL;
+    SV_ReplayComputerEvents(NULL, &sv.multicast, seen);
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */
         if (client->state != cs_connected && client->state != cs_spawned) continue;
+        if (seen && !SV_ClientSeesPoint(client, seen)) continue;
         SZ_Write(SV_GameStream(client, &sv.multicast), sv.multicast.data, sv.multicast.cursize);
     }
     SZ_Clear(&sv.multicast);

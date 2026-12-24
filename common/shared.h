@@ -1055,7 +1055,7 @@ typedef enum {
     TERRAIN_DEFORM_RANDOM,
 } terrainDeformType_t;
 
-#define TERRAIN_DEFORM_PERMANENT (1u << 0) // flag; the deformation ignores duration_ms and stays until stopped
+#define TERRAIN_DEFORM_PERMANENT (1u << 0) // flag; the deformation ignores duration_ms and every stop: it is the ground
 #define TERRAIN_DEFORM_LIMIT_NEGATIVE (1u << 1) // flag; heights are clamped at zero so the surface never dips
 
 #define TERRAIN_DEFORM_FLOATS 8 // floats; the widest variant (wave) and the fixed float count of the wire payload

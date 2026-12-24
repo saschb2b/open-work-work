@@ -23,6 +23,26 @@ The descriptor is `terrainDeform_t` in `common/shared.h`. `type` selects one of 
 
 The WC3 renderer samples its map vertices from the sum of active descriptors, updates only the union of previously and currently affected grid bounds at a 33 ms minimum interval, and rebuilds dirty terrain segments before drawing. Ground, terrain-conforming splats, and exact terrain height queries consume the deformed heights. The camera adds a bilinearly sampled deformation offset to its separately blurred base height; that offset does not receive the camera blur. Renderer arrays and active descriptors are released/reset on map changes.
 
+## Who Sees One And What Ends It
+
+Measured in 1.29.2 with `tools/parity/probes/input-fog-quake.j` and `input-fog-ground.j` (#2206):
+
+| Deformation | On ground in fog or never seen | `TerrainDeformStop(d, 500)`, `TerrainDeformStopAll()` |
+|---|---|---|
+| An enemy's Earthquake | the ground does not move; it does as soon as the spot is seen, and stops again with the sight | - |
+| A script's lasting crater | there at once | stays as it is |
+| A script's crater or ripple of 60 seconds | not looked at | ends |
+
+So an Earthquake's pulse is sent with `MULTICAST_PVS`, to the players who see its middle, and a script's deformation with
+`MULTICAST_ALL`. A client that comes to see the spot gets the next pulse, at most a second later. Whether 1.29.2 moves the
+ground for a player who sees only the edge of a quake was not looked at.
+
+A lasting crater is part of the ground from then on, and `R_W3StopTerrainDeformation` leaves it alone. Both stops took it
+away here before. It keeps its entry of the pool of 32, so the 33rd deformation on such a map still replaces the oldest,
+which 1.29.2 would not.
+
+## Shapes
+
 Each deformation type currently uses a documented Open Work Work approximation:
 
 - Crater: radial smooth depression using the absolute authored depth, with a time envelope unless permanent.
@@ -65,6 +85,7 @@ Ground stays in one whole-map vertex buffer per ground texture (one draw call pe
 
 - **Verified from declarations:** the six native names and argument shapes listed above.
 - **Verified from code:** map renderer terrain is a separate client map copy; the height offset and transient descriptor state stay renderer-owned; map-change cleanup clears both.
+- **Verified in 1.29.2:** who sees a deformation and which one a stop ends ([above](#who-sees-one-and-what-ends-it)).
 - **Implemented but not runtime-verified:** Open Work Work's four generic profile approximations, overlapping additive composition, stop fade, and the provisional AOeq pulse wiring described above.
 - **Still unknown:** Blizzard's exact native math, whether persistent crater state survives save/load, retail overlap/combination semantics, gameplay height/pathing consumers, and whether Earthquake uses one of these natives or a separate hard-coded engine path.
 - **Explicitly not implemented:** Retail-parity AOeq deformation, inferred `Oeq4` behavior, modification of server collision/pathing, and permanent source-map mutation.

@@ -4219,7 +4219,7 @@ cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, uint3
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
 bool G_BuffHasLastingEffect(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
-uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
+uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation, multicast_t to);
 void G_StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
 void G_StopAllTerrainDeformations(void);
 edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *target, cstring_t attach_point, bool temporary);

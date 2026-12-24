@@ -327,6 +327,7 @@ int SV_SoundIndex(cstring_t name);
 int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
+bool SV_ClientSeesPoint(client_t const *client, vec3_t const *point);
 bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t const *origin);
 /* Every spawned connection on the seat (game client edict) `seat`: a player may be played from several machines at once
  * (a LOBBY_TEAM_SHARED row), and each gets what the game sends that player. */
@@ -387,7 +388,7 @@ void SV_ReplayFrame(void);
 void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size);
 snapshotMemo_t *SV_ReplayMemo(client_t const *client);
 void SV_ReplayDropClient(client_t const *client);
-bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size);
+bool SV_ReplayComputerEvents(edict_t const *ent, sizeBuf_t const *msg, vec3_t const *seen);
 void SV_ReplayConfigString(uint32_t index);
 void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size);
 bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size);
