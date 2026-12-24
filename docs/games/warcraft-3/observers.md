@@ -234,9 +234,11 @@ before the option existed; a host who lets strangers watch sees the choice right
 | Until then the observer gets keepalives | `SV_DelaySend` |
 
 Configstrings set during the game are delayed with their frame: a record keeps them in a part of their own that comes
-out onto the reliable stream ahead of that frame's messages and snapshot, which may name them (`SV_DelayConfigStrings`,
+out onto the reliable stream ahead of that frame's messages and snapshot, which may name them (`SV_DelayReliable`,
 `SV_QueueConfigString`). Sent live, a model or hero name registered now told the observer what a player had just
-queued ([#2210](https://github.com/saschb2b/open-work-work/issues/2210)). A delayed observer is offered no
+queued ([#2210](https://github.com/saschb2b/open-work-work/issues/2210)). HUD layers and whatever else the game says
+once are in that part too ([in the game](../../architecture/lossy-start.md#in-the-game)). A record waits in the line while
+the reliable stream has no room for it. A delayed observer is offered no
 multiplayer save, the world as it is now (`SV_SendStorage`); a replay comes at the game's end and still is. Not
 delayed: its rejoin token and its camera. A delayed observer's events are not a replay perspective (`SV_ReplayTap`): they would come out beside
 snapshots the recorder builds live. A line past 256 MiB drops the observer (`SV_DELAY_MAX_BYTES`); five minutes of a

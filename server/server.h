@@ -162,6 +162,8 @@ extern struct server {
     bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
+    uint32_t answers;            /* bit per svs.clients index: owed a packet once this frame's reading is done
+                                  * (SV_SendAnswers) */
     struct { edict_t *ent; int32_t view; } unicast_view; /* game_import.UnicastView: unicasts to ent reach its view's
                                                           * machine only; ent NULL while the game names none */
     client_t *command_client;    /* client whose ClientCommand is running now; NULL outside SV_ExecuteUserCommand */
@@ -306,7 +308,7 @@ bool SV_Delayed(client_t const *cl);
 sizeBuf_t *SV_ClientMessage(client_t *cl, uint32_t size);
 sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size);
 void SV_StartBurst(client_t *cl);
-sizeBuf_t *SV_DelayConfigStrings(client_t *cl);
+sizeBuf_t *SV_DelayReliable(client_t *cl);
 uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);

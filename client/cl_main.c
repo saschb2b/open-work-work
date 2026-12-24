@@ -2940,18 +2940,6 @@ void CL_LoadingFrame(void) {
     CL_ReadPackets();
 }
 
-void CL_SendCmd(void) {
-    if (cls.state == ca_disconnected || cls.state == ca_connecting) {
-        return;
-    }
-    if (CL_ReplayActive()) { /* watching is read-only: what the client would tell a server goes nowhere */
-        SZ_Clear(&cls.netchan.message);
-        SZ_Clear(Netchan_Reliable(&cls.netchan));
-        return;
-    }
-    Netchan_Transmit(NS_CLIENT, &cls.netchan);
-}
-
 /* A host loading the map, and a saved game after it, sends nothing until it is done: on a busy or slow machine that
  * passed 10 s and every guest left the starting game (#883). On the loading plaque a guest waits as the plaque does.
  * A server of the client's own cannot be gone while it runs. Its silence is this process standing still, as when the

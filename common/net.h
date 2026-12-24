@@ -164,9 +164,10 @@ typedef struct {
                                           // holds its CustomKeys.txt (BZ_USER_TEXT_MAX, 128 KiB), the host's answer the
                                           // whole HUD; 16 KiB fitted neither, so both went out once
 
-/* Quake 2 netchan. message is the unreliable stream (frames, sounds, layouts): sent once, never resent. reliable
- * is the reliable stream (live configstrings, a client's "nodelta", and on NA_IP everything a start waits for,
- * Netchan_MessageToReliable): resent until the peer acknowledges it. Only NA_IP is sequenced; loopback and EOS (reliable-ordered) deliver every packet in order, so they carry no header and
+/* Quake 2 netchan. message is the unreliable stream (frames, effects, sounds, a client's pointer and camera): sent once,
+ * never resent. reliable is the reliable stream (configstrings, and on NA_IP what is said once: a client's commands, the
+ * HUD, windows, everything a start waits for): resent until the peer acknowledges it, one message in flight at a time.
+ * Only NA_IP is sequenced; loopback and EOS (reliable-ordered) deliver every packet in order, so they carry no header and
  * the reliable stream rides in front of the message, or in its own packet just before it when both do not fit.
  * A sequenced packet larger than NETCHAN_DATAGRAM_SIZE goes as fragments, as in Quake 3. The receiver gathers them in
  * `fragments` and passes the packet on only once every fragment is in, so a lost fragment loses that packet. */
@@ -246,6 +247,7 @@ uint32_t Net_DeflatePayload(uint8_t const *src, uint32_t length, uint8_t *dst, u
 int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint32_t capacity);
 sizeBuf_t *Netchan_Reliable(struct netchan *netchan);
 bool Netchan_MessageToReliable(struct netchan *netchan);
+uint32_t Netchan_ReliableDue(struct netchan *netchan);
 bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);
 void Netchan_Restart(struct netchan *netchan, uint32_t sequence, uint32_t incoming);
