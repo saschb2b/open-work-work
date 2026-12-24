@@ -227,7 +227,9 @@ static struct { cstring_t name; uint32_t flag; } const sound_flag_words[] = {
     { "INGAMEONLY", 0 },
     { "CINEMATICSONLY", 0 },
     { "DONOTATTENUATE2D", 0 },
-    /* Its own rows have these too, which are none of the 18 and name no flag there either (#2927). */
+    /* Its own rows have these too, which are none of the 18 and name no flag there either (#2927). The number 0 stands
+     * in 58 of UISounds' 134 rows. It was missing here, so each of those sounds put a line into the log as it played. */
+    { "0", 0 },
     { "LOOPING", 0 },
     { "CHANNELFULLPREEMPT|LISTFULLPREEMPT", 0 },
     { "CHANNELFULLPREEMPT|LISTFULLPREEMPT|LOOPING", 0 },

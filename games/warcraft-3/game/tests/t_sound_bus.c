@@ -46,15 +46,20 @@ static void sb_positioned(vec3_t const *origin, edict_t *ent, int channel, int i
 typedef struct { slkTestData_t *ui, *uiold, *dlg, *dlgold, *amb, *ambold; gameTestMedia_t media; } busFix_t;
 
 /* One row in each catalog, shaped as retail's: DialogSounds has no Channel and '|' between its flags. The other
- * catalogs part them by commas, one of retail's rows with a blank behind it. */
+ * catalogs part them by commas, one of retail's rows with a blank behind it. UISounds has two more: one with the number
+ * 0 for its flags, as many of retail's rows there, and one with a misspelled word. */
 static void sb_setup(busFix_t *fix) {
     static char const ui[] =
         "ID;PWXL;N;E\n"
-        "B;X6;Y2;D0\n"
+        "B;X6;Y4;D0\n"
         "C;Y1;X1;K\"SoundName\"\nC;Y1;X2;K\"FileNames\"\nC;Y1;X3;K\"DirectoryBase\"\nC;Y1;X4;K\"Volume\"\n"
         "C;Y1;X5;K\"Channel\"\nC;Y1;X6;K\"Flags\"\n"
         "C;Y2;X1;K\"TestClick\"\nC;Y2;X2;K\"Click.wav\"\nC;Y2;X3;K\"Sound\\Interface\\\"\nC;Y2;X4;K127\nC;Y2;X5;K\"8\"\n"
         "C;Y2;X6;K\"WANT3D, ChannelFullPreempt,NODUPLICATES\"\n"
+        "C;Y3;X1;K\"TestUpkeep\"\nC;Y3;X2;K\"Upkeep.wav\"\nC;Y3;X3;K\"Sound\\Interface\\\"\nC;Y3;X4;K127\nC;Y3;X5;K\"8\"\n"
+        "C;Y3;X6;K0\n"
+        "C;Y4;X1;K\"TestTypo\"\nC;Y4;X2;K\"Typo.wav\"\nC;Y4;X3;K\"Sound\\Interface\\\"\nC;Y4;X4;K127\nC;Y4;X5;K\"8\"\n"
+        "C;Y4;X6;K\"NODUPLICATE\"\n"
         "E\n";
     static char const dialog[] =
         "ID;PWXL;N;E\n"
@@ -117,6 +122,23 @@ TEST(wc3_sound_bus, a_flag_ends_at_a_blank_or_a_comma_and_not_at_a_bar) {
         "endfunction\n"));
     T_EQ(sb_seen.calls, 2u);
     T_EQ(sb_seen.flags & (SOUND_CHANNEL_PREEMPT | SOUND_LIST_PREEMPT), 0);
+    sb_done(&fix);
+}
+
+/* 58 of the 134 rows of 1.29.2's UISounds.slk have the number 0 where the others name their flags. Every such sound put
+ * "unknown flag '0'" into the log each time it played. A word that is in no stock row is still named there. */
+TEST(wc3_sound_bus, the_number_0_is_no_unknown_flag) {
+    busFix_t fix;
+
+    sb_setup(&fix);
+    T_ASSERT(test_log_begin());
+    G_PlayUISoundForPlayer(&g_edicts[0], "TestUpkeep");
+    uint16_t const flags = sb_seen.flags;
+    G_PlayUISoundForPlayer(&g_edicts[0], "TestTypo");
+    cstring_t const log = test_log_end();
+    T_EQ(sb_seen.calls, 2u);
+    T_EQ(flags, SOUND_INTERFACE);
+    T_STREQ(log, "WC3 sound TestTypo: unknown flag 'NODUPLICATE'\n");
     sb_done(&fix);
 }
 

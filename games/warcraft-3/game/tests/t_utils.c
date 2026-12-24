@@ -23,9 +23,33 @@
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
+#include <unistd.h> /* dup, dup2 */
 
 extern jassModule_t jass_funcs[];
 extern jassRawcode_t jass_rawcodes[];
+
+static FILE *test_log_file; /* takes stderr between test_log_begin and test_log_end */
+static int test_log_stderr = -1; /* the real stderr meanwhile */
+
+bool test_log_begin(void) {
+    fflush(stderr);
+    test_log_file = tmpfile(), test_log_stderr = dup(STDERR_FILENO);
+    /* dup2 returns the new descriptor on POSIX but 0 on Windows' CRT; -1 is the failure both agree on. Comparing
+     * with STDERR_FILENO failed on Windows although stderr was redirected. */
+    return test_log_file && test_log_stderr >= 0 && dup2(fileno(test_log_file), STDERR_FILENO) != -1;
+}
+
+cstring_t test_log_end(void) {
+    static char text[1024];
+    text[0] = '\0';
+    fflush(stderr);
+    if (test_log_stderr >= 0) dup2(test_log_stderr, STDERR_FILENO), close(test_log_stderr), test_log_stderr = -1;
+    if (!test_log_file) return text;
+    rewind(test_log_file);
+    text[fread(text, 1, sizeof(text) - 1, test_log_file)] = '\0';
+    fclose(test_log_file), test_log_file = NULL;
+    return text;
+}
 
 void test_sound_event(edict_t *ent, uint32_t request, uint32_t event) {
     edict_t *player = g_edicts;

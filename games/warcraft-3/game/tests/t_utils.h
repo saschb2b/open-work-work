@@ -58,6 +58,10 @@ bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 bool run_test_jass_reforged(cstring_t src);
 void test_sound_event(edict_t *ent, uint32_t request, uint32_t event);
+/* What the code between the two says on stderr, at most 1023 bytes, valid until the next pair. The lines of an assertion
+ * that fails in between go there too. False: nothing is caught, and the end gives "". */
+bool test_log_begin(void);
+cstring_t test_log_end(void);
 /* t_building.c: Repair's AbilityData rows in, and the old ones back */
 slkTestData_t *building_install_repair_data(slkTestData_t **rows_out);
 void building_restore_repair_data(slkTestData_t *old, slkTestData_t *rows);

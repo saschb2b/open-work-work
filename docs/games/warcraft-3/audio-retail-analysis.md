@@ -157,8 +157,10 @@ The authored flag-name table at `6fab7c50` maps:
 ends a word at a blank or a comma, never at a `|`, and compares it whatever its case. So the 2437 `DialogSounds.slk`
 rows with `CHANNELFULLPREEMPT|LISTFULLPREEMPT` as one word set neither flag, and `LOOPING` in a sound row is no flag
 either. `G_SoundRowFlags` (`g_sound.c`) reads them so and logs any word that is in no stock row
-([#2927](https://github.com/saschb2b/open-work-work/issues/2927)). Behind a blank the stock rows have only `RANDOMPITCH`
-and `DYNAMICOCCLUSION`, which nothing here uses yet. Test: `wc3_sound_bus.*`.
+([#2927](https://github.com/saschb2b/open-work-work/issues/2927)). The number 0 is in stock rows: 58 of the 134 in
+`UISounds.slk` have it instead of flags, in both editions, and it is the only word of the eight tables beside those
+named here. Behind a blank the stock rows have only `RANDOMPITCH` and `DYNAMICOCCLUSION`, which nothing here uses yet.
+Test: `wc3_sound_bus.*`.
 
 FootmanWhat in the local ROC UnitAckSounds table has priority 1000, channel 1,
 and `WANT3D,NODUPEUSERNAMES,CHANNELFULLPREEMPT,RANDOMPITCH`. Channel 1's default

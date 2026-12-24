@@ -160,6 +160,11 @@ Upkeep is derived from authoritative Food Used, not Food Cap. `G_InitFoodConstan
 
 The notice uses the localized, color-marked `UPKEEP_NONE`, `UPKEEP_LOW` and `UPKEEP_HIGH` strings. It replaces the prior notice, stays opaque for about ten seconds, and fades over the following three seconds. The resource bar and the ordinary message stack have their own presentation. A new chat or scripted message can appear while the notice is still visible.
 
+Its letters begin 0.053 below the top of the screen and stand on 0.070, right under the clock, in 1.29.2 and here
+(`tools/parity/probes/input-upkeep-notice.j` with its `.txt`, every tier in both games). The
+[game timer](time-of-day.md#game-timer), which 1.29.2 has not, hangs at the same place and starts below the notice
+until that has faded.
+
 JASS upkeep states expose the tax percentage, so the Frozen Throne probe read gold 0 at 50 food, 30 at 51 and 80,
 and 60 at 81 and 100. Lumber read 0 in all stock tiers. Explicit writes read back until Food Used changes. The
 income and HUD slots store the percentage kept. In 1.29.2, setting gold tax to 70 and lumber tax to 60 yielded

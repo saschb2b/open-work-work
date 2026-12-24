@@ -12,6 +12,7 @@
 #include "hud_local.h"
 #include "hud_window_state.h"
 #include "mine_workers.h"
+#include "upkeep_notice.h"
 #include "player/ally_plans.h"
 #include "player/quick_cast.h"
 #include "player/selection_prefs.h"
@@ -67,7 +68,10 @@ void UI_UpdateGameTimers(void) {
 /* The h:mm:ss text, centred under the clock in the resource bar's font and shadow, where the player already looks for
  * the time (game-design interface: a non-diegetic overlay kept beside the information of the same kind). Not while a
  * window is open: the Game Menu's art is see-through, and the time stood in the middle of an Options page's title.
- * UI_HudBlockedChanged sends the console again as one opens or closes. */
+ * UI_HudBlockedChanged sends the console again as one opens or closes.
+ * 1.29.2 names a new upkeep tier at this very place for 13 seconds, and the time stood in the middle of its letters. The
+ * tier is retail's and stays, so the time starts below it until it has faded. Each step of the notice sends the console
+ * again (UI_UpdateUpkeepNotice), so nothing more has to. */
 void UI_WriteGameTimer(gameClient_t const *client, uint32_t parent) {
     frameDef_t const *font = hud.res.ResourceBarGoldText;
     uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE, .stat = UI_STAT_GAME_CLOCK_TEXT };
@@ -82,7 +86,8 @@ void UI_WriteGameTimer(gameClient_t const *client, uint32_t parent) {
     label.shadowx = (int16_t)(font->Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE);
     label.shadowy = (int16_t)(font->Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE);
     label.shadow = font->Font.ShadowColor;
-    UI_SetFrameRect(&frame, TIME_OF_DAY_HOVER_X, TIME_OF_DAY_HOVER_Y + TIME_OF_DAY_HOVER_H, TIME_OF_DAY_HOVER_W, GAME_TIMER_HEIGHT);
+    float const top = MAX(TIME_OF_DAY_HOVER_Y + TIME_OF_DAY_HOVER_H, UI_UpkeepNoticeBottom(client));
+    UI_SetFrameRect(&frame, TIME_OF_DAY_HOVER_X, top, TIME_OF_DAY_HOVER_W, GAME_TIMER_HEIGHT);
     frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
     UI_WriteProxyFrameToParent(&frame, &label, sizeof(label), parent);
 }

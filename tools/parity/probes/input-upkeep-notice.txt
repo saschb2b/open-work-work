@@ -1,0 +1,6 @@
+move 1240 60
+wait 3; shot notice-0-before
+key escape; wait 2; shot notice-1-low
+key escape; wait 2; shot notice-2-high
+key escape; wait 2; shot notice-3-none
+wait 14; shot notice-4-after
