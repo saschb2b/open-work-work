@@ -25,26 +25,17 @@ static bool sv_deferred_pause_cvar;
 static bool sv_deferred_pause_value;
 static bool SV_ProcessExternalMap(void);
 
-/* One latest transition, as before. Local presentations are separate so a
- * save or cinematic cannot replace a pending destination. Only the host
- * drains presentation, after the server tick (and any worker) has finished. */
-#define SV_SESSION_PRESENTATION_MAX 16
 /* com_profile 2's per-tick snapshot split (SV_FrameInternal's [SV_TICK] line): `on` for the tick being sent, and the
  * milliseconds SV_BuildClientFrame took for all clients, the visibility scan apart from encoding and sending. */
 static struct { bool on; double build; } sv_tick;
+/* One latest transition, which the host takes after the server tick (and any worker) has finished. */
 static sessionRequest_t sv_session_transition;
 static uint32_t sv_session_asked; /* svs.realtime when the first of the pending transitions was asked for */
-static sessionRequest_t sv_session_presentation[SV_SESSION_PRESENTATION_MAX];
-static uint32_t sv_session_presentation_count;
 
-void SV_ClearSessionRequests(void) {
-    sv_session_transition.type = SESSION_NONE;
-    sv_session_presentation_count = 0;
-}
+void SV_ClearSessionRequests(void) { sv_session_transition.type = SESSION_NONE; }
 
 void SV_RequestSession(sessionAction_t action, cstring_t arg) {
     sessionRequest_t pending = { .type = action };
-    bool local_only = false;
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
     switch (action) {
@@ -94,39 +85,15 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         if (!arg || !*arg || strlen(arg) >= sizeof(pending.arg)) return;
         strlcpy(pending.arg, arg, sizeof(pending.arg));
         break;
-    case SESSION_MOVIE:
-    case SESSION_MODEL_CINEMATIC:
-        if (Cvar_Integer("dedicated", 0)) return;
-        if (!arg || !*arg || strlen(arg) >= sizeof(pending.arg)) return;
-        local_only = true;
-        strlcpy(pending.arg, arg, sizeof(pending.arg));
-        break;
     default:
         return;
     }
 
-    if (local_only) {
-        if (sv_session_presentation_count == SV_SESSION_PRESENTATION_MAX) {
-            fprintf(stderr, "SV_RequestSession: local presentation queue full\n");
-            return;
-        }
-        sv_session_presentation[sv_session_presentation_count++] = pending;
-    } else {
-        if (sv_session_transition.type != SESSION_NONE)
-            fprintf(stderr, "SV_RequestSession: replacing pending transition %u with %u\n",
-                    (unsigned)sv_session_transition.type, (unsigned)pending.type);
-        else sv_session_asked = svs.realtime;
-        sv_session_transition = pending;
-    }
-}
-
-bool SV_TakeSessionPresentation(sessionRequest_t *request) {
-    if (!sv_session_presentation_count) return false;
-    *request = sv_session_presentation[0];
-    sv_session_presentation_count--;
-    memmove(sv_session_presentation, sv_session_presentation + 1,
-            sv_session_presentation_count * sizeof(sv_session_presentation[0]));
-    return true;
+    if (sv_session_transition.type != SESSION_NONE)
+        fprintf(stderr, "SV_RequestSession: replacing pending transition %u with %u\n",
+                (unsigned)sv_session_transition.type, (unsigned)pending.type);
+    else sv_session_asked = svs.realtime;
+    sv_session_transition = pending;
 }
 
 bool SV_TakeSessionTransition(sessionRequest_t *request) {
@@ -149,6 +116,15 @@ static bool SV_ProcessDedicatedSession(void) {
 
 bool SV_IsActive(void) {
     return svs.initialized && (sv.state == ss_lobby || sv.state == ss_game);
+}
+
+/* Another machine is in this session. */
+bool SV_HasGuests(void) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *client = &svs.clients[i];
+        if (client->state >= cs_connected && client->netchan.remote_address.type != NA_LOOPBACK) return true;
+    }
+    return false;
 }
 
 bool SV_HasExternalControl(void) {

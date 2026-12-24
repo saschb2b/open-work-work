@@ -133,9 +133,9 @@ guest's own recording of this game, closed at the offer, never the game before (
 (`CL_MapTransferReset` in `CL_Disconnect`), a stall keeps the guest's file until the pieces come again, and the score
 screen's Save Replay waits for the host's copy (`CL_ReceivedReplay`). Only the fixed name `LastReplay` is accepted
 from the host (`CL_ParseSaveOffer`). Test: `server_replay_host_lost.*` in `test-server-net`, which loads the guest's
-file after the cut and seeks it to its last event. 1.29.2's guest records its own file and has no such window; an
-interrupted retail game was not measured (`tools/oww.py retail --lan` needs unprivileged user namespaces, which this
-machine refuses).
+file after the cut and seeks it to its last event. 1.29.2's guest does the same: when its host vanished in the middle of
+a game (2026-12-24, `tools/oww.py retail --lan`), its `LastReplay.w3g` was the game just played, written as the game
+ended for it. Only the score screen after such a loss has no Save Replay there; after a regular end the guest's has.
 
 ## Lifecycle
 

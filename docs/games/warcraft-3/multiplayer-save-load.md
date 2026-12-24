@@ -32,10 +32,14 @@ loaded that save and started without the guest):
 | Pause timeouts | counted afresh: the host's first pause after the load showed "<2 timeouts remaining>" again, as its first pause before the save had |
 | Save Game | enabled again for the host, who had saved once before the load |
 
-Not measured: a guest joining a loaded game's lobby. Under Wine the guest starts into the lobby and leaves at once
-every time ("aguest has joined the game. / aguest has left the game." in the host's lobby): with its own copy of the
-save (written when the host saved, 2.4 KB bigger than the host's), with the host's copy over it, and with the same
-player name as its saved row. How 1.29.2 matches a joining player to a saved row is therefore still open.
+A guest without its own copy of the save is refused: a box says that the game needs a saved game file that could not be
+found, and the host's lobby hears nothing of it (2026-12-24).
+
+Not measurable here: how 1.29.2 matches a joining player to a saved row. Under Wine a guest that has the save starts
+into the lobby and leaves at once every time ("aguest has joined the game. / aguest has left the game." in the host's
+lobby): with its own copy (written when the host saved, 2.4 KB bigger than the host's), with the host's copy, and with
+the same player name as its saved row, on 2026-12-13 and again on 2026-12-24. Only two copies on Windows could tell.
+Ours seats a player by name and needs no copy on the guest ([Loading into a lobby](#loading-into-a-lobby)).
 
 ## What Open Work Work does
 

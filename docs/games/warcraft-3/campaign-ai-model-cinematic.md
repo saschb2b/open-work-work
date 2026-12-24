@@ -72,9 +72,10 @@ Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
 - `PlayModelCinematic(modelName)` passes the **authored asset name** from JASS
   to the universal client. The normal game module does not decode or render
   the model; the renderer already resolves `.mdl` to `.mdx`.
-- The client queues the model cinematic even if there is no following session
-  action, pauses the outgoing simulation, and runs a full-screen isolated MDX
-  view. The optional FFmpeg AVI/movie decoder is not required.
+- Every client shows it in a full-screen isolated MDX view once its game is over
+  ([when a scene is shown](pre-rendered-movies.md#when-a-scene-is-shown)). The
+  native itself returns at once. The optional FFmpeg AVI/movie decoder is not
+  required.
 - A model sequence timer advances through the MDX sequences and selects the
   matching embedded camera. Playback ends after the last sequence or Escape.
   No sequence loops forever. MDX event-sound/particle handling uses the
@@ -84,23 +85,15 @@ Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
   Existing effect sounds stop when the scene starts; the model's own events
   remain active. **BZ_COMPAT_GUESS:** audio isolation mirrors movie playback;
   no special `FinalCinematic.mp3` soundtrack is assumed.
-- Model scenes may start without a pending map/menu transition. `PlayCinematic`
-  movie files wait for a session transition so a call made during `Next_Level_Prep`
-  cannot interrupt the rest of the map's scripted ending. When both types are
-  queued, model scenes play before unlock movies, preserving FIFO order within
-  each type. This handles UndeadX08's `OutroX` unlock followed by its
-  `ArthasIllidanFight.mdl` ending scene. A bounded queue holds up to eight
-  requests; overflow reports a diagnostic and rejects the new request while
-  preserving prior items. The session transition runs after all eligible scenes
-  finish or are skipped.
+- The model scene comes before the movie of `PlayCinematic`, as in 1.29.2, which
+  keeps one of each. UndeadX08 asks for both: its `OutroX` unlock, then the
+  `ArthasIllidanFight.mdl` ending scene.
 - Disconnect and shutdown cancel active playback, clear deferred transitions
   and restore the session's prior pause state. A missing/unloadable asset is
   skipped so it cannot permanently suppress a pending victory or map change.
 - **BZ_COMPAT_GUESS:** generic playback starts at sequence 0; Warsmash's
-  Arthas/Illidan demo starts at 1. Sequence-to-camera index mapping, order,
-  total playback duration and JASS's blocking semantics require retail
-  validation. This implementation defers session transitions rather than
-  suspending the triggering JASS coroutine.
+  Arthas/Illidan demo starts at 1. Sequence-to-camera index mapping, order and
+  total playback duration require retail validation.
 - **Known visual gap:** Warcraft's MRF/MRD animated cape mesh events are not
   implemented by the current MDX renderer. The cinematic model still renders
   and advances its scenes, but the cape morph animation is incomplete.
