@@ -14,14 +14,21 @@ bool CL_QueryDisplayBounds(size2_t *out);
 /* Desktop UI scale factor (1..4): reads Xft.dpi / 96 on X11/XWayland, 1 where the OS scales windows itself. */
 float CL_DisplayScale(void);
 
-/* LAN map transfer, joiner side (cl_mapxfer.c; docs/architecture/network.md). */
+/* What comes from the host in pieces, joiner side (cl_mapxfer.c; docs/architecture/network.md): the lobby map, a save or
+ * the replay, and the game's start data. */
 void CL_MapTransferLobby(cstring_t map_path);
 void CL_MapTransferFrame(void);
 bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg);
 void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch);
+void CL_ParseStartData(sizeBuf_t *msg, bool fetch);
 bool CL_ReceivedReplay(void);
 void CL_MapTransferReset(void);
 void CL_MapTransferSession(void);
+
+/* Configstrings and the block of start data they come in (cl_startdata.c). */
+void CL_StartDataExpect(bool due);
+void CL_ReadStartData(uint8_t *bytes, uint32_t size);
+void CL_ParseConfigString(sizeBuf_t *msg);
 
 /* Loading screen (cl_view.c): the status text shows its alternate string (the frame's tooltip) while this client
  * waits, either for a key press (cl_loading_wait) or, in a multiplayer game, for the others to finish loading. */

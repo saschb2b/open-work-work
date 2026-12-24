@@ -53,7 +53,7 @@ static client_t const *slm_send(serverState_t state, cstring_t signon) {
 }
 
 TEST(server_lobby_commands, a_guest_in_the_lobby_does_not_reach_the_game) {
-    static cstring_t const signon[] = { "playerinfo", "configstrings", "baselines", "begin" };
+    static cstring_t const signon[] = { "new", "playerinfo", "configstrings", "baselines", "begin" };
     FOR_LOOP(i, sizeof(signon) / sizeof(*signon)) {
         client_t const *cl = slm_send(ss_lobby, signon[i]);
         T_EQ(slm_calls, 0u);

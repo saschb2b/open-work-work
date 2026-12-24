@@ -50,10 +50,11 @@ The initial transport order is:
 1. Loading-phase configstrings: destination, asset scope, models, images, and fonts.
 2. `svc_loading_screen` chunks: receiving the complete compressed layout decodes the frame tree, registers
    the preceding media, and repaints immediately.
-3. Full configstring pages, then baseline pages.
-4. The final `svc_mirror "precache"` permits world/model/image/sound registration. Completion queues `begin`
-   immediately by default, or waits for fresh input with `cl_loading_wait=1`; the first usable frame after
-   `begin` activates gameplay.
+3. Every configstring and baseline: pages on the host's own machine, one [packed block](../../architecture/start-data.md)
+   on any other.
+4. The end of the block, or the pages' final `svc_mirror "precache"`, permits world/model/image/sound registration.
+   Completion queues `begin` immediately by default, or waits for fresh input with `cl_loading_wait=1`; the first usable
+   frame after `begin` activates gameplay.
 
 ### Touch acknowledgement
 
@@ -161,8 +162,8 @@ archive-section table and yields after each phase. `G_LoadMap` also yields betwe
 and large entity-spawn loops yield periodically. The callback is never retained in collision-model state. Dedicated
 servers remain no-ops. This follows Quake 3's `CG_LoadingString` -> `trap_UpdateScreen` cooperative loading pattern;
 do not run the full command/input event loop re-entrantly because queued session changes can invalidate the active
-load stack. `cl.precache_ready` prevents the early layout/`CS_WORLD` from starting bulk registration until the full
-configstring/baseline handshake reaches `precache`.
+load stack. `cl.precache_ready` prevents the early layout/`CS_WORLD` from starting bulk registration until every
+configstring and baseline is here.
 
 `CS_ASSET_SCOPE` and `re.SetAssetScope` establish map-import resolution before renderer world registration.
 This matters for custom loading MDX models whose companion textures live inside the destination archive.

@@ -9,8 +9,9 @@ Today the host's machine is the server, so everybody's game ends with it. A prot
 compressed save to one guest, and leaves only when that guest runs the game. The others come back through the existing
 [rejoin](network.md#lan-rejoin-protocol-29). It costs nothing during play and loses no play. In the prototype
 everybody played on 5.3 s after the host's command, with the same units, orders, resources and timers. About 4 s of that
-is the way a guest loads into a running game, which today's game starts and rejoins pay as well, so that is the first
-thing to make faster. A copy for crashes works too, loses the play since the last copy, and can follow as an option.
+was the way a guest loaded into a running game, page by page. Since protocol 83 it fetches one packed block
+([start data](start-data.md)), which every game start and rejoin gains from too. A copy for crashes works too, loses the
+play since the last copy, and can follow as an option.
 
 ## The hand-over, measured
 
@@ -47,11 +48,11 @@ Temple, a planned exit on Footman Frenzy) showed no difference:
 
 Afterwards the game clock runs at normal speed and a unit that the other guest orders obeys.
 
-**Where the pause comes from.** A guest that loads into a game asks for its start data page by page, one page of up to
-1,400 bytes for every answer. Lost Temple has 197 pages, 180 of them baselines, at about 20 ms each on the loopback
+**Where the pause came from.** A guest that loaded into a game asked for its start data page by page, one page of up to
+1,400 bytes for every answer. Lost Temple had 197 pages, 180 of them baselines, at about 20 ms each on the loopback
 address, where a page waits for the next frame. Loading the map itself takes the guest about 0.2 s. Over the Internet
-each page also waits for the round trip, so the same 197 pages take about 12 s at 40 ms (estimate). Sending several
-pages at once would shorten every game start, rejoin and hand-over.
+each page also waited for the round trip, so the same 197 pages would take about 12 s at 40 ms (estimate). The
+[packed block](start-data.md) that replaced them comes in three requests; the hand-over has not been timed with it.
 
 **The old host must stay.** The first version of the prototype quit as soon as the copy had arrived, and the game was
 lost when the next host then failed. Now it leaves when the next host reports a running game.
@@ -119,8 +120,10 @@ save compressed.
 
 ### Transfer
 
-The existing save transfer asks for 32 pieces of 1200 bytes per round trip over UDP (38 KB) and 128 pieces of 1132
-bytes over EOS (145 KB). Lost Temple after 60 s, 10 transfers each over the loopback address:
+The save transfer asks for 32 pieces of 1200 bytes per round trip over UDP (38 KB) and 128 pieces of 1132 bytes over EOS
+(145 KB). Since protocol 83 it sends every save compressed at level 1
+([save transfer](network.md#save-transfer-protocol-52)). Lost Temple after 60 s, 10 transfers each over the loopback
+address:
 
 | | Size | Loopback, measured | LAN, estimate | Internet, 40 ms round trip, estimate |
 | --- | --- | --- | --- | --- |
@@ -236,8 +239,10 @@ a guest.
 
 Each is useful without the next.
 
-1. Send several start pages per round trip. It shortens every game start, rejoin and hand-over.
-2. Send saves compressed, at level 1. It also helps a saved LAN game that guests load together.
+1. Done in protocol 83 ([#3029](https://github.com/saschb2b/open-work-work/issues/3029)): the start data comes as one
+   packed block. It shortens every game start, rejoin and hand-over.
+2. Done in protocol 83 ([#3030](https://github.com/saschb2b/open-work-work/issues/3030)): saves are sent compressed, at
+   level 1. It also helps a saved LAN game that guests load together.
 3. Planned exit on LAN and VPN. The old host stays until the next one runs the game.
 4. Planned exit on the Internet.
 5. The ordered list of next hosts, and a second player leaving at the same moment.

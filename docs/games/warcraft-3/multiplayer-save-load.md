@@ -66,25 +66,28 @@ The game's state lives on the host's server, so the host writes every save, a gu
    the save written (`GAME_CHECKPOINT_SAVE_COMMITTED`), `G_MultiplayerSaveWritten` picks the clients: every
    connected one for the host's own player (`gi.ClientIsLocal`), the saver alone for a guest. A save no player
    asked for, such as the console's, stays where it was written.
-2. `SV_SendStorage` (`server/sv_savexfer.c`) reads the file whole into memory once, keeps it as each client's offer
-   and puts `svc_save_offer` on that client's reliable stream. The client on the host's own machine is skipped: the
-   file is already there. A newer offer replaces one not yet fetched (logged).
+2. `SV_SendStorage` (`server/sv_savexfer.c`) reads the file whole into memory once, packs it once for all of them
+   (zlib level 1, since protocol 83), keeps the packed bytes as each client's offer and puts `svc_save_offer` on that
+   client's reliable stream. The client on the host's own machine is skipped: the file is already there. A newer offer
+   replaces one not yet fetched (logged).
 3. For a guest's save the game then deletes the host's copy (`GAME_STORAGE_REMOVE`); the offer holds the bytes.
 4. The client (`CL_ParseSaveOffer`, `client/cl_mapxfer.c`) checks the name and asks with `getsave`; the host answers
    only a connected client at the offer's address, with `savedata` pieces in the map transfer's window and pace
-   (`SV_XferSend`, `NET_MapXferPace`), and an empty piece when it has nothing for it. The client writes
-   `<save dir>/multiplayer/<name>.sav.part` (`FS_CreatePartFile`), checks the CRC-32, renames it into place
+   (`SV_XferSend`, `NET_MapXferPace`), and an empty piece when it has nothing for it. The client unpacks each piece
+   into `<save dir>/multiplayer/<name>.sav.part` (`FS_CreatePartFile`), checks the CRC-32, renames it into place
    (`FS_ClosePartFile`) and sends `saveready <crc32>`, which frees the offer. A dropped client's offer goes with it
    (`SV_StorageTransferDrop`). A replay records the offer and ignores it.
 
-A Lost Temple save at the game's start is about 39 MB here (retail's was 1.4 MB), so a copy takes about as long as a
-map that size; the game runs on meanwhile. Sizes, hitch and load times of later saves are in
+A Lost Temple save at the game's start is about 42 MB here (retail's was 1.4 MB) and crosses the network as 0.8 MB, in
+under a second between two programs on one machine; the game runs on meanwhile. Before protocol 83 the 42 MB crossed as
+they were, which took 38 s there. Sizes, hitch and load times of later saves are in
 [host migration](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
 
 Tests: `wc3_mp_save.*` (`games/warcraft-3/game/tests/t_mp_save.c`, the routing in
 `the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own`), `server_save_transfer.*`
 (`games/warcraft-3/tests/test_server_save_transfer.c`: a save reaching a guest byte for byte through the real
-entry points, the offer outliving the host's copy, a dropped guest's offer) and
+entry points, packed bytes that are damaged or unpack to more than the offer said, the offer outliving the host's copy,
+a dropped guest's offer) and
 `server_session.multiplayer_save_writes_its_own_folder` (`server/sv_init.c`). Two game processes:
 `tools/lan_pair.py --guest native --save` checks the host's file, the guest's copy byte for byte and that the guest's
 own save lands on its machine alone, and keeps a burst of screenshots from each instance, `<name>-saving-<n>.jpg`, a

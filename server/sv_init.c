@@ -420,6 +420,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify, bool leave) {
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
+    SV_StartDataDrop(cl);
     if (notify) SV_SendDisconnect(cl);
     cl->state = cs_zombie;
     cl->drop_time = svs.realtime;
@@ -453,6 +454,7 @@ void SV_LeaveClient(edict_t *ent) {
 }
 
 static void SV_ClearLobbyClients(void) {
+    SV_StartDataReset(); /* another map's: a client that comes along asks with "new" again */
     FOR_LOOP(i, MAX_CLIENTS) {
         memset(&svs.clients[i], 0, sizeof(svs.clients[i]));
     }
@@ -879,6 +881,7 @@ void SV_Shutdown(void) {
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_MapTransferReset();
     SV_StorageTransferReset();
+    SV_StartDataReset();
     Cbuf_ClearDefer();
     SV_ReplayStop(); /* before the clients are told the server is going: that is not part of the game */
     if (!svs.initialized) {

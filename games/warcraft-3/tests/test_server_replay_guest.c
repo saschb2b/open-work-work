@@ -293,6 +293,7 @@ TEST(server_replay_guest, the_guest_records_what_it_saw_and_its_replay_shows_it)
     MSG_WriteByte(&svs.clients[0].netchan.message, svc_save_offer);
     MSG_WriteByte(&svs.clients[0].netchan.message, GAME_STORAGE_REPLAY);
     MSG_WriteString(&svs.clients[0].netchan.message, "LastReplay");
+    SV_XferOffer(&svs.clients[0].netchan.message, &(xferPack_t){ .size = 64, .raw = 64, .crc = 1 });
     Netchan_Transmit(NS_SERVER, &svs.clients[0].netchan);
     srg_deliver();
     T_ASSERT(!CL_RecordActive());

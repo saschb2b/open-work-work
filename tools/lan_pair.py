@@ -489,13 +489,15 @@ def observe_delayed(host: Instance, late: Instance, seconds: int, check) -> None
 
 
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
-    """The host ends the game with the result dialog's Quit (gameresult_quit), which shows every player the score
-    screen and so ends the replay; the host then sends the LastReplay.owr it recorded to the guest, which keeps it as
-    its own, as 1.29.2's guest wrote its own (issue #948). The offer first closes the guest's own recording of its
-    perspective (issue #637), which the guest's Automatically Save Replays keeps in Autosaved/Multiplayer."""
-    host.command("cmd gameresult_quit")
+    """Both players end their game with the result dialog's Quit (gameresult_quit), which shows each of them the score
+    screen (the last of them ends the replay, issue #1049); the host then sends the LastReplay.owr it recorded to the
+    guest, which keeps it as its own, as 1.29.2's guest wrote its own (issue #948). The offer first closes the guest's
+    own recording of its perspective (issue #637), which the guest's Automatically Save Replays keeps in
+    Autosaved/Multiplayer."""
+    for inst in (host, guest):
+        inst.command("cmd gameresult_quit")
     if not check("the host offered its replay to the guest",
-                 host.wait(rf"SV_SendStorage: offering LastReplay \(\d+ bytes\) to {re.escape(guest.name)}", 30)):
+                 host.wait(rf"SV_SendStorage: offering LastReplay \(.*\) to {re.escape(guest.name)}", 30)):
         return
     own = guest.wait(r"Replay: saved .*LastReplay\.owr", 30)
     copies = sorted((guest.dir / "home").glob("**/replays/Autosaved/Multiplayer/*.owr"))

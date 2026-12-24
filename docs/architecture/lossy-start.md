@@ -37,7 +37,8 @@ the message to go out once and logs it.
 | `mapready`, `saveready`, `mapprogress` | guest | `CL_MapXferCommand` |
 | camera preference, `CustomKeys.txt`, options, HUD width and `begin`, as one message | guest | `CL_SendBegin` |
 | lobby setup and chat | host | `SV_LobbyWriteSetup`, `SV_LobbySendChat` |
-| loading screen, configstring and baseline pages | host | `SV_New_f`, `SV_SendSignonPage` |
+| loading screen, the offer of the start data | host | `SV_New_f`, `SV_SendSignonPage` |
+| the [start data](start-data.md) itself | guest | not on the stream: it asks again after 250 ms without a new piece |
 | the HUD of the begin, the rejoin token | host | `SV_StartBurst` |
 | a save's or replay's offer | host | `SV_SendStorage` |
 | an option the game follows, changed in a game | guest | `CL_SendUserinfo` |

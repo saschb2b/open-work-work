@@ -2856,9 +2856,10 @@ static void peer_send(int sock, testPeer_t *peer, unsigned short port, cstring_t
     usleep(20000); /* let the datagram reach the server socket before the caller runs SV_Frame */
 }
 
-typedef struct { uint32_t connects, accepted, stale; bool found; } peerDrain_t;
+typedef struct { uint32_t connects, accepted, stale; bool found, offered; } peerDrain_t;
 
-/* Read everything the server has sent; found is set when an accepted packet contains the string `expect`. */
+/* Read everything the server has sent; found is set when an accepted packet contains the string `expect`, offered when
+ * one ends with the offer of the game's start data. */
 static peerDrain_t peer_drain(int sock, testPeer_t *peer, cstring_t expect) {
     static uint8_t buf[MAX_MSGLEN];
     peerDrain_t out = { 0 };
@@ -2871,6 +2872,7 @@ static peerDrain_t peer_drain(int sock, testPeer_t *peer, cstring_t expect) {
         }
         if (!Netchan_Process(&peer->chan, &msg)) { out.stale++; continue; }
         out.accepted++;
+        out.offered |= msg.cursize - msg.readcount >= 13 && buf[msg.cursize - 13] == svc_start_data; /* and three longs */
         if (expect && memmem(buf + msg.readcount, msg.cursize - msg.readcount, expect, strlen(expect) + 1)) out.found = true;
     }
     return out;
@@ -2924,8 +2926,8 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     peer_send(sock, peer, port, "new");
     SV_Frame(FRAMETIME); drain_client_packets();
     T_EQ(svs.clients[1].netchan.incoming_sequence, 1); /* the server accepted "new" */
-    got = peer_drain(sock, peer, "configstrings");
-    T_ASSERT(got.found); T_EQ(got.stale, 0);
+    got = peer_drain(sock, peer, NULL);
+    T_ASSERT(got.offered); T_EQ(got.stale, 0);
 
     free(peer); close(sock);
     SV_Shutdown(); NET_Shutdown();
@@ -2966,8 +2968,8 @@ TEST(server_net, lobby_packet_read_after_the_start_does_not_strand_a_guest) {
     T_EQ(got.connects, 1); T_EQ(got.stale, 0);
     peer_send(sock, peer, port, "new");
     SV_Frame(FRAMETIME); drain_client_packets();
-    got = peer_drain(sock, peer, "configstrings");
-    T_ASSERT(got.found); T_EQ(got.stale, 0);
+    got = peer_drain(sock, peer, NULL);
+    T_ASSERT(got.offered); T_EQ(got.stale, 0);
 
     free(peer); close(sock);
     SV_Shutdown(); NET_Shutdown();
@@ -3194,8 +3196,8 @@ TEST(server_net, rejoin_with_token_restores_slot_netchan_and_full_frame) {
 
     peer_send(sock2, again, port, "new");
     SV_Frame(FRAMETIME); drain_client_packets();
-    peerDrain_t const got = peer_drain(sock2, again, "configstrings");
-    T_ASSERT(got.found); T_EQ(got.stale, 0); /* the loading screen and the signon pages, on the new netchan */
+    peerDrain_t const got = peer_drain(sock2, again, NULL);
+    T_ASSERT(got.offered); T_EQ(got.stale, 0); /* the loading screen and the start data's offer, on the new netchan */
     T_ASSERT(svs.rejoin.players[1].away); /* away until it has begun */
     peer_send(sock2, again, port, "begin");
     SV_Frame(FRAMETIME); drain_client_packets();

@@ -63,6 +63,7 @@ static void odl_parse(sizeBuf_t *msg) {
             if (index == ODL_INDEX && !odl_seen.cs_seen) odl_seen.cs_seen = true, odl_seen.cs_at_frames = odl_seen.frames;
         } else if (cmd == svc_save_offer) {
             MSG_ReadByte(msg), MSG_ReadStringN(msg, text, sizeof(text));
+            FOR_LOOP(i, 3) MSG_ReadLong(msg);
             odl_seen.offers++;
         } else if (cmd == svc_frame) {
             player_t ps = { 0 };

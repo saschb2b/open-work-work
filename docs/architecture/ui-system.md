@@ -365,8 +365,8 @@ Game-mode mouse behavior lives in the shared `client/cl_input.c`. Never create a
 `ge->PrepareMap` authors this presentation before `ge->LoadMap`. The server retains its compressed frame tree
 and complete text in `sv.loading`. It sends loading model/image/font configstrings first, then explicit
 `svc_loading_screen` chunks with total length, offset, and chunk length. Complete assembly decodes the existing
-layout schema, registers its media, and repaints. The final `svc_mirror "precache"` after the full configstring
-and baseline pages permits world registration through `cl.precache_ready`.
+layout schema, registers its media, and repaints. World registration waits for `cl.precache_ready`, which the last of the
+configstrings and baselines sets ([start data](start-data.md)).
 See [WC3 loading lifecycle](../games/warcraft-3/loading-and-assets.md) for size limits and late connections.
 
 The client draws this server-authored layout while `playerState_t.client_ui_state == CLIENT_UI_LOADING`. It:

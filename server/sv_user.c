@@ -21,16 +21,20 @@ static int SV_SignonStart(int argc, cstring_t *argv, uint32_t count) {
     return (int)start;
 }
 
-/* A page of the signon ends with what the client asks for next, and goes out until it arrives: a page or a request sent
- * once and lost ended the exchange, and the guest stayed on the loading screen for good (#2997). */
+/* A page of the signon ends with what the client asks for next (NULL: nothing, it fetches the start data), and goes out
+ * until it arrives: a page or a request sent once and lost ended the exchange, and the guest stayed on the loading
+ * screen for good (#2997). */
 static void SV_SendSignonPage(client_t *cl, cstring_t next) {
-    MSG_WriteByte(&cl->netchan.message, svc_mirror);
-    MSG_WriteString(&cl->netchan.message, next);
+    if (next) {
+        MSG_WriteByte(&cl->netchan.message, svc_mirror);
+        MSG_WriteString(&cl->netchan.message, next);
+    }
     Netchan_MessageToReliable(&cl->netchan);
     Netchan_Transmit(NS_SERVER, &cl->netchan);
 }
 
-/* Q2-style request pacing bounds UDP packets and avoids flooding the receiver during registration. */
+/* The configstrings and baselines in pages: only the client on the host's own machine asks for them, another machine's
+ * fetches them as one block (sv_startdata.c). Q2-style request pacing bounds each message. */
 void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
     int start = SV_SignonStart(argc, argv, MAX_CONFIGSTRINGS);
     uint32_t limit = SV_SignonLimit(&cl->netchan);
@@ -40,7 +44,7 @@ void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
         if (!*sv.configstrings[start]) continue;
         /* The engine buffer is much larger than a UDP datagram; reserve room for the next request too. */
         if (cl->netchan.message.cursize + SV_ConfigStringWireSize(start) + 32 > limit) break;
-        SV_WriteConfigString(&cl->netchan.message, start);
+        SV_AppendConfigString(&cl->netchan.message, start);
     }
     char next[32];
     if (start == MAX_CONFIGSTRINGS) strlcpy(next, "baselines", sizeof(next));
@@ -48,11 +52,8 @@ void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
     SV_SendSignonPage(cl, next);
 }
 
-#define BZ_BASELINE_MAX_BYTES 128 // bytes; worst-case svc_spawnbaseline (1) + header (6) + entityStateFields (<= 98); replaces 512 so signon pages pack densely
-
 /* Baselines share the configstring continuation contract, so begin cannot overtake later entity pages. */
 void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
-    entityState_t empty = { 0 }, base;
     int start = SV_SignonStart(argc, argv, ge->num_edicts);
     uint32_t limit = SV_SignonLimit(&cl->netchan);
     if (cl->state != cs_connected || start < 0) return;
@@ -62,16 +63,8 @@ void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
         return;
     }
     for (; start < ge->num_edicts; start++) {
-        edict_t *ent = EDICT_NUM(start);
-        if (ent->svflags & SVF_NOCLIENT) continue;
         if (cl->netchan.message.cursize + BZ_BASELINE_MAX_BYTES + 32 > limit) break;
-        /* An edict spawned after SV_CreateBaseline has a zeroed baseline whose number is 0. Sending it as-is
-         * addressed every late entity's empty baseline to entity 0 and wiped that entity's real baseline on
-         * the client, so address each baseline by its own slot. */
-        base = sv.baselines[start];
-        base.number = start;
-        MSG_WriteByte(&cl->netchan.message, svc_spawnbaseline);
-        MSG_WriteDeltaEntity(&cl->netchan.message, &empty, &base, true);
+        SV_WriteBaseline(&cl->netchan.message, start);
     }
     char next[32];
     if (start == ge->num_edicts) strlcpy(next, "precache", sizeof(next));
@@ -120,6 +113,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
                 (unsigned)playernum);
     }
     cl->state = cs_spawned;
+    SV_StartDataDrop(cl);
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
     cl->view = SV_FreeView(cl);
@@ -175,9 +169,9 @@ void SV_PlayerInfo_f(client_t *cl, int argc, cstring_t *argv) {
     cl->edict = SV_ClientEdict(cl);
 }
 
-/* "new [position]": the loading screen, then the configstrings. Over UDP it goes a page per request, as the rest of the
- * signon does, and the client asks for the next one with the position it was given; a link that loses nothing gets it
- * whole, without a round trip per page. */
+/* "new [position]": the loading screen, then the configstrings and baselines, which another machine's client fetches as
+ * one block. Over UDP the loading screen goes a page per request, and the client asks for the next one with the position
+ * it was given; a link that loses nothing gets it whole, without a round trip per page. */
 void SV_New_f(client_t *cl, int argc, cstring_t *argv) {
     char next[32] = "configstrings";
     uint32_t const end = SV_LoadingEnd();
@@ -189,12 +183,13 @@ void SV_New_f(client_t *cl, int argc, cstring_t *argv) {
         return;
     }
     if (start < 0) return;
-    if (Netchan_IsSequenced(&cl->netchan)) {
-        uint32_t const at = SV_WriteLoadingPage(cl, (uint32_t)start);
-        if (at < end) snprintf(next, sizeof(next), "new %u", (unsigned)at);
-    } else
-        SV_SendLoadingScreen(cl);
-    SV_SendSignonPage(cl, next);
+    uint32_t at = end;
+    if (Netchan_IsSequenced(&cl->netchan)) at = SV_WriteLoadingPage(cl, (uint32_t)start);
+    else SV_SendLoadingScreen(cl);
+    if (at < end) snprintf(next, sizeof(next), "new %u", (unsigned)at);
+    bool const fetches = at == end && cl->netchan.remote_address.type != NA_LOOPBACK && SV_OfferStartData(cl);
+    if (fetches && !cl->edict) cl->edict = SV_ClientEdict(cl);
+    SV_SendSignonPage(cl, fetches ? NULL : next);
 }
 
 static uint32_t SV_ClientIndex(client_t *client) {

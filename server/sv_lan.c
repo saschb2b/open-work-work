@@ -161,6 +161,8 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         SV_MapTransferRequest(from, attempt);
     } else if (!strcmp(command, "getsave") && protocol == BZ_PROTOCOL_VERSION) {
         SV_StorageTransferRequest(from, attempt);
+    } else if (!strcmp(command, "getstart") && protocol == BZ_PROTOCOL_VERSION) {
+        SV_StartDataRequest(from, attempt);
     }
 }
 
@@ -212,37 +214,6 @@ client_t *SV_ClientForAddress(netadr_t const *from) {
         if (client->state >= cs_connected && NET_CompareAdr(from, &client->netchan.remote_address)) return client;
     }
     return NULL;
-}
-
-static void SV_PutLong(uint8_t *out, uint32_t value) {
-    out[0] = (uint8_t)value; out[1] = (uint8_t)(value >> 8); out[2] = (uint8_t)(value >> 16); out[3] = (uint8_t)(value >> 24);
-}
-
-/* Sends one window of a file as pieces under its tag, each paced for the joiner's transport (NET_MapXferPace): a LAN
- * burst of 1200-byte pieces, or over EOS P2P pieces that each fit one P2P packet. A zero size sends one empty piece,
- * which tells the joiner that this host cannot send the file. */
-void SV_XferSend(netadr_t const *to, xferWindow_t const *win) {
-    uint8_t packet[BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK];
-    uint32_t const chunk = NET_MapXferPace(to->type).chunk;
-    uint32_t offset = win->offset;
-
-    memcpy(packet, win->tag, BZ_MAPXFER_TAG_SIZE);
-    if (!win->size) {
-        memset(packet + BZ_MAPXFER_TAG_SIZE, 0, 14);
-        Netchan_OutOfBand(NS_SERVER, *to, BZ_MAPXFER_HEADER, packet);
-        return;
-    }
-    for (uint32_t at = 0; at < win->length; ) {
-        uint32_t const length = MIN(chunk, win->length - at);
-        SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE, win->size);
-        SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE + 4, win->crc);
-        SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE + 8, offset);
-        packet[BZ_MAPXFER_TAG_SIZE + 12] = (uint8_t)length;
-        packet[BZ_MAPXFER_TAG_SIZE + 13] = (uint8_t)(length >> 8);
-        memcpy(packet + BZ_MAPXFER_HEADER, win->bytes + at, length);
-        Netchan_OutOfBand(NS_SERVER, *to, BZ_MAPXFER_HEADER + length, packet);
-        offset += length, at += length;
-    }
 }
 
 /* Answers one "getmap" with a window of the map, read from disk for it. */

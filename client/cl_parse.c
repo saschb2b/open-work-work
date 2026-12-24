@@ -318,33 +318,6 @@ static void CL_ReadPacketEntities(sizeBuf_t *msg) {
     }
 }
 
-static void CL_ParseConfigString(sizeBuf_t *msg) {
-    static PATHSTR last_world;
-    PATHSTR olds;
-    int const index = MSG_ReadShort(msg);
-    if (index < 0 || index >= MAX_CONFIGSTRINGS) {
-        Com_Error(ERR_DROP, "configstring %d > MAX_CONFIGSTRINGS", index);
-    }
-    olds[0] = '\0';
-    if (index == CS_STATUSBAR) {
-        if (!MSG_Read(msg, cl.configstrings[index], sizeof(*cl.configstrings))) {
-            Com_Error(ERR_DROP, "Truncated binary configstring %d", index);
-        }
-    } else {
-        snprintf(olds, sizeof(olds), "%s", cl.configstrings[index]);
-        MSG_ReadString(msg, cl.configstrings[index]);
-    }
-    if (index >= CS_GENERAL && index < CS_GENERAL + CS_MAX_NAMES / ENT_NAMES_PER_CS)
-        entity_name_pool_decode(cl.configstrings[index]);
-    if (cl.refresh_prepped)
-        CL_UpdateConfigString(index, olds);
-    if (index == CS_WORLD && cl.configstrings[index][0] &&
-        strcmp(last_world, cl.configstrings[index])) {
-        strlcpy(last_world, cl.configstrings[index], sizeof(last_world));
-        CL_BeginLoadingMap(cl.configstrings[index]);
-    }
-}
-
 static void CL_ParseBaseline(sizeBuf_t *msg) {
     uint32_t bits = 0;
     uint32_t index = MSG_ReadEntityBits(msg, &bits);
@@ -1562,6 +1535,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 break;
             case svc_save_offer: /* a replay recorded the offer but has no host to fetch it from */
                 CL_ParseSaveOffer(msg, !CL_ReplayActive());
+                break;
+            case svc_start_data:
+                CL_ParseStartData(msg, !CL_ReplayActive());
                 break;
             case svc_fogofwar:
                 CL_ParseFogOfWar(msg);

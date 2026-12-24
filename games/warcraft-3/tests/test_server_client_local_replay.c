@@ -52,12 +52,16 @@ TEST(server_save_transfer, a_stalled_guest_cannot_hold_the_host_forever) {
     Test_EndReplayOffer();
 }
 
+/* Pieces go out for as long as the guest asks, and where they end up does not matter to the host. */
+static void Gone(NETSOURCE src, int length, void const *data, netadr_t to) { (void)src, (void)length, (void)data, (void)to; }
+
 /* Every machine is black once a player's OK asked for the menu. The exit waited for as long as pieces kept coming, so a
  * long game's replay over a slow link held the host and all its guests there for minutes (#3240). */
 TEST(server_save_transfer, a_transfer_that_goes_on_holds_the_exit_only_a_moment) {
     sessionRequest_t request;
     uint32_t waited = 0;
     Test_OfferReplay();
+    NET_SetPacketHook(Gone);
     svs.realtime += 60000; /* reading the scores is not waiting: the moment starts with the OK */
     SV_RequestSession(SESSION_MENU, "menu_main");
     while (!SV_TakeSessionTransition(&request) && waited < 60000) {

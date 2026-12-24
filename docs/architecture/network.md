@@ -520,13 +520,16 @@ for `cs_connected` peers while other players are already running the map; leavin
 disconnect/shutdown path ([leaving a LAN lobby](#leaving-a-lan-lobby)). The client's ordinary timeout remains enabled
 for a vanished host.
 
-Startup follows Quake II's client-requested configstring and baseline pages. Remote startup messages are
+Startup follows Quake II's client-requested pages: the loading screen for every client, and the configstrings and
+baselines for the client on the host's own machine. Since protocol 83 another machine fetches those two as one packed
+block ([start data](start-data.md)). Remote startup messages are
 bounded by `BZ_SIGNON_SIZE` (1400 bytes, leaving UDP/IP header room within a 1500-byte LAN MTU); loopback
 retains the engine message budget. `svc_mirror` asks for the next `configstrings <index>` or `baselines <index>`
-page. The final baseline reply is `precache`, which opens the client registration gate; registration then queues `begin`. Opening that
+page. The final baseline reply is `precache`, which opens the client registration gate, as the end of the block does;
+registration then queues `begin`. Opening that
 gate at the first baseline request would let registration and gameplay overtake the remaining entity pages.
 The server runs these commands in `ss_game` alone (`in_game` in `server/sv_user.c`'s `ucmds`): a guest gets its player's
-entity from them, so in a lobby nothing it sends reaches the game (`server_lobby_commands.*`).
+entity from `new`, so in a lobby nothing it sends reaches the game (`server_lobby_commands.*`).
 The early loading presentation still puts its media before the eight binary loading-layout configstrings.
 
 `SV_SetConfigString` does not queue live resynchronization while `ss_loading`: every connecting client fetches
@@ -943,11 +946,19 @@ plain pings.
 
 ## Save transfer (protocol 52)
 
-The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)
-on that client's reliable stream; the client fetches the bytes with the connectionless `getsave <protocol> <offset>`,
-answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSend`, one receiver in
-`client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
-save (`gi.SendStorage`); the flow, retail's rule and the tests are in
+The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]
+[long packed] [long size] [long crc]`) on that client's reliable stream; the client fetches the bytes with the
+connectionless `getsave <protocol> <offset>`, answered with `savedata\n` pieces shaped as the map transfer's below
+(`SV_XferSend`, one receiver in `client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole.
+
+Since protocol 83 the pieces hold the file packed with zlib at its fastest level (`SV_XferPack`, `server/sv_xfer.c`,
+[why that level](host-migration.md#compressed-size)): a save of 42 MB crosses as 826 KB, and what took 38 s from one
+program to another on the same machine takes under a second
+([#3030](https://github.com/saschb2b/open-work-work/issues/3030)). The offer states the packed size, the file's own size
+and its CRC-32. The client unpacks each piece as it comes, so a save is never whole in its memory, and stops with a log
+line at more bytes than the offer announced. Damaged bytes are asked for again from the start.
+
+The game decides who gets which save (`gi.SendStorage`); the flow, retail's rule and the tests are in
 [multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
 would stop at the message. The same offer carries the game's replay (`GAME_STORAGE_REPLAY` "LastReplay"), which a
 guest stores as its `<home>/replays/LastReplay.owr` ([replays](replays.md#what-is-recorded)); a client that knows only

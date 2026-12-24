@@ -89,9 +89,10 @@ enum svc_ops {
     svc_loading_screen,          // [long total] [long offset] [long size] [size bytes of zlib loading layout]
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
-    svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
+    svc_save_offer,              // [byte gameStorageKind_t] [string name] [long packed] [long size] [long crc] a stored file to fetch with "getsave"
     svc_sound_bus_gain,          // [byte bus or S_BUS_COUNT + policy group] [byte linear gain in 1/255 units]
     svc_sound_control,           // [byte operation] [long group] [long sequence ceiling] [operation payload]
+    svc_start_data,              // [long packed] [long size] [long crc] the configstrings and baselines to fetch with "getstart"
 };
 
 // client to server
