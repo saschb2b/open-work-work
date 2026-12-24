@@ -12,8 +12,6 @@ from site_parity import fragments
 BASE = "https://saschb2b.github.io/open-work-work/"
 IMAGES = {
     "open-work-work-icon.png": "open-work-work-icon.png",
-    "launcher-tft.jpg": "v0.5.0/pr-343-tft-after.jpg",
-    "launcher-roc.jpg": "v0.5.0/pr-343-roc-after.jpg",
     "computers-lobby.jpg": "computers/lobby.jpg",
     "computers-attack.jpg": "computers/attack.jpg",
     "computers-creeps.jpg": "computers/creeps.jpg",

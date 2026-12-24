@@ -983,7 +983,7 @@ TEST(wc3_building, construction_and_upgrade_keep_progress_queue_transport) {
     T_EQ(building_queue_frame_count, 1);
     T_EQ(building_queue_numitems, 1);
     T_ASSERT(building_queue_buildtimer != 0);
-    T_ASSERT(building_queue_endtime > building_queue_starttime);
+    T_EQ(building_queue_endtime - building_queue_starttime, 100000u);
 
     building->build = NULL;
     G_FreeConstruction(building);
@@ -1001,7 +1001,8 @@ TEST(wc3_building, construction_and_upgrade_keep_progress_queue_transport) {
     T_EQ(building_queue_frame_count, 1);
     T_EQ(building_queue_numitems, 1);
     T_ASSERT(building_queue_buildtimer != 0);
-    T_ASSERT(building_queue_endtime > building_queue_starttime);
+    T_EQ(building_queue_starttime, level.time - 50000u); /* half of it done, more than the game is old: wrapped */
+    T_EQ(building_queue_endtime, level.time + 50000u);
 
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;
@@ -1108,7 +1109,8 @@ TEST(wc3_building, unsummoning_refreshes_training_queue_progress_panel) {
     level.time += 1000;
     G_RefreshInfoPanel(player);
     T_EQ(building_queue_frame_count, 2);
-    T_ASSERT(building_queue_endtime > building_queue_starttime);
+    T_ASSERT(trainee->data.UnitBalance->buildTime > 0);
+    T_EQ(building_queue_endtime - building_queue_starttime, (uint32_t)trainee->data.UnitBalance->buildTime * 1000u);
 
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;
