@@ -254,6 +254,16 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 346 (browser 206) has the army that a computer [keeps at home](player-ai-home-army.md) (#3391). `botHoming_t.state`
+knows `BOT_HOMING_LED`, a walk that several were sent on together. `botCaptain_t` has whether its script has sent the captain
+to die (`suicide`), whether its town has called it and to which place (`called`, `call`), until when it waits for its units
+to set out before it (`late`), and of its enemy whether it fought him before he struck the town (`early`) and whether nobody
+could hurt him then (`immune`). `edict_t.call_time` is when a unit last
+[called for help](guard-position.md#call-for-help-between-a-players-units). `bot_t.defend_policy_last_scan` and
+`defend_player_active` are gone. Regressions: `wc3_home_army.survives_a_save`,
+`wc3_captain_step.who_met_him_first_decides_where_they_go` and
+`wc3_captain_step.an_invulnerable_attacker_of_the_town_stays_the_enemy`.
+
 Version 345 (browser 205) has `gameClient_t.chat.squelched` and `.hides_signals`, whose chat and minimap signals a
 player [does not want to see](chat.md#squelch) (#2969). Regression: `wc3_save.a_squelch_round_trips`. It also has
 `unitState_t.hero_row` in place of `hero_order`, and `level.heroes_made`: the numbers that place

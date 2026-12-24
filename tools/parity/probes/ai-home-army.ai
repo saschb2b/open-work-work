@@ -1,0 +1,60 @@
+// Imported by ai-home-army.j. A melee script's settings (common.ai's StandardAI); the answers go out as lumber, a bit each.
+globals
+    real hy_x = 0.0
+    real hy_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 0
+        if CaptainInCombat(false) then
+            set n = n + 1
+        endif
+        if TownThreatened() then
+            set n = n + 2
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 4
+        endif
+        if CaptainRetreating() then
+            set n = n + 8
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    call InitAI()
+    call SetMeleeAI()
+    call SetDefendPlayer(true)
+    call SetGroupsFlee(true)
+    call SetHeroesFlee(true)
+    call SetIgnoreInjured(true)
+    call SetTargetHeroes(true)
+    call SetUnitsFlee(true)
+    call CreateCaptains()
+    set hy_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set hy_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(1, hy_x - 500.0, hy_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(3, 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(hy_x - 2300.0, hy_y + 450.0)
+            elseif c == 3 then
+                call InitAssault()
+                call CaptainGoHome()
+                call TeleportCaptain(hy_x - 500.0, hy_y + 250.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

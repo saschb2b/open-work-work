@@ -4,7 +4,8 @@
 to it, and once all are there it goes on with them. Open Work Work sent every member on by itself until
 [#3389](https://github.com/saschb2b/open-work-work/issues/3389), so an army that a fight, a crowd or a slow unit had torn
 apart met its enemies in pieces. Where the captain itself is, is in [its walk](player-ai-captain-walk.md), whom it fights
-in [its fight](player-ai-captain-fight.md).
+in [its fight](player-ai-captain-fight.md). The defence captain keeps
+[the units at home](player-ai-home-army.md#gathering) together by the same rules.
 
 ## The rules
 
@@ -17,7 +18,7 @@ Distances are from the captain to a unit's edge.
 | Past 200 more it is lost. It has to be near again before it can get lost once more | 0xacdf80 |
 | A unit that joins counts as lost until a look finds it near, wherever it stands | 0xace0f0 |
 | A unit that is off the map is lost at once, however near it stood. Recorded with one a script hid. A mine and a transport hide a unit as well, not measured | `ai-captain-released.j` |
-| Artillery counts as near wherever it is: Mortar Team, Demolisher, Meat Wagon, Glaive Thrower | 0xad2b70 |
+| Artillery counts as near wherever it is: Mortar Team, Demolisher, Meat Wagon, Glaive Thrower. A new one has the whole group ordered again at the next look, like any other | 0xad2b70, 0xace0f0 |
 | An order for the whole group goes out when all are near. Else everybody whose order is not on the captain already gets it on the captain | 0xaca2b0 |
 | That order is the captain's last one: `AImove` for a new captain, on its way out and from the moment it takes an enemy, `move` once it has turned home, at rest there too | 0xad589f, 0xacc38f, 0xacc143, 0xacb1ca |
 | Nobody gets an order again that it is on, to a point less than 200 from the new one, and nobody on an `attack` gets another | 0xacc4a0, 0xacc5eb |
@@ -33,9 +34,10 @@ What the look does then:
 | dies or is released | nobody waits for it (0xacca20). Its death can [send the others home](player-ai-captain-measured.md#group-retreat) | the same |
 
 While it waits the captain walks on, at (68 + units) / 92 of its slowest member's speed (0xad24b0): 208 for three Footmen
-and 235 for twelve instead of 270. A script that called `SetMeleeAI` has a captain that also goes to meet its group: in the
-tick of the call it stands beside the member nearest to their middle, however far off that is. It does not in a fight,
-while its town is threatened, or when all of them fly or may go by ship (0xad1910). `SetCampaignAI`'s stays where it is.
+and 235 for twelve instead of 270. In a fight and on the way to its home it goes at full speed all the same. A script that
+called `SetMeleeAI` has a captain that also goes to meet its group: in the tick of the call it stands beside the member
+nearest to their middle, however far off that is. It does not in a fight, while its town is threatened, or when all of them
+fly or may go by ship (0xad1910). `SetCampaignAI`'s stays where it is.
 
 Nobody is given up. One that is walled in holds the others until the captain, which walks on by itself, meets an enemy.
 
@@ -90,5 +92,3 @@ Tests: `t_captain_stray.c`, `t_captain_walk.c`, `t_captain_group.c` and
   they are no longer near, and 1.29.2 was not measured there.
 - A member that has no way to the captain gets other orders in 1.29.2 (0xad8900): to the goal, to a member near the middle
   of the group, against the attacker of a threatened town, or into a transport. Ours is called like any other.
-- The defence captain keeps its units together in the same way. Ours has no such captain
-  ([#3391](https://github.com/saschb2b/open-work-work/issues/3391)).

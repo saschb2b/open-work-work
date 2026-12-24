@@ -7,9 +7,10 @@
 #define ORDER_ID_PAUSED 851973 // order id; what a unit PauseUnit or a stun holds has in 1.29.2: GetUnitCurrentOrder reads it (#1454, #3218), and the hold begins with its event (#3199, #3368)
 
 /* What a unit does once its stun or pause is over (#3218, #3368, held_orders.c): a script's order it holds until then,
- * the "stop" a paused unit holds, or the order of its own that a stun interrupts. Added by G_HoldScriptOrder and
- * G_StunBegins, one a unit: a later order replaces it. G_RunHeldOrder releases it as the unit is free again. It issues a
- * held order through the script's order path, its event included, and raises the event of the unit's own order again. */
+ * the "stop" a paused unit holds, the order of a computer's captain in either case, or the order of its own that a stun
+ * interrupts. Added by G_HoldScriptOrder, G_HoldCaptainOrder and G_StunBegins, one a unit: a later order replaces it.
+ * G_RunHeldOrder releases it as the unit is free again. It issues a held order through the script's order path, its event
+ * included, and raises the event of the unit's own order again. */
 typedef struct {
     component_t component;
     uint32_t order;             /* order id; 0 when `own` and the unit had none */
@@ -22,6 +23,7 @@ typedef struct {
 
 bool G_UnitHoldsOrders(edict_t const *unit); /* stunned: a script's order waits for the stun's end */
 bool G_HoldScriptOrder(edict_t *unit, uint32_t order, vec2_t const *point, edict_t *target, bool *accepted);
+bool G_HoldCaptainOrder(edict_t *unit, uint32_t order, vec2_t const *point); /* true: paused or stunned, it keeps it */
 heldOrder_t G_OwnOrder(edict_t const *unit); /* the order it carries out, without a component; order 0 for none */
 void G_PublishOrderEvents(edict_t *unit, heldOrder_t const *order); /* its events alone; the unit's order stays */
 bool G_IsOrderEvent(uint32_t type);  /* an EVENTTYPE: one of the six that G_PublishOrderEvents raises */

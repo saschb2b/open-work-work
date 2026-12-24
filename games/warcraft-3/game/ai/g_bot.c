@@ -39,7 +39,6 @@
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
 #define BOT_FIGURINE_ENEMIES 3 // enemies; 1.29.2 kept the Book against two even at 20% life
 #define BOT_FIGURINE_RADIUS 500.0f // world units to the counted unit's edge (Peasant 516, Footman 531, Knight 532)
-#define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 /* G_BotHarvestTarget's lists: the player's finished gold drop-offs, gathered once so the owner of each mine is told
  * from them instead of from a scan of every edict per mine (#1267), and the mines or trees it chooses from, in edict
@@ -911,19 +910,18 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         FILTER_BOT_UNITS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
-            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) &&
-            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, unit)) {
+            !G_BotWorkerBusy(unit) && S_HarvestGathers(unit, resource) && !G_BotHarvesterReserved(bot, unit)) {
             bool const led = G_BotCaptainLeads(bot, BOT_CAPTAIN_ATTACK, unit);
             /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
              * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
-             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of no captain before the others. */
+             * worker nearest the town went first. BZ_COMPAT_GUESS: and those of the wave after the others. */
             if (!best || (led == best_led ? unit->serial > best->serial : best_led)) best = unit, best_led = led;
         }
         if (!best) return;
         /* Fix (#2139): the attack captain's units stayed with it. 1.29.2's pass for more Ghouls than were free took all
          * three of the group back to the trees (ai-captain-wood.j), which is how undead.ai gets those it no longer
-         * asks AddAssault for. */
-        if (best_led) G_BotLeaveCaptains(best);
+         * asks AddAssault for. A new Ghoul is the defence captain's until then (#3391). */
+        G_BotLeaveCaptains(best);
         G_BotReserveHarvester(bot, best);
         /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
         if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
@@ -952,15 +950,16 @@ void G_BotCreateCaptains(player_t *player) {
     captain->fresh = captain->home_valid;
 }
 
-/* Captain members remain in TownCount, so common.ai adds this count when requesting their replacements. */
+/* Units that no captain and no guard post has, in practice those the script released (0xabca60). They remain in TownCount,
+ * and common.ai adds this answer to the number it wants. Ours counted all but those, so a campaign's computer trained its
+ * whole army over again. */
 uint32_t G_BotIgnoredUnits(player_t *player, uint32_t class_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     uint32_t count = 0;
     if (!bot) return 0;
-    FOR_LOOP(i, BOT_CAPTAIN_COUNT) FOR_EACH_ARRAY(edict_t *, unit, bot->captains[i].units)
-        if (G_BotUnitAlive(*unit) && (*unit)->s.player == PLAYER_NUM(player) && (*unit)->class_id == class_id) count++;
-    FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards)
-        if (G_BotUnitAlive(post->unit) && post->unit->s.player == PLAYER_NUM(player) && post->unit->class_id == class_id) count++;
+    FOR_EACH_ARRAY(botHoming_t const, it, bot->removed_guards)
+        count += G_BotUnitAlive(it->unit) && it->unit->spawn_time == it->spawn_time && it->unit->s.player == PLAYER_NUM(player) &&
+            it->unit->class_id == class_id;
     return count;
 }
 
@@ -1027,6 +1026,7 @@ void G_BotRecycleGuardPosition(edict_t *unit) {
          * replacement; the slot's position and class are preserved. */
         post->unit = NULL;
         post->replacement_pending = false;
+        G_BotEnlist(unit);
         return;
     }
 }
@@ -1034,11 +1034,6 @@ void G_BotRecycleGuardPosition(edict_t *unit) {
 void G_BotRemoveAllGuardPositions(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (bot) ARRAY_COUNT(bot->guards) = 0;
-}
-
-static bool G_BotGuardHasUnit(bot_t *bot, edict_t *unit) {
-    FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards) if (post->unit == unit) return true;
-    return false;
 }
 
 static bool G_BotGuardReplacementTraining(player_t *player, uint32_t class_id) {
@@ -1050,16 +1045,18 @@ static bool G_BotGuardReplacementTraining(player_t *player, uint32_t class_id) {
 
 /* Guard posts reserve ordinary completed units independently from the two captain rosters.
  * If a vacant post has exhausted the spare pool, FillGuardPosts requests one ordinary trained
- * replacement at a time and consumes the per-post replacement budget only after queue acceptance. */
+ * replacement at a time and consumes the per-post replacement budget only after queue acceptance. That one goes to the
+ * post as it comes into play (G_BotTakePost). A Hero stays with the defence captain and still counts for his post. */
 void G_BotFillGuardPosts(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
     FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards) {
-        if (G_BotUnitAlive(post->unit) && post->unit->s.player == PLAYER_NUM(player) && post->unit->class_id == post->class_id) continue;
+        if (G_BotPostHeld(bot, post)) continue;
         post->unit = NULL;
         FILTER_EDICTS(unit, !post->unit && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
             unit->class_id == post->class_id && !G_GetConstruction(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
-            G_BotUnitFree(bot, unit) && !G_BotGuardHasUnit(bot, unit)) post->unit = unit;
+            (G_BotUnitFree(bot, unit) || (G_UnitIsHero(unit) && G_BotCaptainLeads(bot, BOT_CAPTAIN_DEFENSE, unit))) &&
+            !G_BotHoldsPost(bot, unit)) post->unit = unit;
         if (post->unit) { post->replacement_pending = false; continue; }
         if (post->replacement_pending) {
             if (G_BotGuardReplacementTraining(player, post->class_id)) continue;
@@ -1332,7 +1329,10 @@ static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) 
         float const dist = Vector2_distance(&bot->captains[BOT_CAPTAIN_ATTACK].at, &ent->s.origin2);
         if (!best || dist < nearest) best = ent, nearest = dist;
     }
-    if (best || bot->stage_valid) G_BotCaptainSend(bot, bot->stage_valid ? &bot->stage : &best->s.origin2, best);
+    if (best || bot->stage_valid) {
+        G_BotCaptainSend(bot->captains + BOT_CAPTAIN_ATTACK, bot->stage_valid ? &bot->stage : &best->s.origin2, best);
+        bot->captains[BOT_CAPTAIN_ATTACK].suicide = true;
+    }
     return true;
 }
 
@@ -1662,9 +1662,9 @@ static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
  * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
  * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250.
  * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
- * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
+ * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); its code compares with those numbers
+ * (0xba94a0). */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
-    G_BotCaptainHit(unit, attacker); /* the group's turn home comes before a unit's own step back (#1621) */
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     float const hundred = floorf(life / 100.0f) * 100.0f;
     bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
@@ -1940,59 +1940,6 @@ void G_BotUpdateHeroItems(player_t *player) {
         G_BotUseRestoreItem(unit, !unit_affectingcombat(unit) && !G_BotHostileNear(player, unit, false));
 }
 
-static edict_t *G_BotAlliedThreat(player_t *player) {
-    uint32_t self = PLAYER_NUM(player);
-    FILTER_EDICTS(attacker, G_BotUnitAlive(attacker) && attacker->currentmove &&
-        attacker->currentmove->proc == CAbilityAttack && G_BotUnitAlive(attacker->goalentity) &&
-        attacker->goalentity->s.player < MAX_PLAYERS) {
-        uint32_t ally = attacker->goalentity->s.player;
-        player_t *ally_player;
-        if (ally == self || ally == attacker->s.player) continue;
-        ally_player = G_GetPlayerByNumber(ally);
-        if (!ally_player || !G_GetPlayerAlliance(player, ally_player, ALLIANCE_PASSIVE) ||
-            !G_GetPlayerAlliance(ally_player, player, ALLIANCE_PASSIVE)) continue;
-        if (!G_BotIsHostile(player, attacker) || !G_BotIsHostile(ally_player, attacker)) continue;
-        return attacker->goalentity;
-    }
-    return NULL;
-}
-
-/* BZ_COMPAT_GUESS: redirect only the defense captain to the first actively attacked,
- * mutually allied player's position, then return it to its authored home. */
-void G_BotUpdateDefendPlayer(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    edict_t *threat;
-    uint32_t now;
-    if (!bot) return;
-    now = G_Time();
-    if ((uint32_t)(now - bot->defend_policy_last_scan) < BOT_DEFEND_PLAYER_SCAN_MS) return;
-    bot->defend_policy_last_scan = now;
-    captain = bot->captains + BOT_CAPTAIN_DEFENSE;
-    threat = (bot->flags & BOT_DEFEND_PLAYER) ? G_BotAlliedThreat(player) : NULL;
-    if (threat) {
-        bool any = false;
-        edict_t *waypoint = Waypoint_addShared(&threat->s.origin2);
-        FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) {
-            any = true; G_BotAttackMove(*member, waypoint);
-        }
-        if (any) {
-            captain->goal = threat->s.origin2;
-            captain->state = BOT_CAPTAIN_ACTIVE;
-            bot->defend_player_active = true;
-        }
-        return;
-    }
-    if (bot->defend_player_active) {
-        edict_t *waypoint = Waypoint_addShared(&captain->home);
-        FOR_EACH_ARRAY(edict_t *, member, captain->units)
-            if (G_BotUnitAlive(*member)) { unit_leavecombat(*member); order_move(*member, waypoint); }
-        captain->goal = captain->home;
-        captain->state = BOT_CAPTAIN_IDLE;
-        bot->defend_player_active = false;
-    }
-}
-
 void G_BotUnitReady(edict_t *unit) {
     bot_t *bot = unit && unit->s.player < MAX_PLAYERS ? G_BotState(unit->s.player) : NULL;
     G_BotApplyRepairToUnit(bot, unit);
@@ -2163,7 +2110,6 @@ void G_BotRunFrame(void) {
         G_BotApplyRepairPolicy(bot);
         G_BotCaptainWalk(bot);
         if (!G_BotStep(player)) continue;
-        G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotUpdateSalves(bot->player);

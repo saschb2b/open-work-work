@@ -96,10 +96,7 @@ static edict_t *codd_make(coddScene_t const *scene) {
     return front;
 }
 
-static void codd_hit(edict_t *foe) {
-    edict_t *member = codd_captain()->units[0];
-    G_BotFleeHit(member, foe, member->health.value);
-}
+static void codd_hit(edict_t *foe) { G_BotCaptainHit(codd_captain()->units[0], foe); }
 
 TEST(wc3_captain_odds, a_hit_on_a_weak_group_turns_it_home) {
     FOR_LOOP(i, sizeof(codd_scenes) / sizeof(*codd_scenes)) {

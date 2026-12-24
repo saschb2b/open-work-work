@@ -11,8 +11,8 @@
  * - A stun is an order of its own, 851973, with an event as it begins. Without a new order the unit's own order goes on
  *   after it and raises its event again (stun-events.j).
  * Ours refused the stunned unit's walks and spells and took the rest at once, with their events; the paused unit took
- * every order. Only a script's orders were measured, so only the script's order path (g_script_order.c) holds them.
- * See docs/games/warcraft-3/held-orders.md.
+ * every order. Only a script's orders and those of a computer's captain were measured, so only their paths
+ * (g_script_order.c, ai/g_bot_captain_orders.c) hold them. See docs/games/warcraft-3/held-orders.md.
  */
 #include "g_local.h"
 #include "units/script_order.h"
@@ -21,12 +21,11 @@ bool G_UnitHoldsOrders(edict_t const *unit) {
     return unit && !M_IsDead((edict_t *)unit) && unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED);
 }
 
-/* Whether the hold answers the order: a stunned unit keeps it for later, a paused one refuses it or keeps a stop. An
- * order without an id or at a widget that is gone goes the ordinary way, which refuses it. */
-bool G_HoldScriptOrder(edict_t *unit, uint32_t order, vec2_t const *point, edict_t *target, bool *accepted) {
-    bool const paused = unit && !M_IsDead(unit) && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED);
-    if (!order || (target && !target->inuse) || (!paused && !G_UnitHoldsOrders(unit))) return false;
-    if (!(*accepted = !paused || (order == G_OrderId("stop") && !point && !target))) return true;
+static bool held_paused(edict_t *unit) {
+    return unit && !M_IsDead(unit) && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED);
+}
+
+static void held_set(edict_t *unit, uint32_t order, vec2_t const *point, edict_t *target) {
     heldOrder_t *held = G_AddHeldOrder(unit);
     component_t const link = held->component;
     *held = (heldOrder_t){
@@ -34,6 +33,24 @@ bool G_HoldScriptOrder(edict_t *unit, uint32_t order, vec2_t const *point, edict
         .type = target ? UNIT_ORDER_TARGET_ENTITY : point ? UNIT_ORDER_TARGET_POINT : UNIT_ORDER_TARGET_NONE,
         .target = target ? target->s.number : 0, .target_spawn = target ? target->spawn_time : 0,
     };
+}
+
+/* Whether the hold answers the order: a stunned unit keeps it for later, a paused one refuses it or keeps a stop. An
+ * order without an id or at a widget that is gone goes the ordinary way, which refuses it. */
+bool G_HoldScriptOrder(edict_t *unit, uint32_t order, vec2_t const *point, edict_t *target, bool *accepted) {
+    bool const paused = held_paused(unit);
+    if (!order || (target && !target->inuse) || (!paused && !G_UnitHoldsOrders(unit))) return false;
+    *accepted = !paused || (order == G_OrderId("stop") && !point && !target);
+    if (*accepted) held_set(unit, order, point, target);
+    return true;
+}
+
+/* A captain's order to one of its group, which unlike a script's waits for the end of a pause too: 1.29.2 gathered a paused
+ * Footman with the others and raised his AImove as the pause ended, in the place of the off order (ai-gather-held.j, scene 2).
+ * Ours gave it to the paused unit at once and lost a stunned one's. False for a unit that is free to take it now. */
+bool G_HoldCaptainOrder(edict_t *unit, uint32_t order, vec2_t const *point) {
+    if (!held_paused(unit) && !G_UnitHoldsOrders(unit)) return false;
+    held_set(unit, order, point, NULL);
     return true;
 }
 
