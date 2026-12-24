@@ -346,7 +346,7 @@ TEST(server_net, main_thread_server_entry_points_wait_for_the_server_thread) {
     SV_SetPaused(true);
     T_EQ(test_server_thread_joins, 1u);
     SV_SetPaused(false);
-    SV_RequestSession(SESSION_MOVIE, "test-movie");
+    SV_RequestSession(SESSION_LOAD, "test-save");
     SV_Shutdown();
     T_EQ(test_server_thread_joins, 4u);
 }
@@ -2173,39 +2173,47 @@ TEST(server_net, dedicated_map_does_not_defer_operator_commands_for_a_local_clie
     test_client_stubs_set_cvar("dedicated", "0");
 }
 
-TEST(server_net, listen_session_drains_typed_presentation_separately_from_transition) {
+TEST(server_net, listen_session_takes_the_latest_transition_outside_the_frame) {
     sessionRequest_t pending;
     NET_Shutdown(); reset_server_state(1);
     test_client_stubs_set_cvar("dedicated", "0");
-    SV_RequestSession(SESSION_MOVIE, "Movies/Ending.mpq");
-    SV_RequestSession(SESSION_MODEL_CINEMATIC, "model.mdl");
     SV_RequestSession(SESSION_LEVEL, "Old.w3m");
     SV_RequestSession(SESSION_LEVEL, "Test.w3m");
     SV_Frame(FRAMETIME);
-    /* The listen host must drain these outside SV_Frame so it can interpose
-     * presentation before applying the same server transition as dedicated. */
+    /* The listen host must take it outside SV_Frame so it can show the map's
+     * scenes before applying the same server transition as dedicated. */
     T_EQ(session_map_loads, 0);
-    T_ASSERT(SV_TakeSessionPresentation(&pending)); T_EQ(pending.type, SESSION_MOVIE);
-    T_STREQ(pending.arg, "Movies/Ending.mpq");
-    T_ASSERT(SV_TakeSessionPresentation(&pending)); T_EQ(pending.type, SESSION_MODEL_CINEMATIC);
-    T_ASSERT(!SV_TakeSessionPresentation(&pending));
     T_ASSERT(SV_TakeSessionTransition(&pending)); T_EQ(pending.type, SESSION_LEVEL);
     T_STREQ(pending.arg, "Test.w3m");
     T_ASSERT(!SV_TakeSessionTransition(&pending));
     SV_Shutdown();
 }
 
-TEST(server_net, dedicated_applies_authored_transitions_without_local_presentation) {
+/* A host with guests ends their game before it watches the map's scenes; its own client is no guest, nor is one whose
+ * connection is over. */
+TEST(server_net, a_guest_is_another_machine_that_is_still_here) {
+    reset_server_state(2);
+    svs.num_clients = 2;
+    svs.clients[0].state = cs_spawned;
+    svs.clients[0].netchan.remote_address.type = NA_LOOPBACK;
+    svs.clients[1].state = cs_zombie;
+    svs.clients[1].netchan.remote_address.type = NA_IP;
+    T_ASSERT(!SV_HasGuests());
+    svs.clients[1].state = cs_connected; /* still loading */
+    T_ASSERT(SV_HasGuests());
+    svs.clients[1].state = cs_spawned;
+    T_ASSERT(SV_HasGuests());
+    reset_server_state(1);
+}
+
+TEST(server_net, dedicated_applies_only_the_transitions_of_maps) {
     sessionRequest_t pending;
     mapInfo_t info = { 0 };
     NET_Shutdown(); reset_server_state(1); test_mapinfo = &info;
     test_client_stubs_set_cvar("dedicated", "1");
     uint32_t const local_pumps = cm_loading_frame_calls;
-    SV_RequestSession(SESSION_MOVIE, "Movies/Ending.mpq");
-    SV_RequestSession(SESSION_MODEL_CINEMATIC, "model.mdl");
     SV_RequestSession(SESSION_LOAD, "chapter-01");
     SV_RequestSession(SESSION_MENU, "menu_main");
-    T_ASSERT(!SV_TakeSessionPresentation(&pending));
     T_ASSERT(!SV_TakeSessionTransition(&pending));
     SV_RequestSession(SESSION_LEVEL, "Test.w3m");
     session_queue_from_load = true;
@@ -2231,7 +2239,6 @@ TEST(server_net, failed_dedicated_transition_discards_requests_from_failed_map) 
     T_EQ(session_map_loads, 1);
     T_EQ(sv.state, ss_dead);
     T_ASSERT(!SV_TakeSessionTransition(&pending));
-    T_ASSERT(!SV_TakeSessionPresentation(&pending));
     SV_Frame(FRAMETIME);
     T_EQ(session_map_loads, 1);
     SV_Shutdown(); test_mapinfo = NULL;

@@ -218,12 +218,11 @@ SDL owns the native platform cursor on macOS, Linux, Windows, and other supporte
 Early commands (`+set`, `+<cvar>`) are processed during `Com_Init()`, before module registration. Late commands (`+map`, `+menu_main`, etc.) are processed after `CL_Init()` when all command handlers are registered.
 
 Game modules submit typed `gi.RequestSession` requests rather than calling the local client. The server validates
-and copies a single pending transition (a later valid transition replaces it) and keeps local presentation in a
-separate bounded FIFO. Requests are not wire messages. The listen host consumes them in `CL_FramePrepare` once the
-server frame that queued them has finished ([threads](threads.md)); dedicated mode consumes authored map and zone transitions
-from the server scheduler, never local menus, movies or control-group writes. A load callback may request a later
-transition, but cannot run it recursively. Shutdown, including a failed map load, discards the failed session's
-queued requests. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
+and copies a single pending transition (a later valid transition replaces it). Requests are not wire messages. The
+listen host consumes it in `CL_FramePrepare` once the server frame that asked for it has finished
+([threads](threads.md)); dedicated mode consumes authored map and zone transitions from the server scheduler, never
+local menus or control-group writes. A load callback may request a later transition, but cannot run it recursively.
+Shutdown, including a failed map load, discards the failed session's request. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
 The [game import audit](game-import-history.md) records why these dependencies moved and the 30-import / 28-export limits.
 
 Once the presentation gate releases a request, `SV_ExecuteSessionTransition` owns map/level replacement, save
@@ -233,14 +232,15 @@ current scope and never go through the manual-save namespace. An optional listen
 bindings and the loading screen, but cannot tick either simulation. The game module receives a map-load yield
 only for the current invocation. Dedicated mode does not pump the local client from that yield.
 
-A `SESSION_MOVIE` waits for a transition, while a `SESSION_MODEL_CINEMATIC` can also run on its own. The listen host
-pauses the outgoing simulation until the queue reaches EOF/skip and falls through on unavailable media. See
-[Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md).
+The scenes a map leaves for the end of its game are no requests. The game publishes their names as the configstrings
+`CS_END_MODEL` and `CS_END_MOVIE`, and every client shows them when its own game is over (`client/cl_ending.c`). The
+listen host freezes the outgoing simulation for them before a transition, and falls through on unavailable media. See
+[Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md#when-a-scene-is-shown).
 
 After a manual save commits, the host persists local control groups before another console command or
 map transition can reset them. With the server on its own thread, the host drains save completions as
-soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown. These
-completions do not use the bounded cinematic FIFO. Dedicated saves never write client sidecars.
+soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown.
+Dedicated saves never write client sidecars.
 Sidecar failures are reported independently of the authoritative save.
 
 For a `SESSION_MENU` request, the listen client disconnects without queuing an intermediate menu command,

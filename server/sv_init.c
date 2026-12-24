@@ -104,7 +104,7 @@ static bool SV_TestNamedSaveWrite(cstring_t path) {
     return fclose(file) == 0;
 }
 
-TEST(server_session, named_save_vetoes_or_commits_without_presentation) {
+TEST(server_session, named_save_vetoes_or_commits_without_a_transition) {
     struct game_export api = {
         .SaveGame = SV_TestNamedSaveWrite,
         .Checkpoint = SV_TestNamedSaveCheckpoint,
@@ -129,27 +129,27 @@ TEST(server_session, named_save_vetoes_or_commits_without_presentation) {
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "B");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
 
     sv_named_save_veto = false;
     sv_named_save_fail = true;
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BW");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
 
     sv_named_save_fail = false;
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BWA");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
     T_ASSERT(FS_DeleteSave(name));
 
     Cvar_Set("dedicated", "1");
     sv_named_save_steps[0] = '\0';
     SV_RequestSession(SESSION_SAVE_NAMED, name);
     T_STREQ(sv_named_save_steps, "BWA");
-    T_ASSERT(!SV_TakeSessionPresentation(&request));
+    T_ASSERT(!SV_TakeSessionTransition(&request));
     T_ASSERT(FS_DeleteSave(name));
 
     Cvar_Set("dedicated", dedicated ? "1" : "0");
@@ -222,8 +222,7 @@ TEST(server_session, committed_control_groups_are_visible_to_the_next_command) {
     T_EQ(cl.groups[2].num_selected, 1);
     T_EQ(cl.groups[2].entity_nums[0], 7);
 
-    /* A full cinematic queue cannot discard a committed group snapshot. */
-    FOR_LOOP(i, 16) SV_RequestSession(SESSION_MOVIE, "test-movie");
+    /* A second save replaces the committed group snapshot. */
     cl.groups[2].num_selected = 1;
     cl.groups[2].entity_nums[0] = 19;
     SV_RequestSession(SESSION_SAVE_NAMED, slot);

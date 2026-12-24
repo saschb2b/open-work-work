@@ -345,6 +345,9 @@ enum {
     /* Real-time milliseconds between simulation ticks; empty or out-of-range defaults to FRAMETIME. */
     CS_TICK_MSEC = 16,
     CS_MINIMAP_WORLD = 17, // optional world rectangle "x y width height", "default" restores the map projection
+    /* What every client shows once its game is over, a model scene's path and then a movie's; empty for none. */
+    CS_END_MODEL = 18,
+    CS_END_MOVIE = 19,
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,

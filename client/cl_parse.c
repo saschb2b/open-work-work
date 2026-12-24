@@ -1588,8 +1588,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 CL_ParseUIWindow(msg);
                 break;
             case svc_disconnect:
-                /* A presentation blackout that already sent its continue command asked to leave cleanly. */
-                CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
+                /* A presentation blackout that already sent its continue command asked to leave cleanly. A host that has
+                 * left hears its own server's goodbye over loopback, too: leaving again ended the scene over its menu. */
+                if (cls.state != ca_disconnected) CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
                 msg->readcount = msg->cursize;
                 goto done;
             default:

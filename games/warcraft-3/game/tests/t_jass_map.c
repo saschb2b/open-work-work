@@ -43,13 +43,6 @@ static bool event_in_queue(EVENTTYPE type) {
 
 static char victory_menu_action[32];
 static char victory_menu_arg[256];
-static char cinematic_movie_path[MAX_PATHLEN];
-static sessionAction_t cinematic_request_kind;
-
-static void capture_cinematic_movie(sessionAction_t request, cstring_t path) {
-    cinematic_request_kind = request;
-    strlcpy(cinematic_movie_path, path ? path : "", sizeof(cinematic_movie_path));
-}
 
 static void capture_victory_menu_action(sessionAction_t request, cstring_t arg) {
     cstring_t action = request == SESSION_LEVEL ? "level" : request == SESSION_MENU ? "menu" :
@@ -2307,35 +2300,26 @@ TEST(wc3_jass_map, escape_menu_quit_custom_game_shows_scores_then_returns_where_
     gi.RequestSession = old_menu_action;
 }
 
-TEST(wc3_jass_map, play_cinematic_queues_classic_movie_asset_path) {
-    void (*old_queue_movie)(sessionAction_t, cstring_t) = gi.RequestSession;
-
-    cinematic_request_kind = SESSION_NONE;
-    cinematic_movie_path[0] = '\0';
-    gi.RequestSession = capture_cinematic_movie;
+/* Every machine of a network game gets the names, as each plays them in 1.29.2, and the last call counts (#2878). */
+TEST(wc3_jass_map, cinematics_leave_every_client_the_last_names) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
+        "  call PlayCinematic(\"HumanOp\")\n"
         "  call PlayCinematic(\"HumanEd\")\n"
-        "endfunction\n"
-    ));
-    T_EQ(cinematic_request_kind, SESSION_MOVIE);
-    T_STREQ(cinematic_movie_path, "Movies\\HumanEd.mpq");
-    gi.RequestSession = old_queue_movie;
-}
-
-TEST(wc3_jass_map, model_cinematic_queues_original_mdl_asset_path) {
-    void (*old_queue_model)(sessionAction_t, cstring_t) = gi.RequestSession;
-    cinematic_request_kind = SESSION_NONE;
-    cinematic_movie_path[0] = '\0';
-    gi.RequestSession = capture_cinematic_movie;
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
         "  call PlayModelCinematic(\"Doodads\\\\Cinematic\\\\ArthasIllidanFight\\\\ArthasIllidanFight.mdl\")\n"
         "endfunction\n"
     ));
-    T_EQ(cinematic_request_kind, SESSION_MODEL_CINEMATIC);
-    T_STREQ(cinematic_movie_path, "Doodads\\Cinematic\\ArthasIllidanFight\\ArthasIllidanFight.mdl");
-    gi.RequestSession = old_queue_model;
+    T_STREQ(gi.GetConfigstring(CS_END_MOVIE), "Movies\\HumanEd.mpq");
+    T_STREQ(gi.GetConfigstring(CS_END_MODEL), "Doodads\\Cinematic\\ArthasIllidanFight\\ArthasIllidanFight.mdl");
+
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call PlayCinematic(\"\")\n"
+        "  call PlayModelCinematic(\"\")\n"
+        "endfunction\n"
+    ));
+    T_STREQ(gi.GetConfigstring(CS_END_MOVIE), "");
+    T_STREQ(gi.GetConfigstring(CS_END_MODEL), "");
 }
 
 TEST(wc3_jass_map, neutral_remove_records_result_without_victory_or_defeat_event) {

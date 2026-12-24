@@ -34,6 +34,7 @@
 #include "cl_replay.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "server/server.h"
 #endif
 
 refExport_t re;
@@ -64,15 +65,6 @@ void CL_TestAdvanceRealTime(uint32_t msec) { cl_realtime += msec; }
 #endif
 
 static sessionRequest_t cl_pending_session;
-static sessionRequest_t cl_movie_deferred_action;
-/* Queued in authored order: scripts can request a movie followed by a model
- * scene (or vice versa) before the same deferred map transition. */
-#define CL_MAX_QUEUED_CINEMATICS 8 // scenes; bounds deferred model and movie presentation until transition completion
-static struct {
-    bool model;
-    PATHSTR path;
-} cl_cinematic_queue[CL_MAX_QUEUED_CINEMATICS];
-static uint32_t cl_cinematic_queue_count;
 static bool cl_cinematic_paused;
 static bool cl_cinematic_previous_pause;
 
@@ -253,6 +245,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     CL_MapTransferReset();
 
     if (cls.netchan.remote_address.type == NA_EOS) Online_Leave();
+    CL_EndingTake(); /* its scenes come over the menu */
     CL_ClearState();
     CL_RecordLobby(&(lobbyState_t){ 0 }); /* its players are not a later game's, for whom cl_mute.c took them */
     /* Forget the old remote host so a later local lobby cannot inherit NA_IP/NA_EOS (#2780). */
@@ -272,6 +265,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
 void CL_UseLoopback(void) {
     if (cls.netchan.remote_address.type == NA_LOOPBACK) return;
     CL_DisconnectInternal("Starting a local game.", false, false);
+    CL_EndingDrop(); /* the next game is there already: nothing over its loading screen */
     cls.netchan.remote_address = (netadr_t){ .type = NA_LOOPBACK };
 }
 
@@ -1018,130 +1012,27 @@ void CL_RequestMenuReturn(void) {
     cl_pending_session = (sessionRequest_t){ .type = SESSION_MENU, .arg = "menu_main" };
 }
 
-static void CL_QueueCinematic(cstring_t path, bool model) {
-    if (!path || !*path) return;
-    if (cl_cinematic_queue_count >= CL_MAX_QUEUED_CINEMATICS) {
-        fprintf(stderr, "CL_QueueCinematic: queue full, rejecting %s\n", path);
-        return;
-    }
-    cl_cinematic_queue[cl_cinematic_queue_count].model = model;
-    snprintf(cl_cinematic_queue[cl_cinematic_queue_count].path,
-             sizeof(cl_cinematic_queue[cl_cinematic_queue_count].path), "%s", path);
-    cl_cinematic_queue_count++;
+/* The client owns the session pause and the pending transition. A presentation
+ * renderer may only start/stop its own asset, never change the game session. */
+static void CL_CinematicPause(bool pause) {
+    if (pause == cl_cinematic_paused) return;
+    cl_cinematic_paused = pause;
+    if (!SV_IsActive()) return;
+    if (pause) cl_cinematic_previous_pause = Cvar_Integer("paused", 0) != 0;
+    SV_SetPaused(pause || cl_cinematic_previous_pause);
 }
 
-static void CL_QueueMovie(cstring_t path) { CL_QueueCinematic(path, false); }
-static void CL_QueueModelCinematic(cstring_t path) { CL_QueueCinematic(path, true); }
-
-/* The client owns the session pause and deferred transition. A presentation
- * renderer may only start/stop its own asset, never change the game session. */
 static void CL_CancelCinematicSession(void) {
     CL_MovieCancel();
-    cl_cinematic_queue_count = 0;
-    memset(&cl_movie_deferred_action, 0, sizeof(cl_movie_deferred_action));
-    if (cl_cinematic_paused && SV_IsActive())
-        SV_SetPaused(cl_cinematic_previous_pause);
-    cl_cinematic_paused = false;
-    cl_cinematic_previous_pause = false;
+    CL_EndingDrop();
+    CL_CinematicPause(false);
 }
-
-static bool CL_HasModelCinematic(void) {
-    FOR_LOOP(i, cl_cinematic_queue_count)
-        if (cl_cinematic_queue[i].model) return true;
-    return false;
-}
-
-static bool CL_CanStartCinematic(bool transition_pending) {
-    /* Model scenes may run standalone. Movie files are transition interposers
-     * and must not interrupt the map's remaining scripted ending. */
-    return transition_pending || CL_HasModelCinematic();
-}
-
-/* A model ending scene precedes an unlock movie queued earlier by
- * SetCinematicAvailableBJ. Preserve FIFO order within each presentation type. */
-static bool CL_PopCinematic(PATHSTR path, bool *model, bool allow_movie) {
-    uint32_t index = cl_cinematic_queue_count;
-    FOR_LOOP(i, cl_cinematic_queue_count)
-        if (cl_cinematic_queue[i].model) { index = i; break; }
-    if (index == cl_cinematic_queue_count) {
-        if (!allow_movie || !cl_cinematic_queue_count) return false;
-        index = 0;
-    }
-    *model = cl_cinematic_queue[index].model;
-    snprintf(path, sizeof(PATHSTR), "%s", cl_cinematic_queue[index].path);
-    cl_cinematic_queue_count--;
-    memmove(cl_cinematic_queue + index, cl_cinematic_queue + index + 1,
-            (cl_cinematic_queue_count - index) * sizeof(cl_cinematic_queue[0]));
-    return true;
-}
-
-/* Missing files are skipped, not allowed to hold a queued victory indefinitely. */
-static bool CL_StartNextCinematic(bool allow_movie) {
-    PATHSTR path;
-    bool model;
-    while (CL_PopCinematic(path, &model, allow_movie)) {
-        if (model ? CL_PlayModelCinematic(path) : CL_PlayMovie(path)) return true;
-    }
-    return false;
-}
-
-#ifdef BZ_TESTS
-TEST(client_cinematic, ending_model_precedes_unlock_movies_and_movies_wait_for_transition) {
-    PATHSTR path;
-    bool model;
-    cl_cinematic_queue_count = 0;
-    CL_QueueMovie("Movies\\OutroX.mpq");
-    T_ASSERT(!CL_CanStartCinematic(false));
-    CL_QueueModelCinematic("Doodads\\Cinematic\\ArthasIllidanFight\\ArthasIllidanFight.mdl");
-    T_ASSERT(CL_CanStartCinematic(false));
-    CL_QueueMovie("Movies\\later.mpq");
-    T_ASSERT(CL_PopCinematic(path, &model, false));
-    T_ASSERT(model);
-    T_STREQ(path, "Doodads\\Cinematic\\ArthasIllidanFight\\ArthasIllidanFight.mdl");
-    T_ASSERT(!CL_PopCinematic(path, &model, false));
-    T_EQ(cl_cinematic_queue_count, 2u);
-    T_ASSERT(CL_CanStartCinematic(true));
-    T_ASSERT(CL_PopCinematic(path, &model, true));
-    T_ASSERT(!model);
-    T_STREQ(path, "Movies\\OutroX.mpq");
-    T_ASSERT(CL_PopCinematic(path, &model, true));
-    T_STREQ(path, "Movies\\later.mpq");
-    T_ASSERT(!CL_PopCinematic(path, &model, true));
-}
-
-TEST(client_cinematic, queue_capacity_never_discards_existing_scenes) {
-    PATHSTR path;
-    bool model;
-    cl_cinematic_queue_count = 0;
-    FOR_LOOP(i, CL_MAX_QUEUED_CINEMATICS) CL_QueueMovie("movie.mpq");
-    CL_QueueModelCinematic("overflow.mdl");
-    T_EQ(cl_cinematic_queue_count, (uint32_t)CL_MAX_QUEUED_CINEMATICS);
-    FOR_LOOP(i, CL_MAX_QUEUED_CINEMATICS) {
-        T_ASSERT(CL_PopCinematic(path, &model, true));
-        T_STREQ(path, "movie.mpq");
-        T_ASSERT(!model);
-    }
-    T_ASSERT(!CL_PopCinematic(path, &model, true));
-}
-#endif
 
 /* The server thread fills this mailbox during its frame; take it only between frames. While one runs the requests
  * wait for the next client frame (common/main.c). */
 static void CL_TakeServerSessionRequests(void) {
     sessionRequest_t request;
     if (Com_ServerWorkerBusy()) return;
-    while (SV_TakeSessionPresentation(&request)) {
-        switch (request.type) {
-        case SESSION_MOVIE:
-            CL_QueueMovie(request.arg);
-            break;
-        case SESSION_MODEL_CINEMATIC:
-            CL_QueueModelCinematic(request.arg);
-            break;
-        default:
-            break;
-        }
-    }
     if (SV_TakeSessionTransition(&request)) cl_pending_session = request;
 }
 
@@ -1150,42 +1041,22 @@ static void CL_PrepareSessionMap(cstring_t map) {
     CL_BeginLoadingMap(map);
 }
 
+/* The map's scenes come first and the outgoing game stands still behind them. Guests would stand in it as long as this
+ * machine watches: their game ends at once, and the host's scenes come over its menu, as theirs do (CL_EndingFrame). */
+static bool CL_SessionWaitsForScene(sessionAction_t type) {
+    if (type == SESSION_MENU && SV_HasGuests()) return false;
+    CL_EndingTake();
+    return CL_MovieActive() || CL_EndingScene();
+}
+
 static void CL_ProcessSessionRequest(void) {
-    sessionRequest_t pending;
+    sessionRequest_t const pending = cl_pending_session;
 
-    if (CL_MovieActive()) return;
-    if (cl_cinematic_paused) {
-        /* The previous scene completed/skipped. Keep the simulation frozen
-         * while the next queued scene starts; execute transition only at EOF. */
-        bool transition_pending = cl_movie_deferred_action.type != SESSION_NONE;
-        if (CL_CanStartCinematic(transition_pending) &&
-            CL_StartNextCinematic(transition_pending)) return;
-        pending = cl_movie_deferred_action;
-        memset(&cl_movie_deferred_action, 0, sizeof(cl_movie_deferred_action));
-        cl_cinematic_paused = false;
-        if (SV_IsActive()) SV_SetPaused(cl_cinematic_previous_pause);
-        cl_cinematic_previous_pause = false;
-        if (pending.type != SESSION_NONE) goto execute;
-    }
-    if (!CL_CanStartCinematic(cl_pending_session.type != SESSION_NONE)) return;
-
-    pending = cl_pending_session;
+    if (pending.type == SESSION_NONE) return;
+    bool const waits = CL_SessionWaitsForScene(pending.type);
+    CL_CinematicPause(waits);
+    if (waits) return;
     memset(&cl_pending_session, 0, sizeof(cl_pending_session));
-    if (cl_cinematic_queue_count) {
-        cl_movie_deferred_action = pending;
-        cl_cinematic_paused = true;
-        cl_cinematic_previous_pause = SV_IsActive() && Cvar_Integer("paused", 0) != 0;
-        if (SV_IsActive()) SV_SetPaused(true);
-        if (CL_StartNextCinematic(pending.type != SESSION_NONE)) return;
-        /* Every queued asset failed. Restore the original scheduler state and
-         * perform the authored transition rather than freezing the campaign. */
-        if (SV_IsActive()) SV_SetPaused(cl_cinematic_previous_pause);
-        cl_cinematic_previous_pause = false;
-        cl_cinematic_paused = false;
-        pending = cl_movie_deferred_action;
-        memset(&cl_movie_deferred_action, 0, sizeof(cl_movie_deferred_action));
-    }
-execute:
     switch (pending.type) {
     case SESSION_MAP:
     case SESSION_LEVEL:
@@ -1211,32 +1082,42 @@ execute:
 }
 
 #ifdef BZ_TESTS
-TEST(client_cinematic, listen_handoff_preserves_model_before_movie_and_level) {
-    PATHSTR path;
-    bool model;
-    int const dedicated = Cvar_Integer("dedicated", 0);
-    /* The in-engine test host sets dedicated when running headlessly. This
-     * fixture drives its listen inbox, not the renderer or decoder. */
-    Cvar_Set("dedicated", "0");
-    cl_cinematic_queue_count = 0;
-    cl_pending_session.type = SESSION_NONE;
-    SV_RequestSession(SESSION_MOVIE, "Movies/Ending.mpq");
-    SV_RequestSession(SESSION_MODEL_CINEMATIC, "Ending.mdl");
-    SV_RequestSession(SESSION_LEVEL, "Maps\\Campaign\\Human02.w3m");
-    T_EQ(cl_cinematic_queue_count, 0);
-    T_EQ(cl_pending_session.type, SESSION_NONE);
+/* A map that goes on to the next shows its scene in between, once, and goes on when the player ends it. */
+TEST(client_ending, the_next_map_waits_for_the_scene) {
+    CL_TestEndingBegin("Scene.mdl", "");
+    cl_pending_session = (sessionRequest_t){ .type = SESSION_LOAD, .arg = "no-such-save" }; /* a transition that fails */
+    CL_ProcessSessionRequest();
+    T_ASSERT(CL_MovieActive());
+    T_EQ(cl_pending_session.type, SESSION_LOAD);
+    T_ASSERT(cl_cinematic_paused);
+    CL_ProcessSessionRequest(); /* a frame later the scene goes on */
+    T_ASSERT(CL_MovieActive());
+    T_EQ(cl_pending_session.type, SESSION_LOAD);
 
-    CL_TakeServerSessionRequests();
-    T_EQ(cl_pending_session.type, SESSION_LEVEL);
-    T_STREQ(cl_pending_session.arg, "Maps\\Campaign\\Human02.w3m");
-    T_ASSERT(CL_PopCinematic(path, &model, false));
-    T_ASSERT(model); T_STREQ(path, "Ending.mdl");
-    T_ASSERT(!CL_PopCinematic(path, &model, false));
-    T_ASSERT(CL_PopCinematic(path, &model, true));
-    T_ASSERT(!model); T_STREQ(path, "Movies/Ending.mpq");
-    T_ASSERT(!CL_PopCinematic(path, &model, true));
-    cl_pending_session.type = SESSION_NONE;
-    Cvar_Set("dedicated", dedicated ? "1" : "0");
+    CL_MovieCancel(); /* Escape */
+    CL_ProcessSessionRequest();
+    T_ASSERT(!CL_MovieActive());
+    T_EQ(cl_pending_session.type, SESSION_NONE);
+    T_ASSERT(!cl_cinematic_paused);
+    CL_TestEndingEnd();
+}
+
+/* The menu waits for the scene of a player who is alone, and no guest waits for the host's. */
+TEST(client_ending, a_host_does_not_keep_its_guests_waiting) {
+    client_t *const client = &svs.clients[0];
+    clientState_t const state = client->state;
+    netadr_t const address = client->netchan.remote_address;
+    uint32_t const clients = svs.num_clients;
+    CL_TestEndingBegin("Scene.mdl", "");
+    svs.num_clients = 1, client->state = cs_spawned;
+    client->netchan.remote_address.type = NA_IP;
+    T_ASSERT(!CL_SessionWaitsForScene(SESSION_MENU));
+    T_STREQ(cl.configstrings[CS_END_MODEL], "Scene.mdl"); /* left for the menu */
+
+    client->netchan.remote_address.type = NA_LOOPBACK;
+    T_ASSERT(CL_SessionWaitsForScene(SESSION_MENU));
+    client->state = state, client->netchan.remote_address = address, svs.num_clients = clients;
+    CL_TestEndingEnd();
 }
 
 TEST(client_loading, server_worker_requires_completed_client_activation) {
@@ -1493,6 +1374,36 @@ TEST(client_session, disconnect_command_from_menu_tells_server_and_keeps_screen)
 
     Cvar_Set("map", "");
     re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* The host's word that the game is over is all a guest hears: its scenes come over the menu, once CL_ClearState has
+ * emptied the strings they came in. */
+TEST(client_ending, a_guest_sees_the_scene_over_its_menu) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    uint8_t packet_data[MAX_MSGLEN], goodbye_data[1] = { svc_disconnect };
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    sizeBuf_t goodbye = { .data = goodbye_data, .maxsize = sizeof(goodbye_data), .cursize = sizeof(goodbye_data) };
+    netadr_t from;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    CL_TestEndingBegin("Scene.mdl", "");
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    cls.state = ca_connected;
+
+    CL_Disconnect_f();
+    T_STREQ(cl.configstrings[CS_END_MODEL], "");
+    T_ASSERT(!CL_MovieActive());
+    CL_ParseServerMessage(&goodbye); /* a host with guests hears its own server's over loopback in the same frame */
+    CL_EndingFrame();
+    T_ASSERT(CL_MovieActive());
+
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    CL_TestEndingEnd();
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }
 
@@ -3237,6 +3148,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_SendUserinfo(false);
     CL_MovieUpdate();
     CL_ReadPackets();
+    CL_EndingFrame();
     CL_PollAsyncAssets(2.0);
     CL_ReplayFrame(msec);
     CL_UpdateCursorGrab(); /* after the input poll and the server's windows of this frame */
