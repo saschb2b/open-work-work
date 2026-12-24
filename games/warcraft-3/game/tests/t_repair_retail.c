@@ -103,15 +103,16 @@ TEST(wc3_repair_retail, stopping_primary_builder_promotes_remaining_helper) {
     T_ASSERT(G_GetBuildwork(primary)->primary);
     T_ASSERT(!G_GetBuildwork(helper)->primary);
 
-    /* Primary builder stops: helper must be promoted to primary (1.0x rate, free). */
+    /* The first builder stops: the helper takes his place (1.0x rate, free) a second after he began (#3355). */
+    saved_client = g_edicts[0].client; g_edicts[0].client = NULL;
     S_CancelRepair(primary);
+    FOR_LOOP(i, 1000 / FRAMETIME) level.time += FRAMETIME, helper->currentmove->think(helper);
     T_EQ(site->primary_builder, helper);
     T_ASSERT(G_GetBuildwork(helper)->primary);
 
     progress_before = site->progress;
     gold_before = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
-    saved_client = g_edicts[0].client; g_edicts[0].client = NULL;
-    FOR_LOOP(i, 100) helper->currentmove->think(helper);
+    FOR_LOOP(i, 100) level.time += FRAMETIME, helper->currentmove->think(helper);
     g_edicts[0].client = saved_client;
 
     /* 100 ticks * 100ms * 1.0x = 10000ms progress (not 6000ms), and 0 gold spent. */

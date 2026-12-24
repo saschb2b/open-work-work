@@ -15,6 +15,7 @@
  * See docs/games/warcraft-3/held-orders.md.
  */
 #include "g_local.h"
+#include "skills/s_repair_site.h"
 #include "units/script_order.h"
 
 bool G_UnitHoldsOrders(edict_t const *unit) {
@@ -70,6 +71,11 @@ bool G_IsOrderEvent(uint32_t type) {
         (type >= EVENT_UNIT_ISSUED_ORDER && type <= EVENT_UNIT_ISSUED_TARGET_ORDER);
 }
 
+bool G_IsCastEvent(uint32_t type) {
+    return (type >= EVENT_PLAYER_UNIT_SPELL_CHANNEL && type <= EVENT_PLAYER_UNIT_SPELL_ENDCAST) ||
+        (type >= EVENT_UNIT_SPELL_CHANNEL && type <= EVENT_UNIT_SPELL_ENDCAST);
+}
+
 /* The unit goes on with its own order, whose event comes again: a walk's, a fight's, a worker's. A patrol's does not
  * (stun-events.j, scenes 20 and 22). An order without a target ends at once, so none goes on. */
 static void held_goes_on(edict_t *unit, heldOrder_t const *own) {
@@ -81,6 +87,7 @@ static void held_goes_on(edict_t *unit, heldOrder_t const *own) {
  * have no such unit (`source` NULL): theirs is at (0, 0), as PauseUnit's. A stun during another raises none. */
 void G_StunBegins(edict_t *unit, edict_t *source) {
     if (!G_UnitHoldsOrders(unit) || G_GetHeldOrder(unit)) return;
+    S_HoldEndsRepair(unit);
     heldOrder_t *held = G_AddHeldOrder(unit);
     component_t const link = held->component;
     *held = G_OwnOrder(unit), held->component = link;

@@ -46,6 +46,30 @@ structure spawns, so its own footprint is not baked under the search. The ring w
 `games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`
 and the quadrant order and cliff level in `t_create_structure_ring_order.c`.
 
+## A building that a script moves
+
+`SetUnitPosition` and `SetUnitPositionLoc` put a standing building where `CreateUnit` would put a new one of its type.
+Its own footprint does not count, and the point is first brought inside the map. `SetUnitX` and `SetUnitY` put it exactly
+where the script says, on top of another building too
+([#3143](https://github.com/saschb2b/open-work-work/issues/3143)). Ours treated it as a unit: it stood off the build grid,
+or on the first free 32-unit cell, across its neighbour's footprint.
+
+From `tools/parity/probes/building-set-position.j` on an empty map, 64 rows, of which 61 match now and 13 did before:
+
+| What is moved | Where 1.29.2 puts it |
+| --- | --- |
+| Farm, Barracks, Town Hall, Haunted Gold Mine, Gold Mine, Necropolis to (1016, -1087) | (960, -1024) |
+| Lumber Mill to the same point | (992, -1056) |
+| Farm to (640, 640), (704, 640) and (768, 640), a Farm standing at the first | (576, 512), (768, 576), (768, 640) |
+| Farm to (-640, -640), a paused Footman standing there | (-512, -704), and the Footman stays |
+| Barracks at (640, 640) by 64, then by 128 on both axes | (704, 704), (768, 768) |
+| Tree of Life, rooted and uprooted, a paused Farm, a hidden Farm | as the Farm |
+| Farm to (90000, 640), beyond the edge | (3264, 1408), ours (3264, 1344) |
+
+The other two rows that differ are Ziggurats, which look for a place on the Blight that the rows before them left.
+`G_PlaceMovedStructure` (`games/warcraft-3/game/units/g_create_structure.c`) lifts the building's footprint and asks
+`G_PlaceCreatedStructure`. Tests: `python3 tools/oww.py test wc3-engine 'wc3_move_structure.*'`.
+
 ## Measured
 
 | Scene | What | 1.29.2 | Rows that match now |

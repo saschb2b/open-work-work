@@ -1,6 +1,7 @@
 /* What a repair costs and when the player is asked for it, measured in 1.29.2 (tools/parity/probes/repair-cost.j).
  * See docs/games/warcraft-3/building-construction/repair-orders.md. */
 #include "s_repair_cost.h"
+#include "s_repair_site.h"
 #include "s_skills.h"
 
 #define REPAIR_ROUNDING 1e-4f // seconds; what adding up 0.1 s steps loses, so no payment is a tick late
@@ -22,16 +23,16 @@ float S_RepairSeconds(UnitBalance_t const *balance) {
 bool S_RepairHelps(edict_t const *ent, edict_t const *building) {
     buildwork_t const *work = G_GetBuildwork(ent);
     return ent->inuse && ent->build == building && !(ent->svflags & SVF_DEADMONSTER) && G_GetConstruction(building) &&
-        work && work->ability && !work->primary && S_WorkCastActive(ent);
+        work && work->ability && work->look && !work->primary;
 }
 
-/* The shares of the price the helpers owe in the building's own time: DataC each, times the speed it goes up with, 1.0
- * by the first builder and DataD more by each helper. */
+/* The shares of the price the helpers owe in the building's own time: DataC each, times the speed it goes up with
+ * (s_repair_site.c). */
 static float repair_site_share(edict_t const *building, AbilityData_t const *data) {
     uint32_t helpers = 0;
     FILTER_EDICTS(other, S_RepairHelps(other, building)) helpers++;
     helpers = MAX(1u, helpers); /* asked before the first one is at work */
-    return (float)helpers * data->level[0].data[2].number * (1.0f + (float)helpers * data->level[0].data[3].number);
+    return (float)helpers * data->level[0].data[2].number * G_GetConstruction(building)->speed;
 }
 
 /* A finished target costs DataA of its repair price over the whole life. A building site costs DataC of the price for
@@ -65,8 +66,8 @@ static cstring_t repair_missing(edict_t const *ent, repairPeriod_t period) {
     return NULL;
 }
 
-cstring_t S_RepairShort(edict_t const *ent, edict_t const *building, uint32_t code, bool primary) {
-    return repair_missing(ent, repair_period(building, code, primary));
+cstring_t S_RepairShort(edict_t const *ent, edict_t const *building, uint32_t code) {
+    return repair_missing(ent, repair_period(building, code, !S_SiteBuilder(building)));
 }
 
 /* The time to one resource's next payment runs. true: a full second is over since its last one. */
@@ -165,8 +166,7 @@ void S_RepairHelperLeft(edict_t const *building) {
     if (ent) repair_helpers_changed(ent, building);
 }
 
-/* 1.29.2's helpers stop for 0.3 s and begin again, one of them as the first builder, and the one left over pays a gold
- * and a lumber anew. TODO: ours go on without the pause and its order events (#3355). */
+/* The helpers there pay a gold and a lumber anew as a first builder begins (repair-takeover.j). */
 void S_RepairBuilderChanged(edict_t const *building) {
     repair_share_meter(&(buildwork_t){ 0 }, building);
 }

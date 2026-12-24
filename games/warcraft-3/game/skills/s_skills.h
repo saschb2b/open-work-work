@@ -1078,7 +1078,6 @@ bool S_BindBarsAbility(edict_t const *unit, uint32_t code);
 bool S_BindRefusesOrder(edict_t const *unit, cstring_t order, edict_t const *target);
 void S_BindLosesOrder(edict_t *unit);
 void S_WorkStartsOver(edict_t *unit);
-void S_RepairStartsOver(edict_t *ent); /* s_repair.c */
 bool S_WalkWaits(edict_t *unit); /* s_move.c */
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);

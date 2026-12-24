@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 346 (browser 206) has `construction_t.speed`, how fast a Human building site goes up, and `buildwork_t.look`,
+when a helper there next [looks for its first builder](building-construction/human-power-building.md#who-raises-the-building)
+(#3355). Regression: `wc3_repair_cost.a_save_keeps_a_sites_speed_and_its_helpers_next_look`.
+
 Version 345 (browser 205) has `gameClient_t.chat.squelched` and `.hides_signals`, whose chat and minimap signals a
 player [does not want to see](chat.md#squelch) (#2969). Regression: `wc3_save.a_squelch_round_trips`. It also has
 `unitState_t.hero_row` in place of `hero_order`, and `level.heroes_made`: the numbers that place

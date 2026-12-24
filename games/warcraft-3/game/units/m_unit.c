@@ -10,6 +10,7 @@
 #include "units/construction_cancel.h"
 #include "units/construction_finish.h"
 #include "units/corpse_decay.h"
+#include "units/create_structure.h"
 #include "units/death_timing.h"
 #include "units/ghost_draw.h"
 #include "units/hero_death.h"
@@ -32,7 +33,6 @@ void unit_stand(edict_t *self);
 bool G_UnitIsHero(edict_t const *ent);
 
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
-#define WORLD_EDGE_CELL 32.0f // world units; one pathing cell, how far inside the upper world bound 1.29.2 puts a unit
 /* Visits the occupied status slots of state (non-NULL) in index order, as a scan of all MAX_UNIT_STATUSES did: most
  * units carry no status, and their per-tick lookups (Soul Burn, armor, modifiers) were a tenth of the tick (#2144). */
 #define FOR_EACH_STATUS(state, i) \
@@ -1846,15 +1846,6 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby
  * entity because ReplaceUnitBJ destroys the returned replacement handle. */
-/* 1.29.2 makes a unit that is wanted outside the map at its edge: on the lower bound, or one pathing cell inside the
- * upper one (create-corpse.j, #3074). Ours left it out there, where nothing walks or is seen. */
-static vec2_t unit_inside_world(vec2_t at) {
-    box2_t const world = CM_GetWorldBounds();
-    at.x = MAX(world.min.x, MIN(at.x, world.max.x - WORLD_EDGE_CELL));
-    at.y = MAX(world.min.y, MIN(at.y, world.max.y - WORLD_EDGE_CELL));
-    return at;
-}
-
 /* The spawn CreateUnit and CreateCorpse share: the unit at the free spot retail gives it, facing the asked way. */
 edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, float facing) {
     /* CreateUnit returns an immediately usable unit. SP_SpawnAtLocation's
@@ -1862,7 +1853,7 @@ edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, fl
      * it here left a stale birth wait behind the explicit stand transition. */
     /* A structure snaps to the build grid and moves off blocked ground before it spawns, so its own footprint is not
      * baked under the search; the asked point was kept exactly before #684. */
-    vec2_t at = unit_inside_world(*location);
+    vec2_t at = G_InsideWorld(*location);
     G_PlaceCreatedStructure(unitid, &at);
     edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
     if (!unit) return NULL;

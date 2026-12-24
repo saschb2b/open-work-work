@@ -2,17 +2,18 @@
 #include "units/buff_filter.h"
 #include "units/construction_cancel.h"
 #include "units/corpse_decay.h"
+#include "units/create_structure.h"
 #include "units/hero_level.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_immolation.h"
 #include "skills/s_pulse_marks.h"
+#include "skills/s_repair_site.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
 #include "units/leave_orders.h"
 #include "units/script_clip.h"
 #include "units/script_order.h"
-#include "../common/w3_pathing.h"
 #include "player/script_selection.h"
 #include "script/region_walk.h"
 #include "script/unit_state_death.h"
@@ -83,19 +84,19 @@ static bool api_unit_paused(edict_t const *unit) {
  * dead unit got none. Ours ended a "move" and nothing else, without an event, so units on an attack-move, a patrol or a
  * right click walked back to their old goal. A Blademaster that Mirror Image hides gets it too (#3342). */
 static void jass_set_unit_position(edict_t *unit, vec2_t const *requested) {
-    box2_t const bounds = CM_GetWorldBounds();
-    vec2_t old, pos;
+    vec2_t old, pos = *requested;
 
     if (!api_unit_paused(unit)) G_ScriptImmediateOrder(unit, G_OrderId("stop"));
     G_RunEventsNow();
     if (!unit->inuse || G_IsDeferredFree(unit)) return; /* the stop's trigger removed it */
     old = unit->s.origin2;
-    G_FindUnitUnstuckPosition(unit, requested, &pos);
-    /* Retail keeps the world minimum and stops one pathing cell short of the world maximum. */
-    unit->s.origin.x = MAX(bounds.min.x, MIN(pos.x, bounds.max.x - W3_PATH_CELL));
-    unit->s.origin.y = MAX(bounds.min.y, MIN(pos.y, bounds.max.y - W3_PATH_CELL));
+    bool const structure = G_PlaceMovedStructure(unit, &pos);
+    if (!structure) G_FindUnitUnstuckPosition(unit, requested, &pos), pos = G_InsideWorld(pos);
+    unit->s.origin.x = pos.x;
+    unit->s.origin.y = pos.y;
     if (unit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(unit);
+    if (structure && !memcmp(&old, &unit->s.origin2, sizeof(old))) CM_BakeStaticObstacles(); /* no change for the next */
     G_UnitPositionChanged(unit, &old);
 }
 
@@ -738,22 +739,25 @@ uint32_t GetUnitLevel(jass_t *j) {
  * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
  * (held-orders.j, buff-events.j). It read its old order or 0.
  * Fix (#3368): the events that the unpause raises, "undefend" and the order that goes on, read their own order
- * (stun-events.j). They read 851973 here, as they come in the same frame. */
+ * (stun-events.j). They read 851973 here, as they come in the same frame.
+ * Fix (#3355): so do the ENDCAST of the repair that a pause or a stun cuts, 852024 and not 851973 yet, and the events with
+ * which the repair begins anew in the frame of the unpause (work-held-events.j). */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
     jassContext_t const *event = jass_getcontext(j);
+    uint32_t const own = event->unit == whichUnit ? event->eventType : 0; /* EVENTTYPE of an event of its own */
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
     bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || stunned))
+    bool const cut = own == EVENT_PLAYER_UNIT_SPELL_ENDCAST || own == EVENT_UNIT_SPELL_ENDCAST;
+    if (whichUnit && !cut && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
-    if (freed) return jass_pushinteger(j, event->unit == whichUnit && G_IsOrderEvent(event->eventType) ? event->eventValue : ORDER_ID_PAUSED);
+    if (freed && !G_IsCastEvent(own)) return jass_pushinteger(j, G_IsOrderEvent(own) ? event->eventValue : ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
     uint32_t const current = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
     uint32_t const order = current ? current : G_EndedOrderInItsEvent(whichUnit);
-    bool const issuing = event->unit == whichUnit && (event->eventType == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER ||
-                                                      event->eventType == EVENT_UNIT_ISSUED_POINT_ORDER);
+    bool const issuing = own == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER || own == EVENT_UNIT_ISSUED_POINT_ORDER;
     return jass_pushinteger(j, (int32_t)(issuing && order == ORDER_ID_PATROLLING ? (uint32_t)event->eventValue : order));
 }
 uint32_t UnitInventorySize(jass_t *j) {
@@ -989,7 +993,7 @@ uint32_t PauseUnit(jass_t *j) {
     if (!whichUnit) return 0;
     G_PauseUnit(whichUnit, flag);
     if (was == flag) return 0;
-    if (flag) S_CargoHolderPaused(whichUnit);
+    if (flag) S_CargoHolderPaused(whichUnit), S_HoldEndsRepair(whichUnit);
     /* Fix (#3199): 1.29.2 raised a point order 851973 at (0, 0) for every unit it paused, then Defend's or Immolation's
      * off order, their triggers inside the call; a second pause raised nothing. The unpause issued the off order
      * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
