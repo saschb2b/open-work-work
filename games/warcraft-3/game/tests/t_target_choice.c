@@ -347,6 +347,31 @@ TEST(wc3_target_choice, a_hit_turns_a_fighter_to_a_better_enemy) {
     T_ASSERT(me->goalentity == paused);
 }
 
+/* Who walks an attack-move fights nobody yet, and turns to whoever hits it. The place it goes to was taken for a unit of
+ * Player 0's that it fights, so to him and his friends it was worth more than an enemy who stood nearer. */
+TEST(wc3_target_choice, one_on_an_attack_moves_way_fights_nobody) {
+    tgc_world();
+    edict_t *me = tgc_chooser(0), *idle = tgc_dummy(TGC_ENEMY, 250, 0), *walker = tgc_dummy(TGC_ENEMY, 350, 0);
+    T_ASSERT(unit_issueorder(walker, "attack", &MAKE(vec2_t, 900, 0)));
+    T_ASSERT(S_AttackMoveWalking(walker));
+    T_ASSERT(G_FindNearestEnemy(me, TGC_RANGE) == idle);
+    T_Damage(walker, me, 1);
+    T_ASSERT(walker->goalentity == me);
+}
+
+/* A Zeppelin, a Wisp or an Obsidian Statue that goes with an army goes on. A hit, its own or a friend's, asked whether the
+ * enemy was better than the place it goes to, and the game ended there: that place has none of a unit's state. */
+TEST(wc3_target_choice, an_unarmed_one_on_an_attack_moves_way_goes_on) {
+    tgc_world();
+    edict_t *ship = tgc_chooser(0), *mate = tgc_dummy(0, 0, 100), *foe = tgc_dummy(TGC_ENEMY, 200, 0);
+    memset(&ship->unit_state->attack1, 0, sizeof(ship->unit_state->attack1));
+    T_ASSERT(unit_issueorder(ship, "attack", &MAKE(vec2_t, 900, 0)));
+    edict_t const *const way = ship->goalentity;
+    T_Damage(ship, foe, 1);
+    G_UnitCallForHelp(mate, foe);
+    T_ASSERT(S_AttackMoveWalking(ship) && ship->goalentity == way);
+}
+
 /* Unholy Frenzy as 1.29.2's row is shaped: 4 life a second for 45 s. */
 static char const tgc_frenzy_slk[] =
     "ID;PWXL;N;EBB;Y2;X9\n"
