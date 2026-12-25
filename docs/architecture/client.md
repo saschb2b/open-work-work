@@ -201,14 +201,15 @@ modules may use it for press-and-hold controls without adding game-specific bran
 
 Configstrings are also live server state, not connect-time-only metadata. A game-side `gi.configstring()` call reaches
 `PF_Confignstring()`, which delegates storage to the generic server-owned `SV_SetConfigString()`. That helper clears
-`sv.syncstrings[index]`; `SV_FindIndex()` uses the same path when it creates model/sound/image entries. `SV_QueuePendingConfigStrings()`
+`sv.syncstrings[index]`; `SV_RegisterMedia()` uses the same path when it creates model/sound/image entries. `SV_QueuePendingConfigStrings()`
 appends each unsynced value to every current client's reliable message before the normal spawned-client datagram. `PF_Unicast()` calls
 the same helper before appending an immediate game payload, because layout authoring can allocate an image/font/model index and then
 unicast a frame that references it in the same game callback. This guarantees the `svc_configstring` precedes the dependent layout in
 the same outbound message instead of leaving a first-use frame temporarily bound to an unregistered slot.
 `CL_ParseConfigString` keeps the already-loaded model/image handle when the resent path is unchanged; begin and same-map load
 used to `ReleaseModel`/`LoadModel` every slot. A changed or newly filled slot still binds immediately
-so late presentation models (after `CL_PrepRefresh`) stay coherent. Do not mutate `sv.configstrings[]` directly for runtime values,
+so late presentation models (after `CL_PrepRefresh`) stay coherent, except one that is
+[only named](named-media.md#named-is-not-loaded) (`CS_LATER`). Do not mutate `sv.configstrings[]` directly for runtime values,
 or already-connected clients may retain stale data. Keeping the mutation helper in `server/` also lets standalone server-network
 tests cover the real resync implementation without linking the game-import wrapper in `sv_game.c`.
 

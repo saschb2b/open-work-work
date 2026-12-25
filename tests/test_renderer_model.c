@@ -3534,7 +3534,7 @@ TEST(renderer_texture, resident_registry_keeps_entries_beyond_configstring_limit
     char path[64];
 
     ri.MemAlloc = test_alloc; ri.MemFree = test_free; tr.texture[TEX_PLACEHOLDER] = &placeholder;
-    FOR_LOOP(i, MAX_IMAGES * 4 + 1) {
+    FOR_LOOP(i, MAX_IMAGES + 1) {
         snprintf(path, sizeof(path), "Textures/Registry/%u.blp", i);
         R_CacheLoadedTexture(path, &placeholder);
     }

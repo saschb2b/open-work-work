@@ -1,10 +1,8 @@
 #include "../g_local.h"
+#include "script/texttag.h"
 #include "units/effect_draw.h"
 
 #define RESOURCE_TEXT_VELOCITY_Y 0.03f   // share of the viewport height per second; stock Gold/LumberTextVelocity
-#define RESOURCE_TEXT_FONT_SCALE 600.0f  // font units (thousandths of the UI) per *TextHeight, a share of the viewport's
-                                         // height, 0.6 UI units: 0.024 is 14 px at 768 lines (input-gain-text.j, #2139),
-                                         // as G_TextTagPresentation has it; Warsmash's 500 drew it 5/6 as large
 #define WISP_LUMBER_TEXT_LIFT 100.0f     // world units; 1.29.2 drew a Wisp's "+5" this high over it, and its harvest is
                                          // the one that hands the text a height (input-gain-place.j's s13, #2139)
 
@@ -71,7 +69,7 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     float lifetime, fade_start, height;
     vec2_t vel;
     cstring_t vel_text;
-    uint32_t color_bits, lifetime_ms, fade_start_ms, font_size;
+    uint32_t color_bits, lifetime_ms, fade_start_ms;
     int32_t font;
 
     if (!tag || !tag->text || !viewer_count) return; /* Leave no unsent payload in gi.Write. */
@@ -97,8 +95,7 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     fade_start = MAX(0.0f, MIN(fade_start, lifetime));
     lifetime_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
     fade_start_ms = (uint32_t)(fade_start * 1000.0f + 0.5f);
-    font_size = (uint32_t)MAX(1.0f, height * RESOURCE_TEXT_FONT_SCALE + 0.5f);
-    font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), font_size);
+    font = G_RisingTextFont(height);
     if (font <= 0 || font >= MAX_FONTSTYLES) return;
 
     color_bits = resource_text_color_bits(color);

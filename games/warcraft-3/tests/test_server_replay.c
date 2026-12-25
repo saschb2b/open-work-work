@@ -256,6 +256,39 @@ TEST(server_replay, recorded_game_seeks_to_what_the_client_held) {
     Replay_Free(&rp);
 }
 
+/* In how many of a replay's records of one type a text stands. */
+static uint32_t srp_records_with(replay_t const *rp, replayRecord_t type, cstring_t text) {
+    uint32_t const size = (uint32_t)strlen(text) + 1;
+    uint32_t found = 0;
+    FOR_EACH_ARRAY(replayEntry_t, e, rp->entries) {
+        bool here = false;
+        for (uint32_t i = 0; e->type == type && i + size <= e->size; i++) here |= !memcmp(rp->data + e->offset + i, text, size);
+        found += here;
+    }
+    return found;
+}
+
+/* A map's names stand in the signon alone. A begin and a state, which a reader applies after it, hold what was set
+ * since: each player's begin repeated the whole table, and a game names all that its map can bring (#2207). */
+TEST(server_replay, a_begin_and_a_state_hold_only_what_was_set_since_the_signon) {
+    replay_t rp;
+    srp_setup();
+    strlcpy(sv.configstrings[CS_MODELS + 1], "Named.mdx", sizeof(sv.configstrings[0]));
+    sv.syncstrings[CS_MODELS + 1] = sv.later[CS_MODELS + 1] = true;
+    srp_play(50);
+    SV_SetConfigString(CS_MODELS + 2, "Script.mdx", sizeof("Script.mdx"));
+    srp_play(60); /* past the keyframe at 10.3 s */
+    srp_teardown();
+
+    T_ASSERT(Replay_Load(&rp, srp_replay_path(BZ_REPLAY_LAST)));
+    T_EQ(srp_records_with(&rp, REPLAY_REC_SIGNON, "Named.mdx"), 1u);
+    T_EQ(srp_records_with(&rp, REPLAY_REC_BEGIN, "Named.mdx"), 0u);
+    T_EQ(srp_records_with(&rp, REPLAY_REC_BEGIN, "Maps/Replay.w3m"), 1u);
+    T_EQ(srp_records_with(&rp, REPLAY_REC_STATE, "Named.mdx"), 0u);
+    T_EQ(srp_records_with(&rp, REPLAY_REC_STATE, "Script.mdx"), 1u);
+    Replay_Free(&rp);
+}
+
 /* The game crashed: the file was never closed. It loads to its last flush (each keyframe) and seeks there. */
 TEST(server_replay, recording_cut_off_by_a_crash_loads_to_its_last_keyframe) {
     replay_t rp;

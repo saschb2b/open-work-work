@@ -239,6 +239,29 @@ TEST(client_layout, context_name_spans_the_slots_of_one_configstring) {
     T_STREQ(SCR_GetStringValue(&frame), "Farm");
 }
 
+/* A Hero's label is two names, its owner's line and its own, and its level. As one text its first use told every client
+ * that somebody had met this Hero (#2207). */
+TEST(client_layout, context_name_puts_the_owners_line_over_the_name) {
+    uiFrame_t frame = { .stat = UI_STAT_CONTEXT_NAME, .text = "Gold:", .tooltip = "Stufe" };
+    char pool[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS];
+
+    test_client_stubs_init();
+    SCR_ClearLayer(NULL, LAYER_WORLD_HOVER);
+    entity_name_pool_prepare(pool, NULL);
+    entity_name_slot_store(pool, 0, "Uther");
+    entity_name_slot_store(pool, 1, "|cffff0000Foe|r");
+    entity_name_pool_decode(pool);
+    memcpy(cl.configstrings[CS_GENERAL], pool, sizeof(pool));
+    cl.hover_entity = 7;
+    cl.ents[7].current = (entityState_t){ .model = 1, .name = 1, .stats = { [ENT_HEALTH] = 255 } };
+    cl.ents[7].current.hover_value = ENT_HOVER_LABEL(5, 2);
+    T_STREQ(SCR_GetStringValue(&frame), "|cffff0000Foe|r\nUther\nStufe 5");
+    cl.ents[7].current.hover_value = ENT_HOVER_LABEL(70000, 0); /* a level past its 16 bits takes none of the line's */
+    T_STREQ(SCR_GetStringValue(&frame), "Uther\nStufe 65535");
+    cl.ents[7].current.hover_value = ENT_HOVER_LABEL(5, CS_MAX_NAMES + 1); /* a line past the pool is none */
+    T_STREQ(SCR_GetStringValue(&frame), "Uther\nStufe 5");
+}
+
 TEST(client_layout, unknown_high_stat_binding_resolves_empty) {
     uiFrame_t frame = { .stat = UI_STAT_CONTEXT_NAME - 1 };
 

@@ -40,7 +40,9 @@ named sound on up to `S_LOAD_THREADS` (8) threads, the caller among them (`S_Loa
 compressed bytes is serialized by each archive's lock; unpacking MPQ sectors (the tilesets' 22 MB ambient loops),
 MP3 dialogue, IMA ADPCM and resampling run side by side. One at a time, OrcX01's 427 files (149 MP3) took 1.6-2.4 s
 and Emerald Gardens' ambient loops about 1 s. A sound named outside a registration (a configstring that arrives
-mid-game) loads at once, as before. The table is safe without a lock because the caller waits for the threads, the
+mid-game) loads at once, as before. What a map can play but need not, each unit's answers among it, is only
+[named](named-media.md#named-is-not-loaded) at the start and loads when it first plays, in 1 to 3 ms. The table is safe
+without a lock because the caller waits for the threads, the
 mixer reads only its channels' caches, and the editor (whose FS overlay is single-threaded) never registers. With
 `DEBUG_MAP_LOAD`, `client-sound-detail`'s `read-ms` and `*-decode-ms` are summed thread time; `load-ms` is wall time
 (`sound.registration_loads_every_named_sound_at_its_end`). `sound/s_mp3.c` uses vendored minimp3, downmixes stereo frames, and resamples MP3 dialogue

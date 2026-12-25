@@ -3,7 +3,7 @@
 #include "r_game.h"
 #include <strings.h>
 
-#define MAX_MOD_KNOWN (MAX_MODELS * 4)
+#define MAX_MOD_KNOWN (MAX_MODELS * 2) // models in memory; every one a map can name and its portrait
 
 typedef struct {
     PATHSTR name;
@@ -13,6 +13,7 @@ typedef struct {
 } knownModel_t;
 
 static knownModel_t mod_known[MAX_MOD_KNOWN];
+static uint32_t mod_num_known; /* the entries ever taken, which is as far as a search goes; a freed one is taken again */
 static uint32_t mod_registration_sequence = 1;
 static PATHSTR r_map_asset_scope;
 
@@ -81,7 +82,7 @@ static model_t *R_LoadRegisteredModelPath(cstring_t modelFilename, bool cache_mi
     knownModel_t *entry = NULL;
     model_t *model;
 
-    FOR_LOOP(i, MAX_MOD_KNOWN) {
+    FOR_LOOP(i, mod_num_known) {
         if (mod_known[i].model && !strcasecmp(mod_known[i].name, modelFilename)) {
             mod_known[i].references++;
             mod_known[i].registration_sequence = mod_registration_sequence;
@@ -89,6 +90,7 @@ static model_t *R_LoadRegisteredModelPath(cstring_t modelFilename, bool cache_mi
         }
         if (!entry && !mod_known[i].model) entry = &mod_known[i];
     }
+    if (!entry && mod_num_known < MAX_MOD_KNOWN) entry = &mod_known[mod_num_known++];
     if (!entry) {
         ri.error("R_LoadModel: MAX_MOD_KNOWN (%u) reached", MAX_MOD_KNOWN);
         return cache_missing ? R_LoadEmptyModel(modelFilename, "model registry exhausted") : NULL;
@@ -120,7 +122,7 @@ model_t *R_LoadRegisteredModel(cstring_t modelFilename) {
 /* Release drops caller ownership; stale resident images are reclaimed at the next registration boundary. */
 void R_ReleaseRegisteredModel(model_t *model) {
     if (!model) return;
-    FOR_LOOP(i, MAX_MOD_KNOWN)
+    FOR_LOOP(i, mod_num_known)
         if (mod_known[i].model == model) {
             if (mod_known[i].references) mod_known[i].references--;
             return;
@@ -132,12 +134,12 @@ void R_ReleaseRegisteredModel(model_t *model) {
  * while whoever holds the model keeps a valid one. Unnamed, it leaves residency as any other once its references are
  * released, at the next registration boundary (R_FreeUnusedModels). */
 void R_ForgetModel(cstring_t name) {
-    FOR_LOOP(i, MAX_MOD_KNOWN) if (mod_known[i].model && !strcasecmp(mod_known[i].name, name)) mod_known[i].name[0] = '\0';
+    FOR_LOOP(i, mod_num_known) if (mod_known[i].model && !strcasecmp(mod_known[i].name, name)) mod_known[i].name[0] = '\0';
 }
 
 /* End-of-registration cleanup mirrors Mod_FreeUnused: only unreferenced, unmarked models leave residency. */
 static void R_FreeUnusedModels(bool shutdown) {
-    FOR_LOOP(i, MAX_MOD_KNOWN) {
+    FOR_LOOP(i, mod_num_known) {
         knownModel_t *entry = &mod_known[i];
         if (!entry->model || (!shutdown && (entry->references ||
             entry->registration_sequence == mod_registration_sequence))) continue;
@@ -152,7 +154,7 @@ model_t *R_FindCachedModel(cstring_t modelFilename) {
     if (!modelFilename || !*modelFilename) return NULL;
     R_AssetCandidates(modelFilename, &candidates);
     FOR_LOOP(c, candidates.count) {
-        FOR_LOOP(i, MAX_MOD_KNOWN) {
+        FOR_LOOP(i, mod_num_known) {
             if (mod_known[i].model && !strcasecmp(mod_known[i].name, candidates.path[c])) {
                 mod_known[i].references++;
                 mod_known[i].registration_sequence = mod_registration_sequence;
@@ -174,7 +176,7 @@ model_t *R_RegisterLoadedModelEntry(cstring_t modelFilename, cstring_t resolvedP
         if (model) R_ReleaseModel(model);
         return optional ? NULL : R_LoadEmptyModel("<empty>", "empty filename");
     }
-    FOR_LOOP(i, MAX_MOD_KNOWN) {
+    FOR_LOOP(i, mod_num_known) {
         if (mod_known[i].model && !strcasecmp(mod_known[i].name, key)) {
             if (model) R_ReleaseModel(model);
             mod_known[i].references++;
@@ -187,6 +189,7 @@ model_t *R_RegisterLoadedModelEntry(cstring_t modelFilename, cstring_t resolvedP
         if (optional) return NULL;
         model = R_LoadEmptyModel(key, R_GameNamesNoAsset(key) ? NULL : "not found");
     }
+    if (!entry && mod_num_known < MAX_MOD_KNOWN) entry = &mod_known[mod_num_known++];
     if (!entry) {
         ri.error("R_LoadModel: MAX_MOD_KNOWN (%u) reached", MAX_MOD_KNOWN);
         return model;

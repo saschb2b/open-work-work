@@ -33,11 +33,13 @@ void CL_ReportModelLoadDebug(cstring_t phase, cstring_t map) {
 #endif
 
 /* Per-slot monotonic tokens guard async callbacks against slot overwrites or CL_ClearState (#2308).
- * Packed into uintptr_t (12-bit slot + 20-bit token) so callbacks never allocate heap memory. */
-#define CL_ASYNC_SLOT_MASK 0xFFFu // bits; holds MAX_IMAGES (2048) and MAX_MODELS (512)
-#define CL_ASYNC_TOKEN_MASK 0xFFFFFu // bits; 20-bit generation fits in 32-bit and 64-bit uintptr_t
-#define CL_ASYNC_SLOT_ORDER 0xFFEu // sentinel slot for CS_ORDER_MARKER
-#define CL_ASYNC_SLOT_MINIMAP 0xFFDu // sentinel slot for CS_MINIMAP
+ * Packed into uintptr_t (slot below, token above) so callbacks never allocate heap memory. */
+#define CL_ASYNC_SLOT_BITS 14 // bits; holds MAX_IMAGES (8192), MAX_MODELS (4096) and the two sentinels
+#define CL_ASYNC_SLOT_MASK ((1u << CL_ASYNC_SLOT_BITS) - 1) // the slot's bits
+#define CL_ASYNC_TOKEN_MASK 0x3FFFFu // bits; an 18-bit generation fits beside the slot in a 32-bit uintptr_t too
+#define CL_ASYNC_SLOT_ORDER (CL_ASYNC_SLOT_MASK - 1) // sentinel slot for CS_ORDER_MARKER
+#define CL_ASYNC_SLOT_MINIMAP (CL_ASYNC_SLOT_MASK - 2) // sentinel slot for CS_MINIMAP
+_Static_assert(MAX_IMAGES <= CL_ASYNC_SLOT_MINIMAP && MAX_MODELS <= CL_ASYNC_SLOT_MINIMAP, "slots below the sentinels");
 
 static uint32_t cl_async_model_token[MAX_MODELS];
 static uint32_t cl_async_portrait_token[MAX_MODELS];
@@ -47,10 +49,10 @@ static bool cl_async_model_pending[MAX_MODELS];
 static bool cl_async_pic_pending[MAX_IMAGES];
 
 static void *CL_AsyncPack(uint32_t slot, uint32_t token) {
-    return (void *)((((uintptr_t)(token & CL_ASYNC_TOKEN_MASK)) << 12) | (slot & CL_ASYNC_SLOT_MASK));
+    return (void *)((((uintptr_t)(token & CL_ASYNC_TOKEN_MASK)) << CL_ASYNC_SLOT_BITS) | (slot & CL_ASYNC_SLOT_MASK));
 }
 static uint32_t CL_AsyncSlot(void *ud) { return (uint32_t)((uintptr_t)ud & CL_ASYNC_SLOT_MASK); }
-static uint32_t CL_AsyncToken(void *ud) { return (uint32_t)(((uintptr_t)ud >> 12) & CL_ASYNC_TOKEN_MASK); }
+static uint32_t CL_AsyncToken(void *ud) { return (uint32_t)(((uintptr_t)ud >> CL_ASYNC_SLOT_BITS) & CL_ASYNC_TOKEN_MASK); }
 static uint32_t CL_NextAsyncToken(uint32_t *token) { return (*token = (*token + 1u) & CL_ASYNC_TOKEN_MASK); }
 static void CL_BumpEntitiesGen(void) { if (cl.entities_generation && ++cl.entities_generation == 0) cl.entities_generation = 1; }
 
@@ -357,6 +359,12 @@ void CL_RegisterConfigString(uint32_t index) {
     if (cl.entities_generation && ++cl.entities_generation == 0) cl.entities_generation = 1;
 }
 
+/* A name whose file was not needed so far (CS_LATER) is about to be shown for the first time (CL_Shown). */
+void CL_LoadNamed(uint32_t index) {
+    cl.named[index] = false;
+    CL_RegisterConfigString(index);
+}
+
 void CL_UpdateConfigString(uint32_t index, cstring_t olds) {
     if (index == CS_ORDER_MARKER && strcmp(olds, cl.configstrings[index])) CL_RegisterOrderMarker();
     if (index == CS_MINIMAP && strcmp(olds, cl.configstrings[index])) CL_RegisterMinimapIndicator();
@@ -383,7 +391,7 @@ void CL_PrepLoading(void) {
         CL_BeginLoadingMap(cl.configstrings[CS_WORLD]);
     re.SetAssetScope(cl.configstrings[CS_ASSET_SCOPE]);
     for (uint32_t i = 1; i < MAX_MODELS; i++) {
-        if (!*cl.configstrings[CS_MODELS + i]) continue;
+        if (!*cl.configstrings[CS_MODELS + i] || cl.named[CS_MODELS + i]) continue;
         registered_models++;
         CL_RegisterConfigString(CS_MODELS + i);
     }
@@ -395,7 +403,7 @@ void CL_PrepLoading(void) {
 #endif
     stage_start = MAP_LOAD_NOW();
     for (uint32_t i = 1; i < MAX_IMAGES; i++) {
-        if (!*cl.configstrings[CS_IMAGES + i]) continue;
+        if (!*cl.configstrings[CS_IMAGES + i] || cl.named[CS_IMAGES + i]) continue;
         registered_images++;
         CL_RegisterConfigString(CS_IMAGES + i);
     }

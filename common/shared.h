@@ -315,15 +315,17 @@ enum {
 #define MAX_PACKET_ENTITIES 2048 // per-frame packet snapshot budget; a full snapshot of this many stays under MAX_MSGLEN
 #define SNAPSHOT_RING_ENTITIES_PER_CLIENT 1024 // server entity ring per client slot and frame; larger frames share it
 #define MAX_CLIENTS MAX_PLAYERS // game clients; one per player number, neutrals included, so every number has a player
-#define MAX_MODELS 512 // campaign maps can reference more than 255 distinct models
+/* The pools of names hold all that a map's data can bring and not only what stands on the map: a game names it while the
+ * map loads, since a name added in play tells every client what an unseen enemy just made (#2207). An unused slot costs
+ * MAX_PATHLEN bytes here and on each client, nothing on the wire. */
+#define MAX_MODELS 4096 // models; retail's data names 1300 and a large custom map several hundred more; was 512
 #define MAX_FONTSTYLES 256
-#define MAX_SOUNDS 4096 // sound configstrings; every unit voice variant takes one, and retail ships 3330 of them
-                        // (UnitAckSounds + UnitCombatSounds); 1024 was full 30 s into Legion TD Mega, whose own
-                        // sounds then never played. 4096 holds them all plus ability, ambient and map sounds.
-#define MAX_IMAGES 2048 // UI-heavy games can reference hundreds of distinct command/status textures in one map session
+#define MAX_SOUNDS 8192 // sounds; every variant of a voice takes one and retail's sound tables have 3650; was 4096, and
+                        // 1024 was full 30 s into Legion TD Mega, whose own sounds then never played
+#define MAX_IMAGES 8192 // pictures; retail's data names 1350, 1000 of them command buttons with a dark twin each; was 2048
 #define MAX_DYNAMIC_IMAGES 32
 #define MAX_ITEMS 256
-#define MAX_GENERAL (MAX_CLIENTS*2)
+#define MAX_GENERAL 512 // strings of ENT_NAMES_PER_CS names each: CS_MAX_NAMES / ENT_NAMES_PER_CS; was 56
 
 enum {
     CS_NAME = 0,
@@ -359,6 +361,12 @@ enum {
     CS_GENERAL = (CS_PLAYERSKINS+MAX_CLIENTS),
     MAX_CONFIGSTRINGS = (CS_GENERAL+MAX_GENERAL),
 };
+
+/* A flag of the number in svc_configstring: a model, picture or sound that was only named. The client loads its file when
+ * it first shows or plays it; without the flag it does so at once. The names of all a map can bring would otherwise be
+ * loaded at every start, and marking those in use would tell which race a random opponent got. */
+#define CS_LATER 0x8000u
+_Static_assert(MAX_CONFIGSTRINGS <= CS_LATER, "a configstring's number leaves its 16-bit short's top bit to CS_LATER");
 
 /* How scene fog thins with depth d, OpenGL's fixed-function fog modes: visibility (end - d) / (end - start), exp(-density
  * d) or exp(-(density d)^2). CS_SCENE_FOG's style - 1; viewDef_t carries it to the fog shaders' u_fogParams.w. */
@@ -834,10 +842,15 @@ typedef enum {
  * through the next slots of the same configstring and is read from its first slot to the first separator.
  * Wire slots use ASCII Unit Separator padding because configstrings cannot carry embedded NULs. The client restores separators
  * to NULs after receipt. Decode: i = name-1; slot = i/ENT_NAMES_PER_CS; sub = i%ENT_NAMES_PER_CS. */
-#define CS_MAX_NAMES        256
-/* entityState_t.hover_value flag: the low bits are a plain number labelled by
- * the nametag frame's tooltip, instead of a resource amount + 1. */
+#define CS_MAX_NAMES        4096 // names; retail's units, items, Heroes and destructables have 1300; was 256
+/* entityState_t.hover_value flag: the low 16 bits are a plain number labelled by the nametag frame's tooltip, instead of
+ * a resource amount + 1, and the bits between are another name of the pool, the label's line above entityState_t.name
+ * (ENT_HOVER_LINE), 0 for none. Two names and not one text with both: a text for each owner and unit cannot be named
+ * before one is seen, and naming it then told every client of it (#2207). */
 #define ENT_HOVER_LABELED_VALUE 0x80000000u
+#define ENT_HOVER_NUMBER_MASK 0xffffu // the labelled number: a level
+#define ENT_HOVER_LINE(value) (((value) & ~ENT_HOVER_LABELED_VALUE) >> 16) // 15 bits; packed as entityState_t.name is
+#define ENT_HOVER_LABEL(number, line) (ENT_HOVER_LABELED_VALUE | MIN(number, ENT_HOVER_NUMBER_MASK) | (uint32_t)(line) << 16)
 #define ENT_NAMES_PER_CS    8   /* names per configstring slot */
 #define ENT_NAME_SLOT_SIZE  32  /* bytes per name; ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS == MAX_PATHLEN */
 #define ENT_NAME_SEPARATOR  0x1f // ASCII byte; keeps fixed-width name records transmissible through C-string configstrings
@@ -878,6 +891,12 @@ static inline void entity_name_slot_store(string_t pool, uint32_t sub, cstring_t
 static inline void entity_name_pool_decode(string_t pool) {
     FOR_LOOP(i, ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS - 1)
         if ((uint8_t)pool[i] == ENT_NAME_SEPARATOR) pool[i] = '\0';
+}
+
+/* And back, for a client that sends on what it holds: its own recording of a game. */
+static inline void entity_name_pool_encode(string_t pool) {
+    FOR_LOOP(i, ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS - 1)
+        if (!pool[i]) pool[i] = ENT_NAME_SEPARATOR;
 }
 
 typedef struct entityState_s {
@@ -925,7 +944,7 @@ _Static_assert(MAX_SOUNDS      <= 65535, "entityState_t.sound is uint16_t — bu
 _Static_assert(MAX_CONFIGSTRINGS <= 65536, "entityState_t.image is uint16_t — bump to uint32_t if MAX_CONFIGSTRINGS exceeds 65535");
 _Static_assert(ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS == MAX_PATHLEN, "packed name configstring must exactly fill one PATHSTR");
 _Static_assert(CS_MAX_NAMES / ENT_NAMES_PER_CS <= MAX_GENERAL,       "name pool requires more CS_GENERAL slots than MAX_GENERAL provides");
-_Static_assert(CS_MAX_NAMES <= 65535,                                 "entityState_t.name is uint16_t; packed index is 1-based so max is 65535");
+_Static_assert(CS_MAX_NAMES <= 32767, "a packed name is 1-based and fits entityState_t.name and the 15 bits of ENT_HOVER_LINE");
 
 static inline uint32_t EntityPathingPreviewPack(uint32_t ignore_entity, uint8_t prevented, uint8_t required) {
     return (ignore_entity & 0xffffu) | ((uint32_t)prevented << 16) | ((uint32_t)required << 24);

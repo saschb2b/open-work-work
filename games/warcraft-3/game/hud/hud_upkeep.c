@@ -56,6 +56,8 @@ float UI_UpkeepNoticeBottom(gameClient_t const *client) {
     return player < MAX_CLIENTS && upkeep_notices[player].alpha ? WC3_UPKEEP_NOTICE_TOP + WC3_UPKEEP_NOTICE_HEIGHT : 0.0f;
 }
 
+int32_t UI_UpkeepNoticeFont(void) { return GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), 22); }
+
 void UI_WriteUpkeepNotice(gameClient_t const *client) {
     uint32_t const player = client->ps.number;
     if (player >= MAX_CLIENTS || !upkeep_notices[player].alpha) return;
@@ -68,7 +70,7 @@ void UI_WriteUpkeepNotice(gameClient_t const *client) {
     };
     frame.color.a = notice->alpha;
     uiLabel_t label = {
-        .font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), 22),
+        .font = UI_UpkeepNoticeFont(),
         .textalignx = FONT_JUSTIFYCENTER,
         .textaligny = FONT_JUSTIFYTOP,
         .shadowx = (int16_t)(0.001f * UI_FRAMEPOINT_SCALE),

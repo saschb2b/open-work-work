@@ -70,13 +70,17 @@ distance changes none of it, nor does `SetUnitScale`.
 
 ## How ours works
 
-- `UI_PublishHoverLabel` (`games/warcraft-3/game/hud/hover_label.c`) writes the whole text for one viewer into the
+- `UI_PublishHoverLabel` (`games/warcraft-3/game/hud/hover_label.c`) writes the name's number for one viewer into the
   snapshot's existing `name` slot and the level or gold into `hover_value`; the client adds the "Level" or "Gold:" line
-  from the words the host sent with the layout. Nothing new goes over the wire, and a client learns a player's name
-  only over units it may point at.
-- **The name pool** (`CS_GENERAL`, 256 slots of 32 bytes, eight to a configstring): a text longer than 31 bytes runs on
+  from the words the host sent with the layout. Nothing new goes over the wire.
+- **Two names over another player's Hero:** the owner's line is a name of its own, in the bits above the level
+  (`ENT_HOVER_LABEL`), and `SCR_ContextName` puts it over the Hero's. One text for both was new to the pool at each first
+  meeting, so every client learned of it. Lines, unit names and a line over each type of mine are named while the map
+  loads (`UI_NameHoverOwner`, [named media](../../architecture/named-media.md#two-names-in-one-label)).
+- **The name pool** (`CS_GENERAL`, 4,096 slots of 32 bytes, eight to a configstring): a text longer than 31 bytes runs on
   through the next slots of the same configstring, `G_NameConfigstring` finds the run and cuts only past 255 bytes,
-  between characters. It cut every name after 31 bytes, also in the middle of an umlaut.
+  between characters. It cut every name after 31 bytes, also in the middle of an umlaut. A renamed player's old lines are
+  given back (`G_ForgetName`).
 - **Who has a name:** `G_PlayerOwnName` (`games/warcraft-3/game/player/g_player_name.c`). HACK: `jass.name` of an empty
   slot holds "Player 3" from the start, so a script that gives the slot exactly this name shows no label here.
 - **Items** take their name from the profile's `Name`, as the inventory does, and from `BlzSetItemName`. They showed
@@ -102,10 +106,12 @@ distance changes none of it, nor does `SetUnitScale`.
 
 ## Tests
 
-`wc3_hover_label.*` (each viewer, Heroes, mines, neutrals, empty slots, renames, long names, bars, cargo, the name pool),
+`wc3_hover_label.*` (each viewer, Heroes, mines, neutrals, empty slots, renames, long names, bars, cargo, the name pool,
+nothing named at a first sight),
 `client_layout.hover_rows_are_as_wide_as_the_selection_radius`, `client_layout.empty_segments_take_their_own_colour`,
 `renderer_game.hover_label_height_of_units_items_and_breakables`,
 `client_layout.context_name_spans_the_slots_of_one_configstring`,
+`client_layout.context_name_puts_the_owners_line_over_the_name`,
 `client_input.name_only_entity_survives_default_hover_filter`.
 
 ```sh

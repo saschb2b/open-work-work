@@ -7,6 +7,7 @@
 #include "t_utils.h"
 #include "../g_local.h"
 #include "../core/g_strings.h"
+#include "../hud/hover_label.h"
 #include "../hud/hud_local.h"
 #include "../player/player_name.h"
 #include "../script/jass_item_text.h"
@@ -59,24 +60,32 @@ static edict_t *hol_building(uint32_t class_id, uint32_t player, UnitUI_t const 
     return ent;
 }
 
-/* The label as the viewer's client shows it: the pool's string up to its separator, then the "Level" or "Gold:" line
- * the client adds from hover_value. "" is no label. */
+/* A text of the pool behind the labels: slots of 32 bytes, a longer text in consecutive slots of one configstring. */
+static cstring_t hol_pool_text(uint16_t packed) {
+    static char pool[MAX_PATHLEN];
+    if (!packed) return "";
+    cstring_t const cs = gi.GetConfigstring(CS_GENERAL + (packed - 1u) / ENT_NAMES_PER_CS);
+    strlcpy(pool, cs ? cs : "", sizeof(pool));
+    entity_name_pool_decode(pool);
+    return pool + (packed - 1u) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+}
+
+/* The label as the viewer's client shows it: the owner's line beside a Hero's level, the name, then the "Level" or
+ * "Gold:" line the client adds from hover_value. "" is no label. */
 static cstring_t hol_label(uint32_t viewer, edict_t const *ent) {
     static char out[2][MAX_PATHLEN * 2];
     static uint32_t turn;
-    char pool[MAX_PATHLEN] = { 0 };
     string_t const text = out[turn++ % 2];
     entityState_t state = ent->s;
     globals.CustomizeEntity(viewer, ent, &state);
-    if (!state.name) return state.hover_value ? "a value without a name" : "";
-    cstring_t const cs = gi.GetConfigstring(CS_GENERAL + (state.name - 1u) / ENT_NAMES_PER_CS);
-    strlcpy(pool, cs ? cs : "", sizeof(pool));
-    entity_name_pool_decode(pool);
-    cstring_t const name = pool + (state.name - 1u) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
-    if (state.hover_value & ENT_HOVER_LABELED_VALUE)
-        snprintf(text, sizeof(out[0]), "%s\nLevel %u", name, (unsigned)(state.hover_value & ~ENT_HOVER_LABELED_VALUE));
-    else if (state.hover_value) snprintf(text, sizeof(out[0]), "%s\nGold: %u", name, (unsigned)(state.hover_value - 1));
-    else strlcpy(text, name, sizeof(out[0]));
+    uint32_t const value = state.hover_value;
+    bool const labelled = value & ENT_HOVER_LABELED_VALUE;
+    if (!state.name) return value ? "a value without a name" : "";
+    *text = '\0';
+    if (labelled && ENT_HOVER_LINE(value)) snprintf(text, sizeof(out[0]), "%s\n", hol_pool_text((uint16_t)ENT_HOVER_LINE(value)));
+    strlcat(text, hol_pool_text(state.name), sizeof(out[0]));
+    if (labelled) snprintf(text + strlen(text), sizeof(out[0]) - strlen(text), "\nLevel %u", (unsigned)(value & ENT_HOVER_NUMBER_MASK));
+    else if (value) snprintf(text + strlen(text), sizeof(out[0]) - strlen(text), "\nGold: %u", (unsigned)(value - 1));
     return text;
 }
 
@@ -359,15 +368,6 @@ TEST(wc3_hover_label, cargo_shows_to_the_owner_of_a_loaded_holder) {
     free_slk_rows(rows);
 }
 
-/* The pool behind the labels: 256 slots of 32 bytes, a longer text in consecutive slots of one configstring. */
-static cstring_t hol_pool_text(uint16_t packed) {
-    static char pool[MAX_PATHLEN];
-    if (!packed) return "";
-    strlcpy(pool, gi.GetConfigstring(CS_GENERAL + (packed - 1u) / ENT_NAMES_PER_CS), sizeof(pool));
-    entity_name_pool_decode(pool);
-    return pool + (packed - 1u) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
-}
-
 static void hol_clear_pool(void) {
     FOR_LOOP(i, CS_MAX_NAMES / ENT_NAMES_PER_CS) gi.configstring(CS_GENERAL + i, "");
     G_ResetStringCaches();
@@ -413,6 +413,81 @@ TEST(wc3_hover_label, pool_cuts_at_a_character_and_reports_a_full_table) {
     T_EQ(stored, (CS_MAX_NAMES - ENT_NAMES_PER_CS) / 2);
     T_EQ(G_NameConfigstring("one more label that does not fit into the pool"), 0);
     T_STREQ(hol_pool_text(G_NameConfigstring("Two slots for the label number 0000")), "Two slots for the label number 0000");
+    hol_clear_pool();
+}
+
+/* Slots of the pool that hold a text, and whether one of them holds this one. */
+static uint32_t hol_pool_count(cstring_t text) {
+    uint32_t count = 0;
+    FOR_LOOP(i, CS_MAX_NAMES) {
+        cstring_t const cs = gi.GetConfigstring(CS_GENERAL + i / ENT_NAMES_PER_CS);
+        size_t const at = i % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+        if (!cs || strlen(cs) <= at || entity_name_slot_empty(cs + at)) continue;
+        count += !text || entity_name_slot_equals(cs + at, text);
+    }
+    return count;
+}
+
+static uint32_t hol_sets; /* configstrings set, each of which reaches every client */
+static __typeof__(gi.configstring) hol_old_set;
+static void hol_set(uint32_t index, cstring_t value) { hol_sets++, hol_old_set(index, value); }
+
+/* A first sight sends nothing (#2207). A Hero's label was one text for each player and Hero, which came with its first
+ * use and told every client who had just been met. */
+TEST(wc3_hover_label, a_first_sight_names_nothing) {
+    static UnitAbilities_t const haunted = { .abilList = "Abgm" };
+    slkTestData_t *rows = parse_slk_string(
+        "ID;PWXL;N;E\nB;X2;Y2;D0\n"
+        "C;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\n"
+        "C;X1;Y2;K\"ugol\"\nC;X2;K\"Abgm\"\nE\n");
+    slkTestData_t *old = G_SetSLKRows("UnitAbilities", rows);
+    char want[128];
+    hol_world();
+    hol_clear_pool();
+    edict_t *hero = hol_unit(HOL_PALADIN, HOL_OWNER);
+    edict_t *mine = hol_building(MAKEFOURCC('u','g','o','l'), HOL_OWNER, &hol_plain);
+    edict_t const *const units[] = { hol_unit(HOL_FOOTMAN, HOL_OWNER), hero, mine };
+    mine->data.UnitAbilities = &haunted;
+    hero->unit_state->proper_name = G_InternAnimationName("Aurrius");
+    FOR_LOOP(i, HOL_ENEMY + 1) UI_NameHoverOwner(i);
+    G_NameConfigstring("Aurrius"); /* as the map's start names every Hero's (G_NameHeroes) and unit's name */
+    G_NameConfigstring(G_UnitDisplayName(mine));
+    hol_sets = 0, hol_old_set = gi.configstring, gi.configstring = hol_set;
+    FOR_LOOP(viewer, HOL_ENEMY + 1)
+        FOR_LOOP(i, sizeof(units) / sizeof(units[0])) hol_label(viewer, units[i]);
+    gi.configstring = hol_old_set;
+    T_EQ(hol_sets, 0);
+    T_STREQ(hol_label(HOL_ENEMY, hero), HOL_RED "Bravo|r\nAurrius\nLevel 1");
+    snprintf(want, sizeof(want), HOL_RED "Bravo|r\n%s\nGold: 0", G_UnitDisplayName(mine));
+    T_STREQ(hol_label(HOL_ENEMY, mine), want);
+    G_SetSLKRows("UnitAbilities", old);
+    free_slk_rows(rows);
+    hol_clear_pool();
+}
+
+/* A map that counts kills in its players' names names the new lines at once and gives the old ones back, except those of
+ * another player with the old name: the computers of a game share one. */
+TEST(wc3_hover_label, a_new_name_takes_the_place_of_the_old_one) {
+    hol_world();
+    hol_clear_pool();
+    strlcpy(game.clients[HOL_ALLY].jass.name, "Bravo", sizeof(game.clients[0].jass.name));
+    FOR_LOOP(i, HOL_ENEMY + 1) UI_NameHoverOwner(i);
+    uint32_t const lines = hol_pool_count(HOL_RED "Bravo|r"), before = hol_pool_count(NULL);
+    T_EQ(lines, 1);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 300\n"
+        "    call SetPlayerName(Player(1), \"Bravo \" + I2S(i))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "endfunction\n"));
+    T_EQ(hol_pool_count(HOL_RED "Bravo|r"), 1);
+    T_EQ(hol_pool_count(HOL_RED "Bravo 298|r"), 0);
+    T_EQ(hol_pool_count(HOL_RED "Bravo 299|r"), 1);
+    T_ASSERT(hol_pool_count(NULL) > before && hol_pool_count(NULL) <= before * 2);
+    T_STREQ(hol_label(HOL_ENEMY, hol_unit(HOL_FOOTMAN, HOL_OWNER)), HOL_RED "Bravo 299|r");
     hol_clear_pool();
 }
 

@@ -217,8 +217,13 @@ cstring_t SV_ConfigStringValue(uint32_t index) {
 /* Batch bounds must account for fixed binary slots as well as theme-decorated strings. */
 uint32_t SV_ConfigStringWireSize(uint32_t index) { return MSG_ConfigStringWireSize(index, SV_ConfigStringValue(index)); }
 
+/* The number a client is told configstring i under. */
+uint32_t SV_ConfigStringNumber(uint32_t index) { return sv.later[index] ? index | CS_LATER : index; }
+
 /* Write configstring i without marking it synced. */
-void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) { MSG_WriteConfigString(msg, i, SV_ConfigStringValue(i)); }
+void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) {
+    MSG_WriteConfigString(msg, SV_ConfigStringNumber(i), SV_ConfigStringValue(i));
+}
 
 static bool SV_QueueConfigString(client_t *client, uint32_t i) {
     uint32_t size = SV_ConfigStringWireSize(i);
@@ -400,90 +405,6 @@ static void SV_ReadPackets(void) {
     }
     sv.defer_unicast = false;
     SV_SendAnswers();
-}
-
-static int SV_FindIndex(cstring_t name, int start, int max, bool create) {
-    if (!name || !name[0])
-        return 0;
-    int i;
-    for (i=1 ; i<max && sv.configstrings[start+i][0] ; i++)
-        if (!strcmp(sv.configstrings[start+i], name))
-            return i;
-    if (!create)
-        return 0;
-    if (i >= max) {
-        fprintf(stderr,
-                "SV_FindIndex: pool full start=%d max=%d name=%s\n",
-                start,
-                max,
-                name);
-        return 0;
-    }
-    SV_SetConfigString(start + i, name, (uint32_t)(strlen(name) + 1));
-    return i;
-}
-
-int SV_ModelIndex(cstring_t name) {
-//    if (!strcmp(name, "units\\human\\Peasant\\Peasant.mdx")) {
-//        name = "Assets\\Units\\Terran\\MarineTychus\\MarineTychus.m3";
-//    }
-    PATHSTR model_filename = { 0 };
-    cstring_t base;
-    cstring_t slash;
-    string_t ext;
-
-    strlcpy(model_filename, name, sizeof(model_filename));
-    base = model_filename;
-    slash = strrchr(base, '\\');
-    if (slash) {
-        base = slash + 1;
-    }
-    slash = strrchr(base, '/');
-    if (slash) {
-        base = slash + 1;
-    }
-    ext = strrchr((string_t)base, '.');
-    if (!ext) {
-        size_t len = strlen(model_filename);
-        if (len + 5 <= sizeof(model_filename)) {
-            memcpy(model_filename + len, ".mdx", 5);
-        }
-    } else if (!strcasecmp(ext, ".mdl") || !strcasecmp(ext, ".mdx")) {
-        memcpy(ext, ".mdx", 5);
-    }
-    int modelindex = SV_FindIndex(model_filename, CS_MODELS, MAX_MODELS, true);
-    return modelindex;
-}
-
-int SV_SoundIndexAlias(cstring_t name, cstring_t alias) {
-    if (!name || !*name) return 0;
-    if (!alias) alias = "";
-    if (strlen(alias) >= sizeof(sv.sound_aliases[0])) {
-        fprintf(stderr, "SV_SoundIndexAlias: alias too long: %s\n", alias);
-        return 0;
-    }
-    int i;
-    for (i = 1; i < MAX_SOUNDS && sv.configstrings[CS_SOUNDS + i][0]; i++)
-        if (!strcmp(sv.configstrings[CS_SOUNDS + i], name) && !strcmp(sv.sound_aliases[i], alias)) return i;
-    if (i == MAX_SOUNDS) {
-        fprintf(stderr, "SV_SoundIndexAlias: pool full for %s (%s)\n", name, alias);
-        return 0;
-    }
-    strlcpy(sv.sound_aliases[i], alias, sizeof(sv.sound_aliases[i]));
-    SV_SetConfigString(CS_SOUNDS + i, name, strlen(name) + 1);
-    return i;
-}
-
-int SV_SoundIndex(cstring_t name) { return SV_SoundIndexAlias(name, NULL); }
-
-int SV_ImageIndex(cstring_t name) {
-    return SV_FindIndex(name, CS_IMAGES, MAX_IMAGES, true);
-}
-
-int SV_FontIndex(cstring_t name, uint32_t fontSize) {
-    PATHSTR fontspec;
-    snprintf(fontspec, sizeof(fontspec), "%s,%d", name, fontSize);
-    return SV_FindIndex(fontspec, CS_FONTS, MAX_FONTSTYLES, true);
 }
 
 /* Real-time milliseconds between simulation ticks, published by the game module via CS_TICK_MSEC. */

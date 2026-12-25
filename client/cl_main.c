@@ -851,9 +851,9 @@ void CL_BeginLoadingMap(cstring_t mapName) {
 }
 
 int CL_ModelIndex(cstring_t modelName) {
-    /* Find or register model */
+    /* Find or register model. One with a name but no model is no free one: its file loads when it is first shown. */
     for (uint32_t i = 1; i < MAX_MODELS; i++) {
-        if (cl.models[i] == NULL) {
+        if (cl.models[i] == NULL && !*cl.configstrings[CS_MODELS + i]) {
             cl.models[i] = re.LoadModel(modelName);
             return (int)i;
         }
@@ -866,9 +866,9 @@ int CL_ModelIndex(cstring_t modelName) {
 }
 
 int CL_ImageIndex(cstring_t imageName) {
-    /* Find or register image */
+    /* Find or register image, as CL_ModelIndex does */
     for (uint32_t i = 1; i < MAX_IMAGES; i++) {
-        if (cl.pics[i] == NULL) {
+        if (cl.pics[i] == NULL && !*cl.configstrings[CS_IMAGES + i]) {
             cl.pics[i] = re.LoadTexture(imageName);
             return (int)i;
         }

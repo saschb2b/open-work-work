@@ -1,12 +1,11 @@
 #ifdef BZ_TESTS
 /* Lost Temple with its melee triggers replaced still seats a computer before main in 1.29.2 (#1123). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
+#include "../core/g_strings.h"
+#include "../hud/hover_label.h"
 #include "../hud/hud_local.h"
-
-void reset_entities(void);
-void setup_test_world(void);
-bool run_test_jass(cstring_t src);
 
 static void direct_slots(uint32_t flags, uint32_t computer) {
     static char config[] =
@@ -63,5 +62,25 @@ TEST(wc3_direct_opponent, a_computer_in_the_map_does_not_add_a_third_player) {
     T_EQ(game.clients[1].mapplayer->playerType, kPlayerTypeComputer);
     T_EQ(game.clients[2].mapplayer->playerType, kPlayerTypeNone);
     T_ASSERT(!G_ScorePlayerEligible(&game.clients[2]));
+}
+
+static uint32_t direct_sets; /* configstrings set, each of which reaches every client */
+static __typeof__(gi.configstring) direct_old_set;
+static void direct_set(uint32_t index, cstring_t value) { direct_sets++, direct_old_set(index, value); }
+
+/* A map's names are told before its config() runs, and this computer gets its own after it: the label over its first
+ * unit in view was a new name, sent in play (#2207). */
+TEST(wc3_direct_opponent, its_label_is_named_before_play) {
+    FOR_LOOP(i, CS_MAX_NAMES / ENT_NAMES_PER_CS) gi.configstring(CS_GENERAL + i, "");
+    G_ResetStringCaches();
+    direct_slots(melee_map, MAX_PLAYERS);
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h', 'f', 'o', 'o'), 0, 0);
+    unit->s.player = 1;
+    entityState_t state = unit->s;
+    direct_sets = 0, direct_old_set = gi.configstring, gi.configstring = direct_set;
+    UI_PublishHoverLabel(0, unit, &state);
+    gi.configstring = direct_old_set;
+    T_NE(state.name, 0);
+    T_EQ(direct_sets, 0);
 }
 #endif

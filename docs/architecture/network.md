@@ -193,7 +193,10 @@ packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDelta
 Protocol version 83 adds `svc_ground_image` (#3164), a picture that a script keeps on the ground: `groundImage_t`
 (`common/ground_image.h`, 32 bytes), or its first 8 bytes for one that went. It goes on the reliable stream, only to the
 machines whose player sees the picture ([script images](../games/warcraft-3/script-images.md#in-open-work-work)). The
-same version packs the [start data](start-data.md).
+same version packs the [start data](start-data.md) and names all that a map can bring at its start
+([named media](named-media.md), #2207). For that the pools of names grew, so every configstring after `CS_MODELS` has
+another number. The top bit of the number in `svc_configstring` is `CS_LATER`, a file the client loads when it first
+shows it. A labelled `hover_value` holds the number of a second name in its bits 16 to 30.
 
 Protocol version 80 extends the target range of [sound bus gain](#sound-bus-gain-protocol-74) to policy
 groups. A version 79 client would discard those gains. Packet size and snapshot fields are unchanged.
@@ -234,8 +237,9 @@ field for Gold Mine reserves, those of Haunted/Entangled mine overlays included.
 and servers must use the same protocol version because this field is inserted into the entity delta schema.
 
 Protocol version 19 expands each fixed-size `CS_GENERAL` hover-name record from 15 to 31 display characters. To keep each
-configstring payload at `MAX_PATHLEN`, each configstring now packs eight records instead of sixteen; the total name pool remains
-256 entries. The record layout is shared by all game modules and clients, so mixed protocol versions are rejected.
+configstring payload at `MAX_PATHLEN`, each configstring now packs eight records instead of sixteen; the total name pool remained
+256 entries and has 4,096 since protocol 83. The record layout is shared by all game modules and clients, so mixed protocol
+versions are rejected.
 
 ## Sequenced netchan, acknowledged deltas and rate (protocol 20)
 
@@ -573,25 +577,23 @@ world models, sound sets and UI, but is not a minimal dependency list:
   indexing these declarations accounts for 3,580 bytes of images, including unused button/scrollbar templates.
   A future reduction belongs in registration of consumed FDF resources, not filtering arbitrary network entries.
 - Sixteen image entries (914 bytes) resolve to paths also used by other entries. They are distinct raw skin keys
-  or a literal path versus a skin key, not repeated registrations of the same key. `SV_FindIndex` deduplicates
+  or a literal path versus a skin key, not repeated registrations of the same key. `SV_RegisterMedia` deduplicates
   raw keys; merging resolved paths would change their independently addressable configstring identity.
 - `CS_WORLD` and `CS_ASSET_SCOPE` legitimately repeat the map path for different consumers; font sizes likewise
   require distinct entries. The figures above describe this map/edition, not a fixed protocol budget.
 
-`CS_IMAGES` has 2,047 usable nonzero slots (`MAX_IMAGES == 2048`). The earlier 255-slot limit was too small for
-Warcraft III's long-lived HUD: command cards, build menus, inventories, status panels, and FDF chrome can discover new art throughout
-a map session, and `SV_FindIndex()` cannot safely recycle an occupied network slot while retained layouts still reference its number.
-The larger table changes only index capacity; signon still serializes nonempty entries rather than the entire reserved range, and the
-renderer-local texture registry remains independently unbounded.
+The pools hold every name of a map's data and not only those in use: 4,095 models, 8,191 pictures and 8,191 sounds
+([what fills them](named-media.md#the-pools)). `SV_RegisterMedia` cannot recycle an occupied slot while retained layouts
+still reference its number. Signon serializes only the names there are, and the renderer's own texture registry has no
+limit.
 
-`CS_SOUNDS` has 4,095 usable slots (`MAX_SOUNDS == 4096`, protocol 39). `SV_SoundIndexAlias()` gives every
-(file, alias) pair its own slot, and the game registers each UnitAckSounds/UnitCombatSounds variant of every unit that
-spawns as `<row>#<variant>`; retail 1.29.2 ships 3,330 such variants. The earlier 1,024 was full 30 s into Legion TD
-Mega 3.44, which meets dozens of unit types at once, and every later sound, the map's own `QuestFailed` among them,
-was refused (`SV_SoundIndexAlias: pool full`). The slot index is a short on the wire (`svc_sound`) and in
+A sound has a slot for every (file, alias) pair (`SV_SoundIndexAlias`): the game registers each variant of a row of
+UnitAckSounds and UnitCombatSounds as `<row>#<variant>`, 3,330 in 1.29.2. The first pool of 1,024 was full 30 s into
+Legion TD Mega 3.44, and every later sound, the map's own `QuestFailed` among them, was refused
+(`SV_RegisterMedia: no room for the sound …`). The slot index is a short on the wire (`svc_sound`) and in
 `entityState_t.sound`; the client's mixer table grows by itself. Test: `server_sound_index.*`.
 
-Runtime resource publication is ordered with dependent UI payloads. `SV_FindIndex()` marks a new slot unsynced;
+Runtime resource publication is ordered with dependent UI payloads. `SV_RegisterMedia` marks a new slot unsynced;
 `SV_QueuePendingConfigStrings()` appends those `svc_configstring` records to every current client before `PF_Unicast()` appends and
 transmits the layout/window payload that may contain the new index. The regular frame-send path calls the same queue helper. Do not
 restore deferred-only publication: an immediate unicast can otherwise reach the client one packet before the configstring it uses.
@@ -1049,7 +1051,7 @@ handing every datagram to the other side's real entry point: `server_net.lan_map
 
 `MAX_PLAYERS` is 28, 1.29's layout: players 0-23, the neutrals 24-27 (`common/mapinfo.h`). `MAX_CLIENTS` equals it
 (it was 24 beside 16 players), so every player number has a game client. What moved on the wire: `CS_PLAYERSKINS`
-holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later and `MAX_GENERAL` is 56;
+holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later;
 `svc_lobby_setup` can carry 24 slots and colours 0-23; the loading screen's per-player progress rows
 (`UI_STAT_LOADING_PLAYER_PROGRESS`) are 223-246 for players 0-23 (`UI_LOADING_PLAYERS`), where they were 231-246. Map numbering and the classic 12-slot translation are in
 [Reforged-era maps](../games/warcraft-3/reforged-maps.md#player-slots).

@@ -104,19 +104,6 @@ void PF_Multicast(vec3_t const *origin, multicast_t to) {
     SV_Multicast(origin, to);
 }
 
-/* Register resources in their distinct existing configstring pools. */
-static int PF_RegisterMedia(gameMediaRequest_t const *request) {
-    switch (request->kind) {
-    case GAME_MEDIA_MODEL: return SV_ModelIndex(request->name);
-    case GAME_MEDIA_IMAGE: return SV_ImageIndex(request->name);
-    case GAME_MEDIA_SOUND:
-        return request->sound_alias ? SV_SoundIndexAlias(request->name, request->sound_alias) :
-                                      SV_SoundIndex(request->name);
-    case GAME_MEDIA_FONT: return SV_FontIndex(request->name, request->font_size);
-    }
-    return 0;
-}
-
 /* Quake 2's PF_error: the game's error drops the session and never returns (docs/architecture/runtime.md#errors). It
  * used to print and return, so the game ran on with the state it had just refused (issue #479). */
 void PF_error(cstring_t fmt, ...) {
@@ -258,7 +245,7 @@ void SV_InitGameProgs(void) {
 
     import.MemAlloc = MemAlloc;
     import.MemFree = MemFree;
-    import.RegisterMedia = PF_RegisterMedia;
+    import.RegisterMedia = SV_RegisterMedia;
     import.EmitSound = SV_StartSoundPlayback;
     import.MinimapPing = SV_MinimapPing;
     import.GetTime = SV_GetTime;

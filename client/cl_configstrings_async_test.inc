@@ -224,3 +224,65 @@ TEST(client_async, update_image_configstring_queues_uncached_texture_without_syn
     strlcpy(cl.configstrings[CS_IMAGES + slot], saved_cs, sizeof(cl.configstrings[0]));
     re = saved_re;
 }
+
+/* The host tells the client configstring number `index` as the wire has it. */
+static void cl_async_test_tell(uint32_t number, cstring_t value) {
+    uint8_t buf[MAX_PATHLEN + 8];
+    sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf) };
+    MSG_WriteConfigString(&msg, number, value);
+    msg.readcount = 1; /* behind svc_configstring */
+    CL_ParseConfigString(&msg);
+}
+
+/* A game names all that its map can bring (CS_LATER, #2207). Such a file loads when something first shows it, once, and
+ * a seek in a replay, which reads the names again, keeps it. */
+TEST(client_async, a_later_name_loads_its_file_when_it_is_first_shown) {
+    uint32_t const slot = 9, index = CS_IMAGES + slot;
+    refExport_t const saved_re = cl_async_test_install_mock();
+    texture_t const *const saved_pic = cl.pics[slot];
+    texture_t *const fake_tex = (texture_t *)(uintptr_t)0x1234;
+    bool const saved_prepped = cl.refresh_prepped;
+    PATHSTR saved_cs;
+
+    strlcpy(saved_cs, cl.configstrings[index], sizeof(saved_cs));
+    cl.pics[slot] = NULL, cl.refresh_prepped = true, *cl.configstrings[index] = '\0';
+    cl_async_test_tell(index | CS_LATER, "Later.blp");
+    T_STREQ(cl.configstrings[index], "Later.blp");
+    T_ASSERT(cl.named[index] && cl.later[index]);
+    T_EQ(cl_async_test.job_count, 0);
+    T_ASSERT(!CL_Pic(slot)); /* empty while it loads, as for any art on its way */
+    T_ASSERT(!CL_Pic(slot));
+    T_EQ(cl_async_test.job_count, 1);
+    if (cl_async_test.job_count) cl_async_test.jobs[0].tex_done(fake_tex, cl_async_test.jobs[0].ud);
+    T_ASSERT(CL_Pic(slot) == fake_tex);
+
+    cl_async_test_tell(index | CS_LATER, "Later.blp");
+    T_ASSERT(CL_Pic(slot) == fake_tex && !cl.named[index] && cl.later[index]);
+    T_EQ(cl_async_test.job_count, 1);
+    T_EQ(cl_async_test.tex_releases, 0);
+    cl_async_test_tell(index, "Now.blp"); /* without the flag its file loads at once */
+    T_EQ(cl_async_test.job_count, 2);
+    T_ASSERT(!cl.later[index]);
+
+    CL_CancelAsyncAssets(); /* nobody finishes the second one */
+    cl.pics[slot] = saved_pic, cl.refresh_prepped = saved_prepped, cl.later[index] = cl.named[index] = false;
+    strlcpy(cl.configstrings[index], saved_cs, sizeof(saved_cs));
+    re = saved_re;
+}
+
+/* A label's text names pictures by number, and the renderer reads the table itself (SCR_LabelIcons). */
+TEST(client_async, a_label_asks_for_the_pictures_in_its_text) {
+    uiLabel_t const icons = { .flags = UILABEL_ICONS }, plain = { 0 };
+    refExport_t const saved_re = cl_async_test_install_mock();
+    cl.named[CS_IMAGES + 7] = cl.named[CS_IMAGES + 9] = true;
+    strlcpy(cl.configstrings[CS_IMAGES + 7], "First.blp", sizeof(cl.configstrings[0]));
+    strlcpy(cl.configstrings[CS_IMAGES + 9], "Second.blp", sizeof(cl.configstrings[0]));
+    T_ASSERT(!SCR_LabelIcons(&plain, "<Icon,7>")); /* a map's own text shows as it is written */
+    T_EQ(cl_async_test.job_count, 0);
+    T_ASSERT(SCR_LabelIcons(&icons, "<Icon,7> 205 <Icon,9> 0 <Icon,") == cl.pics);
+    T_EQ(cl_async_test.job_count, 2);
+    T_ASSERT(!cl.named[CS_IMAGES + 7] && !cl.named[CS_IMAGES + 9]);
+    CL_CancelAsyncAssets(); /* nobody finishes these two */
+    *cl.configstrings[CS_IMAGES + 7] = *cl.configstrings[CS_IMAGES + 9] = '\0';
+    re = saved_re;
+}

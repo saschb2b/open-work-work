@@ -1997,7 +1997,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
             .color      = frame->color.a ? frame->color : COLOR32_WHITE,
             .halign     = FONT_JUSTIFYLEFT,
             .valign     = FONT_JUSTIFYMIDDLE,
-            .icons      = lb->text.flags & UILABEL_ICONS ? cl.pics : NULL,
+            .icons      = SCR_LabelIcons(&lb->text, line),
             .lineHeight = 1.33,
             .textWidth  = row.w,
             /* A list row owns only its row rectangle.  Row-local clipping is

@@ -9,6 +9,7 @@
  * which advances the current animation frame and calls the active umove_t *think callback each game tick.
  */
 #include "g_local.h"
+#include "core/map_media.h"
 #include "hud/card_order.h"
 #include "player/shortcuts.h"
 #include "script/handle_ids.h"
@@ -297,7 +298,7 @@ uint32_t M_LoadUberSplat(cstring_t uber_splat) {
         PATHSTR filename;
         if (!row->id) return 0;
         snprintf(filename, sizeof(PATHSTR), "%s\\%s.blp", row->Dir, row->file);
-        return GI_ImageIndex(&gi, filename) | ((uint32_t)row->Scale << 16);
+        return G_LaterImage(filename) | ((uint32_t)row->Scale << 16);
     } else {
         return 0;
     }
@@ -318,13 +319,13 @@ uint32_t G_LoadShadowTexture(cstring_t shadow, bool allowDDSFallback) {
 
     snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%.*s.blp", len, shadow);
     if (G_FileExists(filename)) {
-        return GI_ImageIndex(&gi, filename);
+        return G_LaterImage(filename);
     }
 
     if (allowDDSFallback) {
         snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%.*s.dds", len, shadow);
         if (G_FileExists(filename)) {
-            return GI_ImageIndex(&gi, filename);
+            return G_LaterImage(filename);
         }
     }
 
@@ -372,6 +373,20 @@ void G_RegisterSelectSounds(edict_t *self, cstring_t label) {
     G_RegisterSoundVariants(self->sound->select, &self->sound->num_select, label, "What");
 }
 
+/* Death sounds may be catalogued or shipped beside the unit model. A type without a sound label dies in silence. */
+int G_UnitDeathSound(UnitUI_t const *ui) {
+    cstring_t const model = ui->modelFile, slash = model ? strrchr(model, '\\') : NULL;
+    int const listed = G_UnitAckSoundVariantIndex(ui->soundLabel, "Death", 0);
+    char path[512];
+    if (listed || !ui->soundLabel || !*ui->soundLabel || !model || !*model) return listed;
+    for (int numbered = 1; numbered >= 0; numbered--) {
+        snprintf(path, sizeof(path), "%.*s%sDeath%s.wav", slash ? (int)(slash - model + 1) : 0, model,
+                 slash ? slash + 1 : model, numbered ? "1" : "");
+        if (G_FileExists(path)) return G_LaterSound(path);
+    }
+    return 0;
+}
+
 /* Populate the unit's cached sound indices from UnitAckSounds.slk using the
  * "unitSound" label (e.g. "Footman").  Falls back gracefully if entries are
  * missing — sounds simply won't fire for that unit. */
@@ -388,21 +403,7 @@ void G_RegisterUnitSounds(edict_t *self) {
      * them; they are not weapon-swing sounds. */
     G_RegisterSoundVariants(self->sound->yes, &self->sound->num_yes, label, "Yes");
     G_RegisterSoundVariants(self->sound->ready, &self->sound->num_ready, label, "Ready");
-    /* Death sounds may be catalogued or shipped beside the unit model. */
-    self->sound->death = G_UnitAckSoundVariantIndex(label, "Death", 0);
-    if (!self->sound->death) {
-        cstring_t model = self->data.UnitUI->modelFile;
-        if (model && model[0]) {
-            char path[512];
-            cstring_t slash = strrchr(model, '\\');
-            for (int numbered = 1; numbered >= 0; numbered--) {
-                snprintf(path, sizeof(path), "%.*s%sDeath%s.wav",
-                         slash ? (int)(slash - model + 1) : 0, model,
-                         slash ? slash + 1 : model, numbered ? "1" : "");
-                if (G_FileExists(path)) { self->sound->death = GI_SoundIndex(&gi, path); break; }
-            }
-        }
-    }
+    self->sound->death = G_UnitDeathSound(self->data.UnitUI);
     /* Chop-wood impact sound from UnitCombatSounds: {weapType1}Wood (e.g. MetalLightChopWood). */
     cstring_t ws = self->data.UnitWeapons->attack1.weaponSound;
     if (ws && ws[0] && ws[0] != '_') {

@@ -67,16 +67,20 @@ void Replay_WriteWork(replayRecording_t *rec, replayRecord_t type, uint32_t pers
     SZ_Clear(&rec->work);
 }
 
-/* Every configstring, cut into records of BZ_REPLAY_CHUNK. The first record is `first`, the rest `rest`, so a begin
- * stays one BEGIN however large its table. */
-void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t first, replayRecord_t rest, uint32_t perspective) {
-    replayRecord_t type = first;
+/* The configstrings of a signon, a begin or a state, cut into records of BZ_REPLAY_CHUNK. The signon has them all and the
+ * others those set since, for a reader applies the signon first (Replay_Seek); each player's begin repeated the whole
+ * table, which now names all that a map can bring. A begin has the world's name in any case, so that there is one, and
+ * goes on as events where it is cut, so that there is only one. */
+void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t type, uint32_t perspective) {
+    bool const all = type == REPLAY_REC_SIGNON, begin = type == REPLAY_REC_BEGIN;
     FOR_LOOP(i, MAX_CONFIGSTRINGS) {
+        bool const changed = rec->changed[i / 8] & (1u << (i % 8));
+        if (!changed && !all && !(begin && i == CS_WORLD)) continue;
         cstring_t const value = rec->configstring(i);
-        if (!*value) continue;
+        if (!changed && !*value) continue;
         if (rec->work.cursize + MSG_ConfigStringWireSize(i, value) > BZ_REPLAY_CHUNK)
-            Replay_WriteWork(rec, type, perspective), type = rest;
-        MSG_WriteConfigString(&rec->work, i, value);
+            Replay_WriteWork(rec, type, perspective), type = begin ? REPLAY_REC_EVENTS : type;
+        MSG_WriteConfigString(&rec->work, rec->number(i), value);
     }
     Replay_WriteWork(rec, type, perspective);
 }
@@ -85,7 +89,8 @@ void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t first, rep
  * client registers the map only under it; SV_SendLoadingScreen's chunks), then each entity's baseline. */
 void Replay_WriteSignon(replayRecording_t *rec, sizeBuf_t const *loading, uint32_t num_entities) {
     entityState_t const empty = { 0 };
-    Replay_WriteConfigStrings(rec, REPLAY_REC_SIGNON, REPLAY_REC_SIGNON, 0);
+    memset(rec->changed, 0, sizeof(rec->changed));
+    Replay_WriteConfigStrings(rec, REPLAY_REC_SIGNON, 0);
     if (!loading->cursize) fprintf(stderr, "Replay: no loading screen to record; a viewer cannot load this game\n");
     for (uint32_t pos = 0, size; pos < loading->cursize; pos += size) {
         size = MIN(loading->cursize - pos, BZ_REPLAY_CHUNK - BZ_LOADING_HEADER_SIZE);

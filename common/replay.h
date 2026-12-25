@@ -46,7 +46,7 @@ typedef enum {
     REPLAY_REC_NONE,
     REPLAY_REC_SIGNON,   /* every configstring and baseline when recording began; perspective-free, first record */
     REPLAY_REC_TICK,     /* [u32 game time][u32 server frame]: a new server frame starts */
-    REPLAY_REC_BEGIN,    /* a perspective's client began (or rejoined): every configstring at that moment */
+    REPLAY_REC_BEGIN,    /* a perspective's client began (or rejoined): the configstrings set since the signon */
     REPLAY_REC_EVENTS,   /* what the server sent that perspective's client, snapshots excluded */
     REPLAY_REC_FRAME,    /* one view's snapshot (svc_frame ... svc_packetentities), delta against its previous one */
     REPLAY_REC_KEYFRAME, /* one view's full snapshot: where a seek starts decoding that view */
@@ -114,6 +114,8 @@ typedef struct {
     uint32_t tick_frame;                              /* server frame of the last TICK written */
     bool ticked;                                      /* a TICK has been written */
     cstring_t (*configstring)(uint32_t index);        /* what a client is sent for a configstring ("" for none) */
+    uint32_t (*number)(uint32_t index);               /* and the number it is sent under, with CS_LATER */
+    uint8_t changed[(MAX_CONFIGSTRINGS + 7) / 8];     /* the configstrings set since the signon, a bit each */
     entityState_t const *(*baseline)(uint32_t number); /* the signon's baseline of an entity, NULL for none */
     sizeBuf_t work;
     uint8_t work_buf[MAX_MSGLEN];                     /* signon and begin records are composed here */
@@ -176,7 +178,7 @@ void Replay_LobbyPlayers(replayHeader_t *hdr, lobbyState_t const *lobby);
 bool Replay_Begin(replayRecording_t *rec, replayHeader_t const *hdr);
 void Replay_Tick(replayRecording_t *rec, uint32_t time, uint32_t framenum);
 void Replay_WriteWork(replayRecording_t *rec, replayRecord_t type, uint32_t perspective);
-void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t first, replayRecord_t rest, uint32_t perspective);
+void Replay_WriteConfigStrings(replayRecording_t *rec, replayRecord_t type, uint32_t perspective);
 void Replay_WriteSignon(replayRecording_t *rec, sizeBuf_t const *loading, uint32_t num_entities);
 void Replay_GameName(replayHeader_t const *hdr, string_t out, size_t size);
 bool Replay_End(replayRecording_t *rec, bool multiplayer);

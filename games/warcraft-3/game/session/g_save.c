@@ -2,6 +2,7 @@
 #include "ai/bot_save.h"
 #include "core/g_timer.h"
 #include "hud/chat_lines.h"
+#include "hud/hover_label.h"
 #include "skills/s_skills.h"
 #include "skills/s_channel_pulse.h"
 #include "jass/jass.h"
@@ -3519,11 +3520,8 @@ bool ReadGame(cstring_t filename) {
     G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
     FOR_LOOP(i, game.max_clients) game.clients[i].camera.target_controller = targets[i] < 0 ? NULL : g_edicts + targets[i];
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = g_edicts + i;
-        if (ent->inuse && G_UnitHasFlag(ent, UNIT_FLAG_RALLY_INDICATOR) && ent->owner && ent->owner->client)
-            ent->owner->client->rally_indicator = ent;
-    }
+    FILTER_EDICTS(ent, ent->inuse && G_UnitHasFlag(ent, UNIT_FLAG_RALLY_INDICATOR) && ent->owner && ent->owner->client)
+        ent->owner->client->rally_indicator = ent;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = g_edicts + i;
         if (!ent->inuse) continue;
@@ -3553,6 +3551,7 @@ bool ReadGame(cstring_t filename) {
     G_WaterBaseColorPublish();
     G_PublishMinimapBounds();
     G_GameSpeedPublish();
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) UI_NameHoverOwner(i); /* the reloaded map named its own players */
     /* Client-side decoders are presentation state, not part of the save file.
      * Re-emit the restored semantic music state for clients that remained
      * connected across the load. */

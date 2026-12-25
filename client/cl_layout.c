@@ -289,6 +289,24 @@ bool SCR_LayoutContextFrameVisible(uiFrame_t const *frame) {
     return EntityCargoCapacity(packed) > 0;
 }
 
+/* The label of the entity under the pointer: its line and its name, each by its number in the pool, then the labelled
+ * number or the resource amount behind the frame's word for it. */
+static cstring_t SCR_ContextName(uiFrame_t const *frame, string_t text, size_t size) {
+    entityState_t const *ent = SCR_LayoutContextEntity();
+    cstring_t const name = ent ? CL_EntityName(ent->name) : NULL;
+    if (!name) return "";
+    bool const labeled = ent->hover_value & ENT_HOVER_LABELED_VALUE;
+    cstring_t const line = labeled ? CL_EntityName(ENT_HOVER_LINE(ent->hover_value)) : NULL;
+    cstring_t const word = labeled ? frame->tooltip : frame->text;
+    /* The server offsets present resource values by one so zero remains a distinct, valid depleted-mine value instead of
+     * meaning absent. */
+    uint32_t const number = labeled ? ent->hover_value & ENT_HOVER_NUMBER_MASK : ent->hover_value - 1;
+    int const used = snprintf(text, size, "%s%s%s", line ? line : "", line ? "\n" : "", name);
+    if (ent->hover_value && word && *word && used >= 0 && (size_t)used < size)
+        snprintf(text + used, size - used, "\n%s %u", word, (unsigned)number);
+    return text;
+}
+
 cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
     static char text[1024] = { 0 };
     cstring_t edit_text = CL_WindowEditTextValue(frame ? frame->number : 0);
@@ -325,22 +343,7 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         }
         return text;
     } else if (SCR_LayoutEntityContextActive() && frame->stat == UI_STAT_CONTEXT_NAME) {
-        entityState_t const *ent = SCR_LayoutContextEntity();
-        cstring_t const name = ent ? CL_EntityName(ent->name) : NULL;
-        if (!name) { text[0] = '\0'; return text; }
-        /* The server offsets present resource values by one so zero remains a
-         * distinct, valid depleted-mine value instead of meaning absent. */
-        if ((ent->hover_value & ENT_HOVER_LABELED_VALUE) && frame->tooltip && *frame->tooltip) {
-            snprintf(text, sizeof(text), "%s\n%s %u", name,
-                     frame->tooltip, (unsigned)(ent->hover_value & ~ENT_HOVER_LABELED_VALUE));
-            return text;
-        }
-        if (ent->hover_value && !(ent->hover_value & ENT_HOVER_LABELED_VALUE) && frame->text && *frame->text) {
-            snprintf(text, sizeof(text), "%s\n%s %u", name,
-                     frame->text, (unsigned)(ent->hover_value - 1));
-            return text;
-        }
-        return name;
+        return SCR_ContextName(frame, text, sizeof(text));
     } else if (frame->stat >= MAX_STATS && frame->stat < MAX_STATS + PLAYERTEXT_COUNT) {
         /* cl_subtitles 0 (Options, Sound, Subtitles) leaves cinematic and transmission dialogue unwritten. */
         if (cl.playerstate.texts[frame->stat - MAX_STATS] &&
@@ -435,6 +438,17 @@ uiLabel_t SCR_FrameLabel(uiFrame_t const *frame) {
     return label;
 }
 
+/* The pictures a label's text may show by number (<Icon,N>), NULL for a label that takes none: an unconditional table
+ * turned a map's literal <Icon,1> into a picture (#534). The renderer reads the table itself, so each picture the text
+ * names is asked for here, which loads one that was only named. */
+texture_t const **SCR_LabelIcons(uiLabel_t const *label, cstring_t text) {
+    unsigned icon;
+    if (!(label->flags & UILABEL_ICONS)) return NULL;
+    for (cstring_t at = text; at && (at = strstr(at, "<Icon,")); at++)
+        if (sscanf(at, "<Icon,%u>", &icon) == 1) CL_Pic(icon);
+    return cl.pics;
+}
+
 drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                       float avl_width,
                       cstring_t text,
@@ -471,8 +485,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .color = color,
                 .halign = label->textalignx,
                 .valign = label->textaligny,
-                /* An unconditional icon table turned a map's literal <Icon,1> into a picture (#534). */
-                .icons = label->flags & UILABEL_ICONS ? cl.pics : NULL,
+                .icons = SCR_LabelIcons(label, text),
                 .lineHeight = 1.33,
                 .lineAdvance = label->lineheight / UI_FRAMEPOINT_SCALE,
                 .shadowOffset = UI_SHADOW_OFFSET(label->shadowx / UI_FRAMEPOINT_SCALE, label->shadowy / UI_FRAMEPOINT_SCALE),

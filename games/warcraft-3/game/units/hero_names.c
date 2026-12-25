@@ -118,6 +118,16 @@ cstring_t G_SelectHeroProperName(edict_t const *hero) {
     return NULL;
 }
 
+/* Names every proper name of a Hero's type, so that the first one a client meets says nothing to the others (#2207).
+ * TODO: a list that begins again adds a numeral ("Gavinrad II"), which no name here has: it still comes with the first
+ * sight of that Hero, the map's fifteenth Paladin. */
+void G_NameHeroes(uint32_t type) {
+    cstring_t names = G_LevelString(G_UnitProfile(type)->properNames), start;
+    size_t len;
+    while (names && (start = next_name(&names, &len)))
+        G_NameConfigstring(numbered_name(start, len, 1));
+}
+
 bool G_WriteHeroNames(FILE *f) {
     uint32_t count = 0;
     FOR_EACH_LIST(heroNames_t, cycle, cycles) count++;

@@ -19,9 +19,11 @@
 #include "script/jass_ability_presentation.h"
 #include "hud/card_order.h"
 #include "hud/chat_lines.h"
+#include "hud/hover_label.h"
 #include "player/player_machine.h"
 #include "player/player_name.h"
 #include "core/map_control.h"
+#include "core/map_media.h"
 
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
 #define UNSTUCK_CELL 32.0f // world units; one pathing cell, the ring step of 1.29.2's free-spot search (0x8bf620)
@@ -456,14 +458,14 @@ static void SP_SpawnDoodad(edict_t *edict) {
     buffer[0] = '\0';
     if (row) W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation },
                             SP_DoodadModelExists, buffer, sizeof(buffer));
-    edict->s.model = G_RegisterModel(buffer);
+    edict->s.model = G_RegisterSceneryModel(buffer);
     edict->movetype = MOVETYPE_NONE;
     edict->svflags |= SVF_STATIC_SCENERY;
     if (row && row->walkable) edict->s.flags |= EF_GROUND_SURFACE | EF_NOT_SELECTABLE;
     /* soundLoop (a waterfall, a cauldron) plays from the doodad on the ambient bus; the snapshot sends it with the
      * doodad, to the players who explored it. */
     loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;
-    if (loop && (edict->s.sound = (uint16_t)G_SoundLabelIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
+    if (loop && (edict->s.sound = (uint16_t)G_ScenerySoundIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
     else if (loop) fprintf(stderr, "WC3 doodad %.4s: soundLoop '%s' names no sound\n", (char const *)&row->id, loop);
     /* Frame zero may show portrait-only geometry. Start one of the stands, drawn as in 1.29.2: a geyser bursts (#2977). */
     G_DoodadSetAnimation(edict, "stand", true);
@@ -993,7 +995,9 @@ void G_RunMapConfig(void) {
         if (!player) continue;
         if (player->lobbyResolved || player->directOpponent) client->jass.controller = G_MapControl(player);
         G_InitPlacedState(client);
-        if (player->directOpponent) G_PlayerSlotName(client, player, UI_GetString("COMPUTER_NORMAL"));
+        if (!player->directOpponent) continue;
+        G_PlayerSlotName(client, player, UI_GetString("COMPUTER_NORMAL"));
+        UI_NameHoverOwner(i); /* G_NameMapMedia ran before config(), so its label was named at its first unit in view */
     }
     G_ConfiguredSlotAlliances();
     G_GameOptionsAfterConfig();
@@ -1074,6 +1078,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         G_InitMapPlayer(g_edicts+p, mapinfo, playernum);
     }
     G_InitCameraBounds(mapinfo);
+    G_NameMapMedia(); /* before the first unit, whose own names would tell a random race by their order (#2207) */
     /* No weather from war3map.w3i or war3map.w3r: as in 1.29.2, the map's weather is what its script creates (World
      * Editor writes both into main and CreateRegions). Starting them here as well ran each effect twice (issue #430). */
 
