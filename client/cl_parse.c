@@ -15,6 +15,7 @@
 
 #include "client.h"
 #include "cl_clock.h"
+#include "cl_ground_images.h"
 #include "cl_window.h"
 #include "cl_peers.h"
 #include "cl_replay.h"
@@ -1552,12 +1553,10 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 CL_ParseUnitUI(msg);
                 break;
             case svc_ui_entity_stats:
-                if (!CL_ParseUIEntityStats(msg)) {
-                    /* The helper leaves the cursor at the packet body start;
-                     * only this complete-message dispatcher discards the rest. */
-                    msg->readcount = msg->cursize;
-                    goto done;
-                }
+                if (!CL_ParseUIEntityStats(msg)) goto discard;
+                break;
+            case svc_ground_image:
+                if (!CL_ParseGroundImage(msg)) goto discard;
                 break;
             case svc_window:
                 CL_ParseWindow(msg);
@@ -1569,13 +1568,14 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 /* A presentation blackout that already sent its continue command asked to leave cleanly. A host that has
                  * left hears its own server's goodbye over loopback, too: leaving again ended the scene over its menu. */
                 if (cls.state != ca_disconnected) CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
-                msg->readcount = msg->cursize;
-                goto done;
+                goto discard;
             default:
                 fprintf(stderr, "Unknown message %d\n", pack_id);
                 goto done;
         }
     }
+discard: /* a helper that cannot read its message leaves the cursor in front of it: only here the rest is dropped */
+    msg->readcount = msg->cursize;
 done:
     CL_RecordMessageEnd();
     SCR_RefreshLayoutHover();

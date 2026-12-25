@@ -1328,6 +1328,7 @@ static void G_ShutdownGame(void) {
     G_FowShutdown();
     G_BlightShutdown();
     G_ClearTerrainPathEdits();
+    G_ClearScriptImages();
     G_FreeModels();
     G_FreeAnimationNames();
     G_ResetStringCaches();
@@ -2172,6 +2173,7 @@ void G_RunFrame(void) {
     G_PerfMark(G_PERF_SELECT);
     G_UpdateClientSelections();
     G_FowSendDeltas();
+    G_RunScriptImages();
     /* Optional live-map diagnostic: walk the player Hero, save, load, compare. */
     G_HeroSaveLoadAuditFrame();
     /* The VM callback stack is quiescent here. A restored snapshot must not
@@ -2601,6 +2603,7 @@ static void G_ClientBegin(edict_t *edict) {
     G_FowAuthorMask(); G_FowUpdate();
     G_FowSendFull(edict);
     G_BlightMarkClientFull(edict);
+    G_ResendScriptImages(client->ps.number);
 
 #ifdef BZ_TESTS
     if (atoi(gi.CvarString("wc3_quest_layout_test", "0"))) {
@@ -2623,10 +2626,6 @@ static void G_ClientBegin(edict_t *edict) {
     }
 #endif
 }
-
-/* game_export.WritePlayerState: what a client was sent that lasts and the replay recorder does not keep itself (its HUD
- * layers and windows), written to ent again for a STATE record. Both only read: the fog plane and the music state. */
-static void G_WritePlayerState(edict_t *ent) { G_FowWritePlane(ent), G_MusicSyncClient(ent->client); }
 
 /* Send this before begin; it presents server-authored map data while the client registers media. */
 /* Publish only loading media before synchronous world/entity loading can block presentation. */

@@ -8,6 +8,7 @@
  * and applies the perspective's events and its latest keyframe again (Replay_Seek); nothing is simulated.
  */
 #include "client.h"
+#include "cl_ground_images.h"
 #include "cl_music.h"
 #include "cl_replay.h"
 #include "ui_layout.h"
@@ -50,14 +51,15 @@ static bool CL_ReplayKeepsConfigString(uint32_t index) {
            (index > CS_FONTS && index < CS_FONTS + MAX_FONTSTYLES) || index == CS_ORDER_MARKER;
 }
 
-/* Forget what the records rebuild: server-authored HUD and windows, fog, transient effects, sounds and the snapshot
- * history. The map, its registered assets and the entity baselines stay. */
+/* Forget what the records rebuild: server-authored HUD and windows, fog, transient effects, pictures on the ground, sounds
+ * and the snapshot history. The map, its registered assets and the entity baselines stay. */
 static void CL_ReplayReset(void) {
     S_StopAllSounds();
     CL_MusicReset();
     CL_ClearTEnts();
     CL_WindowClear();
     CL_ClearMinimap();
+    CL_ClearGroundImages();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) if (layer != LAYER_LOADING) SCR_ClearLayoutLayer(layer);
     if (cl.fow.visible) {
         uint32_t const cells = cl.fow.width * cl.fow.height;

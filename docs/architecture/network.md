@@ -190,6 +190,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 83 adds `svc_ground_image` (#3164), a picture that a script keeps on the ground: `groundImage_t`
+(`common/ground_image.h`, 32 bytes), or its first 8 bytes for one that went. It goes on the reliable stream, only to the
+machines whose player sees the picture ([script images](../games/warcraft-3/script-images.md#in-open-work-work)). The
+same version packs the [start data](start-data.md).
+
 Protocol version 80 extends the target range of [sound bus gain](#sound-bus-gain-protocol-74) to policy
 groups. A version 79 client would discard those gains. Packet size and snapshot fields are unchanged.
 

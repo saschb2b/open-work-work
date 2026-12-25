@@ -44,9 +44,10 @@ sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size) {
 }
 
 /* What the client shows or plays until the next of its kind: a HUD layer (the command card, the chat and the resource bar
- * are some), a window, the selection, the targeting cursor, a floating text, a console line, the music and its volume.
- * The game says it once. The rest is gone in a moment and wrong when it comes late (effects, sounds, signals), or is
- * told again anyway: the fog's rows and the Hero buttons' bars are swept (docs/architecture/network.md, "Two streams"). */
+ * are some), a window, the selection, the targeting cursor, a floating text, a picture on the ground, a console line, the
+ * music and its volume. The game says it once. The rest is gone in a moment and wrong when it comes late (effects,
+ * sounds, signals), or is told again anyway: the fog's rows and the Hero buttons' bars are swept
+ * (docs/architecture/network.md, "Two streams"). */
 static bool SV_Lasting(sizeBuf_t const *msg) {
     switch (msg->cursize ? msg->data[0] : svc_bad) {
     case svc_layout:
@@ -57,6 +58,7 @@ static bool SV_Lasting(sizeBuf_t const *msg) {
     case svc_console_print:
     case svc_music:
     case svc_sound_bus_gain:
+    case svc_ground_image:
         return true;
     case svc_temp_entity:
         return msg->cursize > 1 && msg->data[1] == TE_TEXT_TAG;

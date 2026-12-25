@@ -34,6 +34,7 @@
  * or flat geometry, without needing a GL context. */
 #define R_GetEntityMatrix R_TestEntityMatrixFromEnts
 #include "../renderer/r_ents.c"
+#include "../renderer/r_ground_images.c"
 #include "../renderer/r_marks.c"
 #include "../renderer/r_shadow.c"
 #undef R_GetEntityMatrix
@@ -516,7 +517,12 @@ TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit
 static texture_t const *test_splat_last_texture;
 static splat_shader_t const *test_splat_shader; /* of the last picture drawn, on the ground or on a bridge */
 static uint32_t test_splat_texture_changes;
+/* The rectangles of a pass in the order they were drawn. Their corners were the caller's and are gone. */
+static rectSplatParams_t test_rects[16];
+static uint32_t test_rect_count;
 void R_RenderRectSplatUV(rectSplatParams_t const *params) {
+    if (test_rect_count < sizeof(test_rects) / sizeof(*test_rects)) test_rects[test_rect_count] = *params;
+    test_rect_count++;
     if (params->texture != test_splat_last_texture) test_splat_texture_changes++;
     test_splat_last_texture = params->texture;
     test_splat_shader = params->shader;
@@ -2179,6 +2185,7 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
 #include "test_renderer_minimap_ping.inc" /* needs cursor_drawn above */
 #include "test_renderer_shadow_fade.inc"
 #include "test_renderer_building_grounds.inc"
+#include "test_renderer_ground_images.inc" /* needs the scene of the grounds above */
 #include "test_renderer_attachment_frame.inc"
 #include "test_renderer_bridge_picking.inc"
 #include "test_renderer_overhead.inc"

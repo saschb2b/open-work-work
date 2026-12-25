@@ -47,6 +47,7 @@ little, rarely or once.
 | Game datagram: tints, weather | Tints per recipient through `G_SnapshotCanSeeEntity`; weather is map-authored and global |
 | Game datagram: peers ([Ally Plans](../games/warcraft-3/ally-plans.md)) | Only of players who are allied with the recipient both ways, share their sight with it and have not opted out. A selected entity goes through `G_SnapshotCanSeeEntity` of the viewer; pointers and structures to be placed are the ally's own and name no entity. A structure in hand stands on the one it is built on (a gold mine) only if its builder and the viewer both see that one; `wc3_ally_plans.*` |
 | Floating text | Miss, critical and deny to players who see the unit (`G_UnitTextViewers`); income and bounty per recipient |
+| `svc_ground_image` ([script images](../games/warcraft-3/script-images.md#in-open-work-work)) | Unicast to those the script shows the picture to; the fog does not hide one in 1.29.2 either; `wc3_script_images.a_local_player_has_an_own_one` |
 | `svc_minimap_ping` | Unicast; completion pings to the owner, attack alerts to the owner and allies it asks for help |
 | Chat | Per recipient: allies, observers, private |
 | Replay | Written on the host; offered only at the score screen ([replays](replays.md)) |

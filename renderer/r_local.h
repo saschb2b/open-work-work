@@ -479,11 +479,19 @@ bool R_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEntity_t *
 bool R_GetModelAnimationDuration(model_t const *model, cstring_t anim, uint32_t *duration);
 void R_RenderSplat(vec2_t const *position, float radius, texture_t const *texture, splat_shader_t *shader, color32_t color);
 void R_DrawBackdrop(drawBackdrop_t const *drawBackdrop);
+/* What a splat follows. */
+typedef enum {
+    SPLAT_OVER_GROUND,        /* the ground, under water its bed */
+    SPLAT_OVER_SURFACE,       /* the ground, and the water where that covers it */
+    SPLAT_OVER_CLEAR_SURFACE, /* the same, on the water as strong as it is opaque */
+    SPLAT_OVER_WATER,         /* the water alone, as strong as it is opaque */
+} splatOver_t;
 typedef struct {
     vec2_t const *mins, *maxs, *uv_mins, *uv_maxs;
     texture_t const *texture;
     splat_shader_t *shader;
     color32_t color;
+    splatOver_t over;
     bool additive; /* a glow: adds to the ground instead of covering it */
     bool level; /* a flat square at `z` instead of one laid over the ground */
     float z, angle; /* of a level one: world units, and radians it is turned by about its middle, counterclockwise */
@@ -553,6 +561,11 @@ typedef struct {
     color32_t color;
 } ringDraw_t;
 void R_RenderRing(renderEntity_t const *entity, ringDraw_t const *ring);
+
+// r_ground_images.c
+bool R_GroundImageShows(renderGroundImage_t const *image, groundImageLayer_t layer);
+void R_DrawGroundImage(renderGroundImage_t const *image, splat_shader_t *shader);
+void R_DrawGroundImages(groundImageLayer_t layer);
 
 // r_marks.c
 void R_DrawMarks(void);

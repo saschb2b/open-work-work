@@ -137,7 +137,7 @@ TEST(server_lossy_start, a_newer_hud_waits_behind_the_one_of_the_begin) {
  * before (#3057). An effect or a sound is over by then, and the fog and the Hero buttons' bars are told again anyway. */
 TEST(server_lossy_start, what_lasts_is_resent_and_what_passes_is_not) {
     static uint8_t const lasting[] = { svc_layout, svc_window, svc_set_selection, svc_cursor, svc_cursor_splat,
-                                       svc_console_print, svc_music, svc_sound_bus_gain };
+                                       svc_console_print, svc_music, svc_sound_bus_gain, svc_ground_image };
     static uint8_t const passing[] = { svc_sound, svc_sound_control, svc_minimap_ping, svc_fogofwar, svc_ui_entity_stats };
     client_t *cl = sls_game();
     sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan), *message = &cl->netchan.message;

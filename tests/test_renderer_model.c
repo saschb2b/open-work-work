@@ -4525,6 +4525,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #define R_DrawBufferRange test_ground_draw_range
 #define R_DrawBufferRanges test_ground_draw_ranges
 #include "games/warcraft-3/renderer/w3m/r_war3map_ground.c"
+#include "games/warcraft-3/renderer/w3m/r_war3map_surface.c"
 #undef WC3_SPLAT_GEOMETRY_CACHE_TESTS
 #undef WC3_TERRAIN_NORMAL_TESTS
 #undef R_UpdateVertexArrayObject

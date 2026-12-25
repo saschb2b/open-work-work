@@ -73,12 +73,6 @@ Measured with `input-fog-things.j` on `things.w3x`, half and wholly in green fog
 
 A particle carries this as `cparticle_t.fogged`, which its spawner sets. A particle batch takes the fog as a whole.
 
-Seen in the same pictures and still open: images and ubersplats of scripts aren't drawn
-([#3164](https://github.com/saschb2b/open-work-work/issues/3164)), alpha-key particles keep too much
-([#3162](https://github.com/saschb2b/open-work-work/issues/3162)), weather over small rectangles
-([#3163](https://github.com/saschb2b/open-work-work/issues/3163)) and the look of lightning
-([#3165](https://github.com/saschb2b/open-work-work/issues/3165)).
-
 ```sh
 python3 tools/parity/probes/map-fog.py build/fog
 python3 tools/parity/probes/input-probe.py tools/parity/probes/input-map-fog.j tools/parity/probes/input-map-fog.txt \

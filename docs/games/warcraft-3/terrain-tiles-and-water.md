@@ -161,8 +161,9 @@ one without, and a beach. 1.29.2 and, since then, ours:
 | Ring of a unit with `selCircOnWater` 1 (56 stock units, ships among them) | At the level of the water |
 
 `R_RenderShadow` hands every shadow rectangle over water to `R_LaySplatOnWater`; `R_DrawSplatsOnWater`
-(`r_war3map_ground.c`) draws them after the water, cut to its cells, with the opacity `R_WaterTileCorners` gives the
-water itself. `R_DrawEntityOverlays` (`renderer/r_ents.c`) draws all rings late.
+(`r_war3map_surface.c`) draws them after the water, cut to its cells, with the opacity `R_WaterTileCorners` gives the
+water itself. `R_DrawEntityOverlays` (`renderer/r_ents.c`) draws all rings late. The same file lays a
+[script's image](script-images.md#water) on the surface.
 
 Two differences are left. `shadowOnWater` 0 keeps a unit's shadow off the surface, but the snapshot does not carry the
 field; every stock unit has 1. And a ship that a script puts on dry ground whose vertices keep a water level stands on

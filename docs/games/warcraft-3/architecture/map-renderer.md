@@ -532,6 +532,7 @@ and cliff choices before the next map is registered; texture storage remains own
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | Map loading, segment building, `R_DrawWorld`, `R_DrawAlphaSurfaces` |
 | `games/warcraft-3/renderer/w3m/r_war3map.h` | `MAPSEGMENT` / `MAPLAYER` structs, public declarations |
 | `games/warcraft-3/renderer/w3m/r_war3map_ground.c` | Ground and ramp tile geometry, splat rendering, height/normal queries |
+| `games/warcraft-3/renderer/w3m/r_war3map_surface.c` | Splats on the water: shadows and a script's images |
 | `games/warcraft-3/renderer/w3m/r_war3map_cliffs.c` | Cliff model loading, vertex baking, height snapping |
 | `games/warcraft-3/renderer/w3m/r_war3map_water.c` | Water tile geometry and opacity |
 | `games/warcraft-3/renderer/w3m/r_war3map_shade.c` | The ground's shadow grid: baked cells and building shadows |

@@ -141,11 +141,14 @@ static jassEntry_t *entry_find(jass_t *j, jassKey_t key) {
     return link ? (jassEntry_t *)*link : NULL;
 }
 
-/* The player whose machine alone runs this call, -1 when every machine does. A native that ran once per player has
- * lost nothing then, as each kept its own (jass_callperplayer). */
-static int32_t table_lane(jass_t *j) {
+void jass_keepslanes(jass_t *j) {
     jassLaneIds_t *const call = jass_getroot(j)->lane_ids;
     if (call) call->kept = true;
+}
+
+/* The player whose machine alone runs this call, -1 when every machine does. */
+static int32_t table_lane(jass_t *j) {
+    jass_keepslanes(j);
     return jass_currentlane();
 }
 

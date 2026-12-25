@@ -13,6 +13,7 @@
 #include <zlib.h>
 
 #include "../../client/client.h"
+#include "../../client/cl_ground_images.h"
 #include "../../client/cl_peers.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
@@ -278,6 +279,7 @@ void test_client_stubs_init(void) {
     test_input_focused = true;
     test_scene_entities = test_scene_decals = 0;
     CL_ClearPeers();
+    CL_ClearGroundImages();
     test_client_realtime = test_cursor_time = 0;
     test_forwarded_command[0] = '\0';
     test_sdl_ticks = 0;

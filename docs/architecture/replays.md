@@ -207,7 +207,7 @@ keyframe itself:
 |---|---|
 | Configstrings | each one set since the signon (`SV_ReplayConfigString` marks it in `sv_replay.changed` when every client has it); the signon has the rest |
 | Kept messages | `SV_ReplayKeep`, called by `PF_Unicast` for every client, keeps the last unicast of each key (`SV_ReplayKey`): one HUD layer (`svc_layout`, one layer per unicast in `UI_WriteEnd`), one window by id (`svc_window`; a close drops it), the selection, the targeting cursor and its splat. It keeps them per client slot from `SV_ReplayArm` on, not from the perspective's BEGIN: `G_ClientBegin` authors most of the HUD before the recorder opens its file, and a STATE without it showed no HUD after a seek. A dropped client's are freed (`SV_ReplayDropClient`). At most `SV_REPLAY_MAX_KEPT` (64) per client; past that a message is logged and left out |
-| The game's | `ge->WritePlayerState(ent)` with `sv_replay.capture` set, so `PF_Unicast` writes what reaches `ent` into the STATE (`SV_ReplayCapture`) and sends it to no one. WC3 writes the whole fog plane (`G_FowWritePlane`) and the music (`G_MusicSyncClient`), which change nothing in the game |
+| The game's | `ge->WritePlayerState(ent)` with `sv_replay.capture` set, so `PF_Unicast` writes what reaches `ent` into the STATE (`SV_ReplayCapture`) and sends it to no one. WC3 writes the whole fog plane (`G_FowWritePlane`), the music (`G_MusicSyncClient`) and a script's pictures on the ground (`G_SendScriptImages`), which change nothing in the game |
 
 Its fog deltas overwrite whole rows (`G_FowWriteRows`) and every kept message replaces what it keys, so an event
 recorded after a STATE that the STATE already holds changes nothing when applied again. The recorder keeps a unicast

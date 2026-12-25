@@ -141,8 +141,9 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
   changes one shared object, the object keeps the last player's value. `MultiboardSetTitleText(mb, s)` with a
   per-player `s` (DotA's per-player kill/death title) shows the last lane's (Neutral Passive's, 15 on a classic map) title to everyone;
   retail shows each machine its own. Natives addressed to the player (`DisplayTextToPlayer(GetLocalPlayer(), ...)`) and natives that route on
-  `currentplayer` are exact. Per-player storage on shared objects (multiboard title and cells, leaderboard labels,
-  texttag text) is the follow-up.
+  `currentplayer` are exact. So are those of [images and ubersplats](script-images.md#in-open-work-work) (#3164), which
+  keep a part for each player and say so (`jass_keepslanes`). Per-player storage on the other shared objects
+  (multiboard title and cells, leaderboard labels, texttag text) is the follow-up.
 - `exitwhen` and conditions the engine evaluates itself (a `ForceEnumPlayers` filter) take "true when any player's
   is".
 - A `TriggerSleepAction` in one player's context ends the branch, or the rest of the function that this player runs
