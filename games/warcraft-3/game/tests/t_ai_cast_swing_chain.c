@@ -20,7 +20,8 @@
 #define SC_COOL 1.0f // s; the weapon cooldown, shorter than the swing animation
 #define SC_SWING 1600 // ms; the attack animation, outlasting the cooldown as a level 10 Blademaster's does
 #define SC_FIGHT 40 // frames; 4 s of chained swings before the life changes
-#define SC_TURN 6 // frames; 0.6 s, two 300 ms cast turns: 1.29.2 cast 0.3 s after the life came under a third
+#define SC_TURN 6 // frames; 0.6 s, two 300 ms cast turns
+#define SC_BLOW 20 // frames; 2 s, in which the Footman strikes at least once: Wind Walk answers a blow
 #define SC_HOLD 30 // frames; 3 s, as long as 1.29.2's Blademaster held at 34% without a Wind Walk
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -124,12 +125,12 @@ static edict_t *sc_blademaster(void) {
     return master;
 }
 
-/* Under a third mid-fight he walks away in Wind Walk within two cast turns, as 1.29.2's did after 0.3 s. */
+/* Under a third mid-fight he walks away in Wind Walk at the next blow, as 1.29.2's did after 0.3 s. */
 TEST(wc3_ai_cast_swing_chain, wind_walk_under_a_third_mid_fight) {
     scWorld_t w = sc_begin();
     edict_t *master = sc_blademaster();
     master->health.value = SC_LIFE * 0.33f;
-    T_ASSERT(sc_run(master, SC_TURN, NULL));
+    T_ASSERT(sc_run(master, SC_BLOW, NULL));
     T_FEQ(master->mana.value, SC_MANA - SC_COST, 0.5f);
     T_NOT_NULL(unit_findstatus(master, SC('B', 'O', 'w', 'k')));
     sc_end(w);

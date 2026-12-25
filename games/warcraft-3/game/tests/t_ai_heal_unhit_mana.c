@@ -45,8 +45,7 @@ static humWorld_t hum_begin(void) {
     ((mapInfo_t *)level.mapinfo)->players[HUM_FOE].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[HUM_BOT].ps.number = HUM_BOT;
-    T_ASSERT(G_BotStart(&game.clients[HUM_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(HUM_BOT));
     return w;
 }
 

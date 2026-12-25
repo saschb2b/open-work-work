@@ -3,12 +3,13 @@
  *
  * 1.29.2 puts every creep into a camp as it is made or given to Neutral Hostile, a building of the creeps too: into that
  * of the nearest camp leader within CreepCampPathingCellDistance, else into one of its own, which it leads. The leader is
- * a camp's first creep, and once that one is dead the next. A creep that takes an enemy on by itself, or that is hit,
- * calls its whole camp, however wide that is, and who comes calls the strangers beside it. Measured in
+ * a camp's first creep, and once that one is dead the next. When a creep takes an enemy on by itself or is hit, every mate
+ * of its camp calls for help, however far it stands, and each call reaches the strangers beside the mate. Measured in
  * docs/games/warcraft-3/neutral-creep-guard.md#camp-assistance-and-target-eligibility (creep-camp.j, ai-creep-camps.j).
  * The engine compared each creep's home with the caller's, so half of a wide camp stayed behind.
  */
 #include "creep_camp.h"
+#include "units/area_order.h"
 #include "units/target_choice.h"
 #include "skills/attack_lost.h"
 #include "skills/s_skills.h"
@@ -16,6 +17,7 @@
 #include "games/warcraft-3/common/w3_pathing.h"
 
 #define CREEP_ANSWER_RANGE 2000.0f // units between the edges of creep and enemy; at a Footman a Gnoll came from 2060, not 2070
+#define CREEP_CALL_PAUSE 500 // ms of game time between two calls of one creep, the same as for a computer's unit (0x67e330)
 #define CREEP_NEAR_MAX 256 // creeps one caller can have within CreepCallForHelp; a 1200 square holds fewer of size 32
 #define CREEP_CAMP_PLACES 12 // creeps in one camp; 1.29.2's thirteenth at one spot began the next (ai-creep-camps.j)
 
@@ -61,12 +63,10 @@ void G_CreepCampJoin(edict_t *creep) {
 
 static float creep_call_radius(void) { return G_CreepGuardMisc("CreepCallForHelp", 600.0f); }
 
-/* Does `caller` reach `creep` whatever camp it is of? BZ_COMPAT_GUESS: their homes must be as near, so that a creep
- * chasing far from its own does not raise the camps on its way. */
+/* Does `caller` reach `creep`, whatever camp it is of? Their homes had to be as near, which was a guess: 1.29.2 looks round
+ * the caller alone, so a creep that is struck far from its own camp raises the one it has come to. */
 static bool creep_hears(edict_t const *creep, edict_t const *caller, float radius) {
-    float const reach = radius + MAX(0.0f, creep->collision);
-    return Vector2_distance(&creep->s.origin2, &caller->s.origin2) <= reach &&
-        Vector2_distance(&creep->orders->creep_guard_origin, &caller->orders->creep_guard_origin) <= reach;
+    return Vector2_distance(&creep->s.origin2, &caller->s.origin2) <= radius + MAX(0.0f, creep->collision);
 }
 
 /* Would a hit on `other` call `creep`? */
@@ -82,74 +82,78 @@ static bool creep_can_answer(edict_t const *creep) {
         !G_UnitQueuedOrderCount(creep) && creep->currentmove && unit_has_attack(creep);
 }
 
-/* One creep hears of `enemy`. An idle or sleeping one goes for it, and one at war may throw its spell at it and turns to
- * it if it is the better target; a creep under an order does none of it. Nor does anyone for an invulnerable enemy
- * (creep-flee.j, #2139): ours struck it for nothing. True when it came. Fix (#2979): one at war never turned; two of
- * 1.29.2's four creeps on Lost Temple left the Barracks that a third had called them to within 0.1 s (camp-split.j). */
-static bool creep_answer(edict_t *creep, edict_t *enemy) {
+/* One creep hears of `enemy`. An idle or sleeping one goes for it, and one at war turns to it if it is the better target; a
+ * creep under an order does neither. Nor does anyone for an invulnerable enemy (creep-flee.j, #2139): ours struck it for
+ * nothing. Fix (#2979): one at war never turned; two of 1.29.2's four creeps on Lost Temple left the Barracks that a third
+ * had called them to within 0.1 s (camp-split.j). */
+static void creep_answer(edict_t *creep, edict_t *enemy) {
     float const reach = CREEP_ANSWER_RANGE + MAX(0.0f, creep->collision) + MAX(0.0f, enemy->collision);
+    if (!creep_can_answer(creep)) return;
     bool const idle = creep->currentmove->think == ai_stand || G_UnitIsSleeping(creep);
-    if (!idle && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return false;
+    if (!idle && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return;
     if (Vector2_distance(&creep->s.origin2, &enemy->s.origin2) > reach || S_UnitInvulnerable(enemy) ||
-        !S_SpellIsEnemy(creep, enemy) || !S_AttackCanTarget(creep, enemy)) return false;
+        !S_SpellIsEnemy(creep, enemy) || !S_AttackCanTarget(creep, enemy)) return;
     if (idle) G_CreepGuardProvoke(creep, enemy);
     else if (G_TurnsToHitter(creep, enemy)) S_AttackCalled(creep, enemy);
-    bool const came = idle && S_UnitAttackTarget(creep) == enemy;
-    if (came || !idle) S_TryCreepOpener(creep, enemy);
-    return came;
 }
 
-/* The creeps beside `caller` that are of other camps. They call nobody in turn. */
-static void creep_call_near(edict_t *caller, edict_t *enemy) {
+/* One that a script has just removed still holds its place in the camp, but it neither calls nor hears: a creep made in the
+ * same frame threw its boulder for the sake of a mate that was gone. */
+static bool creep_lives(edict_t const *creep) {
+    return creep->inuse && creep->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !M_IsDead((edict_t *)creep) && !G_IsDeferredFree(creep);
+}
+
+/* `caller` calls for help (0x67e330): each creep in its hearing, itself too and whatever they do, goes for the enemy if it
+ * can and then thinks of its spells for the caller's sake. They call nobody in turn. `first`, by whom the enemy came to
+ * notice, sees to its weapon itself. A trigger that runs on the way may remove anybody. Fix (#3255): a creep called at every
+ * blow, and only who came had its strangers called; in 1.29.2 a hit on a mate 0.492 s after its call drew no boulder, one
+ * from 0.500 s on did. */
+static void creep_call(edict_t *caller, edict_t *first, edict_t *enemy) {
     float const radius = creep_call_radius();
     vec2_t const at = caller->s.origin2;
     box2_t const box = { { at.x - radius, at.y - radius }, { at.x + radius, at.y + radius } };
     edict_t *near[CREEP_NEAR_MAX]; /* on the stack: a trigger on a creep's order can start another call */
-    uint32_t const count = gi.BoxEdicts(&box, near, CREEP_NEAR_MAX, creep_can_answer);
+    areaVisit_t visits[CREEP_NEAR_MAX];
+    if (caller->call_time && level.time - caller->call_time < CREEP_CALL_PAUSE) return;
+    caller->call_time = level.time;
+    uint32_t const count = gi.BoxEdicts(&box, near, CREEP_NEAR_MAX, creep_lives);
+    FOR_LOOP(i, count) visits[i] = G_AreaVisit(near[i], box.min);
+    qsort(visits, count, sizeof(*visits), G_AreaVisitOrder);
     FOR_LOOP(i, count) {
+        edict_t *creep = visits[i].unit;
         if (!caller->inuse || !enemy->inuse || M_IsDead(enemy)) return;
-        if (near[i] != caller && !creep_mates(near[i], caller) && creep_can_answer(near[i]) &&
-            creep_hears(near[i], caller, radius)) creep_answer(near[i], enemy);
+        if (creep->serial != visits[i].serial || !creep_lives(creep) || !creep_hears(creep, caller, radius)) continue;
+        if (creep != first) creep_answer(creep, enemy);
+        S_AITold(creep, enemy, caller);
     }
 }
 
-/* The whole camp of `caller`. A trigger that runs on the way may remove anybody. */
-static void creep_call_camp(edict_t *caller, edict_t *enemy) {
-    uint32_t const camp = caller->creep_camp;
+/* Every mate of `first` calls, one that is paused, unarmed or busy too (0xac62a0). So `first` hears of its own enemy, if one
+ * of them stands near it. */
+static void creep_call_camp(edict_t *first, edict_t *enemy) {
+    uint32_t const camp = first->creep_camp;
     if (!camp) return;
-    FILTER_EDICTS(creep, creep != caller && creep->creep_camp == camp && creep_can_answer(creep)) {
+    FILTER_EDICTS(mate, mate != first && mate->creep_camp == camp && creep_lives(mate)) {
         if (!enemy->inuse || M_IsDead(enemy)) return;
-        if (creep_answer(creep, enemy)) creep_call_near(creep, enemy);
+        creep_call(mate, first, enemy);
     }
 }
 
 static bool creep_can_call(edict_t const *caller, edict_t const *enemy) {
-    return caller && enemy && caller->inuse && caller->orders && caller->orders->creep_guard_enabled &&
-        caller->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !M_IsDead((edict_t *)caller) && enemy->inuse &&
+    return caller && enemy && creep_lives(caller) && caller->orders && caller->orders->creep_guard_enabled && enemy->inuse &&
         !M_IsDead((edict_t *)enemy) && S_SpellIsEnemy((edict_t *)caller, (edict_t *)enemy);
 }
 
-/* Does another creep of its camp stand by `creep`? 1.29.2 counted one that was paused, unarmed or sent elsewhere too. */
-static bool creep_in_company(edict_t const *creep) {
-    float const reach = creep_call_radius() + MAX(0.0f, creep->collision);
-    FILTER_EDICTS(mate, mate != creep && creep_mates(mate, creep) && G_CreepInCamp(mate) &&
-                  Vector2_distance(&mate->s.origin2, &creep->s.origin2) <= reach) return true;
-    return false;
-}
-
-/* A creep took `enemy` on by itself: its camp rises before any hit (#1114). Who sees an enemy calls no strangers, and
- * throws its own spell only at a Hero and only in company, after those it called had their chance (#1125). */
+/* A creep took `enemy` on by itself: its camp rises before any hit (#1114). It does not call itself, so one that is alone
+ * with its spell only fights (#1125). */
 void G_CreepSawEnemy(edict_t *finder, edict_t *enemy) {
-    if (!creep_can_call(finder, enemy)) return;
-    creep_call_camp(finder, enemy);
-    if (creep_can_call(finder, enemy) && G_UnitIsHero(enemy) && creep_in_company(finder)) S_TryCreepOpener(finder, enemy);
+    if (creep_can_call(finder, enemy)) creep_call_camp(finder, enemy);
 }
 
-/* A hit, the last one too, calls the camp and everybody beside the creep. The victim throws its own spell first:
- * 1.29.2's two priests of a camp never swapped, whichever was hit (creep-opener.j). */
-void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker, bool dies) {
+/* A hit, the last one too, has the camp call and then the creep itself, whose own spells had their turn before the blow
+ * (S_AIHit): 1.29.2's two priests of a camp never swapped, whichever was hit (creep-opener.j). */
+void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
     if (!creep_can_call(victim, attacker)) return;
-    if (!dies) S_TryCreepOpener(victim, attacker);
     creep_call_camp(victim, attacker);
-    if (creep_can_call(victim, attacker)) creep_call_near(victim, attacker);
+    if (creep_can_call(victim, attacker)) creep_call(victim, victim, attacker);
 }

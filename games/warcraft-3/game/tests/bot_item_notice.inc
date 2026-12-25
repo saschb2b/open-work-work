@@ -3,6 +3,7 @@
  * are named beside the tests (docs/games/warcraft-3/ai-item-rules.md). Ours went over every pack once a second and used
  * whatever suited a fight, for the carrier alone. */
 #include "../ai/bot_items.h"
+#include "../ai/bot_notice.h"
 #include "../g_save.h"
 
 enum {
@@ -26,7 +27,7 @@ static ItemData_t icn_rod = IC_CHARGED("AIco", "AIco", 1);
 static icFix_t icn_begin(void) {
     icFix_t f = ic_install();
     game.clients[IC_BOT].jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
-    G_BotItemsReset();
+    G_BotNoticeReset();
     return f;
 }
 

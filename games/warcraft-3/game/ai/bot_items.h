@@ -43,7 +43,6 @@ void G_BotItemsTold(edict_t *unit, edict_t *enemy, edict_t *mate);
 bool G_BotItemsTick(void); // for all computers, once a frame; whether a unit used something
 void G_BotPickupTick(bot_t *bot);
 void G_BotShopsTick(bot_t *bot);
-void G_BotItemsReset(void);
 void G_BotShopsReset(void);
 
 #endif

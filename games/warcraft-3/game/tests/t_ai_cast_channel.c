@@ -3,11 +3,9 @@
 /* What the computer's and the creeps' cast policy left out (docs/games/warcraft-3/ai-spell-casting.md): channelled
  * spells, which the fight broke at once, wards, unit spells whose row names no side, and a hero's opening cast from
  * cast range. Each test puts a caster into a fight through the ordinary thinkers (acquisition, the attack loop, the
- * channel's thinker) and runs simulation frames: no test calls the cast policy itself. Retail's exact conditions
- * are unknown, so the tests assert only that a spell is cast when it is of use and not when it is not. */
+ * channel's thinker) and runs simulation frames: no test calls the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define AK(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define AK_SNOW AK('A', 'H', 'b', 'z')
@@ -29,13 +27,8 @@
 #define AK_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
 #define AK_CHANNEL 150 // frames; well past Blizzard's six waves, one per Cast of 1 s, a 6 s channel
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, Area, waves, durations, BuffID,
  * Cast), except the costs and the Healing Ward's unit: a Footman, a unit type the fixture data has (it has no
@@ -82,8 +75,7 @@ static akWorld_t ak_begin(void) {
     info->players[AK_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[AK_BOT].ps.number = AK_BOT;
-    T_ASSERT(G_BotStart(&game.clients[AK_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(AK_BOT));
     return w;
 }
 
@@ -100,6 +92,7 @@ static edict_t *ak_unit(uint32_t class_id, vec2_t at, uint32_t player, bool arme
     unit->svflags |= SVF_MONSTER;
     unit->stand = unit_stand; unit->die = unit_die; unit->think = monster_think;
     unit->movetype = MOVETYPE_STEP;
+    unit->spawn_time = level.time; /* its looks round count from here */
     unit->unitinfo.MoveSpeed = 270.0f;
     unit->collision = 16.0f;
     unit->targtype = TARG_GROUND;
@@ -128,6 +121,7 @@ static void ak_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;
+        G_BotRunFrame(); /* the look for who comes near */
         G_RunEntities();
         CM_ProcessPathJobs(65536);
     }
@@ -174,11 +168,11 @@ static void ak_bless(edict_t *unit) {
 static edict_t *ak_blizzard_scene(uint32_t player, edict_t **one, edict_t **two) {
     edict_t *mage = ak_hero_with(AK('H', 'a', 'm', 'g'), MAKE(vec2_t, 0, 0), player, AK_SNOW);
     *one = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 90, 0), AK_FOE, true, NULL);
-    *two = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 150, 60), AK_FOE, true, NULL);
+    *two = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 0, 90), AK_FOE, true, NULL); /* both stand from the start */
     return mage;
 }
 
-/* The computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves although
+/* The computer's Archmage channels Blizzard over two Footmen who stand near him and holds it for all six waves although
  * both Footmen hit him and his computer's army order is refreshed: he neither strikes back nor walks. Once the
  * storm is over he fights again. */
 TEST(wc3_ai_cast_channel, computer_archmage_holds_blizzard_for_its_duration) {
@@ -190,7 +184,7 @@ TEST(wc3_ai_cast_channel, computer_archmage_holds_blizzard_for_its_duration) {
 
     level.bots[AK_BOT].player = &game.clients[AK_BOT].ps;
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = mage;
-    T_ASSERT(ak_spent(mage, AK_MANA)); /* as he takes the Footman on, before his first swing (#912) */
+    T_ASSERT(ak_spent(mage, AK_MANA)); /* at his first look, half a second after he was made */
     T_FEQ(mage->mana.value, AK_MANA - AK_SNOW_COST, 0.5f);
     T_ASSERT(S_SpellIsChanneling(mage));
 
@@ -225,7 +219,8 @@ TEST(wc3_ai_cast_channel, creep_blizzard_keeps_its_guard_in_combat) {
     edict_t *one, *two, *mage = ak_blizzard_scene(PLAYER_NEUTRAL_AGGRESSIVE, &one, &two);
 
     G_CreepGuardInit(mage);
-    T_ASSERT(ak_spent(mage, AK_MANA)); /* as it takes the Footman on, before its first swing (#912) */
+    T_Damage(mage, one, 1); /* it fights before its first look round */
+    T_ASSERT(ak_spent(mage, AK_MANA));
     T_ASSERT(S_SpellIsChanneling(mage));
     ak_run(30);
     T_ASSERT(S_SpellIsChanneling(mage));
@@ -258,47 +253,51 @@ TEST(wc3_ai_cast_channel, computer_witch_doctor_places_one_healing_ward_among_th
     ak_end(w);
 }
 
-/* A computer's Shaman purges the enemy it fights once that enemy carries a positive buff, and leaves its own ally's
- * positive buff alone: Purge's row names no side, its procedure does. */
-TEST(wc3_ai_cast_channel, computer_shaman_purges_an_enemys_buff_and_not_an_allys) {
-    akWorld_t w = ak_begin();
-    edict_t *shaman = ak_unit(AK('o', 's', 'h', 'm'), MAKE(vec2_t, 0, 0), AK_BOT, true, &ak_shaman);
-    edict_t *enemy = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 90, 0), AK_FOE, false, NULL);
-    edict_t *ally = ak_unit(AK('o', 'g', 'r', 'u'), MAKE(vec2_t, 0, 200), AK_BOT, false, NULL);
+/* A computer's Shaman purges the Footman who strikes it, whether there is something to take from him or not, once while
+ * it lasts, and leaves its own ally's positive buff alone: Purge's row names no side, its procedure does. Ours waited
+ * for a buff on the enemy; 1.29.2 slows whoever has to come close (ai-spell-rules.j, purge-footman). */
+TEST(wc3_ai_cast_channel, computer_shaman_purges_who_strikes_it_and_not_an_ally) {
+    FOR_LOOP(blessed, 2) {
+        akWorld_t w = ak_begin();
+        edict_t *shaman = ak_unit(AK('o', 's', 'h', 'm'), MAKE(vec2_t, 0, 0), AK_BOT, true, &ak_shaman);
+        edict_t *enemy = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 90, 0), AK_FOE, true, NULL);
+        edict_t *ally = ak_unit(AK('o', 'g', 'r', 'u'), MAKE(vec2_t, 0, 200), AK_BOT, false, NULL);
 
-    ak_bless(ally);
-    T_ASSERT(ak_first_hit(shaman, enemy));
-    ak_run(AK_FIGHT);
-    T_FEQ(shaman->mana.value, AK_MANA, 0.001f);
-    T_NOT_NULL(unit_findstatus(ally, AK('B', 'b', 'l', 'o')));
-
-    ak_bless(enemy);
-    T_ASSERT(ak_spent(shaman, AK_MANA));
-    T_FEQ(shaman->mana.value, AK_MANA - AK_PURGE_COST, 0.5f);
-    T_NULL(unit_findstatus(enemy, AK('B', 'b', 'l', 'o')));
-    T_NOT_NULL(unit_findstatus(ally, AK('B', 'b', 'l', 'o')));
-    T_ASSERT(ak_attacks(shaman, enemy));
-    ak_end(w);
+        ak_bless(ally);
+        if (blessed) ak_bless(enemy);
+        T_ASSERT(ak_spent(shaman, AK_MANA));
+        T_NOT_NULL(unit_findstatus(enemy, AK('B', 'p', 'r', 'g')));
+        T_NULL(unit_findstatus(enemy, AK('B', 'b', 'l', 'o')));
+        T_NOT_NULL(unit_findstatus(ally, AK('B', 'b', 'l', 'o')));
+        ak_run(AK_FIGHT);
+        T_FEQ(shaman->mana.value, AK_MANA - AK_PURGE_COST, 1.0f);
+        T_ASSERT(ak_attacks(shaman, enemy));
+        ak_end(w);
+    }
 }
 
-/* A computer's Mountain King who sees an enemy hero 500 away throws his Storm Bolt from there, before he has
- * walked into his weapon's reach. */
-TEST(wc3_ai_cast_channel, computer_mountain_king_opens_with_storm_bolt_from_cast_range) {
-    akWorld_t w = ak_begin();
-    edict_t *king = ak_hero_with(AK('H', 'm', 'k', 'g'), MAKE(vec2_t, 0, 0), AK_BOT, AK_BOLT);
-    edict_t *enemy = ak_unit(AK('H', 'a', 'm', 'g'), MAKE(vec2_t, 500, 0), AK_FOE, false, NULL);
-    float dist = 0.0f;
+/* A computer's Mountain King whom an enemy hero strikes from 500 away throws his Storm Bolt from there, before he has
+ * walked into his weapon's reach. One who only stands there gets the hammer (ai-spell-rules.j, bolt-stands-500). */
+TEST(wc3_ai_cast_channel, computer_mountain_king_answers_with_storm_bolt_from_cast_range) {
+    FOR_LOOP(struck, 2) {
+        akWorld_t w = ak_begin();
+        edict_t *king = ak_hero_with(AK('H', 'm', 'k', 'g'), MAKE(vec2_t, 0, 0), AK_BOT, AK_BOLT);
+        edict_t *enemy = ak_unit(AK('H', 'a', 'm', 'g'), MAKE(vec2_t, 500, 0), AK_FOE, false, NULL);
+        float dist = 0.0f;
 
-    enemy->data.UnitBalance = &ak_hero;
-    FOR_LOOP(i, AK_FIGHT) {
-        dist = Vector2_distance(&king->s.origin2, &enemy->s.origin2);
-        if (king->mana.value < AK_MANA - 0.5f) break;
-        ak_run(1);
+        enemy->data.UnitBalance = &ak_hero;
+        if (struck) T_Damage(king, enemy, 10);
+        FOR_LOOP(i, AK_FIGHT) {
+            dist = Vector2_distance(&king->s.origin2, &enemy->s.origin2);
+            if (king->mana.value < AK_MANA - 0.5f) break;
+            ak_run(1);
+        }
+        T_FEQ(king->mana.value, struck ? AK_MANA - AK_BOLT_COST : AK_MANA, 0.5f);
+        T_EQ(dist > 300.0f, struck); /* far outside the 100 of his hammer */
+        ak_run(AK_WAIT);
+        T_ASSERT(ak_attacks(king, enemy)); /* the chase goes on after the throw */
+        ak_end(w);
     }
-    T_FEQ(king->mana.value, AK_MANA - AK_BOLT_COST, 0.5f);
-    T_ASSERT(dist > 300.0f); /* far outside the 100 of his hammer */
-    T_ASSERT(ak_attacks(king, enemy)); /* the chase goes on after the throw */
-    ak_end(w);
 }
 
 /* A computer's Keeper of the Grove channels Tranquility when his side is hurt around him, not while it is whole. */
@@ -347,7 +346,7 @@ TEST(wc3_ai_cast_channel, human_players_casters_cast_nothing) {
 
     w = ak_begin();
     shaman = ak_unit(AK('o', 's', 'h', 'm'), MAKE(vec2_t, 0, 0), 0, true, &ak_shaman);
-    enemy = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 90, 0), AK_FOE, false, NULL);
+    enemy = ak_unit(AK('h', 'f', 'o', 'o'), MAKE(vec2_t, 90, 0), AK_FOE, true, NULL);
     ak_bless(enemy);
     T_ASSERT(ak_first_hit(shaman, enemy));
     ak_run(AK_FIGHT);
@@ -356,9 +355,10 @@ TEST(wc3_ai_cast_channel, human_players_casters_cast_nothing) {
 
     w = ak_begin();
     king = ak_hero_with(AK('H', 'm', 'k', 'g'), MAKE(vec2_t, 0, 0), 0, AK_BOLT);
-    enemy = ak_unit(AK('H', 'a', 'm', 'g'), MAKE(vec2_t, 500, 0), AK_FOE, false, NULL);
+    enemy = ak_unit(AK('H', 'a', 'm', 'g'), MAKE(vec2_t, 500, 0), AK_FOE, true, NULL);
     enemy->data.UnitBalance = &ak_hero;
     T_ASSERT(ak_first_hit(king, enemy));
+    ak_run(AK_FIGHT);
     T_FEQ(king->mana.value, AK_MANA, 0.001f);
     ak_end(w);
 }

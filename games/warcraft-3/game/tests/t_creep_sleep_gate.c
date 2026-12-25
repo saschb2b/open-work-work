@@ -25,11 +25,11 @@ static void csg_scene(int west, int gap, bool second) {
     FOR_LOOP(i, 2) {
         float const x = i ? 2000 : -2000;
         caster[i] = acf_actor(i ? "ndth" : "nhrh", &skills, x);
-        foe[i] = acf_actor("hfoo", NULL, x + 200);
+        foe[i] = acf_armed(acf_actor("hfoo", NULL, x + 200));
         order_attack(caster[i], foe[i]);
         if (!i || west) {
             int const dist = i ? west : 750;
-            edict_t *other = acf_actor("hfoo", NULL, x - dist);
+            edict_t *other = acf_armed(acf_actor("hfoo", NULL, x - dist));
             /* The next Rifleman in creep-sleep-rifle.j already has its own opponent. */
             order_attack(acf_actor("nhrh", &empty, x - dist - 350), other);
         }

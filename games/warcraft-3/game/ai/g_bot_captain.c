@@ -13,7 +13,7 @@
  * in the same way, but how long it keeps to an enemy is the town's to say: g_bot_threat.c, g_bot_home_army.c.
  */
 #include "ai/bot_captain.h"
-#include "ai/bot_items.h"
+#include "ai/bot_notice.h"
 #include "ai/bot_release.h"
 #include "ai/bot_threat.h"
 #include "ai/bot_units.h"
@@ -99,13 +99,13 @@ static bool captain_join(edict_t *unit, edict_t *foe, float reach) {
 }
 
 /* Everybody in the group who does not fight already goes at the captain's enemy, where he stands now. They all think of him
- * as one who has struck them (0xacba90): what a Hero of theirs carries can be for him. */
+ * as one who has struck them (0xacba90): what they carry and what they can cast may be for him. */
 void G_BotCaptainStrike(botCaptain_t *captain) {
     edict_t *foe = G_BotCaptainFoe(captain);
     if (foe) captain->foe_at = foe->s.origin2;
     G_BotCaptainOrder(captain, &MAKE(botCaptainOrder_t, .id = G_OrderId("attack"), .to = captain->foe_at, .who = BOT_CAPTAIN_FREE));
     FOR_EACH_ARRAY(edict_t *, member, captain->units) captain_join(*member, foe, G_AcquisitionRange(*member));
-    for (uint32_t i = 0; foe && i < ARRAY_COUNT(captain->units); i++) G_BotItemsTold(captain->units[i], foe, captain->units[i]);
+    for (uint32_t i = 0; foe && i < ARRAY_COUNT(captain->units); i++) G_BotTold(captain->units[i], foe, captain->units[i]);
 }
 
 /* The captain takes `foe`, and all of them with it. A hit takes it out of its run home. */

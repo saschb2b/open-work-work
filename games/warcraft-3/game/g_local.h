@@ -2745,7 +2745,7 @@ struct edict_s {
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
     uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
-    uint32_t call_time; /* level.time of its last call for help (G_UnitCallsForHelp), 0 never */
+    uint32_t call_time; /* level.time of its last call for help (G_UnitCallsForHelp, a creep's creep_call), 0 never */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;
@@ -3110,7 +3110,7 @@ typedef struct {
     uint32_t hero_id;
     uint32_t hero_level;
     bool repair_policy_dirty;
-    uint32_t aim_next; /* level.time before which none of its units aims an item at a target again (ai/g_bot_items.c) */
+    uint32_t aim_next; /* level.time before which none of its units aims an item or a spell again (ai/g_bot_notice.c) */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;

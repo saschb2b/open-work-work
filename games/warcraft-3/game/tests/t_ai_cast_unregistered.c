@@ -12,7 +12,8 @@ static char const acu_data[] =
     "C;X1;Y2;K\"Aegr\"\nC;X2;K\"Aegr\"\nC;X3;K\"_\"\n"
     "C;X1;Y3;K\"ACen\"\nC;X2;K\"Aens\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nE\n";
 
-/* A fighting creep with `skills` and `mana`, through the turns its attack gives it. Returns its mana afterwards. */
+/* A fighting creep with `skills` and `mana`, through the turns its attack gives it and a blow of its enemy, who is weak
+ * enough for a net. Returns its mana afterwards. */
 static float acu_fight(UnitAbilities_t const *skills, float mana) {
     slkTestData_t *rows = parse_slk_string(acu_data), *old;
     reset_entities();
@@ -26,8 +27,10 @@ static float acu_fight(UnitAbilities_t const *skills, float mana) {
     T_ASSERT(!S_AbilityItem(FS_SLKKey("Aegr")).ability); /* a row of its own would need another rowless ability here */
     edict_t *archer = acf_actor("earc", skills, 0), *foe = acf_actor("hfoo", NULL, 300);
     archer->mana.value = mana;
+    foe->health.value = 150;
     order_attack(archer, foe);
     acf_run(10);
+    T_Damage(archer, foe, 1);
     float const left = archer->mana.value;
     G_TestPopAbilityConfig();
     reset_entities();

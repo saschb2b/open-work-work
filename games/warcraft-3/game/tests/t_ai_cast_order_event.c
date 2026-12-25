@@ -68,6 +68,7 @@ static edict_t *aco_unit(uint32_t class_id, float x, float y, uint32_t player, b
     unit->svflags |= SVF_MONSTER;
     unit->stand = unit_stand; unit->die = unit_die; unit->think = monster_think;
     unit->movetype = MOVETYPE_STEP;
+    unit->spawn_time = level.time; /* its looks round count from here */
     unit->unitinfo.MoveSpeed = 270.0f;
     unit->collision = 16.0f;
     unit->targtype = TARG_GROUND;
@@ -97,6 +98,7 @@ static bool aco_cast(edict_t *caster) {
         if (caster->mana.value < ACO_MANA - 0.5f) break;
         level.time += FRAMETIME;
         level.framenum++;
+        G_BotRunFrame(); /* the look for who comes near */
         G_RunEntities();
         CM_ProcessPathJobs(65536);
     }
@@ -151,7 +153,7 @@ TEST(wc3_ai_cast_order_event, blizzard_issues_its_point_order_before_the_effect)
     uint32_t const from = level.events.write;
     uint32_t order, effect;
     vec2_t at;
-    aco_unit(ACO('h', 'f', 'o', 'o'), 60, 120, ACO_FOE, true);
+    aco_unit(ACO('h', 'f', 'o', 'o'), 0, 90, ACO_FOE, true); /* both stand and strike: nobody storms who walks */
     T_ASSERT(aco_cast(caster));
     order = aco_event(caster, EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, from);
     effect = aco_event(caster, EVENT_PLAYER_UNIT_SPELL_EFFECT, from);

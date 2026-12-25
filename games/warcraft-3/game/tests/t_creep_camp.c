@@ -98,6 +98,32 @@ TEST(wc3_creep_camp, a_mate_that_answers_calls_its_neighbours) {
     CC_SCENE(CC_SIGHT, -300, "xx.x.", 0, -800, -2500, -1400, -1960);
 }
 
+/* Fix (#3255): only a mate that came called its neighbours. In 1.29.2 one under an order, which stays, calls them too
+ * (0xac62a0). */
+TEST(wc3_creep_camp, a_mate_that_stays_calls_its_neighbours) {
+    float const hour = G_GetTimeOfDay();
+    vec2_t const at = { -900, 400 };
+    cc_world();
+    edict_t *finder = cc_creep(0), *mate = cc_creep(-800), *neighbour = cc_creep(-1432);
+    T_ASSERT(unit_issueorder(mate, "move", &at));
+    cc_call((edict_t *[]){ finder, mate, neighbour }, 3, CC_SIGHT, 300, "x.x");
+    G_SetTimeOfDay(hour);
+    G_UpdateTimeOfDay();
+    reset_entities();
+}
+
+/* Fix (#3255): one that a script has just removed was still there for a call, and its neighbours came for its sake. */
+TEST(wc3_creep_camp, a_mate_removed_this_frame_calls_nobody) {
+    float const hour = G_GetTimeOfDay();
+    cc_world();
+    edict_t *finder = cc_creep(0), *mate = cc_creep(-800), *neighbour = cc_creep(-1432);
+    G_DeferScriptUnitRemoval(mate);
+    cc_call((edict_t *[]){ finder, neighbour }, 2, CC_SIGHT, 300, "x.");
+    G_SetTimeOfDay(hour);
+    G_UpdateTimeOfDay();
+    reset_entities();
+}
+
 TEST(wc3_creep_camp, nobody_answers_from_2000_away) {
     /* 2000 between the edges of the creep, radius 32, and the enemy, 24. */
     CC_SCENE(CC_HIT, 1256, "xx", 0, -800);

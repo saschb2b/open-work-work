@@ -2,12 +2,11 @@
 
 /* A unit of a computer player or of Neutral Hostile never used an area spell: a Centaur Khan never stomped, a
  * computer's Tauren Chieftain never sent a Shockwave. 1.29.2's AI scripts only teach the spells and creeps have no
- * script, so the engine decides the cast (docs/games/warcraft-3/ai-spell-casting.md). Each test puts a caster into
+ * script, so the engine decides the cast (docs/games/warcraft-3/ai-spell-rules.md). Each test puts a caster into
  * a fight through the ordinary thinkers (acquisition, the attack loop) and runs simulation frames: no test calls
  * the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define AA(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define AA_STOMP AA('A', 'w', 'r', 's')
@@ -27,13 +26,8 @@
 #define AA_WAIT 24 // frames; eight 300 ms cast slots
 #define AA_FIGHT 40 // frames; two full 1.5 s weapon cooldowns, so a caster that still attacks lands another hit
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, Area, range, cooldown, durations, BuffID), except
  * the costs, Shockwave's damage and Silence's cooldown: one second instead of 20, so only the buff the first cast
@@ -76,8 +70,7 @@ static aaWorld_t aa_begin(void) {
     info->players[AA_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[AA_BOT].ps.number = AA_BOT;
-    T_ASSERT(G_BotStart(&game.clients[AA_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(AA_BOT));
     return w;
 }
 
@@ -94,6 +87,7 @@ static edict_t *aa_unit(uint32_t class_id, vec2_t at, uint32_t player, bool arme
     unit->svflags |= SVF_MONSTER;
     unit->stand = unit_stand; unit->die = unit_die; unit->think = monster_think;
     unit->movetype = MOVETYPE_STEP;
+    unit->spawn_time = level.time; /* its looks round count from here */
     unit->unitinfo.MoveSpeed = 270.0f;
     unit->collision = 16.0f;
     unit->targtype = TARG_GROUND;
@@ -116,6 +110,11 @@ static edict_t *aa_foe(float x, float y) {
     return aa_unit(AA('h', 'f', 'o', 'o'), MAKE(vec2_t, x, y), AA_FOE, false, NULL);
 }
 
+/* One who strikes back, which is what most spells wait for. */
+static edict_t *aa_fighter(float x, float y) {
+    return aa_unit(AA('h', 'f', 'o', 'o'), MAKE(vec2_t, x, y), AA_FOE, true, NULL);
+}
+
 /* A Centaur Khan, the creep that carries War Stomp, at the origin. */
 static edict_t *aa_khan_of(uint32_t player, UnitAbilities_t const *abilities) {
     edict_t *khan = aa_unit(AA('n', 'c', 'n', 'k'), MAKE(vec2_t, 0, 0), player, true, abilities);
@@ -127,6 +126,7 @@ static void aa_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;
+        G_BotRunFrame(); /* the look for who comes near */
         G_RunEntities();
         CM_ProcessPathJobs(65536);
     }
@@ -154,26 +154,25 @@ static bool aa_gets(edict_t *target, uint32_t status) {
     return unit_findstatus(target, status) != NULL;
 }
 
-/* A Centaur Khan of Neutral Hostile with three enemy land units inside its War Stomp, the fewest 1.29.2 stomps
- * (#674, t_ai_cast_area_count.c), stuns all three, pays the row's cost, and goes on with its attack in its guard's
- * combat phase. */
+/* A Centaur Khan of Neutral Hostile struck by three Footmen, the fewest 1.29.2 stomps (#674,
+ * t_ai_cast_area_count.c), stuns all three, pays the row's cost, and goes on with its attack in its guard's combat
+ * phase. Before it struck back once: a spell waited for the caster's own first blow. */
 TEST(wc3_ai_cast_area, creep_centaur_khan_stomps_three_enemies_and_stays_in_combat) {
     aaWorld_t w = aa_begin();
-    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_khan), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
-    edict_t *three = aa_foe(60, -120);
+    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_khan), *one = aa_fighter(90, 0);
+    edict_t *two = aa_fighter(60, 120), *three = aa_fighter(60, -120);
     float hits;
 
-    T_ASSERT(aa_first_hit(khan, one));
     T_ASSERT(aa_gets(one, AA_STUN));
     T_NOT_NULL(unit_findstatus(two, AA_STUN));
     T_NOT_NULL(unit_findstatus(three, AA_STUN));
     T_FEQ(khan->mana.value, AA_MANA - AA_STOMP_COST, 0.5f);
     T_ASSERT(!S_SpellCooldownReady(khan, AA_STOMP));
     T_EQ(khan->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
-    T_ASSERT(aa_attacks(khan, one));
 
     hits = one->health.value;
     aa_run(AA_FIGHT);
+    T_ASSERT(aa_attacks(khan, one));
     T_ASSERT(one->health.value < hits);
     T_EQ(khan->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
     /* One stomp: the spell is on its 6 s cooldown for the rest of the test's fight. */
@@ -181,8 +180,9 @@ TEST(wc3_ai_cast_area, creep_centaur_khan_stomps_three_enemies_and_stays_in_comb
     aa_end(w);
 }
 
-/* The computer's Tauren Chieftain sends Shockwave along the hero it fights: the wave also reaches the unit that
- * stands behind the hero on the same line, far outside the Chieftain's own reach. */
+/* The computer's Tauren Chieftain sends Shockwave at the hero who strikes him, once a third enemy stands within its
+ * width round the hero. The wave also reaches the unit that stands behind the hero on the same line, far outside the
+ * Chieftain's own reach. */
 TEST(wc3_ai_cast_area, computer_tauren_chieftain_sends_shockwave_through_its_target) {
     aaWorld_t w = aa_begin();
     edict_t *chief = aa_unit(AA('O', 't', 'c', 'h'), MAKE(vec2_t, 0, 0), AA_BOT, true, NULL);
@@ -191,7 +191,13 @@ TEST(wc3_ai_cast_area, computer_tauren_chieftain_sends_shockwave_through_its_tar
 
     chief->data.UnitBalance = hero->data.UnitBalance = &aa_hero;
     unit_learnability(chief, AA_WAVE);
+    aa_foe(90, 100);
     T_ASSERT(aa_first_hit(chief, hero));
+    T_Damage(chief, hero, 10);
+    aa_run(AA_WAIT);
+    T_FEQ(chief->mana.value, AA_MANA, 0.5f);
+    aa_foe(90, -100);
+    T_Damage(chief, hero, 10);
     FOR_LOOP(i, AA_WAIT) {
         if (behind->health.value < AA_LIFE) break;
         aa_run(1);
@@ -199,7 +205,6 @@ TEST(wc3_ai_cast_area, computer_tauren_chieftain_sends_shockwave_through_its_tar
     T_FEQ(behind->health.value, AA_LIFE - AA_WAVE_HURT, 1.0f);
     T_FEQ(aside->health.value, AA_LIFE, 0.001f);
     T_FEQ(chief->mana.value, AA_MANA - AA_WAVE_COST, 0.5f);
-    T_ASSERT(aa_attacks(chief, hero));
 
     hits = hero->health.value;
     aa_run(AA_FIGHT);
@@ -211,9 +216,10 @@ TEST(wc3_ai_cast_area, computer_tauren_chieftain_sends_shockwave_through_its_tar
 /* War Stomp and Shockwave reach land units only: with nothing but flyers in the fight, neither is cast. */
 TEST(wc3_ai_cast_area, no_ground_spell_with_only_air_enemies) {
     aaWorld_t w = aa_begin();
-    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_both), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
+    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_both), *one = aa_fighter(90, 0);
+    edict_t *two = aa_fighter(60, 120), *three = aa_fighter(60, -120);
 
-    one->targtype = two->targtype = TARG_AIR;
+    one->targtype = two->targtype = three->targtype = TARG_AIR;
     T_ASSERT(aa_first_hit(khan, one));
     aa_run(AA_FIGHT);
     T_FEQ(khan->mana.value, AA_MANA, 0.001f);
@@ -225,7 +231,8 @@ TEST(wc3_ai_cast_area, no_ground_spell_with_only_air_enemies) {
 /* The same Khan in a human player's hands only attacks: the cast is the player's to order. */
 TEST(wc3_ai_cast_area, human_players_unit_does_not_cast) {
     aaWorld_t w = aa_begin();
-    edict_t *khan = aa_khan_of(0, &aa_both), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
+    edict_t *khan = aa_khan_of(0, &aa_both), *one = aa_fighter(90, 0), *two = aa_fighter(60, 120);
+    aa_fighter(60, -120);
 
     T_ASSERT(aa_first_hit(khan, one));
     aa_run(AA_FIGHT);
@@ -235,32 +242,31 @@ TEST(wc3_ai_cast_area, human_players_unit_does_not_cast) {
     aa_end(w);
 }
 
-/* One ordinary unit is not worth an area spell; one hero is. */
-TEST(wc3_ai_cast_area, a_lone_unit_is_not_stomped_and_a_lone_hero_is) {
+/* One hero alone is not worth a stomp, and neither are two (ai-spell-rules.j, stomp-two). Ours stomped a lone hero. */
+TEST(wc3_ai_cast_area, neither_a_lone_hero_nor_two_are_stomped) {
     aaWorld_t w = aa_begin();
-    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_khan), *one = aa_foe(90, 0);
+    edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_khan), *one = aa_fighter(90, 0);
 
+    one->data.UnitBalance = &aa_hero;
     T_ASSERT(aa_first_hit(khan, one));
     aa_run(AA_FIGHT);
     T_FEQ(khan->mana.value, AA_MANA, 0.001f);
+    aa_fighter(60, 120);
+    aa_run(AA_FIGHT);
+    T_FEQ(khan->mana.value, AA_MANA, 0.001f);
     T_NULL(unit_findstatus(one, AA_STUN));
-
-    one->data.UnitBalance = &aa_hero;
-    T_ASSERT(aa_gets(one, AA_STUN));
-    T_FEQ(khan->mana.value, AA_MANA - AA_STOMP_COST, 0.5f);
     aa_end(w);
 }
 
-/* A spell with a round area at a point is cast on the unit the caster is attacking and reaches its neighbour,
- * and is not cast again on units that are still silenced, although its cooldown is long over. */
+/* A spell with a round area at a point is cast on the mage who strikes the caster and reaches his neighbour, and is
+ * not cast again on units that are still silenced, although its cooldown is long over. */
 TEST(wc3_ai_cast_area, silence_covers_the_attack_target_and_is_not_repeated_while_it_lasts) {
     static UnitAbilities_t const target_abilities = { .abilList = "Ahea" };
     aaWorld_t w = aa_begin();
     edict_t *caster = aa_unit(AA('n', 'c', 'n', 'k'), MAKE(vec2_t, 0, 0), AA_BOT, true, &aa_hush);
-    edict_t *one = aa_foe(90, 0), *two = aa_foe(300, 0), *out = aa_foe(90, 500);
+    edict_t *one = aa_fighter(90, 0), *two = aa_foe(300, 0), *out = aa_foe(90, 500);
     one->data.UnitAbilities = two->data.UnitAbilities = out->data.UnitAbilities = &target_abilities;
 
-    T_ASSERT(aa_first_hit(caster, one));
     T_ASSERT(aa_gets(one, AA('B', 'N', 's', 'i')));
     T_NOT_NULL(unit_findstatus(two, AA('B', 'N', 's', 'i')));
     T_NULL(unit_findstatus(out, AA('B', 'N', 's', 'i')));
@@ -273,14 +279,14 @@ TEST(wc3_ai_cast_area, silence_covers_the_attack_target_and_is_not_repeated_whil
     aa_end(w);
 }
 
-/* A creep's channelled Blizzard is cast on the unit it fights and its neighbour, and the channel holds instead of
- * the attack: t_ai_cast_channel.c follows the channel to its end. */
+/* A creep's channelled Blizzard is cast on two who have come within its reach and stay, and the channel holds instead
+ * of the attack: t_ai_cast_channel.c follows the channel to its end. */
 TEST(wc3_ai_cast_area, channelled_blizzard_is_cast_and_held) {
     aaWorld_t w = aa_begin();
-    edict_t *caster = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_snow), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
+    edict_t *caster = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_snow), *one = aa_fighter(90, 0);
 
-    (void)two;
-    aa_run(AA_WAIT); /* it casts as it takes the Footmen on, before its first swing (#912) */
+    aa_fighter(0, 90);
+    aa_run(AA_WAIT); /* at its first look, half a second after it was made */
     T_FEQ(caster->mana.value, AA_MANA - AA_SNOW_COST, 0.5f);
     T_ASSERT(S_SpellIsChanneling(caster));
     T_ASSERT(!aa_attacks(caster, one));

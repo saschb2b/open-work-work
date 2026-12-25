@@ -5,10 +5,10 @@
 /* #1174. Neither golem nor victim is in the other fight. Only a successful AI order starts
  * the shared delay. A map's order is independent, as is each golem's own spell cooldown. */
 static char const pair_data[] =
-    "ID;PWXL;N;E\nB;X6;Y3;D0\n"
-    "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Rng1\"\n"
-    "C;X1;Y2;K\"ACtb\"\nC;X2;K\"ACtb\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\n"
-    "C;X1;Y3;K\"ACfb\"\nC;X2;K\"ACfb\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nE\n";
+    "ID;PWXL;N;E\nB;X7;Y3;D0\n"
+    "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Rng1\"\nC;X7;K\"DataA1\"\n"
+    "C;X1;Y2;K\"ACtb\"\nC;X2;K\"ACtb\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nC;X7;K100\n"
+    "C;X1;Y3;K\"ACfb\"\nC;X2;K\"ACfb\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nC;X7;K100\nE\n";
 
 typedef enum { PAIR_FIRE, PAIR_AI, PAIR_OOM, PAIR_REMOVE, PAIR_MANUAL_FIRST, PAIR_MANUAL_SECOND } pairMode_t;
 

@@ -4,11 +4,9 @@
  * Holy Light, an Archmage never summoned his Water Elemental, a Furbolg Shaman never rejuvenated its camp. 1.29.2's
  * AI scripts only teach the spells and creeps have no script, so the engine decides the cast
  * (docs/games/warcraft-3/ai-spell-casting.md). Each test puts a caster into a fight through the ordinary thinkers
- * (acquisition, the attack loop) and runs simulation frames: no test calls the cast policy itself. Retail's exact
- * conditions are unknown, so the tests assert only that a spell is cast when it is of use and not when it is not. */
+ * (acquisition, the attack loop) and runs simulation frames: no test calls the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define AS(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define AS_LIGHT AS('A', 'H', 'h', 'b')
@@ -31,13 +29,8 @@
 #define AS_WAIT 24 // frames; eight 300 ms cast slots
 #define AS_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, Area, durations, BuffID, UnitID),
  * except the costs, Holy Light's amount and the Water Elemental's unit: a Footman, a unit type the fixture data has
@@ -83,8 +76,7 @@ static asWorld_t as_begin(void) {
     info->players[AS_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[AS_BOT].ps.number = AS_BOT;
-    T_ASSERT(G_BotStart(&game.clients[AS_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(AS_BOT));
     return w;
 }
 
@@ -220,31 +212,44 @@ TEST(wc3_ai_cast_support, human_players_paladin_does_not_heal) {
     as_end(w);
 }
 
-/* The computer's Archmage summons his Water Elemental when the fight starts, not a second one while it is out, and
- * a new one once it is gone. */
-TEST(wc3_ai_cast_support, computer_archmage_summons_one_water_elemental) {
+/* The computer's Archmage summons his Water Elemental when a third enemy joins the one who strikes him, not again
+ * during its cooldown, and the next one after that although the first still fights (ai-spell-crowds.j, water-one and
+ * water-three). Ours called it as he took anybody on, and one at a time. */
+TEST(wc3_ai_cast_support, computer_archmage_summons_water_elementals_against_three) {
     asWorld_t w = as_begin();
     edict_t *mage = as_hero_with(AS('H', 'a', 'm', 'g'), 0, AS_BOT, AS_WATER), *enemy = as_enemy();
 
+    as_unit(AS('h', 'f', 'o', 'o'), MAKE(vec2_t, 300, 0), AS_FOE, false, NULL);
     T_ASSERT(as_first_hit(mage, enemy));
-    T_ASSERT(as_spent(mage, AS_MANA));
+    T_Damage(mage, enemy, 10);
+    T_FEQ(mage->mana.value, AS_MANA, 0.5f);
+
+    as_unit(AS('h', 'f', 'o', 'o'), MAKE(vec2_t, 0, -400), AS_FOE, false, NULL);
+    T_Damage(mage, enemy, 10);
     T_EQ(as_summons(mage, AS_WATER), 1);
     T_FEQ(mage->mana.value, AS_MANA - AS_WATER_COST, 0.5f);
-    T_ASSERT(as_attacks(mage, enemy));
-
-    S_SpellEndCooldown(mage, AS_WATER);
     as_run(AS_FIGHT);
+    T_ASSERT(as_attacks(mage, enemy));
+    T_Damage(mage, enemy, 10);
     T_EQ(as_summons(mage, AS_WATER), 1);
-    T_FEQ(mage->mana.value, AS_MANA - AS_WATER_COST, 1.0f);
 
-    /* The Elemental is taken away rather than killed: a death beside the test's heroes refreshes their stats from
-     * unit data the fixture does not have, which would leave the Archmage without mana. */
-    FILTER_EDICTS(unit, unit->inuse && unit->owner == mage && unit->summon_ability == AS_WATER && !M_IsDead(unit))
-        G_FreeEdict(unit);
     S_SpellEndCooldown(mage, AS_WATER);
-    T_ASSERT(as_spent(mage, AS_MANA - AS_WATER_COST));
-    T_EQ(as_summons(mage, AS_WATER), 1);
+    T_Damage(mage, enemy, 10);
+    T_EQ(as_summons(mage, AS_WATER), 2);
     T_FEQ(mage->mana.value, AS_MANA - 2.0f * AS_WATER_COST, 1.0f);
+    as_end(w);
+}
+
+/* With half his life gone one enemy is enough (ai-spell-crowds.j, water-half). */
+TEST(wc3_ai_cast_support, computer_archmage_in_need_summons_against_one) {
+    asWorld_t w = as_begin();
+    edict_t *mage = as_hero_with(AS('H', 'a', 'm', 'g'), 0, AS_BOT, AS_WATER), *enemy = as_enemy();
+
+    mage->health.value = AS_LIFE / 2 + 20.0f;
+    T_Damage(mage, enemy, 30);
+    T_EQ(as_summons(mage, AS_WATER), 0); /* asked before the blow took the life */
+    T_Damage(mage, enemy, 10);
+    T_EQ(as_summons(mage, AS_WATER), 1);
     as_end(w);
 }
 
@@ -273,14 +278,17 @@ TEST(wc3_ai_cast_support, creep_furbolg_shaman_rejuvenates_a_wounded_furbolg) {
     as_end(w);
 }
 
-/* The computer's Paladin raises Divine Shield as his fight starts, at full life, as 1.29.2's does (#677,
- * t_ai_cast_divine_shield.c), and not again while it lasts. */
-TEST(wc3_ai_cast_support, divine_shield_as_the_fight_starts) {
+/* The computer's Paladin raises Divine Shield before the first blow of his fight takes any life, as 1.29.2's does (#677,
+ * t_ai_cast_divine_shield.c), and not again while it lasts. Ours raised it as he took on an enemy who never struck. */
+TEST(wc3_ai_cast_support, divine_shield_at_the_first_blow) {
     asWorld_t w = as_begin();
     edict_t *paladin = as_hero_with(AS('H', 'p', 'a', 'l'), 0, AS_BOT, AS_SHIELD), *enemy = as_enemy();
 
-    T_ASSERT(as_spent(paladin, AS_MANA));
-    T_ASSERT(paladin->health.value > AS_LIFE * 0.95f);
+    T_ASSERT(as_first_hit(paladin, enemy));
+    as_run(AS_FIGHT);
+    T_FEQ(paladin->mana.value, AS_MANA, 0.5f);
+    S_ResolveAttackHit(enemy, paladin, 10);
+    T_FEQ(paladin->health.value, AS_LIFE, 0.001f);
     T_FEQ(paladin->mana.value, AS_MANA - AS_SHIELD_COST, 0.5f);
     T_NOT_NULL(unit_findstatus(paladin, AS('B', 'H', 'd', 's')));
     T_ASSERT(G_UnitHasFlag(paladin, UNIT_FLAG_INVULNERABLE));

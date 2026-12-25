@@ -673,23 +673,20 @@ static bool war_club_tree(edict_t const *tree) {
     return state && !state->dead && tree->health.value > 0.0f;
 }
 
-/* A hit made both armed and disarmed computer Giants issue grabtree in the damage tick, even without an AI
- * script. The old 500 cutoff missed distant trees and let the Giant pick nearby ones through fog (#2345). */
-static bool war_club_hit(edict_t *unit, edict_t *attacker, uint32_t code) {
-    if (!unit->unit_state || !attacker || !G_UnitAbilityLevel(unit, code) || S_WarClubActive(unit) ||
-        (unit->aiflags & AI_ILLUSION) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit) ||
-        G_GetCurrentOrderId(unit) || !S_SpellIsEnemy(unit, attacker)) return false;
-    gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
-    if (!client || client->jass.controller != 1) return false; /* MAP_CONTROL_COMPUTER */
+/* The tree a Giant that no user plays takes when an enemy is worth it (s_ai_spell_rules.c). The old 500 cutoff missed
+ * distant trees and let the Giant pick nearby ones through fog (#2345). Creeps see every tree. */
+edict_t *S_WarClubTree(edict_t const *unit) {
+    bool const sees = unit->s.player >= PLAYER_NEUTRAL_AGGRESSIVE;
     float reach = WAR_CLUB_HIT_RANGE;
     edict_t *nearest = NULL;
+    if (S_WarClubActive(unit)) return NULL;
     FILTER_EDICTS(tree, tree->targtype == TARG_TREE && war_club_tree(tree)) {
         float const distance = Vector2_distance(&unit->s.origin2, &tree->s.origin2);
-        if (distance > reach || !G_FowPointIsVisible(unit->s.player, &tree->s.origin2)) continue;
+        if (distance > reach || (!sees && !G_FowPointIsVisible(unit->s.player, &tree->s.origin2))) continue;
         nearest = tree;
         reach = distance;
     }
-    return nearest && unit_issuetargetorder(unit, "grabtree", nearest);
+    return nearest;
 }
 
 /* No magic/area damage is applied to the tree. Destructable death owns
@@ -699,7 +696,6 @@ BZ_ABILITY_PROC(CAbilityGrabTree) {
     bool const has_target = msg == A_VALIDATE || msg == A_EXECUTE;
     edict_t *tree = has_target && call && call->target && call->target->type == SPELL_TARGET_UNIT ?
                     call->target->entity : NULL;
-    if (msg == A_DAMAGED) return war_club_hit(ent, call->entity, code);
     if (msg == A_SPELL_TARGET_MODE) {
         if (call) ((abilityCall_t *)call)->spell_entity_target_mode = true;
         return true;

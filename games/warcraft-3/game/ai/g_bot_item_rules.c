@@ -7,12 +7,12 @@
 #include "ai/bot_enemy.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_items.h"
+#include "ai/bot_notice.h"
 #include "ai/bot_units.h"
 #include "skills/s_ai_cast.h"
 #include "skills/s_ai_crowd.h"
 #include "skills/s_skills.h"
 #include "units/area_order.h"
-#include "units/bare_order.h"
 #include "units/buff_filter.h"
 #include "world/g_day_night.h"
 
@@ -52,9 +52,8 @@ static bool use_now(botUse_t const *use) {
 /* Under any order but an attack and its captain's own move a unit uses nothing, nor while the item's clock runs or its mana
  * is missing (0xb4a4a0). What waits for a hit does not ask this. */
 static bool use_ready(botUse_t const *use) {
-    uint32_t const order = G_GetCurrentOrderId(use->unit), group = G_ItemCooldownCode(use->item, use->code);
-    if (order && order != G_OrderId("attack") && order != ORDER_ID_AI_MOVE) return false;
-    return (!group || S_SpellCooldownReady(use->unit, group)) && S_SpellCanPay(use->unit, use->code, 1);
+    uint32_t const group = G_ItemCooldownCode(use->item, use->code);
+    return G_BotMayUse(use->unit) && (!group || S_SpellCooldownReady(use->unit, group)) && S_SpellCanPay(use->unit, use->code, 1);
 }
 
 /* The carrier itself only where the item's list names `self`: 1.29.2's never wore its own Lightning Shield. */

@@ -1,7 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "ai/bot_captain.h"
-#include "ai/bot_items.h"
+#include "ai/bot_notice.h"
 #include "units/acquisition.h"
 #include "units/call_for_help.h"
 #include "units/creep_camp.h"
@@ -386,7 +386,7 @@ bool G_UnitCallsForHelp(edict_t *victim, edict_t *attacker) {
 }
 
 /* The answer to a call of the victim's (G_UnitCallsForHelp). A computer's unit is heard from farther away (ai-item-rules.j:
- * 850, not 1000), and those who hear it look at their items first, whatever they do (0x67e750). */
+ * 850, not 1000), and those who hear it look at their items and spells first, whatever they do (0x67e750). */
 void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
     float const radius = S_UnitIsComputers(victim) ? CALL_FOR_HELP_BOT_RADIUS : G_CreepGuardMisc("CallForHelp", 600.0f);
     if (radius <= 0.0f) return;
@@ -396,7 +396,7 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
         if (ally == victim || !ally->inuse || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) || !victim->inuse || !attacker->inuse ||
             !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius) continue;
-        G_BotItemsTold(ally, attacker, victim);
+        if (G_BotTold(ally, attacker, victim)) continue; /* it casts first and fights then */
         if (!ally->inuse || !attacker->inuse || !ally->currentmove || (ally->aiflags & AI_IMMOBILE) ||
             G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) || G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             (captain && G_BotCaptainOf(ally) == captain) ||

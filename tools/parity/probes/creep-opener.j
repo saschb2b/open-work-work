@@ -233,6 +233,10 @@ function CO_Scenes takes nothing returns nothing
     call CO_Add("ACtb", "finds", 'Hpal', 650.0, -200.0)
     call CO_Add("ACtb", "finds", 'Hpal', 650.0, -600.0)
     call CO_Add("ACtb", "finds", 'Hpal', 650.0, -660.0)
+    call CO_Add("ACcy", "finds", 'hfoo', 420.0, -200.0)
+    call CO_Add("ACpu", "finds", 'hfoo', 420.0, -200.0)
+    call CO_Add("ACch", "finds", 'hfoo', 420.0, -200.0)
+    call CO_Add("ACdr", "finds", 'hfoo', 420.0, -200.0)
     call CO_Add("ACtb", "alien", 'Hpal', 650.0, -200.0)
     call CO_Add("ACtb", "hut", 'Hpal', 650.0, -300.0)
 endfunction

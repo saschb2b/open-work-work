@@ -2,8 +2,13 @@
 
 ## Contract
 
-A unit of a computer player whose AI script runs, or of Neutral Hostile, uses its spells that have no autocast by
-itself while it fights. `games/warcraft-3/game/skills/s_ai_cast.c` owns the decision (`S_TryUnitAICast`); the cast
+A unit of a slot that a computer plays, or of Neutral Hostile, uses its spells that have no autocast by itself. Most
+spells at an enemy, the summons and what a caster does for itself wait for a blow, a call for help or an enemy that comes
+near: [when a computer's units and creeps cast in a fight](ai-spell-rules.md). This page has the others, which take
+turns: heals, help for friends, wards, dispels, corpses, changes of form, Immolation, Finger of Death, Aerial Shackles,
+Earthquake and Volcano.
+
+`games/warcraft-3/game/skills/s_ai_cast.c` owns the decision (`S_TryUnitAICast`); the cast
 itself is the ordinary one (`S_CastUnitTargetSpell`, `S_CastPointTargetSpell`, `S_CastNoTargetSpell`), so range, the
 row's target list, mana, cooldown, magic immunity, Spell Shield and the spell events are those of a player's order.
 A heal of `ai_cast_heal_if` that only its mana holds back is still tried in a fight. It goes on the friend an enemy
@@ -23,10 +28,12 @@ Granite Golem hurls its boulder, a Centaur Khan stomps and a Tauren Chieftain se
 Not touched, by design:
 
 - units of a human player: the cast is the player's order;
-- units of a computer slot without a running script (`level.bots[player].vm` is null): a campaign's scripted army
-  and a custom map's triggered units stay under their triggers;
 - illusions (`AI_ILLUSION`): a Mirror Image carries its hero's skills and only attacks;
 - the unit's autocast ability: its switch and its scheduler stay as [autocast](autocast.md) describes them.
+
+An AI script need not run (#3255). 1.29.2 marks each unit of a computer's slot as it is made (0xab4550), and the units of
+[its probes](ai-spell-rules.md#measured), which start no script, cast everything. Ours left a campaign's scripted army and a
+custom map's triggered units of such a slot without a spell.
 
 ## When a unit gets its turn
 
@@ -35,7 +42,7 @@ between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_att
 dealt) and on the attack-move walk. It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which
 acts only when all hold:
 
-1. the owner is Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) or a player with a running bot;
+1. the owner is Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) or a slot that a computer plays (`S_AICastUnit`);
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
    `attack_target_spawn_time` matches. An attack-move walk has a waypoint as goal, so nothing is cast on the way.
 
@@ -46,9 +53,8 @@ still walking in some 600 away (`tools/parity/probes/ai-heal-timing.j`); its Dru
 0.4 s in, before the first hit. The engine gave the first turn only once the unit's own first swing had hit.
 
 The chase toward an attack target (`ai_attack_walk` in `s_attack.c`) calls `S_TryUnitAICast` too, on the same
-500 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
-a computer's Mountain King who acquires an enemy hero 500 away throws Storm Bolt (range 600) from there instead of
-walking into hammer range first. A spell that puts the caster into a cast pose returns it to the chase, as below.
+500 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. A spell that puts the caster
+into a cast pose returns it to the chase, as below.
 
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
@@ -103,26 +109,13 @@ one enemy unit, an area of enemies, then the spells that support the caster's si
 ### One enemy unit (`ai_cast_enemy_unit`)
 
 - The registry row's target type is `SPELL_TARGET_UNIT`.
-- The level's `targs` names `enemy` and none of `friend`, `self`, `player`, `ally`; or it names no side at all and
-  the registered procedure is a row of `ai_hostile_classes`.
+- The level's `targs` names `enemy` and none of `friend`, `self`, `player`, `ally`, or the spell is Finger of Death, whose
+  row (`air,ground,nonhero,structure,ancient,nonancient`) names no side and has the shape of Anti-magic Shell's.
+- It has no rule in [the table of spells that wait](ai-spell-rules.md#at-one-enemy) (`S_AISpellWaits`).
 
-`ai_hostile_classes` exists because 1.29.2 gives some hostile unit spells no side: Purge
-(`air,ground,ward,vuln,invu,tree`), Finger of Death (`air,ground,nonhero,structure,ancient,nonancient`), Banish
-(`air,ground,nonsapper,organic`), Drain Life (`air,ground,organic`), Siphon Mana (`air,ground,organic,notself`) and
-Doom (`air,ground,nonhero,organic`) have the shape of Anti-magic Shell's row. Their procedure says what they do, and that is the class: Finger of Death
-(`CAbilityFingerOfDeath`) and Drain (`CAbilityDrain`, `CAbilityDrainNeutral`) damage, Banish (`CAbilityBanish`)
-and Doom (`CAbilityDoom`) leave their negative buffs, and Purge (`CAbilityPurge`) strips an enemy's buffs and slows it. A row may carry a
-further rule for the target: Purge's is `S_DispelSense`, Dispel Magic's question, so it is cast only on an enemy that
-carries a positive dispellable buff. That is the computer players' rule,
-[creeps purge anybody](creep-opening-spells.md#which-enemies-each-spell-wants). Purge's row (`DataB` 0) deals no summon damage through that rule, so an enemy
-summon without a buff is not purged. Aerial Shackles (`Amls`, `air,enemy,organic`) and the Banshee's channelled
-Possession (`Aps2`) name `enemy` and are cast by the first rule.
-
-In 1.29.2's `Units\AbilityData.slk` that is 53 unit and hero abilities, among them Storm Bolt and Hurl Boulder
-(`AHtb`, `ACtb`, `ACcb`), Firebolt, Chain and Forked Lightning, Frost Nova, Entangling Roots, Mana Burn, Shadow
-Strike, Hex, Polymorph, Sleep, Cripple, Cyclone, Ensnare, Devour, Control Magic, Charm, Possession (`ACps`), Acid
-Bomb, Soul Burn, Drunken Haze and Transmute. The 53 were counted with Parasite's two rows (`ANpa`, `ACpa`); those
-are autocast rows now and belong to the autocast scheduler, on by default for the units that carry them
+That leaves Finger of Death, Aerial Shackles (`Amls`, `air,enemy,organic`), both Possessions (`ACps`, the Banshee's channelled
+`Aps2`) and what a map makes of them. 1.29.2 has [notices for these too](ai-spell-rules.md#not-built). Parasite's two rows
+(`ANpa`, `ACpa`) belong to the autocast scheduler, on by default for the units that carry them
 ([autocast](autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
 
 Target, in this order:
@@ -134,73 +127,39 @@ A target is taken only when everything the order checks holds for it (`ai_cast_e
 the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
 invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
 
-A creep keeps Sleep, Purge, its bolts, Charm and Drain Life for other moments and casts Cyclone only at soldiers:
-[the spells creeps open a fight with](creep-opening-spells.md) (`S_CreepSpellWaits`, `S_CreepSpellWants`).
-
-`BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
-is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
-nothing about the choice between two valid targets beyond the order above.
+`BZ_COMPAT_GUESS`: which unit these go at, and when, is the simplest rule that matches what is seen in play.
 
 ### An area of enemies (`ai_cast_enemy_area`)
 
-The data cannot name this class. In 1.29.2's `Units\AbilityData.slk` War Stomp's `targs` is `ground` and Thunder
-Clap's `ground,neutral`, with no side named; Blizzard's and Rain of Fire's are empty, exactly like Far Sight's and
-Blink's; Flame Strike names `friend` and `self` beside `enemy`, because it burns them too; Dispel Magic and a Wisp's
-Detonate have the same shape as Shockwave (`Area`, `Rng`, kinds of unit, no side). So the class is the registered
-procedure: `ai_area_classes` lists the procedures whose effect is an area that harms enemies, each with the shape of
-that area. Every alias of a listed procedure, a map's own included, is cast with it; the registry row's target type
-must fit the shape.
+Most of these spells [wait for a crowd](ai-spell-rules.md#at-a-crowd) now. Earthquake (`AOeq`) and Volcano (`ANvc`) still take
+turns: at the place of the unit the caster is attacking, when it stands inside the cast range `Rng` and the area holds
+`AI_CAST_AREA_UNITS` (2) enemies or one Hero (`ai_area_worth`). `BZ_COMPAT_GUESS`: no run has shown how many 1.29.2 wants.
 
-| Shape | Area | Procedures (stock rows) |
-| --- | --- | --- |
-| `AI_AREA_CASTER`, no target | radius `Area` around the caster | Stomp (`AOws`, `Awrs`, `Awrh`, `Awrg`, `AOw2`), Thunder Clap (`AHtc`, `ACtc`, `ACt2`), Fan of Knives (`AEfk`), Howl of Terror (`ANht`, `Acht`), Taunt (`Atau`, `ANta`), Locust Swarm (`AUls`, `AOls`), Bladestorm (`AOww`), channelled Starfall (`AEsf`) |
-| `AI_AREA_POINT`, point target | radius `Area` around the cast point | Flame Strike (`AHfs`, `ANfs`, `ACfs`), Silence (`ANsi`, `ACsi`), Cluster Rockets (`ANcs`), Cloud (`Aclf`), Inferno (`AUin`, `ANin`); channelled Stampede (`ANst`, `Arsp`), Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Volcano (`ANvc`) |
-| `AI_AREA_LINE`, point target | from the caster through the cast point, `Area` to each side | Shockwave (`AOsh`, `ACsh`, `ACst`, `AOs2`, `ANsh`), Carrion Swarm and Crushing Wave (`AUcs`, `ACca`, `ACcv`, `ACc2`, `ACc3`), Breath of Fire (`ANbf`, `ACbc`, `ANcf`), Impale (`AUim`, `ACmp`) |
+The data cannot name such a spell. Blizzard's `targs` is empty, exactly like Far Sight's and Blink's, and Dispel Magic
+has the same shape as Shockwave. So the class is the registered procedure: `ai_area_classes` lists the channels whose effect is an
+area that harms enemies, for the casting here and for [when a channel ends](#holding-a-channel). Every alias of a listed
+procedure, a map's own included, goes with it.
 
 A unit counts for the area (`ai_area_target`) when it is a live enemy, the row's `targs` let an area effect reach it
 (`S_SpellAllowsAreaTarget`: land, air or structure, organic or mechanical, magic immunity, invulnerability), the
-caster's player can see it, and it does not carry one of the spell's buffs yet.
+caster's player can see it, and it does not carry one of the spell's buffs yet. Earthquake's row is not structure-only in
+1.29.2 (`ground,structure,debris,tree`: it slows land units and damages buildings).
 
-Where the cast goes:
-
-- **Around the caster**: where the caster stands (`S_CastNoTargetSpell`).
-- **A point**: for the unit the caster is attacking, and only when that unit counts and stands inside the cast range
-  `Rng` (`S_CastPointTargetSpell`). A round area is put on the unit's position. A line is cast toward the unit:
-  `S_ShockwaveExecute` sends the wave its full `DataC` distance along that direction, wherever the cast point lies,
-  as retail's wave does.
-
-How many units retail wants in an area differs per spell, and no data or script states it (`ai_area_worth`): the
-area holds the class's `units` that count, or one hero. War Stomp (`CAbilityStomp`, `CAbilityWarStompCampaign`) wants
-`AI_CAST_STOMP_UNITS` (3), measured (#674); Flame Strike `AI_CAST_AREA_UNITS` (2), measured. `BZ_COMPAT_GUESS`: the
-classes not measured take `AI_CAST_AREA_UNITS`, and the lone hero, which is what a creep's War Stomp on a lone hero
-shows in play; one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
-
-Five spells burn the caster's side too and are marked `own` in `ai_area_classes`: Flame Strike (`CAbilityFlameStrike`,
-`CAbilityFlameStrikeNeutral`), Blizzard, Rain of Fire, Death and Decay and Volcano. For them `ai_area_worth` also
-counts the live units of the caster's side, the caster included, that the row's `targs` let the effect reach
-(`ai_area_own`), and casts only when the units that count outnumber them. Measured in 1.29.2 (#582, a Neutral Hostile
-rank 3 Blood Mage beside a melee of Footmen, units counted within 300 of the target): Flame Strike on 6 enemies beside
-2 of its own and on 3 beside 2; none in 35 s on 2 enemies fighting 6 of its own. Before, the own side was not counted
-and a Blood Mage burned his Footmen with the enemy's. The other classes (War Stomp, Shockwave, Starfall, ...) hurt
-enemies only and ignore the own side.
-
-What this keeps from being wasted, all through the rows' own data:
-
-- War Stomp, Shockwave, Impale and Flame Strike (`targs` without `air`) are not cast for flyers; Cloud
-  (`vuln,invu,structure`) only for structures.
-- An effect that is still on its victims is not cast on them again: silenced units do not count for a second
-  Silence, units under Howl of Terror not for a second Howl.
-- Earthquake's row is not structure-only in 1.29.2 (`ground,structure,debris,tree`: it slows land units and damages
-  buildings), so it is counted like the other point areas: two land units or a hero.
+Volcano burns the caster's side too and is marked `own`: it goes only on more enemies than units of the caster's side, the
+caster included, that the row's `targs` let the effect reach (`ai_area_own`). Flame Strike has
+[the program's own bound](ai-spell-rules.md#at-a-crowd) now. Measured before (#582): a Neutral Hostile rank 3 Blood Mage beside
+a melee of Footmen cast it on 6 enemies beside 2 of its own and on 3 beside 2, all counted within 300 of the target, and
+never in 35 s on 2 enemies fighting 6 of its own. The bound counts within the spell's `Area` of 200, so it does not tell
+where those 2 stood.
 
 ### Supporting spells (`ai_cast_support`)
 
-Heals, buffs, summons, dispels and self-preservation. The data cannot name these either: in 1.29.2's
-`Units\AbilityData.slk` Holy Light's and Death Coil's `targs` are `notself` with no side, Water Elemental's, Feral
-Spirit's and Berserk's are `_` like Far Sight's, Dispel Magic's names no side, and `friend` is Invisibility's as much
-as Rejuvenation's; Dark Ritual and Death Pact (`player,nonhero`) look like buffs and kill their target. So the class
-is the registered procedure again: `ai_support_classes` lists `{ procedure, target type, rule }`, and an alias whose
-registry row has another target type is not cast.
+Heals, buffs, wards, dispels, corpses and forms. The data cannot name these either: in 1.29.2's
+`Units\AbilityData.slk` Holy Light's and Death Coil's `targs` are `notself` with no side, Berserk's are `_` like Far
+Sight's, Dispel Magic's names no side, and `friend` is Invisibility's as much as Rejuvenation's; Dark Ritual and Death
+Pact (`player,nonhero`) look like buffs and kill their target. So the class is the registered procedure again:
+`ai_support_classes` lists `{ procedure, target type, rule }`, and an alias whose registry row has another target type
+is not cast. Shields, Avatar, Roar, Wind Walk and most summons wait [for a blow](ai-spell-rules.md#for-the-caster).
 
 | Rule | Procedures (stock rows) | When, on whom |
 | --- | --- | --- |
@@ -209,9 +168,8 @@ registry row has another target type is not cast.
 | `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | a friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`), picked as [who gets the heal](#who-gets-the-heal) says. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
-| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`), Divine Shield (`AHds`, `ACds`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one. Divine Shield goes up as the fight starts, at full life (measured, #677) |
-| `ai_cast_save`, no target | Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a third, measured, #678) of the caster's life |
-| `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
+| `ai_cast_self`, no target | Berserk (`Absk`) | while the caster does not carry the row's buff |
+| `ai_cast_summon`, no target | Spirit of Vengeance (`AEsv`) | when none of the caster's summons from this ability is out (`S_AISummonOut`: `summon_ability` is the code) |
 | `ai_cast_dispel`, point | Dispel Magic (`Adis`), Disenchant (`Adcn`), Devour Magic (`Advm`) | centred on the nearest unit in cast range, reachable by the area (`S_SpellAllowsAreaTarget`) and visible, for which `S_DispelSense` holds: a positive dispellable buff on an enemy, a negative one on a friend, or an enemy summon the dispel hurts. That is Abolish Magic's autocast sense (`s_campaign_abilities.c`), shared |
 | `ai_cast_heal_ward`, point | Healing Ward (`Ahwd`, `AChw`) | on the friend in cast range (`Rng`, 500) that has lost `AI_CAST_HEAL_MISSING` of its life and has the least left, while none of the caster's wards from the ability lives (`ai_summon_out`). The row has no cooldown in 1.29.2: only the live ward holds a second one back |
 | `ai_cast_enemy_ward`, point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`) | on the unit the caster is attacking, when it stands inside cast range, while none of the caster's wards from the ability lives. Stasis Trap has no cooldown and a 150 s ward |
@@ -224,8 +182,7 @@ registry row has another target type is not cast.
 | `ai_cast_walker`, no target | Corporeal Form (`Acpf`) | every two seconds while ethereal and off cooldown |
 | `ai_cast_bear`, no target | Bear Form (`Abrf`) | in combat with another nearby Druid of the same owner still in caster form. The code check matches the shared Metamorphosis procedure |
 
-A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
-Water Elemental.
+A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it like one.
 
 Both Spirit Walker forms list `Acpf`. In 1.29.2, ethereal Walkers ordered `corporealform` two seconds
 after creation, with or without a corpse, Master Training or mana. A Footman, Rifleman or Sorceress 180
@@ -242,7 +199,7 @@ also cast from an idle stand (above). An explicit order (move, hold, a player's 
 a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does not go berserk again.
 
 `BZ_COMPAT_GUESS`: `AI_CAST_HEAL_MISSING` is a simple, data-free rule for the heals not measured; the tests assert only
-"casts when of use, not when not". `AI_CAST_SAVE_LIFE` is measured (a third, below).
+"casts when of use, not when not".
 
 ### Toggles (`ai_cast_toggle`)
 
@@ -272,8 +229,8 @@ Defend and Magic Defense answer the hit itself, not a turn (`S_AIStanceHit`, `sk
   spell-immune from the next blow on, and the Sorceress stops.
 - 3.0 s after the last such hit comes `undefend` or `magicundefense` (`unitState_t.stance_until`, `S_AIStanceFrame`).
   Under a Rifleman's steady fire 1.29.2 gives `undefend` and `defend` at one moment every 6 s. Here the stance stays up.
-- A computer's units do it once its AI script runs (`grace-stack.j`). Those of a slot without a script, a user's and
-  Neutral Passive's never did. `S_AICastUnit` tells them apart.
+- Unlike a spell this waits for the script: a computer's units do it once its AI script runs (`grace-stack.j`). Those of
+  a slot without a script, a user's and Neutral Passive's never did. `ai_stance_unit` tells them apart.
 - Not measured: a spell's damage at such a unit, which calls for neither stance here.
 
 Ours put Defend up in a fight turn beside an attacker with a Piercing weapon, after its first shot, and left it up. A
@@ -310,13 +267,13 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 
 | Guess | Engine | Retail | Issue |
 | --- | --- | --- | --- |
-| `AI_CAST_STOMP_UNITS`, War Stomp (`AOws`) | 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
-| `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
+| War Stomp (`AOws`) | [the program's rule](ai-spell-rules.md#at-a-crowd): 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
+| Flame Strike (`AHfs`) | the program's rule: 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
 | `ai_heal_whole`, Holy Light (`AHhb`, heals 600) | the whole heal lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | matches (#675) |
 | `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94%, hit last, over the Footman stepped down to about 80%: [who gets the heal](#who-gets-the-heal) |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
-| `ai_cast_self`, Divine Shield (`AHds`) | as the fight starts | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
-| `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under a third | at 32%, four Footmen around; then (below) at 33.1-33.2%, never at 33.5% or 34% | matches (#678) |
+| Divine Shield (`AHds`) | [the program's rule](ai-spell-rules.md#for-the-caster): a weapon's blow | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
+| Wind Walk (`AOwk`) | the program's rule: under a third or 200 at a blow | at 32%, four Footmen around; then (below) at 33.1-33.2%, never at 33.5% or 34% | matches (#678) |
 
 So retail has no single threshold per guess: the count and the heal differ per spell.
 
@@ -422,8 +379,9 @@ Each cast, in a fight or idle, issues the spell's order before the cast begins, 
 Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.9 s
 before each heal took effect (`tools/parity/probes/ai-heal-timing.j`). Before (#872), only the spell's own events
 fired, so a trigger on `GetIssuedOrderId` missed every computer's and creep's spell. A toggle goes on through its
-order native, which publishes its own event. Not measured: what `GetUnitCurrentOrder` reads once the caster has
-taken its attack back up. Here it reads the spell's order until the unit stands idle.
+order native, which publishes its own event. The order ends with the cast, so a unit that takes a fight of its own up
+again is free [for its next spell](ai-spell-rules.md#when-a-spell-is-asked). Not measured: what `GetUnitCurrentOrder`
+reads then in 1.29.2.
 
 ### Holding a channel
 
@@ -464,9 +422,8 @@ not cover it.
 | Other summons at a point | Sentry Ward (`Aeye`), Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | Sentry Ward is for scouting, not a fight; Force of Nature needs trees to turn |
 | Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
 | Buffs whose use needs judgement | Invisibility (`Aivs`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | 1.29.2's creeps never cast Invisibility or Lightning Shield (#581); Dark Ritual and Death Pact kill their own unit |
-| Unit spells whose `targs` name no side, not yet classed | Frost Nova's `Afrb`; Breath of Frost (`ACbf`), a cone since #3095 | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish, Drain and Doom are rows now. No 1.29.2 creep was seen to breathe frost |
-| Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
-| Transforms | Metamorphosis (`AEme`) | Even groups of eight level 10 creep Demon Hunters never used it against a Rifleman (#581) |
+| Unit spells whose `targs` name no side, not yet classed | Frost Nova's `Afrb`; Breath of Frost (`ACbf`), a cone since #3095 | each needs its rule read in the program before it becomes a row of `ai_spells` (`s_ai_spell_rules.c`). No 1.29.2 creep was seen to breathe frost |
+| Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | 1.29.2's [rule](ai-spell-rules.md#at-one-enemy) is for an enemy alone |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; they have [rules of their own](ai-item-rules.md) |
 
 ### Measured in 1.29.2
@@ -477,8 +434,8 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 
 | Spell | Retail | Engine |
 | --- | --- | --- |
-| Bladestorm, Stampede | cast 1.2 s and 0.5 s into a fight with six Footmen | area class (above) |
-| Doom | cast 10 s in, on a Footman at 9% of its life | `ai_hostile_classes` |
+| Bladestorm, Stampede | cast 1.2 s and 0.5 s into a fight with six Footmen | [at the first blow](ai-spell-rules.md#what-each-spell-asks) |
+| Doom | cast 10 s in, on a Footman at 9% of its life | [at one enemy](ai-spell-rules.md#at-one-enemy) |
 | Spirit Link, Unholy Frenzy | cast every 2 to 3 s on fighting friends (Footmen, heroes, Skeletons, a Doom Guard), never on the caster | `ai_cast_ally_buff` |
 | Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | `ai_cast_heal_spray` |
 | Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | `ai_cast_raise` |
@@ -488,7 +445,7 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 | Bear Form | cast 4 s into the fight | `ai_cast_bear` |
 | Stone Form | cast by a Gargoyle at 33% of its life | `ai_cast_stone` |
 | Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | `auto=Asps` enables the existing Spell Steal autocast |
-| Tornado, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
+| Tornado, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life, Metamorphosis not by eight Demon Hunters against a Rifleman) | not cast. Metamorphosis waits [for half its life](ai-spell-rules.md#for-the-caster) |
 | Mana Shield | never in this scene. The low-life hit probe above found the trigger | `ai_cast_hit` |
 | Cannibalize | never without research. With `Ruac` and a corpse, Ghouls and Abominations ate at 170/340 and 587.5/1175 when idle or hit, at 85 and 293.75 while fighting a paused enemy, never one HP higher. A ready corpse triggered at 2 s and a freshly killed Footman at 4 s | `ai_cast_corpse` and `ai_cast_hit` |
 
@@ -513,15 +470,10 @@ Known rough edges of the channels and wards:
 
 Known rough edges of the area class:
 
-- The own side is counted only against the enemies at the attack target: the caster does not look for a point where
+- Volcano counts the own side only against the enemies at the attack target: the caster does not look for a point where
   fewer of his own stand.
 - The point is the attack target's position, not the best point of the fight, and a caster whose attack target does
-  not count (a flyer for Flame Strike) casts nothing although land units stand beside it.
-- A line is counted along `Rng`, not along the wave's own distance (`DataC` for Shockwave, `DataB` for Carrion
-  Swarm).
-- Stomp's execute hits land units only whatever its row says, and Thunder Clap's hits flyers although its row says
-  `ground`: the count follows the row.
-- Taunt and Locust Swarm leave no buff on their victims; only the cooldown spaces their casts.
+  not count (a flyer for Earthquake) casts nothing although land units stand beside it.
 
 Known rough edges of the supporting class:
 
@@ -541,20 +493,19 @@ Known rough edges of the supporting class:
 
 Known rough edges of the first class:
 
-- The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
-- A computer player's Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the
-  data says that a buff breaks on damage. A creep's waits for
-  [its moments](creep-opening-spells.md#the-moments).
+- The caster does not walk into cast range; it casts on what is in range from where it fights or chases. For a spell with
+  [a notice](ai-spell-rules.md#when-a-spell-is-asked) it does walk up.
 - Mana is not saved for anything: the first usable spell in the unit's list is cast as soon as it can be.
 
 ## Extending
 
 Add a function with the class's rule and one row to `ai_cast_classes`; `S_AICastUsable` (owned, researched, ready,
 affordable) has already passed when it is called. Keep the cast on the ordinary path (`S_CastUnitTargetSpell`,
-`S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `S_AICastWasted` for buffs. A new procedure whose effect is
-an area of enemies is one row of `ai_area_classes`, and a new supporting procedure one row of `ai_support_classes`
-with the rule it follows (a new rule is a function beside `ai_cast_heal`). A unit spell whose row names no side but
-whose effect is hostile is one row of `ai_hostile_classes`. A channelled spell needs nothing more: its channel is
+`S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `S_AICastWasted` for buffs. A new supporting procedure is one
+row of `ai_support_classes` with the rule it follows (a new rule is a function beside `ai_cast_heal`). A spell at an enemy,
+a summon or one for the caster itself is one row of `ai_spells` (`s_ai_spell_rules.c`) with its rule and
+[its moments](ai-spell-rules.md#when-a-spell-is-asked), and the turns then leave it alone. A channel that harms an area of
+enemies is also one row of `ai_area_classes`, or it never ends early. Its caster needs nothing more: the channel is
 held as [Holding a channel](#holding-a-channel) says. A spell whose execute replaces
 the caster's move is already put back into its attack by `S_TryUnitAICast`. A unit that is not attacking reaches the policy only through
 `S_TryUnitAIIdleCast` from `ai_stand`, which casts the rules `ai_cast_idle` names; a new idle rule is one more name
@@ -563,6 +514,9 @@ there.
 No state is stored on the unit and nothing is saved; the save format is unchanged.
 
 ## Verification
+
+What a single notice brings is checked rule by rule in `t_ai_notice.c`
+([when a computer's units and creeps cast in a fight](ai-spell-rules.md)). The files here play whole fights.
 
 `games/warcraft-3/game/tests/t_ai_cast.c`, through the ordinary thinkers (acquisition, the attack loop), never by
 calling the policy:
@@ -574,9 +528,9 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - a computer's Mountain King with Storm Bolt learned stuns the enemy hero it fights, pays the row's cost and lands
   its next hit on the same target;
 - a Neutral Hostile Granite Golem does the same with Hurl Boulder and stays in `CREEP_GUARD_COMBAT`;
-- the same units of a human player, of a computer slot without a running script, and an illusion only attack;
+- the same units of a human player and an illusion only attack, those of a computer slot without a running script cast;
 - no cast one mana short of the cost, a cast with the cost;
-- no cast on a magic-immune target; another enemy in range is taken instead when there is one;
+- no cast on a magic-immune target, and the bolt goes at the one who strikes, not at another in range;
 - a stunned target is not stunned again until the stun has ended;
 - Mana Burn is refused on a unit without mana and burns one with mana for the row's amount;
 - Invisibility (`friend`) and Anti-magic Shell (no side named) are not cast on the enemy;
@@ -591,7 +545,7 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
   line takes the row's damage, the unit beside the line none;
 - with only flyers in the fight neither War Stomp nor Shockwave is cast;
 - a human player's Khan casts nothing;
-- one ordinary unit is not stomped, one hero is;
+- neither a lone hero nor two units are stomped;
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
@@ -635,7 +589,7 @@ of his life for 3 s of a fight casts no Wind Walk, and at 33% casts it at once.
 
 `games/warcraft-3/game/tests/t_ai_cast_swing_chain.c` (`'wc3_ai_cast_swing_chain.*'`): with a swing animation longer
 than the weapon cooldown, so the swings chain, a creep Blademaster whose life is set to 33% mid-fight casts Wind Walk
-within 0.6 s, and at 34% none in 3 s; a creep Paladin heals a fellow creep wounded mid-fight by 400.
+at the next blow, and at 34% none in 3 s; a creep Paladin heals a fellow creep wounded mid-fight by 400.
 
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
@@ -643,18 +597,18 @@ within 0.6 s, and at 34% none in 3 s; a creep Paladin heals a fellow creep wound
 - a computer's Paladin heals a friend at half life with Holy Light for the row's amount and goes on with his attack;
   a friend at full life, one with a scratch and the (not undead) enemy hero get nothing;
 - the same Paladin of a human player heals nobody;
-- a computer's Archmage summons one Water Elemental, no second one while it is out, and a new one once it is gone;
+- a computer's Archmage summons Water Elementals against three enemies, and against one when he is in need;
 - a Neutral Hostile Furbolg Shaman rejuvenates a wounded Furbolg with `ACr2` (an alias without a cooldown), stays in
   `CREEP_GUARD_COMBAT` and does not cast again while the Furbolg carries `Brej`;
-- a computer's Paladin raises Divine Shield as his fight starts, at full life, and not again while it lasts;
+- a computer's Paladin raises Divine Shield at the first blow, at full life, and not again while it lasts;
 - Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
 - Berserk is cast once and not again while it lasts.
 
 `games/warcraft-3/game/tests/t_ai_cast_ultimates.c` and `t_ai_cast_ally_buffs.c` cover the spells measured above
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_ultimates.*'`, `'wc3_ai_cast_ally_buffs.*'`):
 
-- a computer's Blademaster and Beastmaster cast Bladestorm and Stampede among two Footmen and not beside one; a
-  computer's Pit Lord dooms the Footman he fights and not an enemy hero;
+- a computer's Blademaster storms at one Footman and, once weak, only at four; its Beastmaster stampedes at five and not
+  at four; its Pit Lord dooms a dying Footman among three, or anyone but a hero once he is weak;
 - a computer's Spirit Walker and Necromancer link and frenzy the Footman fighting beside them, and nobody when they
   fight alone;
 - a human player's casters cast none of them; creep casters cast no Tornado, Big Bad Voodoo, Invisibility or
@@ -671,8 +625,9 @@ The casting tests failed before these rows.
 - the same Blizzard on a Neutral Hostile caster keeps its guard in `CREEP_GUARD_COMBAT` through the channel;
 - a computer's Witch Doctor places no Healing Ward while nobody is hurt, one on the ally at half life, and no second
   one while it lives (the row has no cooldown);
-- a computer's Shaman leaves its ally's positive buff alone and Purges the one on the enemy it fights;
-- a computer's Mountain King throws Storm Bolt at an enemy hero while still more than 300 away, and the chase goes on;
+- a computer's Shaman leaves its ally's positive buff alone and Purges the enemy who strikes it, with a buff or without;
+- a computer's Mountain King throws Storm Bolt at an enemy hero who strikes him from more than 300 away, and the chase
+  goes on; at one who only stands there he throws nothing from there;
 - a computer's Keeper of the Grove channels Tranquility once two friends around him are at half life, not before;
 - the same Archmage, Witch Doctor, Shaman and Mountain King of a human player cast nothing.
 
@@ -682,7 +637,7 @@ The Blizzard test failed before this change on the retaliation (`order_attack_in
 `games/warcraft-3/game/tests/t_ai_cast_friends.c` covers the caster's own side
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_friends.*'`):
 
-- a computer's Blood Mage casts no Flame Strike on one enemy Footman beside three of his own, and casts it on four
+- a computer's Blood Mage casts no Flame Strike on two enemy Footmen beside three of his own, and casts it on four
   enemies beside himself alone;
 - a computer's Archmage ends his Blizzard within 2 s of the Footmen walking out of it, a human player's storms on;
 - an idle computer Paladin does not walk to a wounded ally 1200 away, nor does a human player's.

@@ -2,24 +2,25 @@
 
 #include "t_ai_cast_boulder.h"
 
-/* #2267. The spells a creep opens a fight with, at the enemy its camp calls it against or that hits it, and never at
- * one it sees by itself (tools/parity/probes/creep-opener.j). Targets are in hold position out of everybody's reach. */
-#define COF_ROW(y, alias, code, targs, range) \
-    "C;X1;Y" y ";K\"" alias "\"\nC;X2;K\"" code "\"\nC;X3;K\"" targs "\"\nC;X4;K75\nC;X5;K8\nC;X6;K" range "\nC;X7;K100\n" \
-    "C;X8;K2\nC;X9;K2\n"
+/* #2267, #3255. The spells a creep opens a fight with, at the enemy its camp calls it against, that hits it or that it
+ * sees by itself (tools/parity/probes/creep-opener.j). Targets are in hold position out of everybody's reach. Life
+ * Drain takes 55 for 8 seconds as in 1.29.2, which is what its rule goes by. */
+#define COF_ROW(y, alias, code, targs, range, data, dur) \
+    "C;X1;Y" y ";K\"" alias "\"\nC;X2;K\"" code "\"\nC;X3;K\"" targs "\"\nC;X4;K75\nC;X5;K8\nC;X6;K" range "\n" \
+    "C;X7;K" data "\nC;X8;K" dur "\nC;X9;K" dur "\n"
 static char const cof_data[] = "ID;PWXL;N;E\nB;X9;Y11;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Rng1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"Dur1\"\nC;X9;K\"HeroDur1\"\n"
-    COF_ROW("2", "ACsl", "AUsl", "air,ground,enemy,organic,neutral", "800")
-    COF_ROW("3", "ACcy", "Acyc", "ground,enemy,neutral,organic", "600")
-    COF_ROW("4", "ACpu", "Aprg", "air,ground,ward,vuln,invu,tree", "700")
-    COF_ROW("5", "ACtb", "ACtb", "air,ground,organic,enemy,neutral", "800")
-    COF_ROW("6", "ACfb", "ANfb", "air,ground,organic,enemy,neutral", "800")
-    COF_ROW("7", "ACcb", "AHtb", "air,ground,structure,enemy,neutral", "600")
-    COF_ROW("8", "ACch", "ANch", "air,ground,nonhero,enemy,neutral", "700")
-    COF_ROW("9", "ACdr", "ACdr", "air,ground,organic", "500")
-    COF_ROW("10", "ACen", "Aens", "ground,air,enemy,nonhero,neutral", "500")
-    COF_ROW("11", "ACpy", "Aply", "air,ground,nonhero,enemy,organic,neutral", "500") "E\n";
+    COF_ROW("2", "ACsl", "AUsl", "air,ground,enemy,organic,neutral", "800", "100", "2")
+    COF_ROW("3", "ACcy", "Acyc", "ground,enemy,neutral,organic", "600", "100", "2")
+    COF_ROW("4", "ACpu", "Aprg", "air,ground,ward,vuln,invu,tree", "700", "100", "2")
+    COF_ROW("5", "ACtb", "ACtb", "air,ground,organic,enemy,neutral", "800", "100", "2")
+    COF_ROW("6", "ACfb", "ANfb", "air,ground,organic,enemy,neutral", "800", "100", "2")
+    COF_ROW("7", "ACcb", "AHtb", "air,ground,structure,enemy,neutral", "600", "100", "2")
+    COF_ROW("8", "ACch", "ANch", "air,ground,nonhero,enemy,neutral", "700", "100", "2")
+    COF_ROW("9", "ACdr", "ACdr", "air,ground,organic", "500", "55", "8")
+    COF_ROW("10", "ACen", "Aens", "ground,air,enemy,nonhero,neutral", "500", "100", "2")
+    COF_ROW("11", "ACpy", "Aply", "air,ground,nonhero,enemy,organic,neutral", "500", "100", "2") "E\n";
 static char const cof_orders[] = "[ACsl]\nOrder=sleep\n[ACcy]\nOrder=cyclone\n[ACpu]\nOrder=purge\n"
     "[ACtb]\nOrder=creepthunderbolt\n[ACfb]\nOrder=firebolt\n[ACcb]\nOrder=thunderbolt\n[ACch]\nOrder=charm\n"
     "[ACdr]\nOrder=drain\n[ACen]\nOrder=ensnare\n[ACpy]\nOrder=polymorph\n";
@@ -68,7 +69,10 @@ static edict_t *cof_foe(cstring_t type, float x, float life) {
     edict_t *foe = boulder_unit(type, 0, x);
     if (!strcmp(type, "Hpal")) foe->data.UnitBalance = &hero;
     if (!strcmp(type, "hpea")) foe->data.UnitBalance = &worker;
-    if (!strcmp(type, "hwtw")) foe->s.flags |= EF_BUILDING, foe->targtype = TARG_STRUCTURE;
+    if (!strcmp(type, "hwtw")) { /* a Scout Tower, which has no weapon */
+        foe->s.flags |= EF_BUILDING, foe->targtype = TARG_STRUCTURE;
+        foe->data.UnitWeapons = NULL, foe->unit_state->attack1.type = ATK_NONE;
+    }
     foe->collision = 31;
     foe->health.value = foe->health.max_value = life;
     gi.LinkEntity(foe);
@@ -101,15 +105,16 @@ static bool cof_scene(cstring_t ability, cstring_t type, float life, bool compan
     return opens;
 }
 
-typedef struct { cstring_t ability; bool foot, worker, hero; } cofRow_t;
+/* Whom a spell is for, and whether for the sake of another creep of the camp it is for a Hero alone. */
+typedef struct { cstring_t ability; bool foot, worker, hero, only; } cofRow_t;
 /* Footman (420 life), Peasant (220) and Paladin, 900 away and beyond each spell's range. */
 static cofRow_t const cof_rows[] = {
-    { "ACsl", true, false, true },
+    { "ACsl", true, false, true, true },
     { "ACcy", true, false, false },
     { "ACpu", true, true, true },
-    { "ACtb", false, true, true },
-    { "ACfb", false, true, true },
-    { "ACcb", false, true, true },
+    { "ACtb", false, true, true, true },
+    { "ACfb", false, true, true, true },
+    { "ACcb", false, true, true, true },
     { "ACch", true, false, false },
     { "ACdr", true, true, false },
     { "ACen", false, false, false },
@@ -127,14 +132,15 @@ TEST(wc3_creep_opener, each_spell_picks_its_enemies) {
     }
 }
 
-/* The caster sees the enemy itself, the other creep of its camp beside it. */
-TEST(wc3_creep_opener, of_those_it_finds_only_heroes) {
+/* The caster sees the enemy itself, and the other creep of its camp beside it calls it. A bolt is then for a Hero alone,
+ * and Sleep not for one with 420 life. Fix (#3255): ours kept every spell for a Hero then; 1.29.2 charmed, purged, drained
+ * and whirled a Footman whom the caster had found (creep-opener.j, the rows "finds"). */
+TEST(wc3_creep_opener, those_it_finds_are_for_most_of_its_spells) {
     FOR_LOOP(i, sizeof(cof_rows) / sizeof(*cof_rows)) {
-        if (!strcmp(cof_rows[i].ability, "ACcy") || !strcmp(cof_rows[i].ability, "ACen") || !strcmp(cof_rows[i].ability, "ACpy"))
-            continue; /* their ordinary cast turns come with the acquisition */
-        T_ASSERT(!cof_scene(cof_rows[i].ability, "hfoo", 420, true, COF_FOUND));
-        T_ASSERT(!cof_scene(cof_rows[i].ability, "hpea", 220, true, COF_FOUND));
-        T_EQ(cof_scene(cof_rows[i].ability, "Hpal", 650, true, COF_FOUND), cof_rows[i].hero);
+        cofRow_t const *row = cof_rows + i;
+        T_EQ(cof_scene(row->ability, "hfoo", 420, true, COF_FOUND), row->foot && !row->only);
+        T_EQ(cof_scene(row->ability, "hpea", 220, true, COF_FOUND), row->worker && !row->only);
+        T_EQ(cof_scene(row->ability, "Hpal", 650, true, COF_FOUND), row->hero);
     }
 }
 
@@ -145,6 +151,7 @@ static bool cof_hero_found(float at, bool leader, bool paused) {
     edict_t *mate = boulder_unit("nftb", PLAYER_NEUTRAL_AGGRESSIVE, at), *golem = cof_caster("ACtb", 0);
     edict_t *foe = cof_foe("Hpal", 450, 650);
     golem->collision = 32;
+    gi.LinkEntity(golem);
     if (paused) G_SetUnitFlag(mate, UNIT_FLAG_PAUSED, true);
     G_UnitAcquire(golem);
     bool const casts = G_GetIssuedOrderTarget(golem) == foe;
@@ -219,35 +226,22 @@ TEST(wc3_creep_opener, a_called_priest_walks_up_and_casts) {
     cof_end(w);
 }
 
-/* Cyclone is cast in ordinary turns too, and wants the same enemies there. */
-static bool cof_turn(cstring_t type, float life) {
-    cofWorld_t const w = cof_begin();
-    edict_t *dragonspawn = cof_caster("ACcy", 0), *foe = cof_foe(type, 300, life);
-    order_attack(dragonspawn, foe);
-    bool const casts = S_TryUnitAICast(dragonspawn);
-    cof_end(w);
-    return casts;
-}
+/* A spell and how much life the one it goes at has. */
+typedef struct { cstring_t ability; float life; } cofShare_t;
 
-TEST(wc3_creep_opener, a_cyclone_turn_is_for_soldiers) {
-    T_ASSERT(cof_turn("hfoo", 420));
-    T_ASSERT(!cof_turn("hpea", 220));
-    T_ASSERT(!cof_turn("Hpal", 650));
-}
-
-/* Two fights 4000 apart. Every spell of the table, and Ensnare, holds off the others for a second. */
-static bool cof_after(cstring_t first, cstring_t second, uint32_t gap) {
+/* Two fights 4000 apart. A spell at one enemy holds off the others for a second. */
+static bool cof_after(cofShare_t const *first, cofShare_t const *second, uint32_t gap) {
     cofWorld_t const w = cof_begin();
     edict_t *caster[2], *foe[2];
     FOR_LOOP(i, 2) {
         float const x = i ? 2000 : -2000;
-        caster[i] = cof_caster(i ? second : first, x);
-        foe[i] = cof_foe("hfoo", x + 300, 220);
+        cofShare_t const *spell = i ? second : first;
+        caster[i] = cof_caster(spell->ability, x);
+        foe[i] = cof_foe("hfoo", x + 300, spell->life);
         cof_foe("hfoo", x - 300, 420);
         order_attack(caster[i], foe[i]);
     }
-    if (strcmp(first, "ACen")) T_Damage(caster[0], foe[0], 10);
-    else T_ASSERT(S_TryUnitAICast(caster[0]));
+    T_Damage(caster[0], foe[0], 10);
     T_ASSERT(G_GetIssuedOrderTarget(caster[0]) == foe[0]);
     level.time += gap;
     T_Damage(caster[1], foe[1], 10);
@@ -257,11 +251,14 @@ static bool cof_after(cstring_t first, cstring_t second, uint32_t gap) {
 }
 
 TEST(wc3_creep_opener, one_spell_a_second_for_all_creeps) {
-    cstring_t const spells[] = { "ACsl", "ACcy", "ACpu", "ACtb", "ACfb", "ACcb", "ACch", "ACdr", "ACen" };
+    static cofShare_t const spells[] = {
+        { "ACsl", 420 }, { "ACcy", 420 }, { "ACpu", 420 }, { "ACtb", 220 }, { "ACfb", 220 }, { "ACcb", 220 }, { "ACch", 420 },
+        { "ACdr", 420 }, { "ACen", 800 },
+    };
     FOR_LOOP(i, sizeof(spells) / sizeof(*spells)) {
-        T_ASSERT(!cof_after(spells[i], "ACsl", 999));
-        T_ASSERT(cof_after(spells[i], "ACsl", 1000));
-        if (i < 8) T_ASSERT(!cof_after("ACsl", spells[i], 999));
+        T_ASSERT(!cof_after(spells + i, spells, 999));
+        T_ASSERT(cof_after(spells + i, spells, 1000));
+        T_ASSERT(!cof_after(spells, spells + i, 999));
     }
 }
 

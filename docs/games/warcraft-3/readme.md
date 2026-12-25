@@ -328,7 +328,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
 - [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them, and how ours does.
-- [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
+- [When a computer's units and creeps cast in a fight](ai-spell-rules.md): the moment and the rule of 1.29.2 for each spell at an enemy, at a crowd and for the caster itself.
+- [Spells cast by computer players and creeps](ai-spell-casting.md): the heals, wards, dispels and other spells a unit without a player casts in turns, on whom, and what is left out.
 - [The spells creeps open a fight with](creep-opening-spells.md): when a creep throws Sleep, Purge, its bolts and the like, and at whom, measured in 1.29.2.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
