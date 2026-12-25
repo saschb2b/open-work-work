@@ -120,9 +120,11 @@ questions above in the same way, one that fights back too.
 **A hit** (0xb19bd0, 0xb249c0) turns a unit that fights by itself to the enemy that hit it when that enemy is heavier than
 its target, or as heavy and nearer. It leaves the clock of the looks alone, so a unit that took somebody on for a hit
 looks round again as soon as an idle one would. A worker does not turn, nor does a unit with an `Attack` order on a unit.
-What a buff costs after its caster has left the world is a hit from nobody and turns nobody. Nobody answers, idle or
-not, when the enemy stands more than 2000 away (0x112d800), out of the weapon's reach of one that cannot walk or is on
-Hold Position, or where a shell would [never](#shells) go.
+A unit on an attack-move's way has no target to lose and turns to any enemy that it can strike; to others it counts as
+one that fights nobody. In ours its goal is an entity without a unit's state (`Waypoint_add`), so ask
+`S_AttackMoveWalking` before you take `goalentity` for a target. What a buff costs after its caster has left the world is
+a hit from nobody and turns nobody. Nobody answers, idle or not, when the enemy stands more than 2000 away (0x112d800),
+out of the weapon's reach of one that cannot walk or is on Hold Position, or where a shell would [never](#shells) go.
 
 **A call for help** of [a player's unit](guard-position.md#call-for-help-between-a-players-units) or of
 [a camp](neutral-creep-guard.md#who-answers) goes to the same place, so it turns whoever fights a worse enemy as well

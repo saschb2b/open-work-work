@@ -144,10 +144,16 @@ static box2_t box_round(vec2_t const *at, float reach) {
     return (box2_t){ { at->x - reach, at->y - reach }, { at->x + reach, at->y + reach } };
 }
 
-/* Whom the unit fights now. A stunned one fights nobody. */
-static edict_t *unit_fights(edict_t const *unit) {
+/* It fights or walks an attack-move. A stunned one does neither. */
+static bool unit_attacks(edict_t const *unit) {
     return unit->currentmove && unit->currentmove->proc == CAbilityAttack && unit->goalentity && unit->goalentity->inuse &&
-        !unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED) ? unit->goalentity : NULL;
+        !unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED);
+}
+
+/* Whom the unit fights now. Nobody on an attack-move's way: the goal is the place it goes to. That place passed for a unit
+ * of Player 0's, and weighing it as a target ended the game, as it has none of a unit's state. */
+static edict_t *unit_fights(edict_t const *unit) {
+    return unit_attacks(unit) && !S_AttackMoveWalking(unit) ? unit->goalentity : NULL;
 }
 
 /* Whether the unit could strike now: a paused, a disarmed and an unfinished one count as unarmed (acquire-fortified.j). */
@@ -452,12 +458,14 @@ bool G_LookForBetter(edict_t *unit) {
 }
 
 /* Whether a unit in a fight of its own turns to the enemy that has just hit it (0xb249c0): to a heavier one, or an equal
- * one that is nearer. Ours stayed with its target whoever hit it. A stunned or a paused unit does not turn. */
+ * one that is nearer. Ours stayed with its target whoever hit it. One on an attack-move's way has no target to lose and
+ * turns to whomever it can strike. A stunned or a paused unit does not turn. */
 bool G_TurnsToHitter(edict_t *unit, edict_t *hitter) {
     edict_t *const cur = unit_fights(unit);
-    if (!cur || cur == hitter || !fight_is_own(unit) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || !G_MayAcquire(unit, hitter) ||
+    if (!unit_attacks(unit) || !unit_has_attack(unit) || cur == hitter || !fight_is_own(unit) ||
+        G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || !G_MayAcquire(unit, hitter) ||
         (unit->s.player < PLAYER_NEUTRAL_AGGRESSIVE && !G_FowPlayerCanHoverEntity(unit->s.player, hitter))) return false;
-    uint64_t const own = G_TargetWeight(unit, cur), his = G_TargetWeight(unit, hitter);
+    uint64_t const own = cur ? G_TargetWeight(unit, cur) : 0, his = G_TargetWeight(unit, hitter);
     return his > own || (his && his == own && Vector2_distance(&unit->s.origin2, &hitter->s.origin2) <
                                               Vector2_distance(&unit->s.origin2, &cur->s.origin2));
 }
