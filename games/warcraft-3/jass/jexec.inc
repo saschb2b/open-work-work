@@ -304,9 +304,14 @@ static void jass_steplogic(jass_t *j, jassEvalFrame_t *frame) {
     jass_popeval(j);
 }
 
+/* Whether a script's array has this element; a negative index is past the end as well. Without it a read gives the
+ * type's default and a write is dropped, as in 1.29.2 (tools/parity/probes/jass-array-limit.j). Fix: every index from 0
+ * on had an element here, so AMAI found a Hero again that it had put under its rawcode (#2139). */
+static bool jass_haselement(uint32_t index) { return index < BZ_JASS_ARRAY_MOST; }
+
 /* Element `index` of the array read, its type's default when that was never set. */
-static void jass_pushelement(jass_t *j, jassEvalFrame_t const *frame, int32_t index) {
-    jassVar_t const *item = frame->item && index >= 0 ? find_array_value(frame->item, (uint32_t)index) : NULL;
+static void jass_pushelement(jass_t *j, jassEvalFrame_t const *frame, uint32_t index) {
+    jassVar_t const *item = frame->item && jass_haselement(index) ? find_array_value(frame->item, index) : NULL;
     if (item) jass_pushvalue(j, item);
     else jass_push_array_default(j, frame->type);
 }
@@ -341,8 +346,8 @@ static void jass_step_array_read(jass_t *j, jassEvalFrame_t *frame) {
         frame->type = frame->item ? frame->item->type : &jass_types[jasstype_handle]; /* a null for an unknown name */
     }
     if ((frame->next = frame->next->body)) {
-        int32_t const index = jass_popinteger(j);
-        frame->item = frame->item && index >= 0 ? find_array_value(frame->item, (uint32_t)index) : NULL;
+        uint32_t const index = (uint32_t)jass_popinteger(j);
+        frame->item = frame->item && jass_haselement(index) ? find_array_value(frame->item, index) : NULL;
         jass_requestexpr(j, frame, frame->next->index);
         return;
     }
@@ -366,7 +371,7 @@ static jassAssign_t jass_findtarget(jass_t *j, jassEvalFrame_t const *frame) {
     }
     if (!target.dest) fprintf(stderr, "Can't find variable %s\n", name);
     else if (frame->token->index && !frame->mask)
-        target.dest = (int32_t)frame->count >= 0 ? ensure_array_value(j, target.dest, frame->count) : NULL;
+        target.dest = jass_haselement(frame->count) ? ensure_array_value(j, target.dest, frame->count) : NULL;
     return target;
 }
 
@@ -376,8 +381,8 @@ static void jass_writelanes(jass_t *j, jassEvalFrame_t *frame, jassVar_t *array)
     FOR_LOOP(k, BZ_JASS_LANES) {
         if (!jass_enterlane(k)) continue;
         jass_pushvalue(j, jass_slot(j, frame->base));
-        int32_t const index = jass_popinteger(j);
-        if (index >= 0) jass_assign(j, ensure_array_value(j, array, (uint32_t)index), jass_topvalue(j), true);
+        uint32_t const index = (uint32_t)jass_popinteger(j);
+        if (jass_haselement(index)) jass_assign(j, ensure_array_value(j, array, index), jass_topvalue(j), true);
     }
 }
 

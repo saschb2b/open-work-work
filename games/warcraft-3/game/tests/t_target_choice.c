@@ -347,6 +347,38 @@ TEST(wc3_target_choice, a_hit_turns_a_fighter_to_a_better_enemy) {
     T_ASSERT(me->goalentity == paused);
 }
 
+/* Unholy Frenzy as 1.29.2's row is shaped: 4 life a second for 45 s. */
+static char const tgc_frenzy_slk[] =
+    "ID;PWXL;N;EBB;Y2;X9\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\nC;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\n"
+    "C;Y1;X6;K\"DataA1\"\nC;Y1;X7;K\"DataB1\"\nC;Y1;X8;K\"BuffID1\"\nC;Y1;X9;K\"Rng1\"\n"
+    "C;Y2;X1;K\"Auhf\"\nC;Y2;X2;K\"Auhf\"\nC;Y2;X3;K\"air,ground,organic\"\nC;Y2;X4;K45\nC;Y2;X5;K45\n"
+    "C;Y2;X6;K0.75\nC;Y2;X7;K4\nC;Y2;X8;K\"BUhf\"\nC;Y2;X9;K500\nE\n";
+static UnitAbilities_t const tgc_necromancer = { .abilList = "Auhf" };
+static UnitBalance_t const tgc_no_regen = { .healthRegenType = "none" };
+
+/* What a buff costs after its caster has left the world is a hit from nobody. A fighter asked whether nobody was the
+ * better enemy, and the game ended there: seeds 2 and 8 of AMAI against the stock script (#2139). */
+TEST(wc3_target_choice, a_buff_whose_caster_is_gone_turns_nobody) {
+    slkTestData_t *rows = parse_slk_string(tgc_frenzy_slk), *old;
+    tgc_world();
+    old = G_SetSLKRows("AbilityData", rows);
+    edict_t *me = tgc_chooser(0), *foe = tgc_dummy(TGC_ENEMY, 80, 0), *necromancer = tgc_dummy(0, 0, -80);
+    me->data.UnitBalance = (UnitBalance_t *)&tgc_no_regen; /* only the buff changes its life */
+    necromancer->data.UnitAbilities = &tgc_necromancer;
+    necromancer->mana.value = necromancer->mana.max_value = 500;
+    T_ASSERT(S_CastUnitTargetSpell(necromancer, MAKEFOURCC('A','u','h','f'), me));
+    order_attack(me, foe);
+    T_ASSERT(tgc_keeps(me, foe, 3000));
+    T_ASSERT(G_UnitStatusLevel(me, MAKEFOURCC('B','U','h','f')) > 0);
+    G_FreeEdict(necromancer);
+    float const life = me->health.value;
+    T_ASSERT(tgc_keeps(me, foe, 6000));
+    T_FEQ(me->health.value, life - 12, 0.01f);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+
 /* Nobody goes for one who hurt them from more than 2000 away, by a script or a long shot, called or hit. */
 TEST(wc3_target_choice, a_hit_from_far_off_is_not_answered) {
     tgc_world();

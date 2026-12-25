@@ -27,6 +27,7 @@ struct jass_missing { jassmissing_t *next; char name[]; };
 struct jass_chatstr { jassChatStr_t *next; char text[]; };
 
 #define BZ_JASS_HASH_SIZE 4096 // buckets; keeps lookup chains near one entry; used for root globals/functions
+#define BZ_JASS_ARRAY_MOST 32768u // elements; 1.29.2's common.j calls it JASS_MAX_ARRAY_SIZE; used for a script's arrays
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player, as a condition true for all has them
 

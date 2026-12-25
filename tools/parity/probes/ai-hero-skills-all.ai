@@ -1,0 +1,81 @@
+// Imported by ai-hero-skills-all.j: a callback that answers a skill for each level of the 24 melee Heroes. The Tinker
+// gets the first of AMAI 3.8.1's lists for it.
+globals
+    integer array hero
+    integer array skills
+    integer heroes = 0
+    integer array tinker
+endglobals
+
+function add takes integer id, integer a, integer b, integer c, integer d returns nothing
+    set hero[heroes] = id
+    set skills[heroes * 4] = a
+    set skills[heroes * 4 + 1] = b
+    set skills[heroes * 4 + 2] = c
+    set skills[heroes * 4 + 3] = d
+    set heroes = heroes + 1
+endfunction
+
+function pick takes nothing returns integer
+    local integer level = GetHeroLevelAI()
+    local integer i = 0
+    if GetHeroId() == 'Ntin' then
+        return tinker[level]
+    endif
+    loop
+        exitwhen i == heroes
+        exitwhen hero[i] == GetHeroId()
+        set i = i + 1
+    endloop
+    if i == heroes then
+        return 0
+    elseif level == 6 then
+        return skills[i * 4 + 3]
+    elseif level == 1 or level == 3 or level == 5 then
+        return skills[i * 4]
+    elseif level == 2 or level == 4 or level == 7 then
+        return skills[i * 4 + 1]
+    endif
+    return skills[i * 4 + 2]
+endfunction
+
+function main takes nothing returns nothing
+    call add('Hpal', 'AHhb', 'AHds', 'AHad', 'AHre')
+    call add('Hamg', 'AHwe', 'AHab', 'AHbz', 'AHmt')
+    call add('Hmkg', 'AHtb', 'AHtc', 'AHbh', 'AHav')
+    call add('Hblm', 'AHfs', 'AHbn', 'AHdr', 'AHpx')
+    call add('Obla', 'AOwk', 'AOcr', 'AOmi', 'AOww')
+    call add('Ofar', 'AOsf', 'AOcl', 'AOfs', 'AOeq')
+    call add('Otch', 'AOsh', 'AOae', 'AOws', 'AOre')
+    call add('Oshd', 'AOhw', 'AOhx', 'AOsw', 'AOvd')
+    call add('Udea', 'AUdc', 'AUau', 'AUdp', 'AUan')
+    call add('Ulic', 'AUfn', 'AUfu', 'AUdr', 'AUdd')
+    call add('Udre', 'AUav', 'AUsl', 'AUcs', 'AUin')
+    call add('Ucrl', 'AUim', 'AUcb', 'AUts', 'AUls')
+    call add('Ekee', 'AEer', 'AEfn', 'AEah', 'AEtq')
+    call add('Emoo', 'AEar', 'AHfa', 'AEst', 'AEsf')
+    call add('Edem', 'AEmb', 'AEim', 'AEev', 'AEme')
+    call add('Ewar', 'AEfk', 'AEbl', 'AEsh', 'AEsv')
+    call add('Nngs', 'ANfl', 'ANfa', 'ANms', 'ANto')
+    call add('Nbrn', 'ANba', 'ANsi', 'ANdr', 'ANch')
+    call add('Npbm', 'ANbf', 'ANdh', 'ANdb', 'ANef')
+    call add('Nbst', 'ANsg', 'ANsq', 'ANsw', 'ANst')
+    call add('Nplh', 'ANrf', 'ANca', 'ANht', 'ANdo')
+    call add('Nalc', 'ANhs', 'ANab', 'ANcr', 'ANtm')
+    call add('Nfir', 'ANlm', 'ANia', 'ANso', 'ANvc')
+    set tinker[1] = 'ANsy'
+    set tinker[2] = 'ANeg'
+    set tinker[3] = 'ANs1'
+    set tinker[4] = 'ANeg'
+    set tinker[5] = 'ANs2'
+    set tinker[6] = 'ANg2'
+    set tinker[7] = 'ANeg'
+    set tinker[8] = 'ANc3'
+    set tinker[9] = 'ANc3'
+    set tinker[10] = 'ANc3'
+    call InitAI()
+    call SetHeroLevels(function pick)
+    loop
+        call Sleep(1.0)
+    endloop
+endfunction

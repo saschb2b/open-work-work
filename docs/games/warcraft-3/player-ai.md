@@ -366,10 +366,16 @@ Hero comes into play or has gained levels, all of them, the callback is asked fo
 next point stands for, the Hero's level minus its points plus one. So a script whose Hero could not learn the skill it
 named is asked for that same level again at the next one. Ours asked once a level gained and always for that level.
 
-`tools/parity/probes/ai-hero-skills.j` measures this in 1.29.2 with a Hero from an Altar and two from the map, gaining one
-level and three, and ours matches all 11 rows. `tools/parity/probes/ai-stock-heroes.j` shows the same for `human.ai`: its
-Hero had no point left at level 1 and at level 5. AMAI's notes say that the Heroes of 1.29 to 1.32.8 learn no skills,
-which these scenes do not show (#2139).
+Three probes in `tools/parity/probes/` measure this in 1.29.2, and ours matches every row (#2139):
+
+- `ai-hero-skills.j`: when and how often the callback is asked, with a Hero from an Altar and two from the map, gaining one
+  level and three.
+- `ai-hero-skills-all.j`: each of the 24 melee Heroes from level 1 to 10. None has a point left. The Tinker also learns
+  the skills that Engineering Upgrade puts in the place of others.
+- `ai-stock-heroes.j`: the first Hero of the whole `human.ai`, or of another script in its place.
+
+AMAI's notes say that the Heroes of 1.29 to 1.32.8 learn no skills. [They do in 1.29.2](player-ai-amai.md#hero-skills),
+also under AMAI's own scripts.
 
 Which heroes a melee computer trains is `common.ai`'s `PickMeleeHero`: it draws among four heroes per race when
 `VersionCompatible(VERSION_FROZEN_THRONE)` and among the first three otherwise, so the Blood Mage, Shadow Hunter,

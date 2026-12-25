@@ -1248,8 +1248,10 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, u
      * (S_AttackFleeHit); it stood and took the hits. Not from a tick: 1.29.2's Footman stood under Envenomed Spears and
      * Phoenix Fire (tick-reaction.j). */
     if (idle && !(response & HIT_QUIET) && attack_flee_on_hit(target, attacker)) return;
-    /* Fix (#1834): a unit in a fight of its own changes for a better enemy that hits it; it stayed with its first. */
-    if ((can_attack(target) || G_TurnsToHitter(target, attacker)) && idle && S_SpellIsEnemy(target, attacker) &&
+    /* Fix (#1834): a unit in a fight of its own changes for a better enemy that hits it; it stayed with its first.
+     * S_SpellIsEnemy comes before that, because nobody hits when a buff's caster is gone: a unit whose Unholy Frenzy
+     * outlived the Necromancer ended the game here (#2139). */
+    if (idle && S_SpellIsEnemy(target, attacker) && (can_attack(target) || G_TurnsToHitter(target, attacker)) &&
         !S_WorkerYields(target, attacker) && attack_answers_from(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
