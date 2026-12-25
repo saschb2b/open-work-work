@@ -314,8 +314,9 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
             return;
         }
     }
-    /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
-    if (!client->edict) return;
+    /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. While the game passes to another
+     * machine it stands still here, and that machine's copy would not know what a player did now (sv_handover.c). */
+    if (!client->edict || SV_HandoverHolds()) return;
     SV_EnterClientView(client); /* a select or an order acts in this machine's selection */
     sv.command_client = client;
     ge->ClientCommand(client->edict, argc, argv);

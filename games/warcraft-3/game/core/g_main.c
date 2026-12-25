@@ -40,6 +40,7 @@
 #include "g_minimap_markers.h"
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "session/g_host_transfer.h"
 #include "session/g_player_quit.h"
 #include "core/g_strings.h"
 #include "audio/script_playback.h"
@@ -339,7 +340,6 @@ static void G_EnterScorePresentation(void) {
 bool G_ScoreTransitionPending(void) { return score_transition.pending; }
 /* Test harness resets transient state between independent test cases: the score transition and the level change a
  * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
-static void G_ResetDifficultyTransition(void);
 void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
 /* The fixture MPQ has no score FDF, so UI_ShowScoreScreen cannot present: mark the pending transition shown to client 0
  * and every connected one as G_FlushScoreTransition does after a successful presentation. */
@@ -402,7 +402,7 @@ typedef struct {
 } wc3DifficultyTransition_t;
 static wc3DifficultyTransition_t difficulty_transition;
 
-static void G_ResetDifficultyTransition(void) {
+void G_ResetDifficultyTransition(void) {
     memset(&difficulty_transition, 0, sizeof(difficulty_transition));
 }
 
@@ -1905,8 +1905,6 @@ void G_GameResultDebug(cstring_t format, ...) {
 }
 
 #define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
-/* Any other game goes back to the screen it was made on, which only the menu knows (menu_main.c; measured, #844). */
-#define GAME_ENDED_MENU "menu_game_ended"
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
     return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
@@ -1981,11 +1979,11 @@ void G_RequestQuitGame(void) {
     /* Retail Quit Mission presents the outgoing scores before returning to campaign selection, or from a custom game
      * (a local map against computers, retail-score-experiments.md; #844) to its Custom Game screen: only campaigns
      * had it before. Do not bypass the deferred controller; a missing/invalid FDF still falls through to the
-     * destination safely. A multiplayer game's Quit Mission keeps its path. */
+     * destination safely. A multiplayer game's Quit Mission hands the game over first. */
     if (single)
         G_QueueScoreTransition(SESSION_MENU, target);
     else
-        gi.RequestSession(SESSION_MENU, target);
+        G_RequestLeaveGame(target);
 }
 
 void G_RequestChangeLevel(cstring_t map, bool do_score_screen) {
@@ -3834,6 +3832,9 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientView = G_ClientView;
     globals.ClientDisconnect = G_ClientDisconnect;
     globals.PlayerConnection = G_PlayerConnection;
+    globals.CanHost = G_CanHost;
+    globals.CopyGame = G_CopyGame;
+    globals.HostTransfer = G_HostTransfer;
     globals.ObserverSeat = G_ObserverSeat;
     globals.CanSeeEntity = G_SnapshotCanSeeEntity;
     globals.CanSeePoint = G_SnapshotCanSeePoint;

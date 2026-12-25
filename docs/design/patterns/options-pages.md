@@ -24,7 +24,7 @@ Take the page whose question the setting answers. The buttons stand in this orde
 |---|---|
 | Gameplay | How do I play? Scrolling, tooltips, how orders work, hotkeys. Retail's own page |
 | Interface | What do I see over the battlefield, and how does the HUD look? |
-| Multiplayer | What do the other players and I see and read of each other? |
+| Multiplayer | What becomes of a game with others, and what do we see and read of each other? |
 | Video | How does the picture get to my screen? Window, brightness, frame rate, HDR |
 | Image Quality | How good does the picture look, and what does it cost? |
 | Sound | What do I hear? |
@@ -65,12 +65,12 @@ Calibration to Video, Hotkeys to Gameplay ([what a visit is](../behaviors/change
 
 There is room for six buttons, in the list as in the main menu's box. All six are taken, so there is no seventh page.
 
-What a page still had room for on 2026-12-24, counted in checkboxes. A row with a pop-up or slider takes a third more.
+What a page still had room for on 2026-12-25, counted in checkboxes. A row with a pop-up or slider takes a third more.
 
 | Page | Main menu | In a game |
 |---|---|---|
 | Interface | none | 1 |
-| Multiplayer | 1 | 3 |
+| Multiplayer | none | none |
 | Video | 5 | 7 |
 | Image Quality | none | 1 |
 | Sound | none | 1 |
@@ -113,10 +113,11 @@ their own and no cvar row: Game Port and Display in the main menu, Game Speed an
 | Interface | Selecting and casting: Spell hotkeys cast at the cursor | checkbox | off | `cl_quick_cast` |
 | Multiplayer | Show me what my allies are planning: Their cursors | checkbox | on | `cl_ally_cursors` |
 | Multiplayer | Show me what my allies are planning: Their next orders and buildings | checkbox | on | `cl_ally_orders` |
-| Multiplayer | Show me what my allies are planning: What they have selected | checkbox | on | `cl_ally_selections` |
-| Multiplayer | Show my allies what I am planning: My cursor, orders and selections | checkbox | on | `cl_share_plans` |
+| Multiplayer | Show me what my allies are planning: Their selections | checkbox | on | `cl_ally_selections` |
+| Multiplayer | Show only my allies what I am planning: My cursor, orders and selections | checkbox | on | `cl_share_plans` |
 | Multiplayer | Chat during a game: Chat From | pop-up: All, Allied Only, None | All | `cl_chat_from` |
 | Multiplayer | Chat during a game: Muted Players | pop-up: the players muted by name | nobody | `cl_muted_players` |
+| Multiplayer | Keep a LAN game going when its host leaves | checkbox | on | `sv_host_transfer` |
 | Video | Gamma | slider | 1.0 | `r_gamma` |
 | Video | FPS Limit | pop-up: 30, 60, 64, 120, 144, 165, 240, Unlimited | 64 | `com_maxfps` |
 | Video | FPS Display | pop-up: Off, Simple, Medium, Full | Off | `scr_showfps` |

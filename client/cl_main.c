@@ -31,6 +31,7 @@
 #include "ui_layout.h"
 #include "sound/s_local.h"
 #include "common/server_api.h"
+#include "common/host_transfer.h"
 #include "common/online.h"
 #include "cl_replay.h"
 #ifdef BZ_TESTS
@@ -150,7 +151,6 @@ static void CL_LANRefreshServers(void);
 static uint32_t CL_LANNumServers(void);
 static bool CL_LANServer(uint32_t index, menuLanGame_t *out);
 static void CL_LANConnectServer(uint32_t index);
-static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin);
 static void CL_CheckTimeout(void);
 static void CL_ResendConnect(void);
 static void CL_Rejoin_f(void);
@@ -231,7 +231,8 @@ static cstring_t CL_DisconnectMenu(bool notify, bool replay) {
     return notify ? "menu_disconnected" : replay ? "menu_replay_ended" : "menu_main";
 }
 
-static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
+/* queue_menu false: another session follows at once, or the caller brings up the menu itself. */
+void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
     bool const replay = CL_ReplayActive();
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
     CL_CancelCinematicSession();
@@ -245,6 +246,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     CL_SendDisconnect();
     CL_ReplayStop();
     CL_MapTransferReset();
+    CL_HandoverReset();
 
     if (cls.netchan.remote_address.type == NA_EOS) Online_Leave();
     CL_EndingTake(); /* its scenes come over the menu */
@@ -985,7 +987,14 @@ static void CL_MenuRestart_f(void) {
     CL_RebuildMenu("menu_main");
 }
 
+/* "quit". The program that hosts a network game stays up until another machine has it, some seconds as a rule; a second
+ * quit does not wait. */
+static bool cl_quits;
 static void CL_Quit_f(void) {
+    if (!cl_quits && SV_HandoverLeave() == HANDOVER_WAIT) {
+        cl_quits = true;
+        return;
+    }
     CL_Shutdown();
     Com_Quit();
 }
@@ -1011,7 +1020,7 @@ static void CL_Disconnect_f(void) {
 /* Input can request a local return, but cannot resolve a map or execute a
  * server transition. The client only consumes typed session requests. */
 void CL_RequestMenuReturn(void) {
-    cl_pending_session = (sessionRequest_t){ .type = SESSION_MENU, .arg = "menu_main" };
+    cl_pending_session = (sessionRequest_t){ .type = SESSION_LEAVE_GAME, .arg = "menu_main" };
 }
 
 /* The client owns the session pause and the pending transition. A presentation
@@ -1038,7 +1047,7 @@ static void CL_TakeServerSessionRequests(void) {
     if (SV_TakeSessionTransition(&request)) cl_pending_session = request;
 }
 
-static void CL_PrepareSessionMap(cstring_t map) {
+void CL_PrepareSessionMap(cstring_t map) {
     CL_SetGameplayBindings();
     CL_BeginLoadingMap(map);
 }
@@ -1051,7 +1060,18 @@ static bool CL_SessionWaitsForScene(sessionAction_t type) {
     return CL_MovieActive() || CL_EndingScene();
 }
 
+/* This machine's player leaves a network game that it hosts: asked each frame until the others have it elsewhere, or
+ * nobody can take it over. False while that is not known, or when the game goes on here after all. */
+static bool CL_SessionHandedOver(void) {
+    handoverStep_t const step = SV_HandoverLeave();
+    if (step == HANDOVER_GO) cl_pending_session.type = SESSION_MENU;
+    else if (step == HANDOVER_STAY) memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    return step == HANDOVER_GO;
+}
+
 static void CL_ProcessSessionRequest(void) {
+    if (cl_quits && SV_HandoverLeave() != HANDOVER_WAIT) CL_Quit_f();
+    if (cl_pending_session.type == SESSION_LEAVE_GAME && !CL_SessionHandedOver()) return;
     sessionRequest_t const pending = cl_pending_session;
 
     if (pending.type == SESSION_NONE) return;
@@ -1245,7 +1265,7 @@ TEST(client_session, menu_action_menu_is_deferred_until_client_frame) {
 
     CL_RequestMenuReturn();
 
-    T_EQ(cl_pending_session.type, SESSION_MENU);
+    T_EQ(cl_pending_session.type, SESSION_LEAVE_GAME);
     T_STREQ(cl_pending_session.arg, "menu_main");
 
     /* Client-owned leave buttons use this path so they cannot rebuild FDF/menu
@@ -1467,7 +1487,7 @@ TEST(process_client_session, host_disconnect_command_ends_its_local_server) {
     cls.state = ca_active; /* in a world: the exit is deferred to the next client frame */
     T_ASSERT(!CL_MenuActive());
     CL_Disconnect_f();
-    T_EQ(cl_pending_session.type, SESSION_MENU);
+    T_EQ(cl_pending_session.type, SESSION_LEAVE_GAME);
     T_STREQ(cl_pending_session.arg, "menu_main");
     T_EQ(cls.state, ca_active);
     T_ASSERT(SV_IsActive());
@@ -2061,6 +2081,11 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         info = strchr(payload, '\n');
         if (from->type == NA_IP) CL_AddLANServer(from, info ? info + 1 : "");
         else if (CL_OnlineProbed(from)) CL_OnlineRejoinInfo(info ? info + 1 : "");
+        return;
+    }
+    if (!strcmp(command, BZ_HOST_CALL_TAG)) {
+        info = strchr(payload, '\n');
+        if (protocol == BZ_PROTOCOL_VERSION && info) CL_HandoverCall(from, attempt, info + 1);
         return;
     }
     /* The host refused this connect (a rejoin it does not accept): say why instead of timing out. */
@@ -2865,8 +2890,11 @@ static bool CL_HostTimedOut(void) {
            !(cls.netchan.remote_address.type == NA_LOOPBACK && SV_IsActive());
 }
 
+/* The game of a lost host may go on at another machine, or at this one (cl_handover.c). */
 static void CL_CheckTimeout(void) {
-    if (CL_HostTimedOut()) CL_RejoinOffer(), CL_Disconnect("Connection to host timed out.", true);
+    bool const silent = CL_HostTimedOut();
+    if (CL_HandoverLost(silent) || !silent) return;
+    CL_RejoinOffer(), CL_Disconnect("Connection to host timed out.", true);
 }
 
 #ifdef BZ_TESTS
@@ -2942,7 +2970,7 @@ static void CL_ResendConnect(void) {
 
 /* Connect to a host; rejoin names the running game this player takes its slot back in (NULL: an ordinary join). False,
  * logged, when the connect could not start. */
-static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin) {
+bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin) {
     netadr_t adr;
 
     CL_RejoinSelect(rejoin);
@@ -3145,6 +3173,7 @@ void CL_FramePrepare(uint32_t msec) {
     NET_WatchInterfaces(msec);
     CL_MapTransferFrame();
     CL_ProcessSessionRequest();
+    CL_HandoverFrame();
     CL_Input();
     CL_CanvasWindowChanged();
     CL_SendUserinfo(false);

@@ -94,6 +94,7 @@ enum svc_ops {
     svc_sound_control,           // [byte operation] [long group] [long sequence ceiling] [operation payload]
     svc_start_data,              // [long packed] [long size] [long crc] the configstrings and baselines to fetch with "getstart"
     svc_ground_image,            // [groundImage_t, or its first GROUND_IMAGE_KEY_BYTES] a picture on the ground came, changed or went
+    svc_host_transfer,           // [byte hostTransferKind_t] [byte] [byte] who holds a copy of the game, who takes it over (common/host_transfer.h)
 };
 
 // client to server

@@ -5,7 +5,7 @@ description: What we add to 1.29.2 for comfort is on from the start, and one swi
 tags: [settings, game, multiplayer]
 applies_to: [game, menu]
 symbols:
-  games/warcraft-3/common/options_controls.h: [OPTC_GAME_TIMER, OPTC_MINE_WORKERS, OPTC_DENY_INDICATOR, OPTC_SHARE_PLANS]
+  games/warcraft-3/common/options_controls.h: [OPTC_GAME_TIMER, OPTC_MINE_WORKERS, OPTC_DENY_INDICATOR, OPTC_SHARE_PLANS, OPTC_HOST_TRANSFER]
 sources:
   - resource: docs/project-decisions.md
     title: Owner decision of 2026-12-22
@@ -27,6 +27,7 @@ that nobody should have to find them first.
 | It | From the start | For example |
 |---|---|---|
 | adds something to see that retail doesn't show | on | worker count, game timer, "Denied", allies' plans |
+| goes on where retail gives up | on | [a LAN game whose host is lost](../../architecture/host-migration.md) |
 | changes what a key or a click does | off | Quick Cast, a drag box that leaves workers out |
 | changes how the whole game looks | off | Modern HUD, Reforged Player Colors |
 | costs frames | off | Enhanced Lighting, Anti-aliasing |

@@ -15,6 +15,8 @@ typedef enum {
     SESSION_SAVE_NAMED, /* synchronous; never changes the world inline */
     SESSION_SAVE_MULTIPLAYER, /* the same into the multiplayer saves' folder, without single-player companions */
     SESSION_LEAVE_CLIENT, /* synchronous; drops remote client matching decimal edict number without rejoin hold */
+    SESSION_LEAVE_GAME, /* the host's own player leaves a network game: SESSION_MENU once another machine has taken the
+                         * game over, or none can (SV_HandoverLeave) */
 } sessionAction_t;
 
 typedef struct {

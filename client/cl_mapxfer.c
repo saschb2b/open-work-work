@@ -13,28 +13,34 @@
  * An offered save comes the same way, asked with "getsave", into its .part file in the multiplayer saves' folder (a
  * replay in the replays folder); once whole and matching it is renamed into place, and the reliable
  * "saveready <crc>" lets the host forget it. It comes packed (server/sv_xfer.c), and so does the start data, asked with
- * "getstart", which is unpacked in memory and read at once (cl_startdata.c).
+ * "getstart", which is unpacked in memory and read at once (cl_startdata.c). A copy of the game for the machine that
+ * goes on with it (cl_handover.c) is offered as a save is and stays in memory as it comes, packed.
  */
 
 #include "client.h"
+#include "cl_replay.h"
 #include "../common/game_storage.h"
 
 #include <SDL2/SDL_timer.h>
 #include <zlib.h>
 
 #define XFER_UNPACK_BYTES (64 * 1024) // bytes unpacked at a time; a piece of 1200 bytes of a save holds about 59 KB
+#define XFER_COPY_MAX (64u * 1024 * 1024) // bytes of a copy of the game that this machine keeps in memory; those of the
+                                          // maps measured have 0.8 to 3 MB, packed from 23 to 58
 
 /* One file coming from the host in pieces. */
 typedef struct {
     bool active;
     bool replay; /* only the fixed LastReplay destination can enable a local replay chooser */
-    bool packed;           /* an offer stated size, raw and crc, and what comes is packed */
+    bool offered;          /* an offer stated size, raw and crc; otherwise the first piece does */
+    bool packed;           /* what comes is unpacked on the way */
     bool begun;            /* its first piece came */
     PATHSTR path;          /* the lobby map's relative path, or the save's disk path */
     FILE *part;            /* its .part file once the first piece came */
-    uint8_t *block;        /* the start data's bytes, in memory instead */
+    uint8_t *block;        /* the start data's bytes or a game's copy, in memory instead */
     uint32_t size;         /* the bytes that come, as the host states them */
     uint32_t raw, crc;     /* the file's own size and CRC-32, as the host states them */
+    uint32_t unpacks;      /* what a copy that stays packed unpacks to */
     uint32_t stored, sum;  /* the file's bytes written so far and their CRC-32 */
     uint32_t received, requested_end, last_percent;
     bool fresh;            /* a request or a new piece since the last frame */
@@ -65,7 +71,8 @@ typedef enum {
 static clXferKind_t const cl_map_kind = { "getmap", FS_CreateUserMap, FS_CloseUserMap };
 static clXferKind_t const cl_save_kind = { "getsave", FS_CreatePartFile, FS_ClosePartFile };
 static clXferKind_t const cl_start_kind = { "getstart" };
-static clXfer_t cl_mapxfer, cl_savexfer, cl_startxfer;
+static clXferKind_t const cl_copy_kind = { "getsave" }; /* the host serves one offered file at a time, a save or a copy */
+static clXfer_t cl_mapxfer, cl_savexfer, cl_startxfer, cl_copyxfer;
 static bool cl_received_replay;
 static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed in this netchan session (CL_MapTransferSession) */
 
@@ -168,11 +175,11 @@ static xferPiece_t CL_XferPiece(clXfer_t *x, clXferKind_t const *kind, sizeBuf_t
     FILE *part;
 
     if (!size || size > BZ_MAPXFER_MAX_SIZE) {
-        if (!x->packed) x->size = size;
+        if (!x->offered) x->size = size;
         return XFER_PIECE_REFUSED;
     }
     if (length > BZ_MAPXFER_CHUNK || msg->cursize < 4 + BZ_MAPXFER_HEADER + length) return XFER_PIECE_SKIPPED;
-    if (!x->packed && !x->begun) x->size = x->raw = size, x->crc = crc; /* no offer: the first piece tells */
+    if (!x->offered && !x->begun) x->size = x->raw = size, x->crc = crc; /* no offer: the first piece tells */
     /* a piece of another file belongs to an older transfer; only the next piece in order is taken */
     if (size != x->size || crc != x->crc || offset != x->received || offset + length > size) return XFER_PIECE_SKIPPED;
     if (!x->begun && !CL_XferBegin(x, kind)) return XFER_PIECE_UNWRITABLE;
@@ -207,6 +214,7 @@ void CL_MapTransferReset(void) {
     cl_received_replay = false;
     CL_MapXferReset();
     CL_XferStop(&cl_savexfer, &cl_save_kind);
+    CL_XferStop(&cl_copyxfer, &cl_copy_kind);
     CL_XferStop(&cl_startxfer, &cl_start_kind);
     CL_StartDataExpect(false);
 }
@@ -262,6 +270,7 @@ void CL_MapTransferFrame(void) {
     if (cls.state < ca_connected) return;
     CL_XferFrame(&cl_mapxfer, &cl_map_kind);
     CL_XferFrame(&cl_savexfer, &cl_save_kind);
+    CL_XferFrame(&cl_copyxfer, &cl_copy_kind);
     CL_XferFrame(&cl_startxfer, &cl_start_kind);
 }
 
@@ -271,8 +280,43 @@ static bool CL_XferReadOffer(clXfer_t *x, sizeBuf_t *msg, uint32_t most) {
     x->size = (uint32_t)MSG_ReadLong(msg);
     x->raw = (uint32_t)MSG_ReadLong(msg);
     x->crc = (uint32_t)MSG_ReadLong(msg);
-    x->packed = true;
+    x->offered = x->packed = true;
     return x->size && x->size <= BZ_MAPXFER_MAX_SIZE && x->raw && x->raw <= most;
+}
+
+/* Tells the host that this machine will not go on with the game: it may be waiting for that to leave. */
+void CL_CopyTransferRefuse(void) { CL_MapXferCommand("saveready 0"); }
+
+/* The host offers a copy of the game that this machine can go on from (cl_handover.c). It stays packed, so what is
+ * stored is what comes, and the offer's CRC-32 is that of the packed bytes. */
+static void CL_CopyTransferOffer(clXfer_t const *offer, bool sized) {
+    CL_XferStop(&cl_savexfer, &cl_save_kind);
+    CL_XferStop(&cl_copyxfer, &cl_copy_kind);
+    if (!CL_HandoverWants() || !sized || offer->size > XFER_COPY_MAX) {
+        fprintf(stderr, "CL_CopyTransfer: refusing a copy of the game (%u bytes)\n", (unsigned)offer->size);
+        CL_CopyTransferRefuse();
+        return;
+    }
+    cl_copyxfer = *offer;
+    cl_copyxfer.packed = false, cl_copyxfer.unpacks = offer->raw, cl_copyxfer.raw = offer->size;
+    cl_copyxfer.active = true;
+    CL_XferRequest(&cl_copyxfer, &cl_copy_kind);
+}
+
+/* A piece of that copy; a whole one is cl_handover.c's, which says whether this machine can go on from it. */
+static void CL_CopyTransferPiece(sizeBuf_t const *msg) {
+    clXfer_t *x = &cl_copyxfer;
+    xferPiece_t const got = CL_XferPiece(x, &cl_copy_kind, msg);
+    if (got == XFER_PIECE_DAMAGED)
+        fprintf(stderr, "CL_CopyTransfer: the copy of the game arrived damaged (crc %08x, host %08x); asking again\n",
+                (unsigned)x->sum, (unsigned)x->crc);
+    if (got == XFER_PIECE_SKIPPED || got == XFER_PIECE_TAKEN || got == XFER_PIECE_DAMAGED) return;
+    uint8_t *const block = x->block;
+    if (got != XFER_PIECE_DONE) fprintf(stderr, "CL_CopyTransfer: the copy of the game cannot be fetched\n");
+    else x->block = NULL;
+    if (got == XFER_PIECE_DONE && CL_HandoverCopy(block, x->size, x->unpacks)) CL_MapXferCommand("saveready %08x", (unsigned)x->sum);
+    else CL_CopyTransferRefuse();
+    CL_XferStop(x, &cl_copy_kind);
 }
 
 /* A save piece ("savedata"): the offered save comes in; nothing shows, as 1.29.2's guest showed nothing. */
@@ -320,6 +364,10 @@ void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
     MSG_ReadStringN(msg, name, sizeof(name));
     bool const sized = CL_XferReadOffer(&offer, msg, BZ_MAPXFER_MAX_SIZE);
     if (!fetch || cls.netchan.remote_address.type == NA_LOOPBACK) return;
+    if (kind == GAME_STORAGE_HOST_COPY) {
+        CL_CopyTransferOffer(&offer, sized);
+        return;
+    }
     /* A host can supply this recording, never the name of a guest's personal replay to replace. */
     if ((kind != GAME_STORAGE_MULTIPLAYER_SAVE && kind != GAME_STORAGE_REPLAY) || !sized ||
         (kind == GAME_STORAGE_REPLAY && strcmp(name, "LastReplay")) || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
@@ -330,6 +378,7 @@ void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
     }
     if (cl_savexfer.active) fprintf(stderr, "CL_SaveTransfer: %s replaces %s before it arrived\n", name, cl_savexfer.path);
     CL_XferStop(&cl_savexfer, &cl_save_kind);
+    CL_XferStop(&cl_copyxfer, &cl_copy_kind); /* the host forgot that offer for this one */
     cl_savexfer = offer;
     /* the host's replay replaces this machine's LastReplay, as 1.29.2's guest wrote its own (#948) */
     if (kind == GAME_STORAGE_REPLAY) {
@@ -382,6 +431,15 @@ void CL_ParseStartData(sizeBuf_t *msg, bool fetch) {
     CL_XferRequest(&cl_startxfer, &cl_start_kind);
 }
 
+/* svc_save_offer, svc_start_data and svc_host_transfer: what a host offers or tells its guests about the session. A
+ * replay recorded them, but has no host to fetch from or to lose. */
+void CL_ParseHostNews(uint32_t op, sizeBuf_t *msg) {
+    bool const live = !CL_ReplayActive();
+    if (op == svc_save_offer) CL_ParseSaveOffer(msg, live);
+    else if (op == svc_start_data) CL_ParseStartData(msg, live);
+    else CL_ParseHostTransfer(msg, live);
+}
+
 /* Handles a "mapdata", "savedata" or "gamedata" packet; returns false for every other connectionless packet. */
 bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg) {
     clXfer_t *x = &cl_mapxfer;
@@ -390,7 +448,9 @@ bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg) {
 
     if (msg->cursize < 4 + BZ_MAPXFER_HEADER) return false;
     if (!memcmp(msg->data + 4, BZ_SAVEXFER_TAG, BZ_MAPXFER_TAG_SIZE)) {
-        if (cl_savexfer.active && NET_CompareAdr(from, &cls.netchan.remote_address)) CL_SaveTransferPiece(msg);
+        if (!NET_CompareAdr(from, &cls.netchan.remote_address)) return true;
+        if (cl_copyxfer.active) CL_CopyTransferPiece(msg);
+        else if (cl_savexfer.active) CL_SaveTransferPiece(msg);
         return true;
     }
     if (!memcmp(msg->data + 4, BZ_STARTXFER_TAG, BZ_MAPXFER_TAG_SIZE)) {

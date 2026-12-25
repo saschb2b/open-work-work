@@ -37,8 +37,9 @@ bool test_mouse_captured;
 uint32_t test_server_thread_joins;
 void Com_ServerWorkerJoin(void) { test_server_thread_joins++; }
 bool Com_ServerWorkerBusy(void) { return false; }
-/* Nor common/common.c: com_profile 2's tick timing (server/sv_main.c) reads a clock that stands still. */
-double Com_MonotonicMilliseconds(void) { return 0.0; }
+/* Nor common/common.c: its clock stands still unless a test moves it. */
+double test_monotonic_msec;
+double Com_MonotonicMilliseconds(void) { return test_monotonic_msec; }
 bool CL_MouseCaptured(void) { return test_mouse_captured; }
 keyCode_t CL_GamepadSlotKey(int slot, bool *sony) { (void)slot; (void)sony; return 0; }
 char test_forwarded_command[128];
@@ -191,7 +192,12 @@ void CL_ParseTEnt(sizeBuf_t *msg) { (void)msg; }
 void CL_BeginLoadingMap(cstring_t mapName) { (void)mapName; cl.playerstate.client_ui_state = CLIENT_UI_LOADING; cls.state = ca_connected; cl.num_active = cl.num_modelless = 0; }
 void CL_SetGameplayInput(void) { cls.key_dest = key_game; }
 void CL_ReloadImageResources(void) {}
-void CL_Disconnect(cstring_t reason, bool notify) { (void)reason; (void)notify; cls.state = ca_disconnected; }
+char test_disconnect_notice[128]; /* the reason of the last disconnect */
+void CL_Disconnect(cstring_t reason, bool notify) {
+    (void)notify;
+    snprintf(test_disconnect_notice, sizeof(test_disconnect_notice), "%s", reason ? reason : "");
+    cls.state = ca_disconnected;
+}
 void CL_EntityEvent(entityState_t const *ent) { (void)ent; }
 void S_RegisterSound(cstring_t path) { (void)path; }
 void S_PlaySoundFile(cstring_t path) { (void)path; }
@@ -282,7 +288,8 @@ void test_client_stubs_init(void) {
     CL_ClearPeers();
     CL_ClearGroundImages();
     test_client_realtime = test_cursor_time = 0;
-    test_forwarded_command[0] = '\0';
+    test_monotonic_msec = 0;
+    test_forwarded_command[0] = test_disconnect_notice[0] = '\0';
     test_sdl_ticks = 0;
     test_menu_return_requests = 0;
     test_console_message[0] = '\0';

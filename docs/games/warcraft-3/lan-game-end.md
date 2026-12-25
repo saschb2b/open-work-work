@@ -10,9 +10,10 @@ screen ([#3240](https://github.com/saschb2b/open-work-work/issues/3240)). The [s
 |---|---|
 | OK on the score screen, host | the session ends: the host goes to its menu, every guest gets the disconnect notice |
 | OK on the score screen, guest | that guest leaves (`G_PlayerQuitGuest`, `SESSION_LEAVE_CLIENT`), the others keep their scores |
+| Quit Mission, or OK on its own score screen, by a host whose guests still play | the game goes on at a guest's machine ([host transfer](../../architecture/host-migration.md)); when none can take it over, a second quit ends it for all |
 | nobody clicks | everyone keeps the score screen |
 | a next level (`SetNextLevel`, `ChangeLevel`) | the host loads it alone, the guests get the disconnect notice |
-| the host's machine hangs or its process dies | each guest leaves after 10 seconds (`CL_TIMEOUT_MSEC`) |
+| the host's machine hangs or its process dies | after 10 seconds (`CL_TIMEOUT_MSEC`) a guest's machine goes on from its last copy of the game; without a copy, or once the game is over, each guest leaves |
 
 Up to 0.21.0 the first OK of any player ended the score screen for all of them.
 

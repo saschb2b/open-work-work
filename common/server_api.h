@@ -2,6 +2,7 @@
 #define COMMON_SERVER_API_H
 
 #include "shared.h"
+#include "net.h"
 #include "session.h"
 
 void SV_Init(void);
@@ -23,5 +24,27 @@ bool SV_NeedsFrame(void);
 bool SV_LocalClientReadyForWorker(void); /* Current world has a spawned loopback client. */
 bool SV_HasExternalControl(void);
 void SV_SetPaused(bool paused);
+
+/* Where the hand-over of a game stands whose host leaves (server/sv_handover.c). */
+typedef enum {
+    HANDOVER_GO,   /* the others play on elsewhere, or nobody can take the game over: leave as before */
+    HANDOVER_WAIT, /* another machine is taking over: ask again next frame, the game stands still */
+    HANDOVER_STAY, /* everyone who could take over failed: the game goes on here, and the next request ends it */
+} handoverStep_t;
+handoverStep_t SV_HandoverLeave(void);
+/* The other side: a guest's machine goes on from its copy of the game, whose save lies in a file. BeforeMap prepares
+ * this machine's client, as in SV_ExecuteSessionTransition. */
+typedef struct {
+    struct hostCopy const *copy; /* the copy's header (common/host_transfer.h) */
+    cstring_t path;              /* the save */
+    netadr_t host;               /* the old host's server, as this machine was connected to it */
+    uint32_t player;             /* this machine's map player */
+    uint32_t lost;               /* milliseconds of play since the copy, which nobody gets back */
+    bool left;                   /* the old host left on purpose: its player has left the game too */
+    void (*before_map)(cstring_t map);
+} takeOver_t;
+bool SV_TakeOver(takeOver_t const *over);
+bool SV_TakeOverAlone(void);
+bool SV_TakeOverFailed(void);
 
 #endif

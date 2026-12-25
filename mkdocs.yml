@@ -101,7 +101,7 @@ nav:
     - Start Data: architecture/start-data.md
     - Named Media: architecture/named-media.md
     - Internet Rejoin: architecture/internet-rejoin.md
-    - Host Migration: architecture/host-migration.md
+    - Host Transfer: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md
     - Rejoin Button: architecture/rejoin-button.md
     - Replays: architecture/replays.md

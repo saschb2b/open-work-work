@@ -54,16 +54,17 @@ static optionsLine_t const interface_lines[] = {
     OPT_LINE(OPTC_BOX_ARMY, 0),
     OPT_LINE(OPTC_QUICK_CAST, 0),
 };
-/* Multiplayer: what allies see of each other's plans (docs/games/warcraft-3/ally-plans.md) and whose chat is shown
- * (docs/games/warcraft-3/chat.md). */
+/* Multiplayer: what becomes of a LAN game without its host (docs/architecture/host-migration.md), what allies see of
+ * each other's plans (docs/games/warcraft-3/ally-plans.md) and whose chat is shown (docs/games/warcraft-3/chat.md). */
 static optionsLine_t const multiplayer_lines[] = {
+    OPT_LINE(OPTC_HOST_TRANSFER, 0),
+    { OPTL_NOTE, "Two players hold a copy that shows the whole map." },
     { OPTL_HEADING, "Show me what my allies are planning:" },
     OPT_LINE(OPTC_ALLY_CURSORS, 0),
+    OPT_LINE(OPTC_ALLY_SELECTIONS, OPTF_BESIDE),
     OPT_LINE(OPTC_ALLY_ORDERS, 0),
-    OPT_LINE(OPTC_ALLY_SELECTIONS, 0),
-    { OPTL_HEADING, "Show my allies what I am planning:" },
+    { OPTL_HEADING, "Show only my allies what I am planning:" },
     OPT_LINE(OPTC_SHARE_PLANS, 0),
-    { OPTL_NOTE, "Enemies and observers see none of it." },
     { OPTL_HEADING, "Chat during a game:" },
     OPT_LINE(OPTC_CHAT_FROM, 0),
     OPT_LINE(OPTC_MUTED_PLAYERS, OPTF_MENU),

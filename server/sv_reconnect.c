@@ -80,7 +80,7 @@ void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count) {
 }
 
 /* This machine's own connection (loopback), or NULL on a dedicated server. */
-static client_t *SV_LocalClient(void) {
+client_t *SV_LocalClient(void) {
     FOR_LOOP(i, svs.num_clients) {
         client_t *cl = &svs.clients[i];
         if (cl->state >= cs_connected && cl->netchan.remote_address.type == NA_LOOPBACK) return cl;

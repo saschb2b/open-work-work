@@ -13,6 +13,8 @@ void test_glue_tick(uint32_t msec);
 
 #define MOL_TREE 512 // frames; more than an Options page holds
 #define MOL_LETTER 0.0075f // FDF units; a letter's width here, a little over what 1.29.2's font averages at 0.013
+#define MOL_BESIDE 22 // letters of a label in the second column: "Reforged Player Colors" ends 8 of 1280 pixels short of the
+                      // panel's frame, and one more letter ran into it
 
 /* One line of a page as it was drawn: its words, and its control where it is a setting. */
 typedef struct {
@@ -201,6 +203,7 @@ TEST(menu_options_layout, pages_hold_their_settings_in_one_column) {
             if (beside) {
                 T_FEQ(line.box.y, above.box.y, 0.0001f);
                 T_ASSERT(line.box.x >= above.text.x + above.text.w);
+                T_ASSERT(strlen(line.words->Text) <= MOL_BESIDE);
             } else {
                 T_ASSERT(line.text.y >= above.text.y + above.text.h - 0.0001f);
             }

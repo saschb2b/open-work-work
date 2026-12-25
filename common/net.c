@@ -249,7 +249,7 @@ static net_socket_t NET_UDPSocket(unsigned short port) {
     if (port) {
         fprintf(stderr, "NET_UDPSocket: bound UDP 0.0.0.0:%u\n", (unsigned)port);
     } else {
-        fprintf(stderr, "NET_UDPSocket: bound ephemeral client UDP port\n");
+        fprintf(stderr, "NET_UDPSocket: bound a free UDP port\n");
     }
     return newsocket;
 }
@@ -401,6 +401,14 @@ void NET_ConfigSource(NETSOURCE netsrc, bool open) {
 
 bool NET_IsConfigured(NETSOURCE netsrc) {
     return netsrc <= NS_SERVER && udp_sockets[netsrc] != NET_INVALID_SOCKET;
+}
+
+/* A server socket for a game whose players are called to it (server/sv_handover.c), so its port need not be the known
+ * one: game_port, or any free port when another copy of the game on this computer has that. */
+bool NET_OpenAnyServerPort(void) {
+    NET_OpenIP(NS_SERVER);
+    if (udp_sockets[NS_SERVER] == NET_INVALID_SOCKET) udp_sockets[NS_SERVER] = NET_UDPSocket(0);
+    return udp_sockets[NS_SERVER] != NET_INVALID_SOCKET;
 }
 
 void NET_Shutdown(void) {

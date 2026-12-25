@@ -33,6 +33,8 @@ typedef enum {
     GAME_STORAGE_MULTIPLAYER_SAVE, /* a multiplayer game's save, <save dir>/multiplayer/<name>.sav */
     GAME_STORAGE_REPLAY, /* <home>/replays/<name>.owr, including subfolders (Save Replay): READ/WRITE give
                           * the path; COPY copies the replay `name` to `destination`, REMOVE deletes it */
+    GAME_STORAGE_HOST_COPY, /* no file: a copy of the running game for the machine that hosts it next, kept in memory
+                             * (common/host_transfer.h). svc_save_offer names it and its bytes come as a save's do */
 } gameStorageKind_t;
 
 typedef enum {

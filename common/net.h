@@ -21,6 +21,8 @@
                                // CS_LATER, and a labelled hover_value holds a second name (#2207).
                                // entityState_t.look_at travels with the name of the part that points there and an
                                // offset (#2935).
+                               // svc_host_transfer and the call "hosting" pass a game on to a guest's machine, from a
+                               // copy that svc_save_offer names GAME_STORAGE_HOST_COPY (#2936).
                                // v82: the game datagram's BZ_GAME_DATAGRAM_PEERS section shows other players' pointers,
                                // plans and selections, from the BZ_INPUT_POINTER their clients send; a v81 client
                                // would count the flag as 4096 weather effects.
@@ -213,6 +215,7 @@ void NET_Init(void);
 void NET_Config(bool multiplayer);
 void NET_ConfigSource(NETSOURCE netsrc, bool open);
 bool NET_IsConfigured(NETSOURCE netsrc);
+bool NET_OpenAnyServerPort(void);
 void NET_Shutdown(void);
 
 // Parse "host", "host:port" or "eos:<ProductUserId>" into a netadr_t. default_port is used

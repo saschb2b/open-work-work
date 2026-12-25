@@ -81,7 +81,7 @@ The game's state lives on the host's server, so the host writes every save, a gu
 A Lost Temple save at the game's start is about 42 MB here (retail's was 1.4 MB) and crosses the network as 0.8 MB, in
 under a second between two programs on one machine; the game runs on meanwhile. Before protocol 83 the 42 MB crossed as
 they were, which took 38 s there. Sizes, hitch and load times of later saves are in
-[host migration](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
+[host transfer](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
 
 Tests: `wc3_mp_save.*` (`games/warcraft-3/game/tests/t_mp_save.c`, the routing in
 `the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own`), `server_save_transfer.*`
@@ -112,6 +112,7 @@ Saves** in Advanced Options for a LAN game; it is off by default, which keeps 1.
 | Save Game | enabled for the host alone; a guest's and a referee's stay disabled | `G_MultiplayerSaveAllowed` (`session/g_mp_save.c`) |
 | The host's save | written on the host's machine only: no `svc_save_offer` to anyone | `G_MultiplayerSaveWritten` |
 | The "Saving Game..." box | still on every screen, green on the guests': everyone sees that the game was saved | `G_MultiplayerSave` |
+| When the host leaves or is lost | the game ends for everybody: no guest gets the copy that a [host transfer](../../architecture/host-migration.md) needs | `G_CanHost` (`session/g_host_transfer.c`) |
 | Load | unchanged: the host's server always loaded its own copy. The option rides in the save's lobby options and `level.setup.map_flags`, so a game loaded from such a save keeps it | `saveHeader_t.lobby_options`, `GameSetup_Options` |
 
 Why these choices (the game-design skill, `references/interface/guidance-and-feedback.md`, error prevention): a guest's
@@ -144,6 +145,21 @@ map, the countdown loads it, the gone players leave before the first frame runs)
 lobby being a new game) and `commands.mpload_loads_a_multiplayer_save_on_its_map`. Two game processes:
 `tools/lan_pair.py --guest native --load` saves, sends both back to the main menu, loads the host's save into a lobby,
 joins the guest and starts it.
+
+### What a load must not keep
+
+Until v0.23.0 a loaded LAN game was dark on every screen until somebody paused and resumed it (seen with
+`lan_pair.py --load` on 2026-12-25), and units could be missing from it: Lost Temple's Gold Mine at one start, seen with
+the [host transfer](../../architecture/host-migration.md), which loads a copy of the running game the same way.
+
+| What stayed | Why | Now |
+|---|---|---|
+| The dimmed world (`ps.cinefade`) | a multiplayer save is written under the "Saving Game..." box, and each client's `ps` is saved whole; the box and the pause that dim the world are not | `ReadClient` clears it |
+| Removals queued by the map's start | a load runs the map's `main()` first. What that removes is freed at the first frame's end, by its slot and spawn time, and both fit the loaded game's unit in the slot: init units all have spawn time 0 | `ReadGame` forgets the queue (`G_ResetDeferredFrees`) |
+| Units that a script had just removed | the save was written before the frame's queue had run, with the unit still in it | `WriteGameFile` runs the queue first |
+
+Tests: `wc3_host_transfer.the_maps_start_takes_nothing_from_the_loaded_game`, `.a_copy_holds_nothing_that_was_removed`,
+`.a_game_saved_in_a_pause_loads_undimmed` (`games/warcraft-3/game/tests/t_host_transfer.c`).
 
 Not done, or not measurable in 1.29.2 under Wine:
 

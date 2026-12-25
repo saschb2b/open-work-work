@@ -19,6 +19,7 @@ typedef struct {
 void SV_SaveClient(savedLobbyClient_t *saved, uint32_t clientnum);
 uint32_t SV_SaveLobbyClients(savedLobbyClient_t *saved, uint32_t max_saved);
 void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count);
+client_t *SV_LocalClient(void);
 bool SV_SeatGuest(client_t const *cl);
 void SV_RestoreSeatGuests(savedLobbyClient_t const *saved, uint32_t count);
 void SV_AnnounceRestart(client_t *cl);

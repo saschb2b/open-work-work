@@ -27,6 +27,9 @@ snapshot comes that long after its begin and names the host's game time of its b
 With --ally-plans two allies make one plan after another in front of each other and of an enemy, and the run checks what
 each of the three was shown of it (tools/lan_ally_plans.py, docs/games/warcraft-3/ally-plans.md).
 
+With --host-transfer the host leaves, the next host crashes and the one after it leaves while its successor crashes in
+turn, and the run checks that the game goes on each time (tools/lan_host_transfer.py, docs/architecture/host-migration.md).
+
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
@@ -55,6 +58,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lan_ally_plans  # noqa: E402
+import lan_host_transfer  # noqa: E402
 import oww  # noqa: E402
 
 ROOT = oww.ROOT
@@ -81,7 +85,7 @@ def free_port() -> int:
 
 
 def engine_options(args: argparse.Namespace, name: str) -> list[str]:
-    """What --hidden, --port and --ally-plans add to the command line of the instance `name`."""
+    """What --hidden, --port, --ally-plans and --host-transfer add to the command line of the instance `name`."""
     engine = []
     if getattr(args, "hidden", False):
         engine += ["+set", "vid_hidden", "1"]
@@ -92,6 +96,8 @@ def engine_options(args: argparse.Namespace, name: str) -> list[str]:
     if getattr(args, "ally_plans", False):
         for cvar, value in lan_ally_plans.start_options(name, args.coop_campaign).items():
             engine += ["+set", cvar, value]
+    if getattr(args, "host_transfer", False):
+        engine += lan_host_transfer.OPTIONS
     return engine
 
 
@@ -1184,6 +1190,10 @@ def main() -> int:
                          "once the one who plans opts out of being seen its ally must be shown nothing either. With "
                          "--coop-campaign the two machines of the campaign player show each other theirs. Windows "
                          "are hidden and the port is its own")
+    ap.add_argument("--host-transfer", action="store_true",
+                    help="the game goes on without its host (tools/lan_host_transfer.py): the host quits, the first "
+                         "guest that hosts next is killed, comes back and is killed again when it would host once more. "
+                         "Three native guests; windows are hidden and the port is its own")
     ap.add_argument("--hidden", action="store_true",
                     help="hidden windows: the desktop stays as it is, and no instance takes the input focus from "
                          "another, without which a client tells nobody where its pointer is")
@@ -1215,7 +1225,9 @@ def main() -> int:
         args.guest = ["native"]
     if args.chat or plans_team:
         args.guest += ["native"] * max(0, 2 - len(args.guest))
-    if args.ally_plans:
+    if args.host_transfer:
+        args.guest = ["native"] * lan_host_transfer.GUESTS
+    if args.ally_plans or args.host_transfer:
         args.hidden, args.port = True, args.port or free_port()
 
     run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
@@ -1397,6 +1409,8 @@ def main() -> int:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)
+        if args.host_transfer:
+            lan_host_transfer.run(sys.modules[__name__], host, guests, run_dir, check)
         if late:
             observe_late(host, late[0], run_dir, check, args.observe_delay)
     finally:

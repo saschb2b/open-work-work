@@ -123,7 +123,8 @@ void CL_RejoinFailed(void) {
 }
 
 /* svc_rejoin: the host's game id, this player's token and its name as the host compares it (sanitized there), kept
- * with the host's address and the map. */
+ * with the host's address and the map. A host's own server tells it too, over loopback, so that this player can come
+ * back to a game that went on at another machine (cl_handover.c): the LAN list finds it there by its id. */
 void CL_ParseRejoin(sizeBuf_t *msg) {
     clRejoin_t entry = { 0 };
 
@@ -133,7 +134,13 @@ void CL_ParseRejoin(sizeBuf_t *msg) {
     snprintf(entry.host, sizeof(entry.host), "%s", NET_AdrToString(&cls.netchan.remote_address));
     snprintf(entry.map, sizeof(entry.map), "%s", cl.configstrings[CS_WORLD]);
     CL_RejoinStore(&entry);
-    cl_rejoin = entry; /* the game a lost connection offers to rejoin (CL_RejoinOffer) */
+    if (cls.netchan.remote_address.type != NA_LOOPBACK) cl_rejoin = entry; /* the game a lost connection offers to rejoin (CL_RejoinOffer) */
+}
+
+/* The game this connection plays, with this player's token for it; false when it has none. */
+bool CL_RejoinCurrent(clRejoin_t *out) {
+    *out = cl_rejoin;
+    return cl_rejoin.game[0] && cl_rejoin.token[0];
 }
 
 /* The next connect rejoins this game; NULL makes it an ordinary join. A connect also ends the disconnect notice's

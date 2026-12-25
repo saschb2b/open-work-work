@@ -783,6 +783,10 @@ void Cvar_Init(void) {
     Cvar_GetD("sv_rate",          "0",                 0,            "UDP client link in bytes/second; snapshots due while it drains are skipped; 0=unlimited");
     Cvar_GetD("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES), CVAR_ARCHIVE, "minutes a LAN game holds a lost slot for a rejoin; 0=leave at once");
     Cvar_GetD("sv_rejoin_pause", "0", CVAR_ARCHIVE, "pause a LAN game while waiting for disconnected players to rejoin");
+    Cvar_GetD("sv_host_transfer", "1", CVAR_ARCHIVE | CVAR_UI,
+              "1=when a LAN game's host leaves or is lost, another player's machine goes on with it; this machine as host and as guest");
+    Cvar_GetD("sv_host_copy_seconds", "60", CVAR_ARCHIVE,
+              "seconds between two copies of a LAN game for the machine that goes on when the host is lost; 0=only when it leaves");
     Cvar_GetD("dedicated",        "0",                 0,            "dedicated server mode (no client)");
     Cvar_GetD("com_frame_limit",  "0",                 0,            "exit after N main-loop iterations; 0=disabled");
     Cvar_GetD("sv_lobby_waiting", "0",                 0,            "LAN lobby players still without the map (the host's Start stays disabled)");

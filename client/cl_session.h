@@ -19,8 +19,10 @@ float CL_DisplayScale(void);
 void CL_MapTransferLobby(cstring_t map_path);
 void CL_MapTransferFrame(void);
 bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg);
+void CL_ParseHostNews(uint32_t op, sizeBuf_t *msg);
 void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch);
 void CL_ParseStartData(sizeBuf_t *msg, bool fetch);
+void CL_CopyTransferRefuse(void);
 bool CL_ReceivedReplay(void);
 void CL_MapTransferReset(void);
 void CL_MapTransferSession(void);
@@ -49,9 +51,27 @@ bool CL_RejoinOnline(clRejoin_t *out);
 void CL_RejoinFailed(void);
 void CL_ParseRejoin(sizeBuf_t *msg);
 void CL_RejoinSelect(clRejoin_t const *entry);
+bool CL_RejoinCurrent(clRejoin_t *out);
 void CL_RejoinOffer(void);
 void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size);
 void CL_RejoinSignon(void);
 void CL_RejoinMapReady(void);
+
+/* A LAN game that goes on when its host leaves or is lost, the guest's side (cl_handover.c;
+ * docs/architecture/host-migration.md). */
+void CL_ParseHostTransfer(sizeBuf_t *msg, bool live);
+bool CL_HandoverWants(void);
+bool CL_HandoverCopy(uint8_t *bytes, uint32_t size, uint32_t raw);
+void CL_HandoverCall(netadr_t const *from, uint32_t player, cstring_t text);
+bool CL_HandoverMoved(void);
+bool CL_HandoverLost(bool silent);
+void CL_HandoverFrame(void);
+void CL_HandoverArrived(void);
+void CL_HandoverReset(void);
+
+/* What it asks of the session (cl_main.c). */
+void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu);
+bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin);
+void CL_PrepareSessionMap(cstring_t map);
 
 #endif

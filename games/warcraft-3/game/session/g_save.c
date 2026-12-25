@@ -9,6 +9,8 @@
 #include "script/handle_ids.h"
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
+#include "session/g_host_transfer.h"
+#include "session/save_file.h"
 #include "session/save_strings.h"
 #include "units/hero_names.h"
 #include "units/script_clip.h"
@@ -17,20 +19,6 @@
 #include "g_tournament.h"
 #include "script/jass_ability_presentation.h"
 #include <stdint.h>
-#ifdef _WIN32
-#include <io.h>
-/* windows.h minus winuser.h: this file needs only the kernel32 file APIs, while
- * winuser.h declares a real SetRect that conflicts with the engine's own, and
- * defines GetClassName as a macro that would rename it for every later file in
- * this unity translation unit. windef.h supplies the base types winbase.h needs
- * and still brings minwindef.h's legacy empty macros. */
-#include <windef.h>
-#include <winbase.h>
-#undef far
-#undef near
-#else
-#include <unistd.h>
-#endif
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "script/region_walk.h"
@@ -2950,6 +2938,9 @@ static bool ReadClient(FILE *f, gameClient_t *client, int *target) {
     client->ps.stats[UI_PLAYERSTAT_CURSOR_IMAGE] = 0;
     client->camera.target_controller = NULL;
     client->rally_indicator = NULL;
+    /* A player's pause and the "Saving Game..." box dim the world. A save holds neither, so nothing lifted the dim again
+     * and a loaded network game stayed dark. */
+    client->ps.cinefade = 0.0f;
     disabled_abilities = NULL; /* Ownership transferred to client. */
     ok = true;
 done:
@@ -3216,41 +3207,15 @@ static bool ReadPools(FILE *f) {
     return true;
 }
 
-/* Full-game saves are replace-on-commit. A failed serialization must never
- * truncate the previous good save. The temporary file is created in the same
- * directory so rename is atomic on supported POSIX filesystems. */
-static FILE *G_OpenSaveTemporary(cstring_t filename, PATHSTR temporary) {
-    FILE *f = NULL;
-    if (!filename || !*filename) return NULL;
-#ifdef _WIN32
-    PATHSTR directory;
-    cstring_t last_slash = strrchr(filename, '/');
-    cstring_t last_backslash = strrchr(filename, '\\');
-    cstring_t separator = !last_slash ? last_backslash :
-                          !last_backslash ? last_slash :
-                          last_slash > last_backslash ? last_slash : last_backslash;
-    size_t length = separator ? (size_t)(separator - filename) : 0;
-    if (length >= sizeof(directory)) return NULL;
-    if (length) { memcpy(directory, filename, length); directory[length] = '\0'; }
-    else strlcpy(directory, ".", sizeof(directory));
-    if (!GetTempFileNameA(directory, "w3s", 0, temporary)) return NULL;
-    f = fopen(temporary, "w+b");
-    if (!f) DeleteFileA(temporary);
-#else
-    if (snprintf(temporary, MAX_PATHLEN, "%s.tmpXXXXXX", filename) >= MAX_PATHLEN) return NULL;
-    int fd = mkstemp(temporary);
-    if (fd < 0) return NULL;
-    f = fdopen(fd, "w+b");
-    if (!f) { close(fd); remove(temporary); }
-#endif
-    return f;
-}
-
-bool WriteGame(cstring_t filename) {
+static bool WriteGameFile(cstring_t filename, bool lasting) {
+    /* A player's command between two frames may have removed something, which the frame's end would have freed. The save
+     * kept it: hidden, and never freed again after a load. */
+    G_RunDeferredFrees();
+    G_RunConsumedItemFrees();
     /* The markers as the next frame would make them from the units saved here, so a camp cleared in this frame is
      * remembered in the save; it may spawn or free marker edicts, so it runs before the header counts them. */
     G_RunMinimapMarkers();
-    PATHSTR temporary = { 0 };
+    saveFile_t save = { .filename = filename, .lasting = lasting };
     FILE *f = NULL;
     saveHeader_t header = {
         .magic = save_magic, .version = save_version, .edict_size = sizeof(edict_t), .num_edicts = globals.num_edicts,
@@ -3268,7 +3233,7 @@ bool WriteGame(cstring_t filename) {
         return false;
     }
     bool ok = false;
-    f = G_OpenSaveTemporary(filename, temporary);
+    f = G_OpenSaveFile(&save);
     if (!f) { fprintf(stderr, "WC3 SaveGame: cannot open %s\n", filename); return false; }
     setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
     if (!SaveBytes(f, &header, sizeof(header))) { fprintf(stderr, "WC3 SaveGame: failed at header\n"); goto done; }
@@ -3309,23 +3274,13 @@ bool WriteGame(cstring_t filename) {
     if (!WriteFooter(f)) { fprintf(stderr, "WC3 SaveGame: failed at footer/checksum\n"); goto done; }
     ok = true;
 done:
-    if (ok && fflush(f)) ok = false;
-#ifdef _WIN32
-    if (ok && _commit(_fileno(f)) != 0) ok = false;
-#else
-    if (ok && fsync(fileno(f)) != 0) ok = false;
-#endif
-    if (fclose(f)) ok = false;
-    if (ok) {
-#ifdef _WIN32
-        ok = MoveFileExA(temporary, filename, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-        ok = rename(temporary, filename) == 0;
-#endif
-    }
-    if (!ok) remove(temporary);
-    return ok;
+    return G_CloseSaveFile(&save, f, ok);
 }
+
+bool WriteGame(cstring_t filename) { return WriteGameFile(filename, true); }
+
+/* The same save for another machine, which takes the game over from it (session/g_host_transfer.c). */
+bool G_CopyGame(cstring_t filename) { return WriteGameFile(filename, false); }
 
 /* Model indices belong to the freshly rebuilt map configstring table. Re-register every
  * persisted index from the entity's stable object-data model paths. Runs after the pools
@@ -3479,6 +3434,9 @@ bool ReadGame(cstring_t filename) {
      * one authoritative set below; retaining both creates cyclic area lists. */
     gi.ClearWorld();
     G_PoolsReset();
+    /* What the map's start removed just now still waits for the first frame's end, and that took the save's own unit in
+     * the same place: a Gold Mine was gone when the start had put a random Undead player's Haunted one over it. */
+    G_ResetDeferredFrees();
     memset(g_edicts, 0, sizeof(edict_t) * globals.max_edicts);
     globals.num_edicts = header.num_edicts;
     FOR_LOOP(i, header.num_edicts) {

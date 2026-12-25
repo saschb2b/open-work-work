@@ -200,6 +200,8 @@ shows it. A labelled `hover_value` holds the number of a second name in its bits
 `entityState_t.look_at` brings two bytes more, the number of the name of the part that points there, and with a named
 part an offset of three 16-bit numbers ([turned by a script](../games/warcraft-3/turret-heads.md#turned-by-a-script),
 #2935). The three are one field, `NFT_LOOK_AT`, as the delta's change mask has one bit left.
+`svc_host_transfer` and the connectionless `hosting` pass a LAN game on to another machine when its host leaves or is
+lost ([host transfer](host-migration.md#messages), #2936).
 
 Protocol version 80 extends the target range of [sound bus gain](#sound-bus-gain-protocol-74) to policy
 groups. A version 79 client would discard those gains. Packet size and snapshot fields are unchanged.
@@ -516,6 +518,7 @@ rejected by the versioned handshake.
 | `server/sv_lan.c` | LAN discovery (`info`), map transfer, rejoin slots and tokens |
 | `client/cl_main.c` | `CL_Connect`, `CL_ReadPackets`, the LAN list |
 | `client/cl_rejoin.c` | Rejoin tokens in `<home>/rejoin.txt`, the rejoin connect and its map check |
+| `server/sv_handover.c`, `server/sv_takeover.c`, `client/cl_handover.c` | A game that goes on without its host ([host transfer](host-migration.md)) |
 
 ## See Also
 
@@ -1173,11 +1176,12 @@ trigger usually removes the player's units or hands them out, which would leave 
 counts players by slot state sees a player who is away as still playing. `playerScript_t.left` is saved (save
 version 157).
 
-**Not covered.** A host crash ends the game for everyone (the host runs the simulation); a rejoin needs the host that
-started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. A player cannot
-rejoin from a different player name, and a token file lost with the user folder cannot be recovered. Internet (EOS)
-games hold slots the same way since December 2026; what differs for them is in [Internet rejoin](internet-rejoin.md).
-A player whose connection was lost can also rejoin from the disconnect notice ([Rejoin button](rejoin-button.md)).
+**Not covered.** A saved multiplayer game does not keep tokens: once loaded it starts a new game id. When the host
+itself is lost, another machine goes on with the game under the same id and tokens, and it is that machine a player
+rejoins ([host transfer](host-migration.md)). A player cannot rejoin from a different player name, and a token file lost
+with the user folder cannot be recovered. Internet (EOS) games hold slots the same way since December 2026; what differs
+for them is in [Internet rejoin](internet-rejoin.md). A player whose connection was lost can also rejoin from the
+disconnect notice ([Rejoin button](rejoin-button.md)).
 
 Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 `server_net.rejoin_with_token_restores_slot_netchan_and_full_frame`,

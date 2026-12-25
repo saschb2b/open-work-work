@@ -79,7 +79,11 @@ def main():
         #     with the host's broadcast delay for it (server/sv_delay.c, #1261).
         # 37: ClientView, which machine of a shared seat the server acts for, each with its own camera and selection.
         # 38: CanSeePoint, whether a player sees a world point, so a sound there reaches only who sees it (#2203).
-        ("game_export", 38, EXPORT_DATA, ()),
+        # 39: CanHost, whether a player's machine may hold the whole game and go on with it (#2936): no observer, no map
+        #     with Host Keeps Saves.
+        # 40: CopyGame, the running game written for another machine: a save without the flush to disk or a save's traces.
+        # 41: HostTransfer, one export for the news of a host that leaves, stays or is followed by another.
+        ("game_export", 41, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")
