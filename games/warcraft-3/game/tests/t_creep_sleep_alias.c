@@ -20,7 +20,7 @@ static void csa_acquire(bool creep) {
     slkTestData_t *rows = parse_slk_string(data), *old = G_SetSLKRows("AbilityData", rows);
     T_ASSERT(G_TestPushAbilityConfig("[ACsl]\nOrder=sleep\n[AUsl]\nOrder=sleep\n"));
     edict_t *caster = acf_actor("nhrh", creep ? &hag : &hero, 0);
-    edict_t *foe = acf_actor("hfoo", NULL, 350);
+    edict_t *foe = acf_armed(acf_actor("hfoo", NULL, 350));
     T_ASSERT(unit_issueimmediateorder(foe, "holdposition"));
     acf_run(6);
     T_EQ(G_UnitStatusLevel(foe, FS_SLKKey("BUsl")), 0);
@@ -28,7 +28,7 @@ static void csa_acquire(bool creep) {
     T_EQ(S_UnitAttackTarget(caster), foe);
     T_Damage(caster, foe, 10);
     T_EQ(caster->mana.value, 600);
-    acf_actor("hfoo", NULL, -750);
+    acf_armed(acf_actor("hfoo", NULL, -750));
     T_Damage(caster, foe, 10);
     T_EQ(caster->mana.value, 475);
     T_EQ(G_GetIssuedOrderTarget(caster), foe);

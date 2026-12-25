@@ -2077,19 +2077,20 @@ static void spell_cast_now(spellCast_t const *c) {
     else
         take = spell_execute_no_target(caster, c->code, level, NULL);
     spell_effect_cast = outer;
-    bool const lone = caster->inuse && !M_IsDead(caster) && spell_interrupter != caster && !(spell->flags & AB_CHANNEL);
+    bool const done = caster->inuse && !M_IsDead(caster) && !(spell->flags & AB_CHANNEL);
+    bool const lone = done && spell_interrupter != caster, own = done && !lone && spell_issuer == caster;
     bool const stands = lone && caster->currentmove == move;
     /* Fix (#3282): a cast given as an order ends under it. 1.29.2's Divine Shield reads `divineshield` at FINISH and
      * ENDCAST, inside the call (spell-target-self.j); ours stood the caster first, so they read 0. Fix (#3293): so do
      * a click's cast and Bladestorm, whose effect puts the Blademaster in a move of his own; his events ran after the
-     * order had ended. */
-    bool const under_order = lone && (c->order || c->order_id || c->clent);
+     * order had ended. Fix (#3255): and one of a unit that fights without an order. It fought on under its spell's,
+     * under which it casts nothing more. */
+    bool const fights = own && !spell_interrupt_ordered;
+    bool const under_order = fights || (lone && (c->order || c->order_id || c->clent));
     uint32_t const order = G_GetCurrentOrderId(caster), serial = caster->serial;
     if (stands && !under_order) unit_stand(caster);
     /* An interrupting cast that issued its order gives the interrupted one back at once, issued again (#1610). */
-    if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter == caster &&
-        spell_interrupt_ordered && spell_issuer == caster && !(spell->flags & AB_CHANNEL))
-        spell_resume_order(caster, caster->goalentity);
+    if (own && spell_interrupt_ordered && caster->currentmove == move) spell_resume_order(caster, caster->goalentity);
     /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; a cast its
      * EFFECT triggers cut was cut. A cut cast's order stands: 1.29.2's IssueImmediateOrder returned true for a caster
      * its EFFECT trigger killed. */
@@ -2102,7 +2103,7 @@ static void spell_cast_now(spellCast_t const *c) {
         bool const over = caster->inuse && caster->serial == serial && !M_IsDead(caster) && !G_IsDeferredFree(caster) &&
             G_GetCurrentOrderId(caster) == order;
         if (over && stands && caster->currentmove == move) unit_stand(caster);
-        else if (over && spell->proc == CAbilityWhirlwind) G_EndCurrentOrder(caster);
+        else if (over && (fights || spell->proc == CAbilityWhirlwind)) G_EndCurrentOrder(caster);
     }
 }
 
@@ -2111,7 +2112,7 @@ static void spell_cast_now(spellCast_t const *c) {
  * Hurl Boulder's code. Sleep had one of its own. Script orders bypass it, and the caster's command-card cooldown still
  * starts at the effect. */
 static bool spell_ai_order_ready(edict_t *caster, uint32_t code) {
-    if (spell_issuer != caster || caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE || !S_CreepSpellShares(code)) return true;
+    if (spell_issuer != caster || caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE || !S_AISpellShares(code)) return true;
     abilityCooldown_t *timer = S_SpellAllocCooldown(G_GetPlayerEntityByNumber(caster->s.player), MAKEFOURCC('A','C','t','b'));
     /* A timer's 999 ms hit and its 1000 ms hit can land in the same server frame. */
     uint32_t const now = S_CastTime();

@@ -3,11 +3,10 @@
 /* Issue #581, the ultimates: the computer's and the creeps' cast policy (docs/games/warcraft-3/ai-spell-casting.md)
  * cast none of Bladestorm, Stampede, Doom, Tornado and Big Bad Voodoo. 1.29.2's creep heroes, measured with
  * tools/parity/probes/ai-cast-left-out.j, cast the first three at once in a fight against six Footmen and never the
- * last two in 40 s. Each test puts a hero into a fight through the ordinary thinkers (acquisition, the attack loop)
- * and runs simulation frames: no test calls the cast policy itself. */
+ * last two in 40 s. ai-spell-crowds.j found how many each of them wants. Each test puts a hero into a fight through the
+ * ordinary thinkers (acquisition, the attack loop) and runs simulation frames: no test calls the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define CU(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define CU_STORM CU('A', 'O', 'w', 'w')
@@ -26,13 +25,8 @@
 #define CU_WAIT 30 // frames; ten 300 ms cast slots
 #define CU_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, Area, data, durations, BuffID,
  * UnitID), except the costs. Doom's list names no side; Tornado's is empty; Big Bad Voodoo's names `friend`. */
@@ -73,8 +67,7 @@ static cuWorld_t cu_begin(void) {
     info->players[CU_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[CU_BOT].ps.number = CU_BOT;
-    T_ASSERT(G_BotStart(&game.clients[CU_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(CU_BOT));
     return w;
 }
 
@@ -113,9 +106,12 @@ static edict_t *cu_hero(uint32_t class_id, float x, uint32_t player, uint32_t co
     return hero;
 }
 
-/* `count` enemy Footmen beside a hero at the origin, the first one in his reach. */
-static void cu_footmen(uint32_t count) {
-    FOR_LOOP(i, count) cu_unit(CU('h', 'f', 'o', 'o'), 90.0f + 30.0f * (float)i, 60.0f * (float)i, CU_FOE);
+/* `count` enemy Footmen round a hero at the origin, all in his reach. Returns the last. */
+static edict_t *cu_footmen(uint32_t count) {
+    static vec2_t const at[] = { { 90, 0 }, { 0, 90 }, { 0, -90 }, { -90, 0 }, { 64, 64 }, { -64, -64 } };
+    edict_t *last = NULL;
+    FOR_LOOP(i, count) last = cu_unit(CU('h', 'f', 'o', 'o'), at[i].x, at[i].y, CU_FOE);
+    return last;
 }
 
 static void cu_run(uint32_t frames) {
@@ -136,60 +132,57 @@ static bool cu_spent(edict_t *unit) {
     return unit->mana.value < CU_MANA - 0.5f;
 }
 
-/* The computer's Blademaster spins among two Footmen, as 1.29.2's creep Blademaster did 1.2 s into a fight with six,
- * and keeps the 180 s ultimate for a lone Footman. */
-TEST(wc3_ai_cast_ultimates, computer_blademaster_bladestorms_two_footmen_not_one) {
+/* Does a hero of the computer's with `life` cast his ultimate against `count` Footmen? */
+static bool cu_casts(uint32_t class_id, uint32_t code, float life, uint32_t count) {
     cuWorld_t w = cu_begin();
-    edict_t *hero = cu_hero(CU('O', 'b', 'l', 'a'), 0, CU_BOT, CU_STORM);
-
-    cu_footmen(2);
-    T_ASSERT(cu_spent(hero));
-    T_FEQ(hero->mana.value, CU_MANA - CU_STORM_COST, 0.5f);
+    edict_t *hero = cu_hero(class_id, 0, CU_BOT, code);
+    hero->health.value = life;
+    cu_footmen(count);
+    bool const spent = cu_spent(hero);
     cu_end(w);
-
-    w = cu_begin();
-    hero = cu_hero(CU('O', 'b', 'l', 'a'), 0, CU_BOT, CU_STORM);
-    cu_footmen(1);
-    T_ASSERT(!cu_spent(hero));
-    cu_end(w);
+    return spent;
 }
 
-/* The computer's Beastmaster stampedes two Footmen, as 1.29.2's creep Beastmaster did 0.5 s into a fight with six,
- * and not a lone one. */
-TEST(wc3_ai_cast_ultimates, computer_beastmaster_stampedes_two_footmen_not_one) {
-    cuWorld_t w = cu_begin();
-    edict_t *hero = cu_hero(CU('N', 'b', 's', 't'), 0, CU_BOT, CU_HERD);
-
-    cu_footmen(2);
-    T_ASSERT(cu_spent(hero));
-    T_FEQ(hero->mana.value, CU_MANA - CU_HERD_COST, 0.5f);
-    cu_end(w);
-
-    w = cu_begin();
-    hero = cu_hero(CU('N', 'b', 's', 't'), 0, CU_BOT, CU_HERD);
-    cu_footmen(1);
-    T_ASSERT(!cu_spent(hero));
-    cu_end(w);
+/* The computer's Blademaster spins for a single Footman, and with 300 life left not even for three: 1.29.2 wants four then
+ * (ai-spell-crowds.j, whirl-one and whirl-three-half). Ours wanted two, whatever his life. */
+TEST(wc3_ai_cast_ultimates, computer_blademaster_bladestorms_one_footman_and_in_need_only_four) {
+    uint32_t const blade = CU('O', 'b', 'l', 'a');
+    T_ASSERT(!cu_casts(blade, CU_STORM, CU_LIFE, 0));
+    T_ASSERT(cu_casts(blade, CU_STORM, CU_LIFE, 1));
+    T_ASSERT(!cu_casts(blade, CU_STORM, 390, 3));
+    T_ASSERT(cu_casts(blade, CU_STORM, 390, 4));
 }
 
-/* The computer's Pit Lord dooms the Footman he fights, as 1.29.2's creep Pit Lord did; an enemy hero, whom the row's
- * `nonhero` keeps out, gets no Doom. */
-TEST(wc3_ai_cast_ultimates, computer_pit_lord_dooms_a_footman_not_a_hero) {
+/* The computer's Beastmaster stampedes five Footmen, as 1.29.2's creep Beastmaster did 0.5 s into a fight with six, and
+ * neither four nor three (ai-spell-crowds.j, stampede-three). Ours did it for two. */
+TEST(wc3_ai_cast_ultimates, computer_beastmaster_stampedes_five_footmen_not_four) {
+    uint32_t const beast = CU('N', 'b', 's', 't');
+    T_ASSERT(!cu_casts(beast, CU_HERD, CU_LIFE, 4));
+    T_ASSERT(cu_casts(beast, CU_HERD, CU_LIFE, 5));
+}
+
+/* Does the computer's Pit Lord with `life` doom one of `count` enemies, who has `left` life? */
+static bool cu_dooms(float life, uint32_t count, float left, bool hero) {
     cuWorld_t w = cu_begin();
-    edict_t *hero = cu_hero(CU('N', 'p', 'l', 'h'), 0, CU_BOT, CU_DOOM);
-    edict_t *foe = cu_unit(CU('h', 'f', 'o', 'o'), 90, 0, CU_FOE);
-
-    T_ASSERT(cu_spent(hero));
-    T_FEQ(hero->mana.value, CU_MANA - CU_DOOM_COST, 0.5f);
-    T_ASSERT(G_UnitStatusLevel(foe, CU('B', 'N', 'd', 'o')) > 0);
+    edict_t *lord = cu_hero(CU('N', 'p', 'l', 'h'), 0, CU_BOT, CU_DOOM), *foe = cu_footmen(count);
+    lord->health.value = life;
+    foe->health.value = left;
+    if (hero) foe->data.UnitBalance = &cu_stats;
+    bool const spent = cu_spent(lord);
+    if (spent) T_FEQ(lord->mana.value, CU_MANA - CU_DOOM_COST, 0.5f);
     cu_end(w);
+    return spent;
+}
 
-    w = cu_begin();
-    hero = cu_hero(CU('N', 'p', 'l', 'h'), 0, CU_BOT, CU_DOOM);
-    foe = cu_unit(CU('H', 'p', 'a', 'l'), 90, 0, CU_FOE);
-    foe->data.UnitBalance = &cu_stats;
-    T_ASSERT(!cu_spent(hero));
-    cu_end(w);
+/* The computer's Pit Lord dooms a Footman who has little life left while two more stand by for the Doom Guard to fight, and
+ * anybody when he himself is weak (ai-spell-rules.j, doom-footman and doom-caster-390). An enemy hero, whom the row's
+ * `nonhero` keeps out, gets no Doom. Ours doomed whomever he fought. */
+TEST(wc3_ai_cast_ultimates, computer_pit_lord_dooms_the_dying_among_three_or_when_weak) {
+    T_ASSERT(!cu_dooms(CU_LIFE, 3, CU_LIFE, false));
+    T_ASSERT(!cu_dooms(CU_LIFE, 2, 190, false));
+    T_ASSERT(cu_dooms(CU_LIFE, 3, 190, false));
+    T_ASSERT(cu_dooms(390, 1, CU_LIFE, false));
+    T_ASSERT(!cu_dooms(390, 1, CU_LIFE, true));
 }
 
 /* A human player's Blademaster, Beastmaster and Pit Lord cast nothing by themselves. */
@@ -199,7 +192,8 @@ TEST(wc3_ai_cast_ultimates, human_players_heroes_keep_their_ultimates) {
     edict_t *herd = cu_hero(CU('N', 'b', 's', 't'), 40, CU_PERSON, CU_HERD);
     edict_t *doom = cu_hero(CU('N', 'p', 'l', 'h'), -40, CU_PERSON, CU_DOOM);
 
-    cu_footmen(3);
+    doom->health.value = 390;
+    cu_footmen(6);
     cu_run(CU_FIGHT + CU_WAIT);
     T_FEQ(storm->mana.value, CU_MANA, 0.5f);
     T_FEQ(herd->mana.value, CU_MANA, 0.5f);

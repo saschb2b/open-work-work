@@ -1,7 +1,8 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
 
-/* A computer slot without an AI script. The hit itself issues the tree order (#2345). */
+/* A computer slot without an AI script. The hit itself issues the tree order (#2345), unless who strikes wears light
+ * armor or a Hero's, against which a tree does little (0xcb56b0). */
 TEST(wc3_ai_war_club, computer_grabs_a_live_tree_on_a_hit) {
     static UnitAbilities_t const skills = { .abilList = "Agra" };
     reset_entities();
@@ -26,11 +27,15 @@ TEST(wc3_ai_war_club, computer_grabs_a_live_tree_on_a_hit) {
     foe->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
     gameClient_t *client = &game.clients[0];
     int const controller = client->jass.controller;
-    client->jass.controller = 0;
-    T_Damage(giant, foe, 10);
-    T_ASSERT(G_GetCurrentOrderId(giant) != G_OrderId("grabtree"));
-    unit_stand(giant);
-    client->jass.controller = 1;
+    uint32_t const refused[] = { 2, 0, 5 }; /* defense_type: heavy, but the giant is a person's; light; a Hero's */
+    FOR_LOOP(i, sizeof(refused) / sizeof(*refused)) {
+        client->jass.controller = i > 0;
+        foe->unit_state->defense_type = refused[i];
+        T_Damage(giant, foe, 10);
+        T_ASSERT(G_GetCurrentOrderId(giant) != G_OrderId("grabtree"));
+        unit_stand(giant);
+    }
+    foe->unit_state->defense_type = 2;
     T_Damage(giant, foe, 10);
     T_EQ(G_GetCurrentOrderId(giant), G_OrderId("grabtree"));
     T_ASSERT(G_GetIssuedOrderTarget(giant) == tree);

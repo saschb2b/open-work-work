@@ -71,6 +71,14 @@ static inline void acf_end(acfWorld_t w) {
     free_slk_rows(w.data);
 }
 
+/* Gives `u` a weapon. Without one it is an enemy but no fighter, which Sleep counts. */
+static inline edict_t *acf_armed(edict_t *u) {
+    u->data.UnitWeapons = &acf_weapons;
+    u->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 1,
+        .cooldown = 1.5f, .damagePoint = 0.3f, .range = 500, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    return u;
+}
+
 /* Casters acquire the inert enemy on their own. */
 static inline edict_t *acf_actor(cstring_t type, UnitAbilities_t const *skills, float x) {
     edict_t *u = alloc_test_unit(FS_SLKKey(type), x, 0);
@@ -87,11 +95,7 @@ static inline edict_t *acf_actor(cstring_t type, UnitAbilities_t const *skills, 
     u->mana.value = u->mana.max_value = 600;
     u->data.UnitAbilities = skills;
     u->runtime.acquisition_range = 600;
-    if (skills) {
-        u->data.UnitWeapons = &acf_weapons;
-        u->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 1,
-            .cooldown = 1.5f, .damagePoint = 0.3f, .range = 500, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
-    }
+    if (skills) acf_armed(u);
     gi.LinkEntity(u);
     u->stand(u);
     return u;

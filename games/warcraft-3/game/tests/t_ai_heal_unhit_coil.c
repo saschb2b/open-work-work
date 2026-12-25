@@ -44,8 +44,7 @@ static hdcWorld_t hdc_begin(void) {
     ((mapInfo_t *)level.mapinfo)->players[HDC_FOE].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[HDC_BOT].ps.number = HDC_BOT;
-    T_ASSERT(G_BotStart(&game.clients[HDC_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(HDC_BOT));
     return w;
 }
 

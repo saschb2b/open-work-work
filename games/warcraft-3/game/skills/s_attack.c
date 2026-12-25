@@ -1003,8 +1003,6 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage
     G_ConstructionDamaged(target, damage);
     G_CreepGuardDamaged(target);
     S_UnitAbilityEventWithCall(target, A_DAMAGED, &call);
-    /* A hit has had its spell from the call for help already. A buff's tick calls nobody, but its victim answers it. */
-    if (attacker && S_SpellIsEnemy(target, attacker)) S_TryCreepOpener(target, attacker);
     G_BotTeleportHit(target, attacker, life_before_hit);
 }
 
@@ -1033,6 +1031,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
 #define HIT_FLED (1u << 0) // it ran or stepped back
 #define HIT_HOLDS (1u << 1) // its own cast at this hit holds it from now on (S_TryUnitAIHitCast)
 #define HIT_QUIET (1u << 2) // a buff's tick: it calls nobody and sends nobody away
+#define HIT_CASTS (1u << 3) // a spell of its own is on the way (S_AIHit), before which it does nothing else
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, uint32_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
@@ -1075,16 +1074,23 @@ static bool damage_is_lethal(edict_t const *target, float damage) {
 
 /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim or a worker flees before
  * the damage callback. The caller dispatches the orders together, then rechecks both units after triggers.
- * Fix (#3395): so does a computer's unit that steps back, from a spell's damage as from a blow, after its own spell. */
-static uint32_t attack_hit_early(edict_t *target, edict_t *attacker, float damage, damageHit_t hit) {
-    uint32_t const holds = S_TryUnitAIHitCast(target, attacker) ? HIT_HOLDS : 0;
+ * Fix (#3395): so does a computer's unit that steps back, from a spell's damage as from a blow, after its own spell.
+ * A spell that waits for a blow comes first (#3255), a buff's tick and the last blow included: a Divine Shield that goes up
+ * now still keeps it out. One that is under way then goes before the step back and before the flight. */
+static uint32_t attack_hit_early(jassDamageEvent_t const *ev, edict_t *attacker, float *damage, damageHit_t hit) {
+    edict_t *target = ev->target;
+    uint32_t casts = S_AIHit(target, attacker, ev->damage_type == SCRIPT_DAMAGE_NORMAL) ? HIT_CASTS : 0;
+    if (S_UnitInvulnerable(target)) *damage = 0.0f;
+    if (M_IsDead(target) || damage_is_lethal(target, *damage)) return casts;
+    if (S_TryUnitAIHitCast(target, attacker)) casts |= HIT_HOLDS;
     if (hit == HIT_PRIMARY && G_UnitIsStructure(target)) {
         if (G_UnitCallsForHelp(target, attacker)) G_BotTownHit(target, attacker);
-        return holds;
+        return casts;
     }
-    return holds | (hit != HIT_TICK && damage > 0 && (G_BotFleeHit(target, attacker) ||
+    if (casts & HIT_CASTS || hit == HIT_TICK || *damage <= 0) return casts;
+    return casts | (G_BotFleeHit(target, attacker) ||
         (hit == HIT_PRIMARY && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
-         attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker))) ? HIT_FLED : 0);
+         attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker)) ? HIT_FLED : 0);
 }
 
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
@@ -1162,9 +1168,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         if (S_UnitInvulnerable(target)) damage = 0.0f;
     }
     uint32_t response = hit == HIT_TICK ? HIT_QUIET : 0;
-    if (attacker && !damage_is_lethal(target, damage)) {
+    if (attacker) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
-        response |= attack_hit_early(target, attacker, damage, hit);
+        response |= attack_hit_early(&dmg_ev, attacker, &damage, hit);
         if (level.events.write != from) {
             G_RunEventsNow();
             if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return false;
@@ -1218,7 +1224,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, u
      * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
      * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
     if (!(response & HIT_QUIET)) {
-        G_CreepGuardCallForHelp(target, attacker, lethal);
+        G_CreepGuardCallForHelp(target, attacker);
         if (lethal) attack_call_side(target, attacker);
     }
     if (lethal) {
@@ -1243,7 +1249,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, u
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
-    if (response & HIT_FLED) return;
+    if (response & (HIT_FLED | HIT_CASTS)) return;
     bool const idle = turn || attack_idle_on_hit(target);
     /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
      * (S_AttackFleeHit); it stood and took the hits. Not from a tick: 1.29.2's Footman stood under Envenomed Spears and
@@ -1270,9 +1276,10 @@ static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float d
                             arrow_code, arrow_level, atk, dtype, 0u);
 }
 
-/* What follows a hit for nothing, which costs no life and sends nobody back a step: the victim's own spell all the same. */
+/* What follows a hit for nothing, which costs no life and sends nobody back a step: the victim's own spells all the same. */
 static void attack_empty_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker) {
-    attack_hit_reacts(hit, attacker, S_TryUnitAIHitCast(hit->target, attacker) ? HIT_HOLDS : 0);
+    uint32_t const casts = S_AIHit(hit->target, attacker, hit->damage_type == SCRIPT_DAMAGE_NORMAL) ? HIT_CASTS : 0;
+    attack_hit_reacts(hit, attacker, casts | (S_TryUnitAIHitCast(hit->target, attacker) ? HIT_HOLDS : 0));
 }
 
 /* Fix (#1763): a hit Defend deflects lands for nothing. 1.29.2 fires the damage event with 0 from the attacker and

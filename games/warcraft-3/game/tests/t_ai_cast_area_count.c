@@ -5,8 +5,7 @@
  * stomped three, four and five at once; a creep Blood Mage's Flame Strike went on two and not on one. Each test puts
  * the caster into a fight through the ordinary thinkers and runs simulation frames. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define AAC(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define AAC_STOMP AAC('A', 'O', 'w', 's')
@@ -19,13 +18,8 @@
 #define AAC_LIFE 5000.0f // hit points; nothing dies of 10-damage attacks while a test runs
 #define AAC_FIGHT 64 // frames; 6.4 s, the probe's stomp came 0.9 s into the fight
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* War Stomp and Flame Strike as 1.29.2's AbilityData.slk has them at rank 1, except the costs. */
 static char const aac_abilities[] =
@@ -57,8 +51,7 @@ static aacWorld_t aac_begin(void) {
     info->players[AAC_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[AAC_BOT].ps.number = AAC_BOT;
-    T_ASSERT(G_BotStart(&game.clients[AAC_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(AAC_BOT));
     return w;
 }
 

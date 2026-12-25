@@ -9,8 +9,7 @@
  * Paladin alone with its own) it used nothing. The engine never cast a spell it could not pay for and kept every item.
  * The tests run the computer's AI script and the ordinary thinkers. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define CMI(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define CMI_LIGHT CMI('A', 'H', 'h', 'b')
@@ -24,13 +23,8 @@
 #define CMI_REGEN 3.0f // mana; more than the Paladin's own regeneration over CMI_WAIT
 #define CMI_WAIT 40 // frames; 4 s, the probe's item came 0.65 s into the scene
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* Holy Light and the mana items as 1.29.2's AbilityData.slk has them, except the amounts: a potion's alias (AIm1) is
  * not its class (AIma), Restoration gives DataB mana, the inventory lets its carrier use items (DataC), Clarity (AIpr) is AIrg with Dispel On Attack. */
@@ -73,8 +67,7 @@ static cmiWorld_t cmi_begin(void) {
     ((mapInfo_t *)level.mapinfo)->players[CMI_FOE].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[CMI_BOT].ps.number = CMI_BOT;
-    T_ASSERT(G_BotStart(&game.clients[CMI_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(CMI_BOT));
     return w;
 }
 

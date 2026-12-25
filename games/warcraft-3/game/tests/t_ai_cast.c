@@ -4,10 +4,9 @@
  * never threw Storm Bolt and a Granite Golem never hurled its boulder. 1.29.2's AI scripts only teach the spells
  * (human.ai's skill arrays) and creeps have no script at all, so the engine decides the cast. Each test puts a
  * caster into a fight through the ordinary thinkers (acquisition, the attack loop) and runs simulation frames: no
- * test calls the cast policy itself. */
+ * test calls the cast policy itself. What each spell waits for is in t_ai_notice.c. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define CA(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define CA_BOLT CA('A', 'H', 't', 'b')
@@ -24,14 +23,10 @@
 #define CA_LIFE 5000.0f // hit points; nothing dies of 10-damage attacks and 100-damage bolts while a test runs
 #define CA_WAIT 24 // frames; eight 300 ms cast slots, and the bolt's flight over 90 units
 #define CA_FIGHT 40 // frames; two full 1.5 s weapon cooldowns, so a caster that still attacks lands another hit
+#define CA_SECOND 11 // frames; past the one second between two of a computer's spells, inside the 3 s hero stun
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, durations, BuffID), except the
  * costs and Mana Burn's amount. Invisibility names friends only and Anti-magic Shell names no relation at all: the
@@ -60,7 +55,7 @@ static UnitBalance_t const ca_hero = { .strength = 20, .agility = 10, .intellige
 /* The swapped-in AbilityData and what it replaced. */
 typedef struct { slkTestData_t *rows, *old; } caWorld_t;
 
-/* Player CA_BOT is a computer whose AI script runs when `script` is set; CA_FOE and player 0 are humans. */
+/* Player CA_BOT is a computer, whose AI script runs when `script` is set; CA_FOE and player 0 are humans. */
 static caWorld_t ca_begin(bool script) {
     caWorld_t w = { parse_slk_string(ca_abilities), NULL };
     mapInfo_t *info;
@@ -72,8 +67,8 @@ static caWorld_t ca_begin(bool script) {
     info->players[CA_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[CA_BOT].ps.number = CA_BOT;
-    if (script) T_ASSERT(G_BotStart(&game.clients[CA_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(CA_BOT));
+    if (!script) G_BotStop(CA_BOT);
     return w;
 }
 
@@ -114,8 +109,9 @@ static edict_t *ca_king(uint32_t player) {
     return king;
 }
 
+/* It strikes back: a spell at an enemy waits for a blow. */
 static edict_t *ca_enemy_hero(void) {
-    edict_t *hero = ca_unit(CA('H', 'p', 'a', 'l'), 90, CA_FOE, false, NULL);
+    edict_t *hero = ca_unit(CA('H', 'p', 'a', 'l'), 90, CA_FOE, true, NULL);
     hero->data.UnitBalance = &ca_hero;
     return hero;
 }
@@ -152,14 +148,13 @@ static bool ca_stunned(edict_t *target) {
     return unit_findstatus(target, CA_STUN) != NULL;
 }
 
-/* The computer's Mountain King, fighting an enemy hero, throws Storm Bolt at it: the mana is spent, the hero is
+/* The computer's Mountain King, struck by an enemy hero, throws Storm Bolt at it: the mana is spent, the hero is
  * stunned, and the King goes on with the same attack. */
 TEST(wc3_ai_cast, computer_mountain_king_throws_storm_bolt) {
     caWorld_t w = ca_begin(true);
     edict_t *king = ca_king(CA_BOT), *hero = ca_enemy_hero();
     float hits;
 
-    T_ASSERT(ca_first_hit(king, hero));
     T_ASSERT(ca_stunned(hero));
     T_FEQ(king->mana.value, CA_MANA - CA_BOLT_COST, 0.5f);
     T_ASSERT(!S_SpellCooldownReady(king, CA_BOLT));
@@ -214,15 +209,15 @@ TEST(wc3_ai_cast, human_players_units_do_not_cast) {
     ca_end(w);
 }
 
-/* A computer slot no AI script runs for (a campaign's scripted army, a custom map's own triggers) is left alone. */
-TEST(wc3_ai_cast, computer_without_a_running_script_does_not_cast) {
+/* So does one of a computer slot that no AI script runs for, a campaign's army or that of a custom map's triggers
+ * (ai-spell-rules.j, whose computer has no script). It used to be left alone. */
+TEST(wc3_ai_cast, computer_without_a_running_script_casts_too) {
     caWorld_t w = ca_begin(false);
     edict_t *king = ca_king(CA_BOT), *hero = ca_enemy_hero();
 
-    T_ASSERT(ca_first_hit(king, hero));
-    ca_run(CA_FIGHT);
-    T_FEQ(king->mana.value, CA_MANA, 0.001f);
-    T_NULL(unit_findstatus(hero, CA_STUN));
+    T_NULL(level.bots[CA_BOT].vm);
+    T_ASSERT(ca_stunned(hero));
+    T_FEQ(king->mana.value, CA_MANA - CA_BOLT_COST, 0.5f);
     ca_end(w);
 }
 
@@ -260,8 +255,9 @@ TEST(wc3_ai_cast, no_cast_without_the_mana) {
 /* A magic-immune target is no target of the order, so nothing is spent on it. */
 TEST(wc3_ai_cast, no_cast_on_a_magic_immune_target) {
     caWorld_t w = ca_begin(true);
-    edict_t *king = ca_king(CA_BOT), *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, false, &ca_immune);
+    edict_t *king = ca_king(CA_BOT), *enemy = ca_enemy_hero();
 
+    enemy->data.UnitAbilities = &ca_immune;
     T_ASSERT(S_UnitSpellImmune(enemy));
     T_ASSERT(ca_first_hit(king, enemy));
     ca_run(CA_FIGHT);
@@ -271,18 +267,22 @@ TEST(wc3_ai_cast, no_cast_on_a_magic_immune_target) {
     ca_end(w);
 }
 
-/* When the spell cannot be used on the unit the King is attacking, the nearest enemy it can be used on in cast
- * range gets it, and the King's attack stays on its own target. */
-TEST(wc3_ai_cast, another_enemy_in_range_is_taken_when_the_attack_target_is_no_target) {
+/* The bolt goes at the hero who strikes the King, not at the Footman he is attacking, whose life is not worth it, and the
+ * King's attack stays on his own target. It used to go at that target or the nearest other enemy. */
+TEST(wc3_ai_cast, the_bolt_is_for_the_one_who_strikes) {
     caWorld_t w = ca_begin(true);
-    edict_t *king = ca_king(CA_BOT), *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, false, &ca_immune);
-    edict_t *last = ca_unit(CA('h', 'f', 'o', 'o'), 500, CA_FOE, false, NULL); /* `near` and `far` are windef.h's */
+    edict_t *king = ca_king(CA_BOT), *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, false, NULL);
     edict_t *next = ca_unit(CA('h', 'f', 'o', 'o'), 300, CA_FOE, false, NULL);
+    edict_t *last = ca_unit(CA('H', 'p', 'a', 'l'), 500, CA_FOE, false, NULL); /* `near` and `far` are windef.h's */
 
+    last->data.UnitBalance = &ca_hero;
     T_ASSERT(ca_first_hit(king, enemy));
-    T_ASSERT(ca_stunned(next));
+    ca_run(CA_FIGHT);
+    T_FEQ(king->mana.value, CA_MANA, 0.001f); /* nobody has struck him yet */
+    T_Damage(king, last, 10);
+    T_ASSERT(ca_stunned(last));
     T_FEQ(king->mana.value, CA_MANA - CA_BOLT_COST, 0.5f);
-    T_NULL(unit_findstatus(last, CA_STUN));
+    T_NULL(unit_findstatus(next, CA_STUN));
     T_NULL(unit_findstatus(enemy, CA_STUN));
     T_ASSERT(ca_attacks(king, enemy));
     ca_end(w);
@@ -292,11 +292,9 @@ TEST(wc3_ai_cast, another_enemy_in_range_is_taken_when_the_attack_target_is_no_t
  * is taken away again. */
 TEST(wc3_ai_cast, an_ability_added_at_run_time_is_cast_and_a_removed_one_is_not) {
     caWorld_t w = ca_begin(true);
-    edict_t *unit = ca_unit(CA('h', 'f', 'o', 'o'), 0, CA_BOT, true, NULL);
-    edict_t *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, false, NULL);
+    edict_t *unit = ca_unit(CA('h', 'f', 'o', 'o'), 0, CA_BOT, true, NULL), *enemy = ca_enemy_hero();
 
     T_ASSERT(G_ActorAddSkill(unit, CA_HURL));
-    T_ASSERT(ca_first_hit(unit, enemy));
     T_ASSERT(ca_stunned(enemy));
     T_FEQ(unit->mana.value, CA_MANA - CA_HURL_COST, 0.5f);
 
@@ -315,13 +313,14 @@ TEST(wc3_ai_cast, stunned_target_is_not_stunned_again) {
     edict_t *king = ca_king(CA_BOT), *hero = ca_enemy_hero();
     heroabilitystatus_t *stun;
 
-    T_ASSERT(ca_first_hit(king, hero));
     T_ASSERT(ca_stunned(hero));
     T_FEQ(king->mana.value, CA_MANA - CA_BOLT_COST, 0.5f);
 
     S_SpellEndCooldown(king, CA_BOLT);
-    ca_run(8); /* two cast slots, inside the 3 s hero stun */
+    ca_run(CA_SECOND);
     T_NOT_NULL(unit_findstatus(hero, CA_STUN));
+    T_Damage(king, hero, 10); /* a stunned one does not strike by himself */
+    ca_run(1);
     T_FEQ(king->mana.value, CA_MANA - CA_BOLT_COST, 0.5f);
 
     stun = unit_findstatus(hero, CA_STUN);
@@ -337,7 +336,7 @@ TEST(wc3_ai_cast, stunned_target_is_not_stunned_again) {
 TEST(wc3_ai_cast, mana_burn_only_on_a_unit_with_mana) {
     caWorld_t w = ca_begin(true);
     edict_t *burner = ca_unit(CA('h', 'f', 'o', 'o'), 0, CA_BOT, true, &ca_burner);
-    edict_t *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, false, NULL);
+    edict_t *enemy = ca_unit(CA('h', 'f', 'o', 'o'), 90, CA_FOE, true, NULL);
 
     enemy->mana.value = enemy->mana.max_value = 0.0f;
     T_ASSERT(!S_CastUnitTargetSpell(burner, CA_BURN, enemy));

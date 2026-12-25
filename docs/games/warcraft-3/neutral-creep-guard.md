@@ -140,10 +140,13 @@ A computer's script goes for [these camps](player-ai-creep-camps.md) as well.
 
 | What happens | Who comes |
 | --- | --- |
-| A creep takes on an enemy by itself | its whole camp, and for each mate that comes, the creeps of other camps beside that mate |
-| A creep is hit, the last hit too | its whole camp, the creeps of other camps beside it, and those beside each mate that comes |
+| A creep takes on an enemy by itself | its whole camp, and the creeps of other camps beside each mate |
+| A creep is hit, the last hit too | its whole camp, and the creeps of other camps beside it and beside each mate |
 
-Beside means within `[Misc] CreepCallForHelp` (600) to the other creep's edge. Whoever comes as a stranger calls nobody.
+Beside means within `[Misc] CreepCallForHelp` (600) to the other creep's edge. A mate calls whether it comes itself or not,
+but no creep calls twice within half a second. Whoever comes as a stranger calls nobody. The call goes round the place where
+the caller stands, not round its home (0x67e330), so a creep struck far from its camp raises the one it has come to.
+
 A creep more than 2000 from the enemy, edge to edge, stays (`CREEP_ANSWER_RANGE`). Creeps under an order, walking
 home or unable to move stay too, and sleepers wake. A called creep with a spell for the occasion
 [throws it at once](creep-opening-spells.md). Nobody comes for an invulnerable enemy, and the creep it hit
@@ -170,10 +173,8 @@ agrees in both engines. Gnolls (radius 31) stand in a row, and the one at 0 sees
 | a Gnoll Hut at 0, which is hit, -800 | | nobody |
 
 The engine used to compare each creep's home with the caller's, within 832 on sight and 600 on a hit. Half of a wide
-camp stayed behind, and a High Priest at its far end never joined. Tests: `wc3_creep_camp.*`.
-
-`BZ_COMPAT_GUESS`: a stranger's home must be as near to the caller's home as the two creeps are to each other. So a creep
-chasing far from its camp does not raise the camps it passes.
+camp stayed behind, and a High Priest at its far end never joined. Until #3255 only a mate that came called its
+neighbours, and a creep called at every hit. Tests: `wc3_creep_camp.*`.
 
 ### Which enemies count
 

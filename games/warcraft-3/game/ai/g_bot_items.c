@@ -8,62 +8,33 @@
  */
 #include "ai/bot_items.h"
 #include "ai/bot_hit.h"
+#include "ai/bot_notice.h"
 #include "ai/bot_units.h"
+#include "skills/s_ai_cast.h"
 #include "skills/s_skills.h"
 
-#define BOT_WATCH_MS 500 // ms between two looks for enemies that have come near, counted from the item's arrival (0xba9280)
-#define BOT_WATCH_STEPS (BOT_WATCH_MS / FRAMETIME) // frames from one look to the next; items look on different ones
 #define BOT_PICKUP_MS 1000 // ms; 1.29.2 sends its idle Hero for an item on a 1 s tick (#869)
 #define BOT_PICKUP_RADIUS 1000.0f // world units past the Hero's edge; 1.29.2's took one 1030 away and left one at 1050 (#869)
-
-/* A computer sends one unit a second at a target, an Easy one every three; Insane, and our Hard and Master, wait for
- * nothing (0xacfa40). */
-static uint16_t const bot_aim_ms[WC3_AI_DIFFICULTY_COUNT] = {
-    [WC3_AI_DIFFICULTY_NEWBIE] = 3000,
-    [WC3_AI_DIFFICULTY_NORMAL] = 1000,
-};
-
-/* Where every unit stood in each frame since the last look, for who has come near since, and when that was. Kept only
- * while an item watches. Not saved: after a load nobody counts as new for half a second. */
-static struct { uint32_t serial; vec2_t at; } bot_marks[BOT_WATCH_STEPS][MAX_ENTITIES];
-static uint32_t bot_marked_at[BOT_WATCH_STEPS];
-static bool bot_watched;
-
-static uint32_t watch_step(void) { return level.time / FRAMETIME % BOT_WATCH_STEPS; }
-
-/* The marks go with the map: the next one gives the same serials out again. */
-void G_BotItemsReset(void) {
-    memset(bot_marks, 0, sizeof(bot_marks));
-    memset(bot_marked_at, 0, sizeof(bot_marked_at)), bot_watched = false;
-}
 
 /* Orders the item at `target`, or at its place if the item asks for a point. False while the player's last such order is
  * too fresh, for one the carrier does not see and for a use the item refuses. */
 bool G_BotUseAt(botUse_t const *use, edict_t *target) {
-    bot_t *bot = G_BotState(use->unit->s.player);
     spellTarget_t const at = { .type = SPELL_TARGET_UNIT, .entity = target };
     spellTarget_t const on = { .type = SPELL_TARGET_POINT, .point = target->s.origin2 };
-    if (level.time < bot->aim_next || !S_SpellCasterSees(use->unit, target)) return false;
+    if (!G_BotMayAim(use->unit, target)) return false;
     if (!G_OrderUseItem(use->unit, use->item, &at) && !G_OrderUseItem(use->unit, use->item, &on)) return false;
-    bot->aim_next = level.time + bot_aim_ms[G_GetPlayerClientByNumber(use->unit->s.player)->jass.ai_difficulty];
+    G_BotAimed(use->unit, target);
     return true;
 }
 
-/* Whether `foe` has come within the rule's reach since the item's last look. Its first finds all who are there. */
-static bool item_foe_came(botUse_t const *use, botItemRule_t const *rule, edict_t const *foe) {
-    float const reach = rule->reach + (rule->ranged ? S_SpellRange(use->code, 1) : 0.0f);
-    uint32_t const step = watch_step(), was = foe->s.number, own = use->unit->s.number;
-    if (!S_SpellInArea(foe, &use->unit->s.origin2, reach)) return false;
-    if (level.time - G_ItemState(use->item)->taken < 2 * BOT_WATCH_MS) return true;
-    if (bot_marked_at[step] + BOT_WATCH_MS != level.time) return false;
-    if (bot_marks[step][was].serial != foe->serial || bot_marks[step][own].serial != use->unit->serial) return true;
-    return Vector2_distance(&bot_marks[step][was].at, &bot_marks[step][own].at) > reach + MAX(0.0f, foe->collision);
-}
-
 static bool item_watch(botUse_t *use, botItemRule_t const *rule) {
+    botWatch_t const watch = { .unit = use->unit, .since = G_ItemState(use->item)->taken,
+        .reach = rule->reach + (rule->ranged ? S_SpellRange(use->code, 1) : 0.0f) };
+    if (!G_BotLooks(watch.since)) return false;
+    G_BotWatched();
     use->mate = use->unit, use->came = true;
     FILTER_BOT_UNITS(foe, foe->inuse && S_SpellIsEnemy(use->unit, foe) && S_SpellIsAliveTarget(foe) && !G_IsDeferredFree(foe) &&
-                     item_foe_came(use, rule, foe)) {
+                     G_BotFoeCame(&watch, foe)) {
         use->enemy = foe;
         if (rule->asks[BOT_ASK_CAME](use)) return true;
     }
@@ -74,9 +45,8 @@ static bool item_watch(botUse_t *use, botItemRule_t const *rule) {
 static bool item_ask(botUse_t *use, botAsk_t ask) {
     botItemRule_t const *rule = G_BotItemRule(use->code);
     if (!rule || !rule->asks[ask]) return false;
-    uint32_t const age = level.time - G_ItemState(use->item)->taken, beat = ask == BOT_ASK_CAME ? BOT_WATCH_MS : rule->beat;
-    if (ask == BOT_ASK_CAME) bot_watched = true;
-    if (ask >= BOT_ASK_SCAN && (!age || age % beat >= FRAMETIME)) return false;
+    uint32_t const age = level.time - G_ItemState(use->item)->taken;
+    if (ask == BOT_ASK_SCAN && (!age || age % rule->beat >= FRAMETIME)) return false;
     return ask == BOT_ASK_CAME ? item_watch(use, rule) : rule->asks[ask](use);
 }
 
@@ -127,7 +97,8 @@ void G_BotItemsTold(edict_t *unit, edict_t *enemy, edict_t *mate) {
 }
 
 /* A computer's unit takes damage from `attacker`, before it is dealt: the damage event reads the life that a potion gave
- * (#580). Its items are told of the enemy first, then those that wait for a hit have their turn (0x667910). */
+ * (#580). The items are told of the enemy first, then those that wait for a hit have their turn (0x667910). Its spells
+ * come after them (S_AIHit). */
 void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
     G_BotItemsTold(unit, attacker, unit);
     if (items_of_bot(unit)) items_ask(unit, attacker, unit, BOT_ASK_HIT);
@@ -173,22 +144,14 @@ void G_BotPickupTick(bot_t *bot) {
     FILTER_BOT_UNITS(hero, hero->inuse && hero->s.player == player && G_BotUnitAlive(hero) && G_UnitIsHero(hero)) bot_pick_up(hero);
 }
 
-static void items_mark(void) {
-    uint32_t const step = watch_step();
-    FILTER_BOT_UNITS(unit, unit->inuse) {
-        bot_marks[step][unit->s.number].serial = unit->serial;
-        bot_marks[step][unit->s.number].at = unit->s.origin2;
-    }
-    bot_marked_at[step] = level.time, bot_watched = false;
-}
-
-/* The clocks and the watches of all items that computers' units carry. */
+/* The clocks and the watches of all items that computers' units carry, then the watches of their spells and the creeps'. */
 bool G_BotItemsTick(void) {
     bool used = false;
     FILTER_BOT_UNITS(unit, unit->inuse && items_of_bot(unit)) {
         used |= items_ask(unit, NULL, NULL, BOT_ASK_SCAN);
         if (items_of_bot(unit)) used |= items_ask(unit, NULL, NULL, BOT_ASK_CAME);
     }
-    if (bot_watched) items_mark();
+    used |= S_AIWatchTick();
+    G_BotNoticeFrame();
     return used;
 }

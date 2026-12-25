@@ -6,8 +6,7 @@
  * caster into the situation through the ordinary thinkers (acquisition, the attack loop, the channel, the idle stand)
  * and runs simulation frames: no test calls the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define CF(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define CF_FIRE CF('A', 'H', 'f', 's')
@@ -24,13 +23,8 @@
 #define CF_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
 #define CF_WALK 80 // frames; eight seconds, a 270-speed walk of 2000, time enough to reach an ally out of range
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, Area, waves, durations, BuffID,
  * Cast), except the costs and Holy Light's amount. Flame Strike's list names `friend` and `self` beside `enemy`,
@@ -68,8 +62,7 @@ static cfWorld_t cf_begin(void) {
     info->players[CF_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[CF_BOT].ps.number = CF_BOT;
-    T_ASSERT(G_BotStart(&game.clients[CF_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(CF_BOT));
     return w;
 }
 
@@ -86,6 +79,7 @@ static edict_t *cf_unit(uint32_t class_id, float x, float y, uint32_t player, bo
     unit->svflags |= SVF_MONSTER;
     unit->stand = unit_stand; unit->die = unit_die; unit->think = monster_think;
     unit->movetype = MOVETYPE_STEP;
+    unit->spawn_time = level.time; /* its looks round count from here */
     unit->unitinfo.MoveSpeed = 270.0f;
     unit->collision = 16.0f;
     unit->targtype = TARG_GROUND;
@@ -111,6 +105,7 @@ static void cf_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;
+        G_BotRunFrame(); /* the look for who comes near */
         G_RunEntities();
         CM_ProcessPathJobs(65536);
     }
@@ -161,7 +156,7 @@ static edict_t *cf_snow_scene(uint32_t player, edict_t **one, edict_t **two) {
     edict_t *mage = cf_hero(CF('H', 'a', 'm', 'g'), 0, player, CF_SNOW);
     if (player == CF_PERSON) mage->data.UnitWeapons = NULL, mage->unit_state->attack1.type = ATK_NONE; /* casts only */
     *one = cf_unit(CF('h', 'f', 'o', 'o'), 90, 0, CF_FOE, true);
-    *two = cf_unit(CF('h', 'f', 'o', 'o'), 150, 60, CF_FOE, true);
+    *two = cf_unit(CF('h', 'f', 'o', 'o'), 0, 90, CF_FOE, true); /* both stand from the start */
     return mage;
 }
 

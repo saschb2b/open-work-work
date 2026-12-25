@@ -4,6 +4,7 @@
 #include "ai/bot_expansion.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_items.h"
+#include "ai/bot_notice.h"
 #include "ai/bot_release.h"
 #include "ai/bot_route.h"
 #include "ai/bot_save.h"
@@ -1597,7 +1598,7 @@ void G_BotRequestStop(uint32_t player) {
 
 void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
-    G_BotForgetWalks(), G_BotUnitsReset(), G_BotItemsReset(), G_BotShopsReset();
+    G_BotForgetWalks(), G_BotUnitsReset(), G_BotNoticeReset(), G_BotShopsReset();
 }
 
 /* Each bot gets a private JASS root because common.ai stores all policy state in globals. */

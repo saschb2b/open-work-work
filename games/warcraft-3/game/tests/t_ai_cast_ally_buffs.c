@@ -6,8 +6,7 @@
  * themselves), and never cast Invisibility or Lightning Shield in 40 s. Each test puts the casters into a fight
  * through the ordinary thinkers and runs simulation frames: no test calls the cast policy itself. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define AY(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define AY_BOT 2 // player slot; the computer player whose AI script runs
@@ -20,13 +19,8 @@
 #define AY_WAIT 30 // frames; ten 300 ms cast slots
 #define AY_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldown, range, Area, data, durations, BuffID),
  * except the costs. Unholy Frenzy's list names no side, Spirit Link's `friend,self`, Lightning Shield's `friend` and
@@ -64,8 +58,7 @@ static ayWorld_t ay_begin(void) {
     info->players[AY_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[AY_BOT].ps.number = AY_BOT;
-    T_ASSERT(G_BotStart(&game.clients[AY_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(AY_BOT));
     return w;
 }
 

@@ -6,8 +6,7 @@
  * fight either; its Paladin lit the Footman at full mana and nothing at half mana. The engine healed at once with all
  * three. The tests run the computer's AI script and the ordinary thinkers. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define CI(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define CI_LIGHT CI('A', 'H', 'h', 'b')
@@ -21,13 +20,8 @@
 #define CI_REGEN 10.0f // hit points or mana; more than a fixture unit's own regeneration over CI_QUIET
 #define CI_QUIET 140 // frames; 14 s, the probes' scenes
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* Holy Light, Rejuvenation (the Furbolg Shaman's ACr2, an alias of Arej) and Healing Wave as 1.29.2's AbilityData.slk
  * has them at rank 1, except the costs and amounts. */
@@ -59,8 +53,7 @@ static ciWorld_t ci_begin(void) {
     ((mapInfo_t *)level.mapinfo)->players[CI_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[CI_BOT].ps.number = CI_BOT;
-    T_ASSERT(G_BotStart(&game.clients[CI_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(CI_BOT));
     return w;
 }
 

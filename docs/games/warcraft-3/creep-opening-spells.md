@@ -1,49 +1,47 @@
 # The spells creeps open a fight with
 
-1.29.2's creeps throw some spells as a fight begins and at hits, never in their ordinary turns. `S_TryCreepOpener`
-(`games/warcraft-3/game/skills/s_ai_opener.c`) holds this rule and the table of spells. The turns in which units without
-a player cast everything else are in [spells cast by computer players and creeps](ai-spell-casting.md). Which creeps a
-fight calls is in [neutral creep guard](neutral-creep-guard.md#who-answers).
+1.29.2's creeps throw their hostile spells as a fight begins and at hits, never in turns of their own. The rule of each
+spell, which a computer's units share, and the code are in
+[when a computer's units and creeps cast in a fight](ai-spell-rules.md). This page has what was measured of creeps alone.
+Which creeps a fight calls is in [neutral creep guard](neutral-creep-guard.md#who-answers).
 
 ## The moments
 
 A creep with such a spell orders it at once at the enemy in question. Out of range it walks up to it and casts.
 
-| Moment | The enemy |
+| Moment | The one in need |
 | --- | --- |
-| A creep of its camp, or a hit beside it, calls it | the one it is called against |
-| It is hit and lives | the one that hit it |
-| A creep of its camp is hit while it fights already | the one that hit the mate |
-| It sees an enemy itself | that one, only if it is a Hero and another creep of its camp is near |
+| It is hit, by the last blow too | itself |
+| A mate of its camp takes on an enemy or is hit | itself |
+| A creep of another camp calls near it | the caller |
+| It takes on an enemy by itself and a mate stands near it | the mate |
 
-Near means within `[Misc] CreepCallForHelp` (600) to the caster's edge. The mate may be paused, unarmed, a building or
-busy with another enemy. The mates a sighting calls have their turn before the creep that saw the enemy, and the victim of a
-hit before its mates.
+Near means within `[Misc] CreepCallForHelp` (600) to the caster's edge. When a creep takes on an enemy or is hit, every mate
+of its camp calls, also one that is paused, unarmed, a building or busy with another enemy. A caller hears itself. The
+finder of an enemy does not call, so it hears of him from its mates alone. For the sake of another a bolt is
+[for a Hero only](ai-spell-rules.md#at-one-enemy). A creep that is hit asks its spells first, then its mates call, then it
+calls itself.
 
 A moment that passes is gone. A creep whose spell was not ready, or that had no enemy to its liking, throws nothing until
-the next hit. So one lone creep that sees a Footman only fights it.
+the next one. So one lone creep that sees a Footman only fights it.
 
-Not built: in 1.29.2 a creep that was just called holds back a bolt at anyone but a Hero for half a second. At a hit on
-its mate 0.492 s after the call none came, from 0.500 s on they did (40 trials with Hurl Boulder and Firebolt). Ours
-throws at that hit too.
+A creep calls at most every half a second. At a hit on a mate 0.492 s after its first call no boulder came, from 0.500 s
+on they did (40 trials with Hurl Boulder and Firebolt). Ours used to throw at that hit too.
 
 ## Which enemies each spell wants
 
-Besides its target list (`targs`), each spell has a taste of its own:
+What the [rules](ai-spell-rules.md#at-one-enemy) make of a Footman of 420 life, a Peasant of 220 and a Paladin of 650:
 
-| Spell | Footman | Peasant | Hero |
+| Spell | Footman | Peasant | Paladin |
 | --- | --- | --- | --- |
 | Sleep (`ACsl`, `AUsl`), [with two fighters near](#sleep-wants-two-fighters) | yes | no | yes |
-| Cyclone (`ACcy`) | yes | no | no |
+| Cyclone (`ACcy`), Charm (`ACch`) | yes | no | no |
 | Purge (`ACpu`) | yes | yes | yes |
-| Hurl Boulder (`ACtb`), Firebolt (`ACfb`), Frost Bolt (`ACcb`), Storm Bolt (`AHtb`) | with 150 to 250 life | with 150 to 250 life | yes |
-| Charm (`ACch`) | yes | no | no |
+| Hurl Boulder (`ACtb`), Firebolt (`ACfb`), Frost Bolt (`ACcb`), Storm Bolt (`AHtb`) | with 150 to 250 life, when the creep itself is in need | the same | yes |
 | Drain Life (`ACdr`) | yes | yes | no |
+| Cripple (`ACcr`), Polymorph (`ACpy`), Hex (`AChx`), the creeps' Entangling Roots (`Aenr`) | no | no | no |
 
-Cyclone is cast in ordinary turns too, at the same enemies. Ensnare (`ACen`) is cast in ordinary turns alone. Cripple,
-Polymorph, Hex, Entangling Roots, Devour, Possession and Forked Lightning were never thrown as openers.
-
-Measured with `creep-opener.j` (#2267), the Paladin as the Hero. Run it on an empty map:
+Measured with `creep-opener.j` (#2267, #3255), the Paladin as the Hero. Run it on an empty map:
 
 ```bash
 D=$(cat .wc3data)
@@ -52,19 +50,21 @@ build/bin/maptool -jassgen build/flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mp
 python3 tools/oww.py parity tools/parity/probes/creep-opener.j --stock "$PWD/build/gen.w3x" --record --timeout 240
 ```
 
-58 of 65 rows agree in both engines. The others are ordinary turns after a hit (#3255). 1.29.2's creeps ordered Ensnare
-within 0.7 s of the hit, ours later or not at all. Ours cast Cripple, Hex, Entangling Roots and in some runs Polymorph
-there, and 1.29.2's never did. `BZ_COMPAT_GUESS`: Siphon Mana (`AHdr`) follows its sibling Drain Life.
+67 of 69 rows agree in both engines, 58 of 65 before #3255. In one of the others the priest's Cyclone comes with its look for
+who is near, some moments before the priest sees the Footman himself. In the last one 1.29.2's creep orders its own Ensnare
+(`ACen`) at the Paladin, though its target list says `nonhero`. Ours refuses that order. Whether the net flies in 1.29.2
+was not looked at.
 
-The engine used to want a camp mate attacking the same enemy inside the spell's range, or a hit on the caster itself,
-and knew this for Sleep and Hurl Boulder only. The other spells were cast in ordinary turns, at whatever enemy was near.
-A Dark Troll High Priest (`ndth`) beside a fighting camp seldom slept anybody (#2267). Tests: `wc3_creep_opener.*`.
+The engine used to know these moments for eight spells and cast the rest in ordinary turns, at whatever enemy was near. So
+its creeps threw Cripple, Hex and Entangling Roots at a Footman whom 1.29.2's leave alone, and Ensnare late or never. Tests:
+`wc3_creep_opener.*`.
 
 ## One spell a second
 
-All creeps of a map share one timer for these spells and Ensnare, whatever camp they are of. After one creep orders one,
-no other creep's order is given for a second. `spell_ai_order_ready` (`s_spell.c`) keeps the timer on Neutral Hostile's
-player edict. Orders from a script and the caster's own cooldown are separate.
+All creeps of a map share one timer for the spells they order at a target, whatever camp they are of. After one creep orders
+one, no other creep's order is given for a second. War Club and spells without a target are not held up. A computer has
+[the same timer for its units](ai-spell-rules.md#when-a-spell-is-asked). `spell_ai_order_ready` (`s_spell.c`) keeps the
+creeps' on Neutral Hostile's player edict. Orders from a script and the caster's own cooldown are separate.
 
 **Two Rock Golems (#1174).** At fixed noon put two Neutral Hostile Rock Golems 4000 apart. For each golem, put a separate
 paused enemy Footman 585 east with current and maximum HP 220. Have each Footman deal 10 normal damage to its golem. In
@@ -83,7 +83,7 @@ Measure such fights one after another. Fights that run side by side hide each ot
 ## Sleep wants two fighters
 
 A creep sleeps an enemy only with two enemies that can fight within 1000 of itself, to their edges. The enemy it sleeps
-counts as one when it is that near. Peasants and buildings do not count, Militia does.
+counts as one when it is that near. Peasants and buildings without a weapon do not count, Militia and armed buildings do.
 
 Both ROC and TFT list `ACsl` with implementation code `AUsl`
 (`python3 tools/oww.py data slk AbilityData ACsl code`, repeat with `--roc`). The rule is the procedure's, so the creep
@@ -123,8 +123,8 @@ seconds from creation to the first spell effect or melee hit.
 | Paladin | boulder 1.780 | boulder 1.270 | melee 2.750, boulder 5.845 after retaliation |
 
 The three trolls beside the golem sleep at midnight. At noon a troll sees the Peasant too and calls the golem, which
-throws. The Paladin draws a boulder at any hour, because a golem in company throws at a Hero it sees itself. Without the
-trolls nobody calls it and it waits for a hit.
+throws. The Paladin draws a boulder at any hour: as the golem goes at him its mates call for it, asleep or not, and for the
+sake of a mate a bolt is for a Hero. Without the trolls nobody calls it and it waits for a hit.
 
 On an empty map, start a Footman 585 east of the golem and send it northwest past three Forest Troll Berserkers. With
 its maximum set to match its current HP, it drew a boulder at 150 and 250 but neither 149 nor 251. With normal
@@ -144,11 +144,12 @@ orders 852252 on it and attack starts against it over 3.5 s. Check the actual sp
 | --- | --- | --- |
 | 450 | 1 / 0 / 2 | 1 / 0 / 2 |
 | 475 | 2 / 1 / 1 | 2 / 1 / 1 |
-| 500 | 1 / 0 / 2 | 2 / 1 / 1 |
-| 525 | 2 / 1 / 1 | 1 / 0 / 2 |
+| 500 | 1 / 0 / 2 | 1 / 0 / 2 |
+| 525 | 2 / 1 / 1 | 1 / 0 / 1 |
 | 550, 575 | 1 / 1 / 0 | 1 / 1 / 0 |
 
-Who sees the Peasant first decides. Where the golem did, it went straight to melee, since a Peasant is no Hero. At 550 and
-575 only the Berserker could, and called it. Up to 525 both can, and their scan phases decide. Those differ here, so 500
-and 525 come out the other way round. `creep_guard_is_assailant` checks weapon reach for held attackers, or the golem would treat the
-Peasant's unreachable Hold Position attack as an assault on its camp. Test: `t_camp_boulder_acquire.c`.
+Who sees the Peasant first decides. Where the golem did, it heard of the Peasant from the Berserker alone and went to
+melee, since a Peasant is no Hero. At 550 and 575 only the Berserker could see it, so the golem itself called and threw. Up
+to 525 both can, and their scan phases decide. Those differ here at 525. `creep_guard_is_assailant` checks weapon reach for
+held attackers, or the golem would treat the Peasant's unreachable Hold Position attack as an assault on its camp. Test:
+`t_camp_boulder_acquire.c`.

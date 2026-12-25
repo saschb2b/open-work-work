@@ -14,6 +14,7 @@ static void club_range_hit(float range, bool disarm, bool fog, bool grab) {
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     edict_t *giant = make_combat_unit(FS_SLKKey("emtg"), 1000, 0, 0);
     edict_t *foe = make_combat_unit(FS_SLKKey("hfoo"), 500, 130, 0);
+    foe->unit_state->defense_type = 2; /* a Footman's heavy armor, which a tree is good against */
     edict_t *tree = alloc_test_unit(FS_SLKKey("LTlt"), -range, 0);
     G_AddDestructable(tree);
     tree->targtype = TARG_TREE;

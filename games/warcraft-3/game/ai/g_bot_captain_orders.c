@@ -11,6 +11,7 @@
 #include "ai/bot_captain.h"
 #include "ai/bot_threat.h"
 #include "core/g_event_order.h"
+#include "skills/s_ai_cast.h"
 #include "skills/s_skills.h"
 #include "units/held_orders.h"
 
@@ -37,8 +38,10 @@ bool G_BotCaptainOffMap(edict_t const *unit) {
     return (unit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(unit);
 }
 
-/* A member that no order may move now: it would also break off its spell. */
-static bool captain_member_held(edict_t *unit) { return S_SpellIsChanneling(unit) || G_BotCaptainOffMap(unit); }
+/* A member that no order may move now: it would also break off its spell, or the way to one. */
+static bool captain_member_held(edict_t *unit) {
+    return S_SpellIsChanneling(unit) || G_BotCaptainOffMap(unit) || S_SpellOnItsWay(unit);
+}
 
 /* Whether its last order was one on the captain itself, a place without a type. 1.29.2 does not repeat it. */
 bool G_BotCaptainMemberCalled(edict_t const *unit) {

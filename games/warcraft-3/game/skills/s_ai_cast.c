@@ -8,8 +8,9 @@
  * 1.29.2's AI scripts teach hero skills (the skill arrays of Scripts\human.ai and the other races) and build the
  * casters, but neither they nor common.ai contain one cast or item-use call, and creeps have no script at all. In
  * retail an enemy Mountain King still throws Storm Bolt and a Granite Golem hurls its boulder: the engine decides.
- * This file is that decision. Autocast (s_skills.c) stays what the unit's one autocast slot does; everything here
- * is for the spells without one.
+ * Most spells against an enemy, the summons and what a caster in need does for itself wait for a blow or an enemy that
+ * comes near (s_ai_notice.c). This file has the others, which take their turns: heals, help for friends, wards, dispels,
+ * corpses, changes of form and four hostile channels. Autocast (s_skills.c) stays what the unit's one autocast slot does.
  *
  * A spell is classified by its data and its registry row. Bear Form also checks the code, as its shared
  * procedure does. Each class is one row of ai_cast_classes. docs/games/warcraft-3/ai-spell-casting.md has
@@ -25,8 +26,7 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiCastClass_t;
 
-#define AI_CAST_AREA_UNITS 2 // units; 1.29.2 cast Flame Strike on 2 and not on 1 (#584); BZ_COMPAT_GUESS for the classes not measured; enemies an area spell must reach
-#define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
+#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS; enemies Earthquake and Volcano must reach, and wounded friends Tranquility must
 #define AI_CAST_IMMOLATION_UNITS 3 // units; 1.29.2's creep Demon Hunter lit Immolation beside 3 and 6 Footmen, never beside 1 or 2 (#581); enemies inside its Area
 #define AI_CAST_SPRAY_LIFE 0.6f // fraction of max life; 1.29.2's creep Alchemist sprayed a Footman of its camp stepped to 59% within 1 s, and never one held at 60% for 3 s, alone or one of four (#581); a friend under it gets Healing Spray
 #define AI_IDLE_BEAT 3000 // ms; 1.29.2's idle Holy Light came 3.008 s after its creep Paladin was made and on 3 s multiples after (#946); the idle turn's beat
@@ -40,51 +40,24 @@ typedef struct {
 #define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
 #define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
 #define AI_BEAR_RADIUS 300.0f // units before collision: 332 at size 32, 316 at size 16 (#581)
-#define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
 
-/* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
- * of the cast and which units a cast would reach. */
-typedef enum {
-    AI_AREA_CASTER, /* around the caster, radius Area: a no-target spell (War Stomp, Thunder Clap) */
-    AI_AREA_POINT,  /* around the cast point, radius Area (Flame Strike, Silence) */
-    AI_AREA_LINE,   /* from the caster through the cast point, half-width Area (Shockwave, Carrion Swarm) */
-} aiAreaShape_t;
-
-/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. `units`, when set, is
- * how many enemies the area must reach, measured for the class; AI_CAST_AREA_UNITS otherwise. AbilityData cannot
- * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
- * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
- * map's own included, is cast with it. `own` marks an effect that burns the caster's side as well, which then
- * counts against the cast (ai_area_worth). Channelled classes (Blizzard, Starfall) hold while enemies stay in
- * their area: see S_AICastUsable and S_AIChannelSpent. */
+/* One behaviour class whose effect is a channelled area that harms enemies, round the cast point or, without one, round the
+ * caster, radius Area. The caster of each holds it while enemies stay in it (S_AIChannelSpent), and those that wait for no
+ * occasion (S_AISpellWaits) are cast by ai_cast_enemy_area. AbilityData cannot say this: Blizzard's target list is empty
+ * like Far Sight's. The registered procedure can, and every alias of a class, a map's own included, is cast with it. `own`
+ * marks an effect that burns the caster's side as well, which then counts against the cast (ai_area_worth). */
 typedef struct {
     abilityProc_t proc;
-    aiAreaShape_t shape;
     bool own;
-    uint32_t units;
 } aiAreaClass_t;
 
-/* The area one cast would reach: `from` is the caster for a line and the centre otherwise; `dir` and `len`
- * describe a line only; `own` as the class's. */
+/* The area one cast would reach; `own` as the class's. */
 typedef struct {
-    aiAreaShape_t shape;
-    vec2_t from, dir;
-    float len, radius;
+    vec2_t at;
+    float radius;
     bool own;
-    uint32_t units;
 } aiArea_t;
-
-/* One behaviour class of unit-target spell whose row names no side although its effect is hostile, read by
- * ai_cast_enemy_unit. 1.29.2's Purge, Finger of Death, Banish and Drain Life name only kinds of unit
- * (`air,ground,ward,vuln,invu,tree`, `air,ground,organic`), the shape of Anti-magic Shell's row. The procedure says
- * what the spell does: Finger of Death and Drain damage, Banish leaves its negative buff, Purge strips positive buffs
- * from enemies and slows them. `worth`, when set, is a further rule for the target. */
-typedef struct {
-    abilityProc_t proc;
-    bool (*worth)(edict_t *caster, uint32_t code, edict_t *target);
-} aiHostileClass_t;
 
 /* One behaviour class of supporting spell, read by ai_cast_support: the registered procedure, the target shape its
  * rule casts with and the rule, which picks a target (a friend in need, the caster, nothing) and casts. */
@@ -111,47 +84,15 @@ static aiManaItem_t const ai_mana_items[] = {
 };
 
 static aiAreaClass_t const ai_area_classes[] = {
-    { CAbilityStomp, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
-    { CAbilityWarStompCampaign, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
-    { CAbilityThunderClap, AI_AREA_CASTER },
-    { CAbilityFanOfKnives, AI_AREA_CASTER },
-    { CAbilityHowlOfTerror, AI_AREA_CASTER },
-    { CAbilityTaunt, AI_AREA_CASTER },
-    { CAbilityLocustSwarm, AI_AREA_CASTER },
-    { CAbilityWhirlwind, AI_AREA_CASTER },
-    { CAbilityFlameStrike, AI_AREA_POINT, true },
-    { CAbilityFlameStrikeNeutral, AI_AREA_POINT, true },
-    { CAbilitySilence, AI_AREA_POINT },
-    { CAbilityClusterRockets, AI_AREA_POINT },
-    { CAbilityCloudOfFog, AI_AREA_POINT },
-    { CAbilityInferno, AI_AREA_POINT },
-    { CAbilityDreadLordInferno, AI_AREA_POINT },
-    { CAbilityStampede, AI_AREA_POINT },
-    { CAbilityShockwave, AI_AREA_LINE },
-    { CAbilityShockwaveCairne, AI_AREA_LINE },
-    { CAbilityShockwaveCampaign, AI_AREA_LINE },
-    { CAbilityCarrionSwarm, AI_AREA_LINE },
-    { CAbilityBreathOfFire, AI_AREA_LINE },
-    { CAbilityBreathOfFireCampaign, AI_AREA_LINE },
-    { CAbilityImpale, AI_AREA_LINE },
-    { CAbilityStarfall, AI_AREA_CASTER },
-    { CAbilityBlizzard, AI_AREA_POINT, true },
-    { CAbilityRainOfFire, AI_AREA_POINT, true },
-    { CAbilityDeathAndDecay, AI_AREA_POINT, true },
-    { CAbilityEarthquake, AI_AREA_POINT },
-    { CAbilityMonsoon, AI_AREA_POINT },
-    { CAbilityVolcano, AI_AREA_POINT, true },
-};
-
-/* Purge is cast on an enemy only when it would strip something from it, the sense Dispel Magic's rule asks
- * (S_DispelSense); its slow comes with it. */
-static aiHostileClass_t const ai_hostile_classes[] = {
-    { CAbilityPurge, S_DispelSense },
-    { CAbilityFingerOfDeath, NULL },
-    { CAbilityBanish, NULL },
-    { CAbilityDrain, NULL },
-    { CAbilityDrainNeutral, NULL },
-    { CAbilityDoom, NULL },
+    { CAbilityClusterRockets },
+    { CAbilityStampede },
+    { CAbilityStarfall },
+    { CAbilityBlizzard, true },
+    { CAbilityRainOfFire, true },
+    { CAbilityDeathAndDecay, true },
+    { CAbilityEarthquake },
+    { CAbilityMonsoon },
+    { CAbilityVolcano, true },
 };
 
 /* Would the cast only repeat what the target already suffers? True when the target carries one of the buffs the
@@ -192,48 +133,31 @@ static bool ai_targs_name_side(uint32_t mask) {
                     BZ_TARG_BIT(TARG_ALLIES) | BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL))) != 0;
 }
 
-/* The hostile class of a side-less unit spell, or NULL. */
-static aiHostileClass_t const *ai_hostile_class(abilityProc_t proc) {
-    FOR_LOOP(i, sizeof(ai_hostile_classes) / sizeof(*ai_hostile_classes))
-        if (ai_hostile_classes[i].proc == proc) return ai_hostile_classes + i;
-    return NULL;
-}
-
-/* An enemy the spell can be cast on now, and for a hostile class one its rule finds worth it. */
-static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
-                                aiHostileClass_t const *hostile) {
-    return ai_cast_target_valid(caster, item, level, target, true) &&
-        S_CreepSpellWants(caster, item->ability->proc, target) &&
-        (!hostile || !hostile->worth || hostile->worth(caster, item->code, target));
-}
-
-/* Spells that target one enemy unit: the registry row takes a unit target and the row's target list names
- * `enemy` and no friendly relation (Storm Bolt, Hex, Ensnare, Mana Burn, Devour, the channelled Aerial Shackles), or
- * names no side and its procedure is a row of ai_hostile_classes (Purge, Finger of Death, Banish, Drain Life).
+/* Spells that target one enemy unit: the registry row takes a unit target and the row's target list names `enemy` and no
+ * friendly relation (Aerial Shackles), or it is Finger of Death, whose row in 1.29.2 names only kinds of unit
+ * (`air,ground,organic`), the shape of Anti-magic Shell's.
  *
- * BZ_COMPAT_GUESS: which unit retail picks, and when, is not known; no data or script states it. The rule here is
- * the simplest that fits what is seen in play: the unit the caster is attacking, or, when the spell cannot be
- * used on that one, the nearest enemy it can be used on inside the spell's cast range. The caster does not walk
- * to a target. */
+ * Fix (#2267, #3255): the spells that wait for an occasion (s_ai_notice.c) were cast here too, in the turns in which
+ * 1.29.2's casters only ever struck.
+ * BZ_COMPAT_GUESS for the others: the unit the caster is attacking, or, when the spell cannot be used on that one, the
+ * nearest enemy it can be used on inside the spell's cast range. The caster does not walk to a target. */
 static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     cstring_t const targs = G_AbilityLevel(item->code, level)->targs;
-    aiHostileClass_t const *hostile = ai_hostile_class(item->ability->proc);
     edict_t *best = S_UnitAttackTarget(caster);
     float best_dist = FLT_MAX;
 
-    if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs) return false;
+    if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs || S_AISpellWaits(item->ability->proc))
+        return false;
     {
         uint32_t const mask = S_SpellTargetMask(targs);
-        if (!(hostile && !ai_targs_name_side(mask)) && (!(mask & BZ_TARG_BIT(TARG_ENEMIES)) ||
+        bool const hostile = item->ability->proc == CAbilityFingerOfDeath && !ai_targs_name_side(mask);
+        if (!hostile && (!(mask & BZ_TARG_BIT(TARG_ENEMIES)) ||
             (mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_SELF) | BZ_TARG_BIT(TARG_PLAYERUNITS) |
                      BZ_TARG_BIT(TARG_ALLIES))))) return false;
     }
-    /* Fix (#2267): a creep keeps Sleep, its bolts, Purge, Charm and Drain Life for the moments s_ai_opener.c names. It
-     * cast them here too, in the turns in which 1.29.2's only ever struck. */
-    if (S_CreepSpellWaits(caster, item->ability->proc)) return false;
-    if (!ai_cast_enemy_valid(caster, item, level, best, hostile)) {
+    if (!ai_cast_target_valid(caster, item, level, best, true)) {
         best = NULL;
-        FILTER_EDICTS(target, ai_cast_enemy_valid(caster, item, level, target, hostile)) {
+        FILTER_EDICTS(target, ai_cast_target_valid(caster, item, level, target, true)) {
             float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
             if (dist < best_dist) best = target, best_dist = dist;
         }
@@ -241,12 +165,8 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Does `unit` stand inside `area`? A line reaches from the caster `len` along `dir` and `radius` to each side. */
 static bool ai_area_covers(aiArea_t const *area, edict_t const *unit) {
-    vec2_t const off = Vector2_sub(&unit->s.origin2, &area->from);
-    float const along = Vector2_dot(&off, &area->dir);
-    if (area->shape != AI_AREA_LINE) return Vector2_len(&off) <= area->radius;
-    return along >= 0.0f && along <= area->len && fabsf(off.x * area->dir.y - off.y * area->dir.x) <= area->radius;
+    return Vector2_distance(&unit->s.origin2, &area->at) <= area->radius;
 }
 
 /* A unit an area spell is cast for: a live enemy the row's target list lets the effect reach (land or air,
@@ -271,12 +191,9 @@ static bool ai_area_own(edict_t *caster, abilityitem_t const *item, edict_t *uni
         S_SpellAllowsAreaTarget(item->code, caster, unit);
 }
 
-/* How many units retail wants inside an area before it casts differs per spell, and no data or script states it:
- * War Stomp 3, Flame Strike 2 (area->units, measured, #674). BZ_COMPAT_GUESS: the classes not measured take
- * AI_CAST_AREA_UNITS, and one hero is enough, which is what a creep's War Stomp on a lone hero shows in play.
- * Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
- * included: 1.29.2's creep Blood Mage cast Flame Strike on 6 enemies beside 2 of its camp and on 3 beside 2, and
- * not in 35 s on 2 enemies fighting 6 of its camp. */
+/* BZ_COMPAT_GUESS: how many units retail wants inside Earthquake and Volcano is not known. They take AI_CAST_AREA_UNITS, and
+ * one hero is enough. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
+ * included. */
 static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t level, aiArea_t const *area) {
     uint32_t count = 0, own = 0;
     bool hero = false;
@@ -284,48 +201,21 @@ static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t l
         if (ai_area_target(caster, item, level, unit)) count++, hero |= G_UnitIsHero(unit);
         else if (area->own && ai_area_own(caster, item, unit)) own++;
     }
-    return (hero || count >= area->units) && own < count;
+    return (hero || count >= AI_CAST_AREA_UNITS) && own < count;
 }
 
-/* Area spells that harm enemies: the registered procedure is a row of ai_area_classes and the registry row's
- * target type fits the row's shape (no target for an area around the caster, a point otherwise).
- *
- * A spell around the caster is cast where the caster stands. A point spell is cast for the unit the caster is
- * attacking, when the spell can reach that unit and it stands inside the cast range: a round area on the unit's
- * position, a line through it to the end of the cast range, as the wave travels on behind its target. Either is
- * cast only when the area is worth it (ai_area_worth). The caster does not walk to a better point. */
+/* The channels of ai_area_classes that wait for no occasion, Earthquake and Volcano: on the unit the caster is attacking,
+ * when the spell can reach it and it stands inside the cast range, if the area is worth it (ai_area_worth). The caster
+ * does not walk to a better point. */
 static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     aiAreaClass_t const *row = ai_area_class(item->ability->proc);
     edict_t *goal = S_UnitAttackTarget(caster);
     float const range = S_SpellRange(item->code, level);
-    aiArea_t area = { .from = caster->s.origin2, .radius = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level) };
-    vec2_t point;
-
-    {
-        spellTargetType_t const ttype = S_SpellTargetTypeForCode(item->ability, item->code);
-        bool const valid_target = row && (row->shape == AI_AREA_CASTER
-            ? ttype == SPELL_TARGET_NONE
-            : (ttype == SPELL_TARGET_POINT || ttype == SPELL_TARGET_UNIT_OR_POINT));
-        if (!valid_target) return false;
-    }
-    area.shape = row->shape;
-    area.own = row->own;
-    area.units = row->units ? row->units : AI_CAST_AREA_UNITS;
-    if (row->shape == AI_AREA_CASTER)
-        return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
-    if (!ai_area_target(caster, item, level, goal)) return false;
-    area.dir = Vector2_sub(&goal->s.origin2, &caster->s.origin2);
-    area.len = Vector2_len(&area.dir);
-    if ((range > 0.0f && area.len > range) || (row->shape == AI_AREA_LINE && area.len <= AI_CAST_LINE_INSET))
-        return false;
-    point = area.from = goal->s.origin2;
-    if (row->shape == AI_AREA_LINE) {
-        area.from = caster->s.origin2;
-        area.dir = Vector2_scale(&area.dir, 1.0f / area.len);
-        area.len = MAX(area.len, range);
-        point = Vector2_mad(&area.from, area.len - AI_CAST_LINE_INSET, &area.dir);
-    }
-    return ai_area_worth(caster, item, level, &area) && S_CastPointTargetSpell(caster, item->code, &point);
+    if (!row || S_AISpellWaits(row->proc) || S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_POINT ||
+        !ai_area_target(caster, item, level, goal)) return false;
+    aiArea_t const area = { .at = goal->s.origin2, .radius = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level), .own = row->own };
+    if (range > 0.0f && Vector2_distance(&area.at, &caster->s.origin2) > range) return false;
+    return ai_area_worth(caster, item, level, &area) && S_CastPointTargetSpell(caster, item->code, &area.at);
 }
 
 static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f; }
@@ -445,18 +335,9 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar, Divine Shield): while it does not carry the buff
- * yet. A row
- * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
+/* Berserk: while the caster does not carry the buff yet. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return !S_AICastWasted(item, level, caster) && S_CastNoTargetSpell(caster, item->code);
-}
-
-/* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
- * not one: 1.29.2's creep Paladin raised it at full life, 1.2 to 1.3 s into a fight with six Footmen and with one
- * (#677), so it is cast as the self buffs are. */
-static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
 }
 
 /* The acquisition turns are staggered. One turn falls in this window after each multiple of the spell's period. */
@@ -548,16 +429,15 @@ static bool ai_summon_of(edict_t *caster, uint32_t code, uint32_t level, edict_t
     return false;
 }
 
-/* Is one of the caster's summons or wards from `code` alive? */
-static bool ai_summon_out(edict_t *caster, uint32_t code, uint32_t level) {
+/* Is one of the caster's summons, images or wards from `code` alive? */
+bool S_AISummonOut(edict_t *caster, uint32_t code, uint32_t level) {
     FILTER_EDICTS(unit, ai_summon_of(caster, code, level, unit)) return true;
     return false;
 }
 
-/* Summons: in a fight, when none of the caster's summons from this ability is out. Most of them replace the last
- * cast's summons, so a second cast would only buy them new timed life. */
+/* The Spirit of Vengeance: in a fight, when none of the caster's from this ability is out. */
 static bool ai_cast_summon(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    return !ai_summon_out(caster, item->code, level) && S_CastNoTargetSpell(caster, item->code);
+    return !S_AISummonOut(caster, item->code, level) && S_CastNoTargetSpell(caster, item->code);
 }
 
 /* A unit of the caster's side, the caster too, that has lost AI_CAST_HEAL_MISSING of its life. */
@@ -573,7 +453,7 @@ static bool ai_wounded_friend(edict_t *caster, edict_t *unit) {
 static bool ai_cast_heal_ward(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *best = NULL;
     float const range = S_SpellRange(item->code, level);
-    if (ai_summon_out(caster, item->code, level)) return false;
+    if (S_AISummonOut(caster, item->code, level)) return false;
     FILTER_EDICTS(unit, ai_wounded_friend(caster, unit) &&
                   Vector2_distance(&unit->s.origin2, &caster->s.origin2) <= range)
         if (!best || ai_life(unit) < ai_life(best)) best = unit;
@@ -586,7 +466,7 @@ static bool ai_cast_heal_ward(edict_t *caster, abilityitem_t const *item, uint32
  * count are not known. */
 static bool ai_cast_enemy_ward(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *goal = S_UnitAttackTarget(caster);
-    return goal && !ai_summon_out(caster, item->code, level) &&
+    return goal && !S_AISummonOut(caster, item->code, level) &&
         S_CastPointTargetSpell(caster, item->code, &goal->s.origin2);
 }
 
@@ -629,7 +509,7 @@ static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t 
 }
 
 /* The behaviour classes of supporting spells, read by ai_cast_support. AbilityData cannot name these either: Holy
- * Light's target list is `notself` like Death Coil's, Water Elemental's and Berserk's are `_` like Far Sight's,
+ * Light's target list is `notself` like Death Coil's, Berserk's is `_` like Far Sight's,
  * Dispel Magic's names no side, and `friend` is Invisibility's as much as Rejuvenation's. `type` is the target shape
  * the rule casts with; an alias of another shape is not cast. Left out, with the reasons, in the doc. */
 static aiSupportClass_t const ai_support_classes[] = {
@@ -641,23 +521,10 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilitySpiritLink, SPELL_TARGET_UNIT, ai_cast_ally_buff },
     { CAbilityUnholyFrenzy, SPELL_TARGET_UNIT, ai_cast_ally_buff },
     { CAbilityFrenzy, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
     { CAbilityMetamorphosis, SPELL_TARGET_NONE, ai_cast_bear },
     { CAbilityStoneForm, SPELL_TARGET_NONE, ai_cast_stone },
     { CAbilitySpiritWalkerForm, SPELL_TARGET_NONE, ai_cast_walker },
-    { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySpiritBeast, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySummonGrizzly, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySummonQuillbeast, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySummonWarEagle, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilitySummonPhoenix, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritOfVengeance, SPELL_TARGET_NONE, ai_cast_summon },
-    { CAbilityMirrorImage, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilityDispelMagic, SPELL_TARGET_POINT, ai_cast_dispel },
     { CAbilityDispelMagic, SPELL_TARGET_UNIT_OR_POINT, ai_cast_dispel }, /* Adis, Advm */
     { CAbilityHealingWard, SPELL_TARGET_POINT, ai_cast_heal_ward },
@@ -670,8 +537,8 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityCannibalize, SPELL_TARGET_NONE, ai_cast_corpse },
 };
 
-/* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
- * procedure and the registry row's target type are a row of ai_support_classes. */
+/* Spells that support the caster's side: heals, buffs, summons and dispels. The registered procedure and the registry
+ * row's target type are a row of ai_support_classes. */
 static bool ai_cast_support(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
         if (ai_support_classes[i].proc == item->ability->proc &&
@@ -816,12 +683,13 @@ static bool ai_cast_any(edict_t *unit, aiTurn_t turn) {
     return cast;
 }
 
-/* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?
- * A human player's units never are, and neither are a computer slot's without a running script (a campaign's
- * scripted army, a custom map's triggered units). An illusion casts nothing: it is a copy that only attacks. */
+/* Is `unit` one no player micro-manages: a unit of a slot that a computer plays, or of Neutral Hostile? An illusion casts
+ * nothing: it is a copy that only attacks. Fix (#3255): a computer's units cast only while an AI script ran for it, so a
+ * campaign's scripted army and a custom map's triggered units never did. 1.29.2 marks each unit of such a slot (0xab4550),
+ * and the units of ai-spell-rules.j, which starts no script, cast every spell. */
 bool S_AICastUnit(edict_t const *unit) {
-    return unit && unit->unit_state && unit->s.player < MAX_PLAYERS && !(unit->aiflags & AI_ILLUSION) &&
-        (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
+    return unit && unit->unit_state && !(unit->aiflags & AI_ILLUSION) &&
+        (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || S_UnitIsComputers(unit));
 }
 
 /* #581. The Walker tries every two seconds, even in an attack windup. Acquisition turns can miss
@@ -896,9 +764,9 @@ bool S_AIChannelSpent(edict_t *unit) {
     abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
     aiAreaClass_t const *row = item.ability ? ai_area_class(item.ability->proc) : NULL;
     uint32_t const level = row ? G_UnitAbilityLevel(unit, cast->code) : 0;
-    aiArea_t const area = { .shape = AI_AREA_POINT, .from = row && cast->has_point ? cast->point : unit->s.origin2,
+    aiArea_t const area = { .at = row && cast->has_point ? cast->point : unit->s.origin2,
         .radius = row ? S_SpellNumber(cast->code, ABILITY_NUMBER_AREA, level) : 0.0f };
-    if (!row || row->shape == AI_AREA_LINE || !S_AICastUnit(unit) || !(area.radius > 0.0f)) return false;
+    if (!row || !S_AICastUnit(unit) || !(area.radius > 0.0f)) return false;
     FILTER_EDICTS(target, ai_area_covers(&area, target) && ai_area_target(unit, &item, level, target)) return false;
     return true;
 }
