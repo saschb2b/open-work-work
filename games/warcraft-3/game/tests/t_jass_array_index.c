@@ -1,8 +1,8 @@
 #ifdef BZ_TESTS
 /* JASS arrays find an element by its index in one step (jarray.c, #1268). What must not change with the lookup:
- * every index of a full 8,192-element array reads back what was written, an overwrite keeps one element, sparse
- * and negative indices are elements of their own, and a saved array loads with every element. DotA 6.83c's terrain
- * scan (VP2) appends to eight arrays by a counter, the shape the first test builds. */
+ * every index of a full 8,192-element array reads back what was written, an overwrite keeps one element, a negative
+ * index and one past 32767 are no elements, as in 1.29.2 (t_jass_array_keys.c), and a saved array loads with every
+ * element. DotA 6.83c's terrain scan (VP2) appends to eight arrays by a counter, the shape the first test builds. */
 #include "test.h"
 #include "t_utils.h"
 #include "jass/jass_api.h"
@@ -66,7 +66,7 @@ TEST(wc3_jass_array_index, every_index_of_a_full_array_reads_back_its_own_value)
         "  call BJassAssert(names[3] == \"drei\", \"an overwrite replaces the element\")\n"
         "  call BJassAssert(names[4] == null and names[2] == null, \"neighbours of a written string stay null\")\n"
         "  call BJassAssert(squares[-1] == 0, \"a negative key still reads its default after a write\")\n"
-        "  call BJassAssert(squares[2147483647] == 11, \"a large positive sparse key keeps its value\")\n"
+        "  call BJassAssert(squares[2147483647] == 0, \"a key past the last element still reads its default too\")\n"
         "  call BJassAssert(squares[0] == 0 and squares[8191] == 8191 * 8191, \"the ends of the range hold\")\n"
         "  call BJassAssert(squares[8192] == 0, \"an unwritten index past the range reads 0\")\n"
         "endfunction\n"));
