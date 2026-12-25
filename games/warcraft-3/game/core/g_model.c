@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "core/g_model.h"
 #include "core/g_state_hash.h"
+#include "core/map_media.h"
 #include <ctype.h>
 #include <stdlib.h>
 #ifdef BZ_TESTS
@@ -116,14 +117,21 @@ typedef struct {
 
 static g_cmodel_t g_models[G_MAX_MODELS];
 
-int G_RegisterModel(cstring_t filename) {
+static int register_model(cstring_t filename, bool later) {
     /* Units with a missile weapon but no authored Missileart have no model. */
     if (!filename || !filename[0]) return 0;
-    int index = GI_ModelIndex(&gi, filename);
+    int index = GI_MediaIndex(&gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_MODEL, .name = filename, .later = later });
     if (index > 0 && index < G_MAX_MODELS && !g_models[index].filename[0])
         strncpy(g_models[index].filename, filename, MAX_PATHLEN - 1);
     return index;
 }
+
+/* The model of a unit, an item, a missile or an effect. A client loads it when it first shows one: a model asked for
+ * at the start would say which race or which creeps a map with random ones has got (#2207). */
+int G_RegisterModel(cstring_t filename) { return register_model(filename, true); }
+
+/* The model of a doodad or a destructable, which every player knows from the map and loads before the game begins. */
+int G_RegisterSceneryModel(cstring_t filename) { return register_model(filename, false); }
 
 /* True when data holds the whole SEQS chunk, or is no MDLX at all (LoadModel reads nothing else of it). */
 static bool MDLXHeadHasSequences(uint8_t const *data, uint32_t size) {

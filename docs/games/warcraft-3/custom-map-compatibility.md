@@ -45,8 +45,9 @@ Read the counted lines from the top:
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
 
 The audit runs `+dedicated 1`, which never decodes a sound, so it cannot show audio failures. Those need a
-hidden-window client run, where `CL_RegisterSounds` loads every sound configstring at map start (`-tft` for `.w3x`,
-nothing for `.w3m`):
+hidden-window client run (`-tft` for `.w3x`, nothing for `.w3m`). The client loads a unit's sound, model or icon when it
+first plays or shows it ([named is not loaded](../../architecture/named-media.md#named-is-not-loaded)), so a run finds
+only what it comes to:
 
 ```
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \

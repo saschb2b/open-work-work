@@ -8,6 +8,7 @@
 #include "../common/mpq.h"
 #include "../common/replay.h"
 #include "sv_configstrings.h"
+#include "sv_media.h"
 #include "sv_snapshot_memo.h"
 #include "sv_sound_playback.h"
 
@@ -151,6 +152,8 @@ extern struct server {
     PATHSTR name;
     PATHSTR configstrings[MAX_CONFIGSTRINGS];
     PATHSTR sound_aliases[MAX_SOUNDS];
+    mediaIndex_t media;
+    bool later[MAX_CONFIGSTRINGS]; /* only named: a client loads the file when it first needs it (CS_LATER) */
     bool syncstrings[MAX_CONFIGSTRINGS];
     bool strings_synced; /* Last live scan queued every nonempty slot, with no writes since. */
     uint32_t framenum;
@@ -309,9 +312,6 @@ bool SV_RequestMap(cstring_t map);
 void SV_RequestQuit(void);
 void SV_ClearSessionRequests(void);
 void SV_ParseClientMessage(sizeBuf_t *msg, client_t *client);
-int SV_ModelIndex(cstring_t name);
-int SV_SoundIndex(cstring_t name);
-int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
 bool SV_ClientSeesPoint(client_t const *client, vec3_t const *point);
@@ -334,8 +334,6 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
 void SV_StartSound(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume, float attenuation,
                    float timeofs);
 void SV_MinimapPing(edict_t *ent, vec2_t const *position, float duration, color32_t color, uint32_t flags);
-int SV_ImageIndex(cstring_t name);
-int SV_FontIndex(cstring_t name, uint32_t fontSize);
 //void SV_LoadModels(void); // model animation data is loaded lazily by game modules now
 
 // sv_game.c

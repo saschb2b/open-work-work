@@ -5,6 +5,9 @@ Mid-game first-sight unit spawns, spell effects, and UI icons arrive as `svc_con
 thread during gameplay — measured at ~126–240 ms of CPU in DotA 6.83c (#2308) and 231 ms of main-thread `CL_FramePrepare`
 time in a 30-unit burst.
 
+Since protocol 83 the names come at the map's start ([named media](named-media.md#named-is-not-loaded)) and a file loads
+when something first shows it (`CL_Shown` → `CL_LoadNamed`), in the way described here.
+
 ## Measured in 1.29.2
 
 Measured under Wine with `tools/oww.py retail` using two probes (`first_sight_probe.j` and `preload_end_probe.j`), taking
@@ -74,6 +77,6 @@ dropped to zero samples on the main thread; only the budgeted GL texture and buf
   upload, cache reuse, optional vs. required missing models, mid-flight cancellation, and `r_async_load 0` fallback.
 - `python3 tools/oww.py test mdx-texture` (and `--asan`): WC3 `R_DecodeModel` pure-CPU MDLX parsing and missing-file path.
 - `python3 tools/oww.py test wc3-engine 'client_async.*'` (and `--asan`): `CL_UpdateConfigString` queueing, cache-hit fast
-  path, slot-overwrite token rejection, invalid portrait drop, and `CL_CancelAsyncAssets`.
+  path, slot-overwrite token rejection, invalid portrait drop, a file that was only named, and `CL_CancelAsyncAssets`.
 
 See also: [Threads](threads.md), [Campaign loading and asset resolution](../games/warcraft-3/loading-and-assets.md).

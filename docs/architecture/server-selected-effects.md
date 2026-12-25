@@ -137,7 +137,7 @@ reviewed as an explicit client/server compatibility decision when merging that
 baseline.
 
 **Recommendation: approve the existing 16-bit effect-field protocol expansion.**
-`MAX_MODELS` is 512, and effect models may register above index 255. Reusing
+`MAX_MODELS` is above 255 (4,096 since protocol 83), and so are the numbers of many effect models. Reusing
 `model2` would prevent a unit from simultaneously showing its ordinary
 secondary model and effect overlay. Clients and servers must agree on the
 current `NFT_SHORT` encoding.

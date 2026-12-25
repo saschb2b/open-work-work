@@ -90,6 +90,8 @@ struct client_state {
     uint32_t dynamicPicCursor;
     font_t const *fonts[MAX_FONTSTYLES];
     PATHSTR configstrings[MAX_CONFIGSTRINGS];
+    bool later[MAX_CONFIGSTRINGS]; /* the server only named it (CS_LATER), which a guest's recording says again */
+    bool named[MAX_CONFIGSTRINGS]; /* and nothing showed it yet: its file is not loaded (CL_LoadNamed, cl_tables.h) */
     uint8_t sound_bus_loss[S_GAIN_COUNT]; /* Bus and policy attenuation independent of user settings. */
     centity_t ents[MAX_CLIENT_ENTITIES];
     /* Game-authored HUD-only stats; no spatial or world-visibility information. */
@@ -191,10 +193,12 @@ void CL_PredictCameraPosition(vec2_t position);
 static inline float cl_normalize_entity_scale(float scale) { return scale > 0.0f ? scale : 1.0f; }
 
 void V_RenderView(void);
+void V_LoadScene(void);
 void V_Shutdown(void);
 void CL_PrepRefresh(void);
 bool CL_ContinueLoading(uint32_t timestamp);
 void CL_RegisterConfigString(uint32_t index);
+void CL_LoadNamed(uint32_t index);
 void CL_UpdateConfigString(uint32_t index, cstring_t olds);
 void CL_RestartRefresh(void);
 // cl_parse.c
@@ -323,6 +327,7 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame);
 cstring_t SCR_GetTooltipText(uiFrame_t const *frame);
 cstring_t SCR_EllipsisText(uiFrame_t const *frame, float width, cstring_t text, uiLabel_t const *label);
 uiLabel_t SCR_FrameLabel(uiFrame_t const *frame);
+texture_t const **SCR_LabelIcons(uiLabel_t const *label, cstring_t text);
 drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                          float avl_width,
                          cstring_t text,

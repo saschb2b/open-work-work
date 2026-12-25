@@ -2,6 +2,7 @@
 #include "common/stb_slk.h"
 #include "g_unitrow.h"
 #include "core/edition_rows.h"
+#include "core/map_media.h"
 #include "units/g_buff_map.h"
 #include "world/g_doodad_map.h"
 
@@ -2963,27 +2964,18 @@ static cstring_t ConfigValueLayers(cstring_t category, cstring_t field, bool key
     if (keys && (value = G_CustomKeyText(category, field))) return value;
 
     if (!strncmp(category, "Cmd", 3)) {
-        if (commandFuncConfig) {
-            value = Stb_IniCacheFind(commandFuncConfig, category, field);
-            if (value) {
-                return value;
-            }
-        }
-        if (commandStringsConfig) {
-            value = Stb_IniCacheFind(commandStringsConfig, category, field);
-            if (value) {
-                return value;
-            }
-        }
+        if (commandFuncConfig && (value = Stb_IniCacheFind(commandFuncConfig, category, field))) return value;
+        if (commandStringsConfig && (value = Stb_IniCacheFind(commandStringsConfig, category, field))) return value;
     }
 
-    FOR_LOOP(i, abilityConfigTableCount) {
-        value = Stb_IniCacheFind(abilityConfigTables + i, category, field);
-        if (value) {
-            return value;
-        }
-    }
+    FOR_LOOP(i, abilityConfigTableCount)
+        if ((value = Stb_IniCacheFind(abilityConfigTables + i, category, field))) return value;
     return NULL;
+}
+
+/* The lines of the profile files themselves, which name all the art of abilities, units, items and upgrades. */
+void G_VisitProfiles(stbIniVisit_t visit, void *context) {
+    FOR_LOOP(i, abilityConfigTableCount) Stb_IniCacheVisit(abilityConfigTables + i, visit, context);
 }
 
 cstring_t FindConfigValue(cstring_t category, cstring_t field) { return ConfigValueLayers(category, field, true); }

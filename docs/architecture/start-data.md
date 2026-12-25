@@ -23,6 +23,9 @@ Lost Temple, one host and one guest, both programs hidden on the same machine
 The last row is the host's log line `SV_HoldForLoadingPlayers: every player has loaded after N ms`, the others are the
 guest's `CL_StartData: received N bytes (M packed) in T ms`.
 
+Since a start names [all that the map can bring](named-media.md), the same map has 690 KB of start data, 164 KB packed, in
+5 requests. The guest had it after 0.53 s and every player had loaded after 1.0 s, as before (2026-12-25).
+
 ## The exchange
 
 | Step | Who | What |

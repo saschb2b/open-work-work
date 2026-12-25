@@ -57,7 +57,6 @@ static struct {
     uint32_t playing[MAX_CLIENTS];         /* svs.clients index -> perspective + 1 while it plays, 0 otherwise */
     svReplayPerspective_t persp[BZ_REPLAY_MAX_PERSPECTIVES];
     svReplayHud_t hud[MAX_CLIENTS];        /* svs.clients index -> what that client keeps (SV_ReplayKeep) */
-    uint8_t changed[(MAX_CONFIGSTRINGS + 7) / 8]; /* configstrings set since the signon, which STATE records write */
     edict_t *capture;                      /* while a STATE is written: the entity whose unicasts go into it */
     uint32_t capture_p;                    /* that STATE's perspective */
     replayRecording_t rec;
@@ -85,13 +84,13 @@ static void SV_ReplayStart(void) {
     replayHeader_t hdr = { 0 };
     snprintf(hdr.map, sizeof(hdr.map), "%s", sv.configstrings[CS_WORLD]);
     Replay_LobbyPlayers(&hdr, &svs.lobby);
-    sv_replay.rec.configstring = SV_ConfigStringValue, sv_replay.rec.baseline = SV_ReplayBaseline;
+    sv_replay.rec.configstring = SV_ConfigStringValue, sv_replay.rec.number = SV_ConfigStringNumber;
+    sv_replay.rec.baseline = SV_ReplayBaseline;
     if (!Replay_Begin(&sv_replay.rec, &hdr)) {
         sv_replay.failed = true;
         return;
     }
     sv_replay.active = true, sv_replay.computers = false, sv_replay.framed = UINT32_MAX;
-    memset(sv_replay.changed, 0, sizeof(sv_replay.changed));
     memset(sv_replay.playing, 0, sizeof(sv_replay.playing));
     Replay_WriteSignon(&sv_replay.rec, &sv.loading, (uint32_t)ge->num_edicts);
 }
@@ -126,7 +125,7 @@ static uint32_t SV_ReplayPerspective(client_t *cl) {
     sv_replay.persp[p].has_datagram = false, sv_replay.persp[p].next_keyframe = 0;
     sv_replay.playing[index] = p + 1;
     SV_ReplayTick();
-    Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_BEGIN, REPLAY_REC_EVENTS, p);
+    Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_BEGIN, p);
     return p;
 }
 
@@ -172,7 +171,7 @@ static void SV_ReplayBeginComputers(void) {
         sv_replay.persp[p] = (svReplayPerspective_t){ .player = pl->map_player, .computer = ent };
         sv_replay.persp[p].view[REPLAY_VIEW_FOG] = SV_ReplayNewView(ent, false);
         hdr->num_perspectives++;
-        Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_BEGIN, REPLAY_REC_EVENTS, p);
+        Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_BEGIN, p);
         ge->RecordPlayer(ent, true);
     }
 }
@@ -203,7 +202,7 @@ bool SV_ReplayComputerEvents(edict_t const *ent, sizeBuf_t const *msg, vec3_t co
 void SV_ReplayConfigString(uint32_t index) {
     uint8_t buf[MAX_MSGLEN];
     sizeBuf_t msg;
-    if (sv_replay.active) sv_replay.changed[index / 8] |= (uint8_t)(1u << (index % 8));
+    if (sv_replay.active) sv_replay.rec.changed[index / 8] |= (uint8_t)(1u << (index % 8));
     if (!sv_replay.active || !sv_replay.computers) return;
     SZ_Init(&msg, buf, sizeof(buf));
     SV_AppendConfigString(&msg, index);
@@ -268,15 +267,7 @@ static void SV_ReplayWriteHud(uint32_t p, svReplayHud_t const *hud) {
  * kept messages, then what the game writes again (game_export.WritePlayerState: WC3's fog plane and music). */
 static void SV_ReplayWriteState(uint32_t p) {
     svReplayPerspective_t *persp = &sv_replay.persp[p];
-    replayRecording_t *rec = &sv_replay.rec;
-    FOR_LOOP(i, MAX_CONFIGSTRINGS) {
-        cstring_t const value = sv.configstrings[i];
-        if (!(sv_replay.changed[i / 8] & (1u << (i % 8)))) continue;
-        if (rec->work.cursize + MSG_ConfigStringWireSize(i, value) > BZ_REPLAY_CHUNK)
-            Replay_WriteWork(rec, REPLAY_REC_STATE, p);
-        MSG_WriteConfigString(&rec->work, i, value);
-    }
-    if (rec->work.cursize) Replay_WriteWork(rec, REPLAY_REC_STATE, p);
+    Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_STATE, p);
     if (persp->computer) SV_ReplayWriteHud(p, &persp->computer_hud);
     FOR_LOOP(c, MAX_CLIENTS) {
         if (sv_replay.playing[c] == p + 1) SV_ReplayWriteHud(p, &sv_replay.hud[c]);

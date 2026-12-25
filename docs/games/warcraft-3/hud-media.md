@@ -37,8 +37,8 @@ Command/build/status art is still server-authored through `gi.ImageIndex()` and 
 - a newly allocated image configstring must be serialized before the `svc_layout` that first references its numeric slot;
   `PF_Unicast()` therefore calls `SV_QueuePendingConfigStrings()` before appending the authored layout to the client's message;
 - occupied `CS_IMAGES` slots cannot be evicted/reused during the level because retained layers may still hold their numbers.
-  `MAX_IMAGES` is 2048 (2,047 usable nonzero indices), replacing the legacy 256-entry table that could make later command icons
-  resolve to index 0 after enough distinct UI art had been visited.
+  `MAX_IMAGES` is 8192, room for all pictures of a map's data ([named at its start](../../architecture/named-media.md)). The
+  legacy 256-entry table could make later command icons resolve to index 0 after enough distinct UI art had been visited.
 
 A renderer texture-cache miss and a network image-index exhaustion are different failures. Renderer-local textures remain in the
 unbounded session hash described in `docs/fs-loading-architecture.md`; increasing or recycling `MAX_DYNAMIC_IMAGES` does not repair a

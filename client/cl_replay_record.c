@@ -73,7 +73,17 @@ static void CL_RecordAppend(clRecordBytes_t *b, void const *data, uint32_t size)
 
 static void CL_RecordFree(clRecordBytes_t *b) { free(b->data), *b = (clRecordBytes_t){ 0 }; }
 
-static cstring_t CL_RecordConfigString(uint32_t index) { return cl.configstrings[index]; }
+/* A configstring as the host sent it. The client holds the names of the pool apart by NULs (CL_ParseConfigString), and a
+ * string written as it held it ended at the first: of eight names a replay had one, and drew no other label. */
+static cstring_t CL_RecordConfigString(uint32_t index) {
+    static PATHSTR names;
+    if (index < CS_GENERAL || index >= CS_GENERAL + MAX_GENERAL || !*cl.configstrings[index]) return cl.configstrings[index];
+    memcpy(names, cl.configstrings[index], sizeof(names));
+    entity_name_pool_encode(names);
+    return names;
+}
+
+static uint32_t CL_RecordConfigNumber(uint32_t index) { return cl.later[index] ? index | CS_LATER : index; }
 
 /* A baseline the signon gave (CL_ParseBaseline leaves at least its scale set); a cleared one was never sent. */
 static entityState_t const *CL_RecordSignonBaseline(uint32_t number) {
@@ -118,7 +128,8 @@ static void CL_RecordOpen(void) {
     snprintf(hdr.perspectives[0].name, sizeof(hdr.perspectives[0].name), "%s", Cvar_String("name", ""));
     snprintf(hdr.map, sizeof(hdr.map), "%s", cl.configstrings[CS_WORLD]);
     Replay_LobbyPlayers(&hdr, &cl_rec.lobby);
-    cl_rec.rec.configstring = CL_RecordConfigString, cl_rec.rec.baseline = CL_RecordSignonBaseline;
+    cl_rec.rec.configstring = CL_RecordConfigString, cl_rec.rec.number = CL_RecordConfigNumber;
+    cl_rec.rec.baseline = CL_RecordSignonBaseline;
     if (!Replay_Begin(&cl_rec.rec, &hdr)) {
         CL_RecordFinish(CL_RECORD_DONE);
         return;
@@ -126,7 +137,7 @@ static void CL_RecordOpen(void) {
     cl_rec.state = CL_RECORD_ON, cl_rec.framenum = -1;
     Replay_WriteSignon(&cl_rec.rec, &loading, MAX_CLIENT_ENTITIES);
     Replay_Tick(&cl_rec.rec, (uint32_t)cl.frame.servertime, (uint32_t)cl.frame.serverframe);
-    Replay_WriteConfigStrings(&cl_rec.rec, REPLAY_REC_BEGIN, REPLAY_REC_EVENTS, 0);
+    Replay_WriteConfigStrings(&cl_rec.rec, REPLAY_REC_BEGIN, 0);
     if (cl_rec.waiting.size)
         Replay_Write(&cl_rec.rec.writer, REPLAY_REC_EVENTS, 0, 0, cl_rec.waiting.data, cl_rec.waiting.size);
     CL_RecordFree(&cl_rec.waiting);

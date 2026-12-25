@@ -78,6 +78,7 @@ static void CL_ReplayShow(uint32_t time) {
     cl_replay.seeking = true;
     cl_replay.cursor = CL_ReplayApply(time, true);
     cl_replay.seeking = false;
+    if (cls.state == ca_active) V_LoadScene();
     S_StopAllSounds(); /* nothing the seek passed keeps playing */
     cl_replay.time = time, cl_replay.half = 0;
     if (cls.state == ca_active) cl.time = time;

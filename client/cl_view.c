@@ -755,6 +755,17 @@ static void CL_AddEntities(void) {
     cl.viewDef.splat_rects = view_state.splat_rects;
 }
 
+/* Load what a whole new scene shows before it is drawn: at a map's first frame and where a replay's seek lands. Its units
+ * come with names only (CS_LATER) and would pop up one after another while their files load on the side. */
+void V_LoadScene(void) {
+    FOR_LOOP(i, cl.num_active) {
+        entityState_t const *ent = &cl.ents[cl.active_entities[i]].current;
+        CL_Model(ent->model), CL_Model(ent->model2), CL_Model(ent->effect);
+        CL_Pic(ent->image), CL_Pic(ent->splat & 0xffff), CL_Pic(ent->shadow);
+    }
+    CL_FlushAsyncAssets();
+}
+
 void CL_PrepRefresh(void) {
     if (!cl.precache_ready || !cl.layout[LAYER_LOADING]) return;
     if (!*cl.configstrings[CS_WORLD]) {
@@ -796,7 +807,7 @@ void CL_PrepRefresh(void) {
     uint32_t registered_models = 0;
     stage_start = MAP_LOAD_NOW();
     for (uint32_t i = 1; i < MAX_MODELS; i++) {
-        if (!*cl.configstrings[CS_MODELS + i]) continue;
+        if (!*cl.configstrings[CS_MODELS + i] || cl.named[CS_MODELS + i]) continue;
         registered_models++;
         CL_RegisterConfigString(CS_MODELS + i);
     }
@@ -814,7 +825,7 @@ void CL_PrepRefresh(void) {
     uint32_t registered_images = 0;
     stage_start = MAP_LOAD_NOW();
     for (uint32_t i = 1; i < MAX_IMAGES; i++) {
-        if (!*cl.configstrings[CS_IMAGES + i]) continue;
+        if (!*cl.configstrings[CS_IMAGES + i] || cl.named[CS_IMAGES + i]) continue;
         registered_images++;
         CL_RegisterConfigString(CS_IMAGES + i);
     }
@@ -827,8 +838,8 @@ void CL_PrepRefresh(void) {
     uint32_t registered_sounds = 0;
     stage_start = MAP_LOAD_NOW();
     if (register_sounds) {
-        for (uint32_t i = 1; i < MAX_SOUNDS; i++)
-            if (*cl.configstrings[CS_SOUNDS + i]) {
+        for (uint32_t i = 1; i < MAX_SOUNDS; i++) /* one only named loads when it first plays */
+            if (*cl.configstrings[CS_SOUNDS + i] && !cl.named[CS_SOUNDS + i]) {
                 registered_sounds++;
                 S_RegisterSound(cl.configstrings[CS_SOUNDS + i]);
             }
@@ -960,6 +971,7 @@ void V_RenderView(void) {
     /* Local presentation state can change while simulation snapshots are paused. */
     cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
     if (rebuild) {
+        if (!world_view_built) V_LoadScene();
         world_view_built = true;
         cl.viewDef.lerpfrac = lerp;
         /* Project into the same band as the view blend. The rounded window fractions shifted the target up. */
@@ -989,6 +1001,7 @@ void V_RenderView(void) {
     CL_RefreshCursorSplat();
     CL_AddGroundImages(&cl.viewDef);
     V_UpdateEnvironmentLighting(&cl.viewDef, true);
+    CL_Pic(cl.playerstate.cinefilter_image); /* loads it if it was only named */
     SCR_SetupViewBlend(&cl.viewDef, &cl.playerstate, cl.pics);
     re.RenderFrame(&cl.viewDef);
     CL_DrawTEnts();

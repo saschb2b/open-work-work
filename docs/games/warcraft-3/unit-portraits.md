@@ -80,7 +80,7 @@ with `maptool -objects` and `umdl` `war3mapImported\p0.mdx` to `p6.mdx`, and imp
 
 ## Implementation contracts
 
-- **Companion path and scope (`client/cl_configstrings.c`, `server/sv_main.c`):** `SV_ModelIndex` normalizes both
+- **Companion path and scope (`client/cl_configstrings.c`, `server/sv_media.c`):** `SV_RegisterMedia` normalizes both
   `.mdl` and `.mdx` extensions to lowercase `.mdx`. `CL_BuildPortraitModelPath` splits at the last dot in the
   basename (not `strstr(".m")`, which failed on uppercase `.MDX` and directories containing `.m`). `CL_ScopedFileExists`
   checks `CS_ASSET_SCOPE` and `CS_WORLD` before global archives so map-imported `_Portrait.mdx` files load during

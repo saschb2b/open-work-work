@@ -36,9 +36,22 @@ static inline uint32_t CL_TableSlot(clTable_t table, uint32_t number, uint32_t s
     return 0;
 }
 
-static inline texture_t const *CL_Pic(uint32_t number) { return cl.pics[CL_TableSlot(CL_TABLE_PICTURE, number, MAX_IMAGES)]; }
-static inline model_t *CL_Model(uint32_t number) { return cl.models[CL_TableSlot(CL_TABLE_MODEL, number, MAX_MODELS)]; }
-static inline model_t *CL_Portrait(uint32_t number) { return cl.portraits[CL_TableSlot(CL_TABLE_MODEL, number, MAX_MODELS)]; }
+/* A slot of the pool at `base` whose entry is about to be shown. The server names far more than a game shows, so the file
+ * of a name is loaded only here, on the side: the entry stays empty for some frames. */
+static inline uint32_t CL_Shown(uint32_t base, uint32_t slot) {
+    if (cl.named[base + slot]) CL_LoadNamed(base + slot);
+    return slot;
+}
+
+static inline texture_t const *CL_Pic(uint32_t number) {
+    return cl.pics[CL_Shown(CS_IMAGES, CL_TableSlot(CL_TABLE_PICTURE, number, MAX_IMAGES))];
+}
+static inline model_t *CL_Model(uint32_t number) {
+    return cl.models[CL_Shown(CS_MODELS, CL_TableSlot(CL_TABLE_MODEL, number, MAX_MODELS))];
+}
+static inline model_t *CL_Portrait(uint32_t number) {
+    return cl.portraits[CL_Shown(CS_MODELS, CL_TableSlot(CL_TABLE_MODEL, number, MAX_MODELS))];
+}
 static inline font_t const *CL_Font(uint32_t number) { return cl.fonts[CL_TableSlot(CL_TABLE_FONT, number, MAX_FONTSTYLES)]; }
 
 /* A sound's path, "" for none. */

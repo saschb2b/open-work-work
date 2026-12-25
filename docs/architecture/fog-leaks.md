@@ -24,7 +24,7 @@ little, rarely or once.
 | `TE_TEXT_TAG` | Multicast with a visible-players mask only the client applies: Gold Mine Workers counts per mine, per-player script tags (`G_SendTextTag`) | medium | Fixed (#2202): a tag not every connected player draws is unicast, the tag to those it shows for and its removal to the rest; `wc3_texttag_audience.*` |
 | Game datagram: lightning | Every beam with both ends to every client, re-aimed each frame (`G_WriteClientDatagram`) | medium | Fixed (#2204): a beam goes to a client that sees one of its ends (`G_LightningInDatagram`); whether 1.29.2 draws a beam with one end in fog is not measured, so that case is unchanged; `wc3_lightning_fog.*` |
 | Game datagram: blight | The global blight grid to every client (`g_blight.c`) | medium | Kept (#2205): 1.29.2 draws new Blight at once on ground in fog and on ground never seen, and takes it off there at once too, so every player sees this in the game ([blight](../games/warcraft-3/blight.md#client-presentation)) |
-| `svc_configstring` | First-use registration is broadcast: a queued enemy unit type's model, icons, sound rows, hero proper names | medium | #2207, partly fixed: `CS_MINIMAP` is set once at map load (`G_PublishMinimapIndicator`), no longer per ping; `wc3_minimap_indicator_once.*`. Left: register models, icons, sounds and names at load, which needs a larger name pool (a protocol change) |
+| `svc_configstring` | First-use registration is broadcast: a queued enemy unit type's model, icons, sound rows, hero proper names; and the order of a start's names said which race a random opponent had got | medium | Fixed (#2207): all that a map can bring is named while it loads, in an order that does not depend on the players ([named media](named-media.md)); `wc3_map_media.*`, `wc3_hover_label.a_first_sight_names_nothing`. A name that a script puts together still comes with its first use. `CS_MINIMAP` is set once at map load (`G_PublishMinimapIndicator`); `wc3_minimap_indicator_once.*` |
 | Commands with a forged entity number | A point-target spell aims at a hidden entity's position; `smart`/`move`/`patrol` follow a hidden unit and flash its ring | medium | Fixed (#2208): `select` and `smart` take an entity only while it is in the player's snapshot (`G_ClickTarget`, `player/g_click_target.c`); a right-click on one that is not is a right-click on the ground at the click's point; `wc3_forged_target_fog.*` |
 | `svc_save_offer` | A multiplayer save is the whole world: the host's goes to every machine, a guest's to that guest | medium | Kept by default: 1.29.2 writes the host's save on every machine (measured). Opt-in (#2209): the host's Advanced Options checkbox Host Keeps Saves lets only the host save and sends no copy ([host keeps saves](../games/warcraft-3/multiplayer-save-load.md#host-keeps-saves)); `wc3_host_saves.*` |
 | `TE_TERRAIN_DEFORM` | Multicast with its origin: each Earthquake gave away its cast point | low | Fixed (#2206): an Earthquake's pulse goes to who sees its middle (`MULTICAST_PVS`). A script's deformation goes to all, as 1.29.2 shows one in fog and on ground never seen ([who sees one](../games/warcraft-3/terrain-deformation.md#who-sees-one-and-what-ends-it)); `server_sound_fog.*`, `server_replay_computer.*`, `wc3_spell.earthquake_emits_*` |
@@ -51,7 +51,7 @@ little, rarely or once.
 | `svc_minimap_ping` | Unicast; completion pings to the owner, attack alerts to the owner and allies it asks for help |
 | Chat | Per recipient: allies, observers, private |
 | Replay | Written on the host; offered only at the score screen ([replays](replays.md)) |
-| Rejoin | The ordinary signon and a snapshot in the player's fog (apart from #2207) |
+| Rejoin | The ordinary signon and a snapshot in the player's fog |
 | Observer vision | `PLAYERSTATE_OBSERVER` only from an observer slot, Observers on Defeat or a late-observer seat; `full_vision` only on the recorder's own views |
 
 ## Checking a new channel
@@ -60,4 +60,5 @@ Before adding a message, a datagram part or a configstring the client receives d
 its source. Send it through the snapshot (an edict `CanSeeEntity` answers), multicast it with its origin and
 `MULTICAST_PVS`, which reaches the players who see that point (`SV_ClientSeesPoint`), unicast it to the players who see
 the source (as `G_MiscFloatingText` does), or give the reason it may reach everyone in a row above. Every other
-`multicast_t` reaches every client, whatever its origin.
+`multicast_t` reaches every client, whatever its origin. A new model, picture, sound or name that code brings goes into
+[the names of the map's start](named-media.md#what-is-named) if no table and no script holds it.

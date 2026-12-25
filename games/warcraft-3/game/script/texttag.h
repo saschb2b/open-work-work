@@ -10,5 +10,7 @@
 void G_RunTextTags(void);
 /* G_SendTextTag's message to one client alone, whatever the others are shown (hud/hud_mine_workers.c). */
 void G_UnicastTextTag(edict_t *ent, texttag_t const *tag, int32_t id, bool remove);
+/* The font of a text over the ground by its height: a script's tag, and the texts of the game (hud/hud_resource_text.c). */
+int32_t G_RisingTextFont(float height);
 
 #endif

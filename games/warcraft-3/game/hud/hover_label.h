@@ -5,6 +5,7 @@
 
 /* The label over a unit under the cursor, as one viewer reads it (hud/hover_label.c). */
 void UI_PublishHoverLabel(uint32_t viewer, edict_t const *ent, entityState_t *state);
+void UI_NameHoverOwner(uint32_t player); /* names its labels' owner lines ahead; again when the player's name changes */
 void UI_ResetHoverLabels(void);
 
 #endif

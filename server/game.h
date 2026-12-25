@@ -49,9 +49,13 @@ typedef enum {
     GAME_MEDIA_SOUND,
     GAME_MEDIA_FONT,
 } gameMediaKind_t;
+#define GAME_MEDIA_KINDS (GAME_MEDIA_FONT + 1) // kinds; sizes a table by gameMediaKind_t
 
+/* A file the game wants a number for (game_import.RegisterMedia), which its clients then know it by. */
 typedef struct {
     gameMediaKind_t kind;
+    bool later; /* only named now: a client loads the file when it first shows or plays it (CS_LATER). For all that a map
+                 * can bring, and for what stands on it and some players must not learn of before they see it */
     cstring_t name;
     union {
         cstring_t sound_alias;
@@ -155,49 +159,38 @@ typedef struct {
 extern gameTestMedia_t game_test_media;
 #endif
 
-static inline int GI_ModelIndex(struct game_import const *gi, cstring_t name) {
+static inline int GI_MediaIndex(struct game_import const *gi, gameMediaRequest_t const *request) {
 #ifdef BZ_TESTS
-    if (game_test_media.ModelIndex) return game_test_media.ModelIndex(name);
+    gameTestMedia_t const *test = &game_test_media;
+    cstring_t const name = request->name;
+    if (request->kind == GAME_MEDIA_MODEL && test->ModelIndex) return test->ModelIndex(name);
+    if (request->kind == GAME_MEDIA_IMAGE && test->ImageIndex) return test->ImageIndex(name);
+    if (request->kind == GAME_MEDIA_FONT && test->FontIndex) return test->FontIndex(name, request->font_size);
+    if (request->kind == GAME_MEDIA_SOUND && request->sound_alias && test->SoundIndexAlias)
+        return test->SoundIndexAlias(name, request->sound_alias);
+    if (request->kind == GAME_MEDIA_SOUND && !request->sound_alias && test->SoundIndex) return test->SoundIndex(name);
 #endif
-    return gi->RegisterMedia ? gi->RegisterMedia(&(gameMediaRequest_t){
-        .kind = GAME_MEDIA_MODEL, .name = name
-    }) : 0;
+    return gi->RegisterMedia ? gi->RegisterMedia(request) : 0;
+}
+
+static inline int GI_ModelIndex(struct game_import const *gi, cstring_t name) {
+    return GI_MediaIndex(gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_MODEL, .name = name });
 }
 
 static inline int GI_SoundIndex(struct game_import const *gi, cstring_t name) {
-#ifdef BZ_TESTS
-    if (game_test_media.SoundIndex) return game_test_media.SoundIndex(name);
-#endif
-    return gi->RegisterMedia ? gi->RegisterMedia(&(gameMediaRequest_t){
-        .kind = GAME_MEDIA_SOUND, .name = name
-    }) : 0;
+    return GI_MediaIndex(gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_SOUND, .name = name });
 }
 
 static inline int GI_SoundIndexAlias(struct game_import const *gi, cstring_t name, cstring_t alias) {
-#ifdef BZ_TESTS
-    if (game_test_media.SoundIndexAlias) return game_test_media.SoundIndexAlias(name, alias);
-#endif
-    return gi->RegisterMedia ? gi->RegisterMedia(&(gameMediaRequest_t){
-        .kind = GAME_MEDIA_SOUND, .name = name, .sound_alias = alias
-    }) : 0;
+    return GI_MediaIndex(gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_SOUND, .name = name, .sound_alias = alias });
 }
 
 static inline int GI_ImageIndex(struct game_import const *gi, cstring_t name) {
-#ifdef BZ_TESTS
-    if (game_test_media.ImageIndex) return game_test_media.ImageIndex(name);
-#endif
-    return gi->RegisterMedia ? gi->RegisterMedia(&(gameMediaRequest_t){
-        .kind = GAME_MEDIA_IMAGE, .name = name
-    }) : 0;
+    return GI_MediaIndex(gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_IMAGE, .name = name });
 }
 
 static inline int GI_FontIndex(struct game_import const *gi, cstring_t name, uint32_t size) {
-#ifdef BZ_TESTS
-    if (game_test_media.FontIndex) return game_test_media.FontIndex(name, size);
-#endif
-    return gi->RegisterMedia ? gi->RegisterMedia(&(gameMediaRequest_t){
-        .kind = GAME_MEDIA_FONT, .name = name, .font_size = size
-    }) : 0;
+    return GI_MediaIndex(gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_FONT, .name = name, .font_size = size });
 }
 
 static inline void GI_EmitSoundPlayback(struct game_import const *gi, vec3_t const *origin, edict_t *ent,

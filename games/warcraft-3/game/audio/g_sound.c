@@ -4,6 +4,7 @@
 #include "audio/ability_sound.h"
 #include "audio/sound_handle.h"
 #include "audio/script_playback.h"
+#include "core/map_media.h"
 #include "units/script_order.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
@@ -303,8 +304,9 @@ void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, flo
 }
 
 /* Register metadata only. Mixer events time unit responses, so reading entire files here for durations
- * duplicated the client's audio reads during map load. */
-static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t variant) {
+ * duplicated the client's audio reads during map load. A sound that comes with units is later: a client loads it when it
+ * first plays, as asking for it at the start would say which units stand on the map (#2207). */
+static int register_variant(UnitAckSounds_t const *row, uint32_t variant, bool later) {
     char path[512];
     int sound;
 
@@ -316,7 +318,7 @@ static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t varian
         fprintf(stderr, "WC3 sound alias too long: %s\n", row->name);
         return 0;
     }
-    sound = GI_SoundIndexAlias(&gi, path, alias);
+    sound = GI_MediaIndex(&gi, &(gameMediaRequest_t){ .kind = GAME_MEDIA_SOUND, .name = path, .sound_alias = alias, .later = later });
     if (sound > 0 && sound < MAX_SOUNDS) {
         sound_index_policy[sound] = policy;
         sound_index_row[sound] = row;
@@ -328,6 +330,26 @@ static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t varian
         sound_index_volume_valid[sound] = true;
     }
     return sound;
+}
+
+static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t variant) {
+    return register_variant(row, variant, false);
+}
+
+/* Names every variant the game picks by itself. Of the rest, AnimSounds is the clients' own (a model's sound events) and
+ * a DialogSounds line comes from a script, which names its file (core/map_media.c). */
+void G_NameSounds(void) {
+    struct { UnitAckSounds_t const *rows; uint32_t count; } const tables[] = {
+        { g_UnitAckSounds, g_UnitAckSoundsCount },
+        { g_UnitCombatSounds, g_UnitCombatSoundsCount },
+        { g_AbilitySounds, g_AbilitySoundsCount },
+        { g_UISounds, g_UISoundsCount },
+        { g_AmbienceSounds, g_AmbienceSoundsCount },
+        { g_AmbientMusic, g_AmbientMusicCount },
+    };
+    FOR_LOOP(i, sizeof(tables) / sizeof(*tables))
+        FOR_LOOP(j, tables[i].count)
+            FOR_LOOP(k, G_SoundRowVariantCount(tables[i].rows + j)) register_variant(tables[i].rows + j, k, true);
 }
 
 /* Register one random authored file from a Warcraft sound-data row. */
@@ -347,7 +369,7 @@ int G_UnitAckSoundVariantIndex(cstring_t label, cstring_t suffix, uint32_t varia
     char key[128];
     if (!label || !label[0] || !suffix) return 0;
     snprintf(key, sizeof(key), "%s%s", label, suffix);
-    return G_RegisterSoundRowVariant(G_UnitAckSound(key), variant);
+    return register_variant(G_UnitAckSound(key), variant, true);
 }
 
 uint32_t G_UnitCombatSoundVariantCount(cstring_t key) {
@@ -355,7 +377,7 @@ uint32_t G_UnitCombatSoundVariantCount(cstring_t key) {
 }
 
 int G_UnitCombatSoundVariantIndex(cstring_t key, uint32_t variant) {
-    return G_RegisterSoundRowVariant(G_UnitCombatSound(key), variant);
+    return register_variant(G_UnitCombatSound(key), variant, true);
 }
 
 bool G_SoundLabelDescriptor(cstring_t alias, string_t path, size_t path_size,
@@ -373,6 +395,11 @@ bool G_SoundLabelDescriptor(cstring_t alias, string_t path, size_t path_size,
 }
 
 int G_SoundLabelIndex(cstring_t alias) {
+    UnitAckSounds_t const *row = G_KeyedSound(alias);
+    return row ? register_variant(row, 0, true) : 0;
+}
+
+int G_ScenerySoundIndex(cstring_t alias) {
     UnitAckSounds_t const *row = G_KeyedSound(alias);
     return row ? G_RegisterSoundRowVariant(row, 0) : 0;
 }
@@ -455,7 +482,7 @@ void G_SetConstructionLoopSound(edict_t *building, bool active) {
  * variant on the server rather than consuming gameplay G_Rand(); presentation
  * variant randomization can move client-side without perturbing simulation RNG. */
 static int G_RegisterAbilitySoundRow(UnitAckSounds_t const *row) {
-    return G_RegisterSoundRowVariant(row, 0);
+    return register_variant(row, 0, true);
 }
 
 static int G_RegisterUISound(cstring_t alias) {

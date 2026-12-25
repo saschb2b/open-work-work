@@ -322,6 +322,14 @@ static void texttag_write(texttag_t const *tag, textTagMsg_t const *m, bool remo
     }
 }
 
+/* The height is a share of the viewport's height, 0.6 UI units, and 1.29.2 drew the font that tall: lines of size 15
+ * (0.0345) were 25-26 px apart at 720 lines, and "+10" at 0.024 is 14 px at 768 (input-gain-text.j, #2139). The factor
+ * was Warsmash's 500 font coordinates, 5/6 of the canvas (issue #781). */
+int32_t G_RisingTextFont(float height) {
+    return GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
+                        (uint32_t)MAX(1.0f, height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
+}
+
 /* Fill the values of a tag's message; false when it has nothing to show, or no font to show it in. */
 static bool texttag_message(texttag_t const *tag, textTagMsg_t *m, bool remove) {
     float lifetime, fadepoint;
@@ -339,10 +347,7 @@ static bool texttag_message(texttag_t const *tag, textTagMsg_t *m, bool remove) 
         m->origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
         m->attached = -1;
     }
-    /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
-     * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
-    m->font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
-                                        (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
+    m->font = remove ? 0 : G_RisingTextFont(tag->height);
     if (!remove && (m->font <= 0 || m->font >= MAX_FONTSTYLES)) return false;
 
     float const age = MAX(0.0f, tag->age);

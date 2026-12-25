@@ -1,4 +1,5 @@
 #include "ai/bot_master.h"
+#include "hud/hover_label.h"
 #include "player/player_state.h"
 #include "player/script_selection.h"
 #include "session/tournament_score.h"
@@ -108,6 +109,7 @@ uint32_t SetPlayerName(jass_t *j) {
         gameClient_t *client = PLAYER_CLIENT(player);
         strlcpy(client->jass.name, jass_checkstring(j, 2), sizeof(client->jass.name));
         client->ps.name = client->jass.name;
+        UI_NameHoverOwner(client->ps.number);
     }
     return 0;
 }

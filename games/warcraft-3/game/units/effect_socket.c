@@ -29,25 +29,46 @@ static void socket_add(char out[SOCKET_NAME], cstring_t name, cstring_t ends, cs
     }
 }
 
-/* Fix (#3134): "origin" named no point, so art there stood at the unit's own place. Flyers and many buildings have their
- * Origin Ref elsewhere: a Zeppelin's is 73 below, a Lumber Mill's 45 above.
- * Fix (#3368): so did art whose data names no point, such as a net and the glow of a healed unit. 1.29.2 has it on the
- * first point of the model's file: the left foot of a Footman, the Origin Ref of a Knight. */
-void G_HangEffect(edict_t *effect, cstring_t name, effectSocket_t kind) {
-    char words[SOCKET_NAME] = "", exact[SOCKET_NAME + 1];
-    edict_t const *unit = effect->goalentity;
-    UnitProfile_t const *profile = unit->data.UnitProfile;
-    if (!name || !(unit->svflags & SVF_MONSTER)) return;
-    socket_add(words, name, kind == SOCKET_SCRIPT ? " " : ", ", kind == SOCKET_SCRIPT ? WC3_ATTACH_UNKNOWN : "origin");
-    if (!*words && kind == SOCKET_SCRIPT) return;
-    if (!*words)
-        words[0] = WC3_ATTACH_FIRST;
-    else if (profile && profile->attachmentLinkProps)
+/* Writes the name that the renderer looks for on a unit of the profile's type (NULL for one without). Returns its words,
+ * "" when a script names no point.
+ * Fix (#3368): art whose data names no point, such as a net and the glow of a healed unit, stood at the unit's own place.
+ * 1.29.2 has it on the first point of the model's file: the left foot of a Footman, the Origin Ref of a Knight. */
+static cstring_t socket_ask(char ask[SOCKET_NAME + 1], cstring_t name, effectSocket_t kind, UnitProfile_t const *profile) {
+    bool const script = kind == SOCKET_SCRIPT;
+    string_t const words = ask + (kind == SOCKET_DATA_ONE);
+    memset(ask, 0, SOCKET_NAME + 1);
+    if (words > ask) *ask = WC3_ATTACH_EXACT;
+    socket_add(words, name, script ? " " : ", ", script ? WC3_ATTACH_UNKNOWN : "origin");
+    if (*words && profile && profile->attachmentLinkProps)
         socket_add(words, profile->attachmentLinkProps, ", ", WC3_ATTACH_UNKNOWN);
-    snprintf(exact, sizeof(exact), "%c%s", WC3_ATTACH_EXACT, words);
+    if (!*words && !script) *words = WC3_ATTACH_FIRST;
+    return words;
+}
+
+/* A point's name reached all players with the first art that hung on it, which told that somebody somewhere cast such a
+ * spell (#2207). Named here once for each kind of unit that may wear the art: most add no words of their own. */
+void G_NameSocket(cstring_t name, effectSocket_t kind) {
+    char ask[SOCKET_NAME + 1];
+    if (!*socket_ask(ask, name, kind, NULL)) return;
+    G_NameConfigstring(ask);
+    FOR_LOOP(i, g_UnitProfileCount) {
+        if (!g_UnitProfile[i].attachmentLinkProps) continue;
+        socket_ask(ask, name, kind, g_UnitProfile + i);
+        G_NameConfigstring(ask);
+    }
+}
+
+/* Fix (#3134): "origin" named no point, so art there stood at the unit's own place. Flyers and many buildings have their
+ * Origin Ref elsewhere: a Zeppelin's is 73 below, a Lumber Mill's 45 above. */
+void G_HangEffect(edict_t *effect, cstring_t name, effectSocket_t kind) {
+    char ask[SOCKET_NAME + 1];
+    edict_t const *unit = effect->goalentity;
+    if (!name || !(unit->svflags & SVF_MONSTER)) return;
+    cstring_t const words = socket_ask(ask, name, kind, unit->data.UnitProfile);
+    if (!*words) return;
     effect->s.flags |= EF_NAMED_ATTACHMENT;
     effect->s.hover_value = unit->s.number + 1;
-    effect->s.name = G_NameConfigstring(kind == SOCKET_DATA_ONE ? exact : words);
+    effect->s.name = G_NameConfigstring(ask);
     /* Art over the head sat at the unit's radius x 2.5, too high on short models and inside tall ones (issue #605). It
      * keeps that height for a viewer who has the art but not the unit in the scene. */
     if (strncmp(words, "Overhead", 8) || effect->wait != 0.0f) return;

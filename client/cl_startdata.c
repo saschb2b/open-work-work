@@ -23,9 +23,10 @@ void CL_StartDataExpect(bool due) {
 void CL_ParseConfigString(sizeBuf_t *msg) {
     static PATHSTR last_world;
     PATHSTR value = "", olds = "";
-    int const index = MSG_ReadShort(msg);
-    if (index < 0 || index >= MAX_CONFIGSTRINGS) {
-        Com_Error(ERR_DROP, "configstring %d > MAX_CONFIGSTRINGS", index);
+    int const sent = MSG_ReadShort(msg), index = sent & (CS_LATER - 1);
+    bool const later = sent & CS_LATER;
+    if (index >= MAX_CONFIGSTRINGS) {
+        Com_Error(ERR_DROP, "configstring %d > MAX_CONFIGSTRINGS", sent);
     }
     if (index == CS_STATUSBAR) {
         if (!MSG_Read(msg, value, sizeof(value))) {
@@ -40,7 +41,9 @@ void CL_ParseConfigString(sizeBuf_t *msg) {
     memcpy(cl.configstrings[index], value, sizeof(value));
     if (index >= CS_GENERAL && index < CS_GENERAL + CS_MAX_NAMES / ENT_NAMES_PER_CS)
         entity_name_pool_decode(cl.configstrings[index]);
-    if (cl.refresh_prepped)
+    /* A replay's seek reads the signon again: what was shown before stays loaded. */
+    cl.later[index] = later, cl.named[index] = later && (!*olds || cl.named[index]);
+    if (cl.refresh_prepped && !cl.named[index])
         CL_UpdateConfigString(index, olds);
     if (index == CS_WORLD && cl.configstrings[index][0] &&
         strcmp(last_world, cl.configstrings[index])) {

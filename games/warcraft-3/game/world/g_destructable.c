@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_destructable.h"
+#include "core/map_media.h"
 #include "units/death_timing.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -74,13 +75,14 @@ static void G_BindDestructablePlacement(edict_t *ent, destructable_t *dstr, dood
 
 /* On Blight 1.29.2 draws a destructable's texFile with "Blight" put at its end as it is written, and the living texture
  * where that names no file, as for "MushroomTree.tga" and "Cliff1.tga" (input-tree-blight.j, #3142). Was: a green tint
- * over the living texture. */
+ * over the living texture. The first Blight comes before the game begins, with an Undead player's town: a picture asked
+ * for as one of the start told every client of his race (#2207). */
 void G_SetDestructableBlightImage(edict_t *ent) {
     DestructableData_t const *row = ent->data.DestructableData;
     PATHSTR path;
     if (!row || !W3_AssetPath(row->textureFile)) return;
     snprintf(path, sizeof(path), "%sBlight.blp", row->textureFile);
-    if (Game_FileExists(path)) ent->s.image = GI_ImageIndex(&gi, path);
+    if (Game_FileExists(path)) ent->s.image = G_LaterImage(path);
 }
 
 /* The model and the texture a destructable's data names, at its spawn and after a load: the reloaded map numbers both
@@ -90,7 +92,7 @@ void G_SetDestructableModel(edict_t *ent) {
     PATHSTR path = "";
     /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
     W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, ent->variation }, NULL, path, sizeof(path));
-    ent->s.model = G_RegisterModel(path);
+    ent->s.model = G_RegisterSceneryModel(path);
     /* texFile may include an extension; "_" means the model has no replacement texture. */
     ent->s.image = W3_AssetPath(row->textureFile) ? GI_ImageIndex(&gi, row->textureFile) : 0;
     if (G_GetDestructable(ent)->blighted) G_SetDestructableBlightImage(ent);

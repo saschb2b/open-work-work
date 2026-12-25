@@ -63,6 +63,7 @@ static struct {
 /* The map load the loading screen starts (client/cl_configstrings.c, which loads models through the renderer). */
 void CL_PrepLoading(void) { cl.refresh_prepped = true; }
 void CL_UpdateConfigString(uint32_t index, cstring_t olds) { (void)index; (void)olds; }
+void CL_LoadNamed(uint32_t index) { cl.named[index] = false; }
 /* What client/cl_main.c, the sound, music and statistics modules and common.c do here; this suite links none. */
 void CL_ClearState(void) { CL_RecordStop(); memset(&cl, 0, sizeof(cl)); CL_ResetFrameHistory(); }
 void CL_StatisticsEvent(statsEvent_t event) { (void)event; }
@@ -189,6 +190,10 @@ static void srg_setup(void) {
     FOR_LOOP(i, SRG_EDICTS) sv.baselines[i] = srg_edicts[i].s;
     strlcpy(sv.configstrings[CS_WORLD], "Maps/Guest.w3m", sizeof(sv.configstrings[CS_WORLD]));
     strlcpy(sv.configstrings[CS_MODELS + 2], "Walker.mdx", sizeof(sv.configstrings[CS_MODELS + 2]));
+    sv.later[CS_MODELS + 2] = true;
+    entity_name_pool_prepare(sv.configstrings[CS_GENERAL], NULL);
+    entity_name_slot_store(sv.configstrings[CS_GENERAL], 0, "Uther");
+    entity_name_slot_store(sv.configstrings[CS_GENERAL], 1, "Foe");
     sv.state = ss_game, sv.loading_released = true;
     srg_loading();
     client_t *host = &svs.clients[0];
@@ -214,11 +219,12 @@ static void srg_teardown(void) {
     memset(&sv, 0, sizeof(sv)), memset(&svs, 0, sizeof(svs));
 }
 
-/* The host's signon, as SV_New_f and SV_Baselines_f send it: the loading screen with its configstrings, then the
- * baselines; the guest loads the map under it. */
+/* The host's signon: the configstrings, the loading screen and the baselines; the guest loads the map under it. */
 static void srg_signon(void) {
     client_t *host = &svs.clients[0];
     entityState_t const empty = { 0 };
+    SV_WriteConfigString(&host->netchan.message, CS_MODELS + 2);
+    SV_WriteConfigString(&host->netchan.message, CS_GENERAL);
     SV_SendLoadingScreen(host);
     FOR_LOOP(i, 5) {
         MSG_WriteByte(&host->netchan.message, svc_spawnbaseline);
@@ -328,6 +334,12 @@ TEST(server_replay_guest, the_guest_records_what_it_saw_and_its_replay_shows_it)
             if (w.live[i]) T_FEQ(w.x[i], want->x[i], 0.001f);
         }
         T_ASSERT(!w.live[3]); /* the guest's fog: the enemy the host never sent it is not in its replay */
+        /* The strings as the host sent them. The client keeps a pool's names apart by NULs, and the recorded string ended
+         * at the first of them: a replay showed one name of eight. */
+        T_STREQ(cl.configstrings[CS_GENERAL], "Uther");
+        T_STREQ(cl.configstrings[CS_GENERAL] + ENT_NAME_SLOT_SIZE, "Foe");
+        T_STREQ(cl.configstrings[CS_MODELS + 2], "Walker.mdx");
+        T_ASSERT(cl.later[CS_MODELS + 2] && !cl.later[CS_GENERAL]);
     }
     Replay_Free(&rp);
     srg_teardown();
