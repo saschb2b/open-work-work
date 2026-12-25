@@ -1,18 +1,14 @@
 #ifdef BZ_TESTS
-#include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 
 enum {
     SCAN_PLAYER = 2,
     SCAN_CLARITY_MANA = 190, // authored mana restoration instead of the stock 200
     SCAN_CARRIERS = 8,
+    SCAN_BEAT = 20, // frames; every two seconds since it came into the pack a potion or salve looks round
 };
 
 static char const scan_abilities[] =
@@ -83,7 +79,7 @@ static bool scan_give(edict_t *unit, ItemData_t *data) {
     return G_PickupItem(unit, item);
 }
 
-/* Advance the normal AI pass up to and then through its scheduled item scan. */
+/* Advance the normal AI pass up to and then through the items' look round. */
 static void scan_frames(uint32_t count) {
     FOR_LOOP(i, count) {
         level.time += FRAMETIME;
@@ -105,14 +101,13 @@ TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clari
     };
     uint32_t const priest = MAKEFOURCC('h','m','p','r'), hero = MAKEFOURCC('H','a','m','g');
     bool given[SCAN_CARRIERS], kept[SCAN_CARRIERS];
-    bool before, started, scan_ran, manual;
+    bool before, started, manual;
     uint32_t use_code, salve_charges;
     float mana_before, mana_after, hero_missing_mana, clarity_mana;
     reset_entities();
     setup_test_world();
     slkTestData_t *rows = parse_slk_string(scan_abilities);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
-    uint32_t const base_time = level.time;
     edict_t *carriers[SCAN_CARRIERS] = {
         scan_carrier(priest, SCAN_PLAYER, 0, true, 195), /* meets fixture DataB, below stock 200 */
         scan_carrier(hero, SCAN_PLAYER, 400, true, 220),
@@ -120,20 +115,18 @@ TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clari
         scan_carrier(priest, SCAN_PLAYER, 800, false, 220),
         scan_carrier(priest, SCAN_PLAYER, -800, true, 0),
         scan_carrier(priest, 0, 1200, true, 220),
-        scan_carrier(priest, SCAN_PLAYER, -1200, true, 0),
+        scan_carrier(priest, SCAN_PLAYER, -2600, true, 0), /* with no wounded friend within 600, whom its Salve would treat */
         scan_carrier(priest, SCAN_PLAYER, -1600, true, 220),
     };
     carriers[6]->health.value = 420; /* a modest wound like the retail Priest that kept its Salve */
     FOR_LOOP(i, SCAN_CARRIERS) given[i] = scan_give(carriers[i], packs[i]);
-    started = G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE);
-    level.bots[SCAN_PLAYER].item_policy_last_scan = base_time;
-    scan_frames(1000u / FRAMETIME - 1);
+    started = start_test_computer(SCAN_PLAYER);
+    scan_frames(SCAN_BEAT - 1);
     before = G_InventoryItem(carriers[0], 0) != NULL;
     mana_before = carriers[0]->mana.value;
     hero_missing_mana = carriers[1]->mana.max_value - carriers[1]->mana.value;
     clarity_mana = S_SpellData(MAKEFOURCC('A','I','p','r'), 1, 2);
     scan_frames(1);
-    scan_ran = level.bots[SCAN_PLAYER].item_policy_last_scan > base_time;
     FOR_LOOP(i, SCAN_CARRIERS) kept[i] = G_InventoryItem(carriers[i], 0) != NULL;
     salve_charges = G_ItemCharges(G_InventoryItem(carriers[6], 0));
     edict_t *manual_item = G_InventoryItem(carriers[5], 0);
@@ -150,7 +143,6 @@ TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clari
     T_ASSERT(started);
     FOR_LOOP(i, SCAN_CARRIERS) T_ASSERT(given[i]);
     T_ASSERT(before);
-    T_ASSERT(scan_ran);
     T_EQ(use_code, MAKEFOURCC('A','I','p','r'));
     T_EQ((int)clarity_mana, SCAN_CLARITY_MANA);
     T_ASSERT(hero_missing_mana >= clarity_mana);

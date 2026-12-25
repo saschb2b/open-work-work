@@ -17,7 +17,7 @@ TEST(wc3_bot_nonhero_restore_scan, salve_checks_the_recipients_deficit) {
     T_ASSERT(scan_give(shortfall, &scan_salve));
     level.framenum = 0;
     level.time = 0;
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
     scan_frames(2000 / FRAMETIME);
     T_EQ(G_ItemCharges(G_InventoryItem(self, 0)) + G_ItemCharges(G_InventoryItem(full, 0)), 5);
     scan_frames(4000 / FRAMETIME);
@@ -46,7 +46,7 @@ TEST(wc3_bot_nonhero_restore_scan, salve_search_counts_the_recipients_edge) {
     T_ASSERT(scan_give(unit, &scan_salve));
     level.framenum = 0;
     level.time = 0;
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
     scan_frames(3000 / FRAMETIME);
     T_FEQ(unit->s.origin2.x, 0, 0.001f);
     T_EQ(G_ItemCharges(G_InventoryItem(unit, 0)), 3);

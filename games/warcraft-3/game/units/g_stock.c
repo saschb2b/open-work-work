@@ -287,14 +287,16 @@ float G_ShopActivationRadius(edict_t const *shop) {
     return SHOP_DEFAULT_ACTIVATION_RADIUS;
 }
 
+/* From the shop's middle to the unit's edge: an Arcane Vault (reach 600) serves a Hero (collision 32) 630 away and none at
+ * 634 in 1.29.2 (shop-reach.j). The building's own size counted too, which reached some 150 farther. */
 static bool G_ShopPatronInRangeRadius(edict_t const *shop, edict_t const *unit, float activation_radius) {
-    float const reach = activation_radius + MAX(0.0f, shop->collision) + MAX(0.0f, unit->collision);
+    float const reach = activation_radius + MAX(0.0f, unit->collision);
     float const dx = shop->s.origin2.x - unit->s.origin2.x;
     float const dy = shop->s.origin2.y - unit->s.origin2.y;
     return dx * dx + dy * dy <= reach * reach;
 }
 
-static bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit) {
+bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit) {
     return shop && unit && G_ShopPatronInRangeRadius(shop, unit, G_ShopActivationRadius(shop));
 }
 
@@ -1307,10 +1309,17 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     return G_ResolveCommandButtonCollisions(params->buttons, count, 0);
 }
 
-bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors) {
+/* GetSellingUnit and GetBuyingUnit read the event's two units, GetSoldUnit and GetSoldItem what was sold. */
+static void shop_publish_sale(edict_t *shop, EVENTTYPE type, edict_t *patron, edict_t *sold) {
+    gameEvent_t *evt = G_PublishEventWithSource(shop, type, patron);
+    if (evt) evt->sold_unit = sold, evt->sold_unit_spawn_time = sold->spawn_time;
+}
+
+/* `patron` is the buyer, NULL for the unit the shop itself picks out. A computer's Hero is given by the shop's look round,
+ * which also opens a new shop: one that stood at an Arcane Vault from the start bought at 2.003 s (ai-item-rules.j). */
+static bool shop_sell_item(edict_t *clent, edict_t *shop, edict_t *patron, uint32_t item_id, bool report_errors) {
     stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
-    edict_t *patron;
     edict_t *item_ent;
     ItemData_t const *item;
     int32_t stock_index;
@@ -1318,7 +1327,7 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
     uint32_t lumber;
 
     if (!G_CanUseItemShop(client, shop)) return false;
-    if (G_ShopIsOpening(shop)) {
+    if (!patron && G_ShopIsOpening(shop)) {
         /* A fresh neutral merchant has stock but no active patron (#2329). */
         if (report_errors && shop->s.player != PLAYER_NEUTRAL_PASSIVE)
             G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
@@ -1327,7 +1336,7 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
     stock_index = G_FindShopItemStock(shop, item_id);
     if (stock_index < 0) return false;
     wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */
-    patron = G_FindShopPatron(client, shop);
+    if (!patron) patron = G_FindShopPatron(client, shop);
     if (!patron) {
         if (report_errors) G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
         return false;
@@ -1368,17 +1377,24 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
     wares->items[stock_index].current--;
     G_StartItemRestock(shop, (uint32_t)stock_index);
     G_InvalidateCommands(client);
-    /* Sell-item event context: unit=shop (selling), source=patron (buying).
-     * eventsolditem stays set through queued trigger execution (same contract as
-     * GetEventDamageSource — meaningful only while handling the sell event). */
-    eventsolditem = item_ent;
-    G_PublishEventWithSource(shop, EVENT_UNIT_SELL_ITEM, patron);
-    G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL_ITEM, patron);
+    shop_publish_sale(shop, EVENT_UNIT_SELL_ITEM, patron, item_ent);
+    shop_publish_sale(shop, EVENT_PLAYER_UNIT_SELL_ITEM, patron, item_ent);
     G_CreepGuardSale(shop, patron, CREEP_SALE_ITEM); /* silent with stock data: ItemSaleAggroRange is 0 */
     return true;
 }
 
+bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors) { return shop_sell_item(clent, shop, NULL, item_id, report_errors); }
 bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) { return G_ShopPurchaseItemEx(clent, shop, item_id, true); }
+
+/* A computer's Hero, who need not be the one a player's click would buy for (ai/g_bot_shop.c). */
+bool G_ShopPurchaseItemFor(edict_t *clent, edict_t *shop, edict_t *hero, uint32_t item_id) { return shop_sell_item(clent, shop, hero, item_id, false); }
+
+/* Whether the unit can buy items here: it stands in reach and the shop has opened or does so in this moment. A script's
+ * RemoveUnit takes either of them away at the frame's end only. */
+bool G_ShopServes(edict_t const *shop, edict_t const *unit) {
+    if (G_IsDeferredFree(shop) || G_IsDeferredFree(unit)) return false;
+    return !(shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_Time() - shop->spawn_time < SHOP_OPEN_DELAY) && G_ShopPatronEligible(shop, unit, true);
+}
 
 bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags) {
     stock_t *wares;
@@ -1472,13 +1488,8 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
     if (!G_UnitBalanceIsHero(unit_id, unit))
         G_PlayerScoreMercenaryHired(client);
     G_InvalidateCommands(client);
-    eventsolditem = NULL; /* Item-only callback context does not apply to unit sales. */
-    /* GetSellingUnit/GetBuyingUnit resolve from the queued event context;
-     * GetSoldUnit is the newly spawned unit, not the purchasing patron. */
-    { gameEvent_t *evt = G_PublishEventWithSource(shop, EVENT_UNIT_SELL, patron);
-      if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
-    { gameEvent_t *evt = G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL, patron);
-      if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
+    shop_publish_sale(shop, EVENT_UNIT_SELL, patron, unit_ent);
+    shop_publish_sale(shop, EVENT_PLAYER_UNIT_SELL, patron, unit_ent);
     /* A hire used to go unnoticed beside a guarded camp: the guards within UnitSaleAggroRange now turn on the buyer. */
     G_CreepGuardSale(shop, patron, CREEP_SALE_UNIT);
     return true;
@@ -1487,8 +1498,6 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
 bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     return G_ShopPurchaseUnitEx(clent, shop, unit_id, SHOP_BUY_REPORT_ERRORS | SHOP_BUY_READY_SOUND);
 }
-
-edict_t *eventsolditem = NULL;
 
 void G_SetPlayerAbilityAvailable(gameClient_t *client, uint32_t abilid, bool avail) {
     uint32_t i;

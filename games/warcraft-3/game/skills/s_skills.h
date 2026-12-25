@@ -411,6 +411,7 @@ BZ_ABILITY_PROC(CAbilityImpale);
 BZ_ABILITY_PROC(CAbilityLocustSwarm);
 bool S_LocustAttacking(edict_t const *member);
 unitAttack_t const *S_AttackWeapon(edict_t const *attacker, edict_t const *target);
+bool S_UnitWeaponsHitAir(edict_t const *unit); /* by themselves, without an orb */
 bool S_AttackAreaAllows(edict_t *attacker, edict_t *target, uint32_t mask);
 bool S_AttackHasArea(weaponType_t weapon);
 uint32_t S_LocustAttackPoint(edict_t *locust, unitAttack_t const *atk);

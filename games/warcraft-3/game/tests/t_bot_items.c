@@ -6,17 +6,11 @@
  * potions and with six items left every tome on the ground. Retail kept Town Portal through six flights
  * but used it to defend a town (#1653). */
 
-#include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
-#include "shared/test.h"
 #include "t_step_rows.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 
 enum {
@@ -137,7 +131,7 @@ static edict_t *bi_give(edict_t *hero, ItemData_t *data) {
  * through the bots' own frame entry. */
 static bool bi_run(uint32_t frames) {
     if (!level.bots[BI_BOT].vm) {
-        if (!G_BotStart(&game.clients[BI_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
+        if (!start_test_computer(BI_BOT)) return false;
         level.bots[BI_BOT].flags |= BOT_HEROES_FLEE | BOT_HEROES_TAKE_ITEM;
     }
     FOR_LOOP(i, frames) {

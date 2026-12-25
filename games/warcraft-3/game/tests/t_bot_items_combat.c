@@ -2,12 +2,12 @@
 
 /* Issue #580: a computer player's Hero used only its restore items and Town Portal; every other item stayed in the
  * pack. 1.29.2 measured with tools/parity/probes/ai-hero-items.j (a Paladin of a Human computer given the items,
- * then a quiet spell, a fight with four Ogres and a flight at a sixth of its life) reads Scrolls of the Beast,
- * Protection and Speed and uses its Wand of the Wind within two seconds of a fight's start, at full life; drinks a
- * Potion of Invulnerability at 100 life or less, or uses Invisibility or its Staff at a fifth of its life once an enemy
- * is at it (and not in the 25 s before, hurt as much with no enemy near); and never touched an Anti-magic Potion or
- * a Potion of Speed. Each test puts the Hero into the situation through the ordinary thinkers (acquisition, the
- * attack loop) and the bots' own frame entry; no test calls the item policy itself. */
+ * then a quiet spell, a fight with four Ogres and a flight at a sixth of its life) uses its Wand of the Wind within two
+ * seconds of a fight's start, at full life; drinks a Potion of Invulnerability at 100 life or less, or uses Invisibility
+ * or its Staff at a fifth of its life once an enemy is at it (and not in the 25 s before, hurt as much with no enemy
+ * near). What each item waits for stands in docs/games/warcraft-3/ai-item-rules.md, and bot_item_notice.inc tests the
+ * scrolls and wands that need friends or a crowd (#1652). Each test puts the Hero into the situation through the ordinary
+ * thinkers (acquisition, the attack loop) and the bots' own frame entry; no test calls the item policy itself. */
 
 #include "../g_local.h"
 #include "../skills/s_skills.h"
@@ -38,10 +38,10 @@ enum {
  * Teleportation's AImt is an alias of Mass Teleport (AHmt) with a 3 s delay; the Anti-magic Potion's AIxs one of
  * Aami. */
 static const char ic_ability_slk[] =
-    "ID;PWXL;N;E\nB;X15;Y13;D0\n"
+    "ID;PWXL;N;E\nB;X16;Y25;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cool1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"DataB1\"\nC;X9;K\"DataC1\"\nC;X10;K\"DataD1\"\nC;X11;K\"DataE1\"\nC;X12;K\"Dur1\"\n"
-    "C;X13;K\"HeroDur1\"\nC;X14;K\"BuffID1\"\nC;X15;K\"item\"\n"
+    "C;X13;K\"HeroDur1\"\nC;X14;K\"BuffID1\"\nC;X15;K\"item\"\nC;X16;K\"UnitID1\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K\"_\"\nC;X7;K6\nC;X8;K0\nC;X9;K1\nC;X10;K1\nC;X11;K1\n"
     "C;X1;Y3;K\"AIrr\"\nC;X2;K\"Aroa\"\nC;X3;K\"air,ground,friend,self\"\nC;X4;K0\nC;X6;K500\nC;X7;K0.3\n"
     "C;X12;K45\nC;X13;K45\nC;X14;K\"Broa\"\n"
@@ -60,6 +60,28 @@ static const char ic_ability_slk[] =
     "C;X12;K10\nC;X13;K10\nC;X14;K\"Bspe\"\n"
     "C;X1;Y12;K\"AIls\"\nC;X2;K\"Alsh\"\nC;X3;K\"ground,friend,enemy,neutral\"\nC;X4;K10\nC;X5;K600\nC;X6;K160\n"
     "C;X7;K20\nC;X12;K20\nC;X13;K20\nC;X14;K\"Blsh,Blsa\"\nC;X15;K1\n"
+    "C;X1;Y13;K\"AIin\"\nC;X2;K\"AUin\"\nC;X3;K\"ground,structure,debris,enemy,neutral\"\nC;X4;K20\nC;X5;K900\n"
+    "C;X6;K250\nC;X7;K50\nC;X8;K180\nC;X9;K1\nC;X12;K4\nC;X13;K2\nC;X14;K\"BNin\"\nC;X15;K1\nC;X16;K\"ninf\"\n"
+    "C;X1;Y14;K\"AIil\"\nC;X2;K\"AIil\"\nC;X3;K\"ground,air,friend,self\"\nC;X4;K0\nC;X5;K500\nC;X6;K200\n"
+    "C;X7;K0\nC;X8;K2\nC;X12;K60\nC;X13;K60\nC;X14;K\"BIil\"\nC;X15;K1\n"
+    "C;X1;Y15;K\"AIso\"\nC;X2;K\"AIso\"\nC;X3;K\"enemy,hero\"\nC;X4;K0\nC;X5;K500\nC;X15;K1\n"
+    "C;X1;Y16;K\"AIdi\"\nC;X2;K\"AIdi\"\nC;X3;K\"air,ground,ward,invu,vuln,tree\"\nC;X4;K0\nC;X5;K500\nC;X6;K200\n"
+    "C;X7;K0\nC;X8;K200\nC;X15;K1\n"
+    "C;X1;Y17;K\"AIfd\"\nC;X2;K\"AIfs\"\nC;X3;K\"_\"\nC;X4;K20\nC;X6;K200\nC;X7;K1\nC;X9;K\"nrdr\"\nC;X12;K180\n"
+    "C;X13;K180\nC;X14;K\"BFig\"\nC;X15;K1\n"
+    "C;X1;Y18;K\"ANpr\"\nC;X2;K\"ANpr\"\nC;X3;K\"ground,air,vuln,invu,player,neutral\"\nC;X4;K30\nC;X5;K700\nC;X7;K15\n"
+    "C;X15;K1\n"
+    "C;X1;Y19;K\"Aste\"\nC;X2;K\"Aste\"\nC;X3;K\"notself\"\nC;X4;K10\nC;X5;K650\nC;X7;K50\nC;X8;K0\nC;X9;K1\nC;X10;K1\n"
+    "C;X11;K1\nC;X15;K1\n"
+    "C;X1;Y20;K\"AIdc\"\nC;X2;K\"AIdc\"\nC;X3;K\"air,ground,friend,self,enemy,invu,vuln\"\nC;X4;K0\nC;X5;K700\n"
+    "C;X6;K400\nC;X9;K8\nC;X15;K1\n"
+    "C;X1;Y21;K\"AIpv\"\nC;X2;K\"AIpv\"\nC;X3;K\"air,ground,enemy,organic\"\nC;X4;K60\nC;X7;K12\nC;X8;K0.75\nC;X12;K20\n"
+    "C;X13;K20\nC;X14;K\"BIpv\"\nC;X15;K1\n"
+    "C;X1;Y22;K\"AIct\"\nC;X2;K\"AIct\"\nC;X3;K\"_\"\nC;X4;K70\nC;X12;K30\nC;X13;K30\nC;X15;K1\n"
+    "C;X1;Y23;K\"AIfg\"\nC;X2;K\"Aclf\"\nC;X3;K\"vuln,invu,structure\"\nC;X4;K15\nC;X5;K1000\nC;X6;K300\nC;X7;K2\n"
+    "C;X12;K30\nC;X13;K30\nC;X14;K\"Bclf\"\nC;X15;K1\n"
+    "C;X1;Y24;K\"AIco\"\nC;X2;K\"AIco\"\nC;X3;K\"air,ground,nonhero,enemy,neutral\"\nC;X4;K0\nC;X5;K750\nC;X7;K5\nC;X15;K1\n"
+    "C;X1;Y25;K\"Asou\"\nC;X2;K\"Asou\"\nC;X3;K\"_\"\n" /* a Soul Gem's bond, on the Hero it took and on its carrier */
     "E\n";
 /* The primary hall the Staff of Teleportation aims at. */
 static const char ic_units_slk[] =
@@ -164,14 +186,9 @@ static edict_t *ic_give(edict_t *hero, ItemData_t *data) {
     return G_AddItemToSlot(hero, item, (uint32_t)G_FindFreeInventorySlot(hero)) ? item : NULL;
 }
 
-/* An idle script for the computer player, with the policies stock common.ai turns on, then `frames` game frames
- * through the thinkers and the bots' own frame entry. */
-static bool ic_run(uint32_t frames) {
-    if (!level.bots[IC_BOT].vm) {
-        game.clients[IC_BOT].ps.number = IC_BOT;
-        if (!G_BotStart(&game.clients[IC_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
-        level.bots[IC_BOT].flags |= BOT_HEROES_FLEE | BOT_HEROES_TAKE_ITEM;
-    }
+/* `frames` game frames through the thinkers and the bots' own frame entry. */
+static void ic_frames(uint32_t frames) {
+    game.clients[IC_BOT].ps.number = IC_BOT;
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;
@@ -179,6 +196,16 @@ static bool ic_run(uint32_t frames) {
         CM_ProcessPathJobs(65536);
         G_BotRunFrame();
     }
+}
+
+/* The same with an idle script for the computer player and the policies stock common.ai turns on. */
+static bool ic_run(uint32_t frames) {
+    if (!level.bots[IC_BOT].vm) {
+        game.clients[IC_BOT].ps.number = IC_BOT;
+        if (!G_BotStart(&game.clients[IC_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
+        level.bots[IC_BOT].flags |= BOT_HEROES_FLEE | BOT_HEROES_TAKE_ITEM;
+    }
+    ic_frames(frames);
     return level.bots[IC_BOT].vm && !jass_rterror_pending(level.bots[IC_BOT].vm);
 }
 
@@ -206,23 +233,27 @@ static bool ic_spent(edict_t *hero, edict_t *item, uint32_t charges) {
     return ic_left(hero, item) < charges;
 }
 
-/* At a fight's start a whole Hero reads the scrolls whose buff it does not carry: retail read the Scroll of the Beast
- * 0.4 s and the Scroll of Protection 2.4 s after four Ogres came at its Paladin. */
-TEST(wc3_bot_items_combat, fighting_hero_reads_its_buff_scrolls) {
+#include "bot_item_notice.inc"
+
+/* Alone a Hero keeps the Scrolls of the Beast and of Protection, which are for a group and for a friend (guard-alone and
+ * beast-two in ai-item-rules.j). Ours read both for itself. */
+TEST(wc3_bot_items_combat, a_lone_hero_keeps_its_buff_scrolls) {
     icFix_t f = ic_install();
     edict_t *hero = ic_hero(0, IC_BOT, 1.0f), *beast = ic_give(hero, &ic_beast), *guard = ic_give(hero, &ic_guard);
 
     T_NOT_NULL(ic_unit(IC_FOE, 90, IC_ENEMY));
-    T_ASSERT(ic_spent(hero, beast, 1));
-    T_ASSERT(ic_spent(hero, guard, 1));
-    T_ASSERT(hero->health.value > IC_LIFE * 0.9f);
+    T_ASSERT(ic_run(IC_WAIT));
+    T_ASSERT(hero->health.value < IC_LIFE);
+    T_EQ(ic_left(hero, beast), 1);
+    T_EQ(ic_left(hero, guard), 1);
     ic_restore(f);
 }
 
 #include "bot_speed_hit.inc"
 
-/* The Scroll of Speed and the Wand of Lightning Shield, the latter on the Hero itself, as retail's 0.9 s and 9 s in. */
-TEST(wc3_bot_items_combat, fighting_hero_hastens_and_shields_itself) {
+/* The Scroll of Speed against a faster foe. The Wand of Lightning Shield never goes on its carrier (shield-round-hero):
+ * ours shielded the Hero with it. */
+TEST(wc3_bot_items_combat, fighting_hero_hastens_and_keeps_its_shield) {
     icFix_t f = ic_install();
     edict_t *hero = ic_hero(0, IC_BOT, 1.0f), *haste = ic_give(hero, &ic_haste), *wand = ic_give(hero, &ic_shield);
 
@@ -230,10 +261,10 @@ TEST(wc3_bot_items_combat, fighting_hero_hastens_and_shields_itself) {
     T_NOT_NULL(foe);
     foe->unitinfo.MoveSpeed = 350;
     T_ASSERT(ic_spent(hero, haste, 1));
-    T_ASSERT(ic_spent(hero, wand, 2));
-    T_ASSERT(ic_buffed(hero, MAKEFOURCC('B','l','s','h')));
+    FOR_LOOP(i, 2) T_NOT_NULL(ic_unit(IC_FOE, 60.0f - 120.0f * (float)i, IC_ENEMY));
     T_ASSERT(ic_run(IC_WAIT));
-    T_EQ(ic_left(hero, wand), 1); /* not read again while its shield lasts */
+    T_EQ(ic_left(hero, wand), 2);
+    T_ASSERT(!ic_buffed(hero, MAKEFOURCC('B','l','s','h')));
     ic_restore(f);
 }
 

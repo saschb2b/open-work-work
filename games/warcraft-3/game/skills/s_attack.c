@@ -109,7 +109,7 @@ static uint32_t carried_air_orb_ability(edict_t const *unit, uint32_t *item_id_o
     return 0;
 }
 
-static bool authored_attack_can_hit_air(edict_t const *unit) {
+bool S_UnitWeaponsHitAir(edict_t const *unit) {
     if (!unit || !unit->unit_state) return false;
     return (S_UnitAttackSlotEnabled(unit, 0) &&
             (unit->unit_state->attack1.targetsAllowed & WC3_TARGET_FLAG_AIR)) ||
@@ -122,7 +122,7 @@ static unitAttack_t const *orb_air_attack(edict_t const *unit) {
     uint32_t item_id = 0, orb_code;
     cstring_t missile_art;
 
-    if (!unit || !unit->unit_state || authored_attack_can_hit_air(unit) ||
+    if (!unit || !unit->unit_state || S_UnitWeaponsHitAir(unit) ||
         unit->unit_state->attack1.type == ATK_NONE) return NULL;
     orb_code = carried_air_orb_ability(unit, &item_id);
     if (!orb_code) return NULL;
@@ -1154,8 +1154,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
-    /* The damage event already reads the life the potion gave (#580, #1652). */
-    if (hit != HIT_OTHER && !tick) {
+    /* The damage event already reads the life the potion gave (#580, #1652). Fix: a spell's damage asked for none. 1.29.2's
+     * Hero drank before a Storm Bolt hurt him, as its items hear of any damage (0x667910). */
+    if (!tick) {
         G_BotUnitHit(target, attacker);
         /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
         if (S_UnitInvulnerable(target)) damage = 0.0f;

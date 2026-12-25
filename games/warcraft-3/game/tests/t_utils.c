@@ -226,6 +226,13 @@ void setup_test_world(void) {
 
 }
 
+/* A computer plays slot `player`, as a map's load makes it of the player's type, with an AI script that does nothing. */
+bool start_test_computer(uint32_t player) {
+    game.clients[player].ps.number = player;
+    game.clients[player].jass.controller = 1; /* MAP_CONTROL_COMPUTER */
+    return G_BotStart(&game.clients[player].ps, "test_idle.ai", BOT_MELEE);
+}
+
 /* Every in-engine WC3 test starts from the state contract the old standalone harness provided. */
 void reset_test_state(void) {
     G_TestResetScoreTransition();

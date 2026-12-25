@@ -1,10 +1,17 @@
 /* Computer Heroes return to defend a town or escape a hit with their Staff (#1651, #1653). */
 #include "ai/bot_hit.h"
-#include "ai/bot_salve.h"
 #include "skills/s_skills.h"
 
 #define BOT_STAFF_LIFE 300.0f // hit points before damage, regardless of maximum life
 #define BOT_TOWN_HIT_RANGE 1076.0f // from the Hall to the victim, measured east and south on Echo Isles
+
+/* Is the unit inside a teleport's cast (Scroll of Town Portal, Staff of Teleportation, Mass Teleport)? Neither the
+ * flee order nor an item order may break it. */
+bool G_BotReadingPortal(edict_t const *unit) {
+    channel_t const *cast = G_GetChannel(unit);
+    abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
+    return item.ability && item.ability->proc == CAbilityMassTeleport;
+}
 
 static bool bot_teleport(edict_t *hero, edict_t *hall, bool defend) {
     if (!G_BotUnitAlive(hero) || !G_UnitIsHero(hero) || !hero->inventory || G_BotReadingPortal(hero)) return false;

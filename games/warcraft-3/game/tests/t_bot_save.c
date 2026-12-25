@@ -3,7 +3,7 @@
 
 void priority_checkpoint(bool restart, bool active);
 
-TEST(wc3_bot_save, loaded_computer_drinks_only_with_saved_ai) {
+TEST(wc3_bot_save, loaded_computer_drinks_with_and_without_its_ai) {
     priority_checkpoint(false, false);
     priority_checkpoint(false, true);
 }

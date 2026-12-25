@@ -1,7 +1,7 @@
 #ifdef BZ_TESTS
 
 /* When a computer player's Hero uses a restore item (#580). Measured in 1.29.2 with probe maps ri1.j and ri2.j
- * (docs/games/warcraft-3/player-ai.md#heroes-use-their-items): Mountain Kings, Archmages and Paladins of a Human
+ * (docs/games/warcraft-3/ai-item-measurements.md#restore-items): Mountain Kings, Archmages and Paladins of a Human
  * computer, each with one item, their life or mana set lower every 4 s. A healing potion or a Scroll of Healing was
  * used only in a fight, once the Hero missed the whole amount; a Potion of Restoration in a fight under about 100
  * life; Healing Salve out of combat (recipient isolated in #1654); Clarity once the Hero missed its amount, even as it
@@ -9,17 +9,12 @@
  * Potions and Scrolls of Mana stayed in the pack at 5% mana. The engine used each below half its life or a quarter
  * of its mana, a fight or not, and an area item only for three friends. */
 
-#include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
-#include "shared/test.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
+void attack_melee(edict_t *self);
 
 enum {
     BIR_HERO = MAKEFOURCC('H','m','k','g'),
@@ -38,8 +33,8 @@ enum {
 };
 
 /* 1.29.2's shape of the rows: a potion's alias (AIh1, AIm1) is not its class, Healing Salve (AIrl), Clarity Potion
- * (AIpr) and Scroll of Regeneration (AIsl) are AIrg with DataE (Dispel On Attack) 1, the scrolls have an Area. The
- * amounts are not the stock ones. */
+ * (AIpr) and Scroll of Regeneration (AIsl) are AIrg with DataE (Dispel On Attack) 1 and all but the Salve with DataD (No
+ * Target Required) 1, the scrolls have an Area. The amounts are not the stock ones. */
 static const char bir_ability_slk[] =
     "ID;PWXL;N;EBB;Y10;X15\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"Cool1\"\n"
@@ -56,7 +51,7 @@ static const char bir_ability_slk[] =
     "C;Y7;X1;K\"AIpr\"\nC;Y7;X2;K\"AIrg\"\nC;Y7;X3;K1\nC;Y7;X4;K\"_\"\nC;Y7;X8;K0\nC;Y7;X9;K190\nC;Y7;X10;K0\n"
     "C;Y7;X11;K1\nC;Y7;X12;K1\nC;Y7;X13;K45\nC;Y7;X14;K45\nC;Y7;X15;K\"BIrg,BIrl,BIrm\"\n"
     "C;Y8;X1;K\"AIsl\"\nC;Y8;X2;K\"AIrg\"\nC;Y8;X3;K1\nC;Y8;X4;K\"air,ground,friend,self,organic,vuln,invu\"\n"
-    "C;Y8;X7;K600\nC;Y8;X8;K215\nC;Y8;X9;K0\nC;Y8;X10;K0\nC;Y8;X11;K0\nC;Y8;X12;K1\nC;Y8;X13;K45\nC;Y8;X14;K45\n"
+    "C;Y8;X7;K600\nC;Y8;X8;K215\nC;Y8;X9;K0\nC;Y8;X10;K0\nC;Y8;X11;K1\nC;Y8;X12;K1\nC;Y8;X13;K45\nC;Y8;X14;K45\n"
     "C;Y8;X15;K\"BIrg,BIrl,BIrm\"\n"
     "C;Y9;X1;K\"AIha\"\nC;Y9;X2;K\"AIha\"\nC;Y9;X3;K1\nC;Y9;X4;K\"ground,air,friend,self,organic,vuln,invu\"\n"
     "C;Y9;X5;K25\nC;Y9;X7;K600\nC;Y9;X8;K130\n"
@@ -140,7 +135,7 @@ static edict_t *bir_fight(edict_t *hero) {
 
 /* An idle script for the computer player, then `frames` game frames through the bots' own frame entry. */
 static bool bir_run(uint32_t frames) {
-    if (!level.bots[BIR_BOT].vm && !G_BotStart(&game.clients[BIR_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
+    if (!level.bots[BIR_BOT].vm && !start_test_computer(BIR_BOT)) return false;
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;
@@ -251,15 +246,25 @@ TEST(wc3_bot_items_restore, scroll_of_healing_in_a_fight_for_the_hero) {
     bir_restore_world(f);
 }
 
-/* Healing Salve stays in the pack while the Hero fights: an Archmage attacking kept it from 99% to 85%. */
+/* Healing Salve stays in the pack while the Hero strikes at somebody: an Archmage attacking kept it from 99% to 85%. An
+ * enemy who only stands there keeps no one from it (salve-enemy-near in ai-item-rules.j, #1651). Ours waited until none was
+ * near. */
 TEST(wc3_bot_items_restore, salve_waits_out_a_fight) {
+    static UnitWeapons_t const fists = { .attacksEnabled = 1 };
     birFix_t f = bir_install();
-    edict_t *hero = bir_hero(), *salve = bir_give(hero, &bir_salve);
+    edict_t *hero = bir_hero(), *salve = bir_give(hero, &bir_salve), *foe = bir_fight(hero);
 
-    bir_fight(hero);
+    hero->data.UnitWeapons = &fists;
+    hero->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 1, .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 2.0f, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     hero->health.value = BIR_LIFE * 0.5f;
+    S_OrderAttack(hero, foe);
+    attack_melee(hero);
     T_ASSERT(bir_run(BIR_WAIT));
+    T_EQ(S_UnitAttackTarget(hero), foe);
     T_EQ(bir_charges(hero, salve), 3);
+    order_stop(hero);
+    T_ASSERT(bir_run(BIR_WAIT));
+    T_EQ(bir_charges(hero, salve), 2);
     bir_restore_world(f);
 }
 

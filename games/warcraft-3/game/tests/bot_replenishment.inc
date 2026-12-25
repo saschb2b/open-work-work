@@ -22,8 +22,8 @@ TEST(wc3_bot_nonhero_restore_scan, replenishment_checks_each_resource_separately
     T_ASSERT(scan_give(mana, &scan_replenish));
     T_ASSERT(scan_give(both, &scan_replenish));
     T_ASSERT(scan_give(hero, &scan_replenish));
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
-    scan_frames(2000 / FRAMETIME);
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
+    scan_frames(SCAN_BEAT + 10); /* and a second to the first pulse of what it gives */
     T_ASSERT(!G_InventoryItem(life, 0) && life->health.value > 400);
     T_ASSERT(!G_InventoryItem(mana, 0) && mana->mana.value > 375);
     T_NOT_NULL(G_InventoryItem(both, 0));
@@ -57,7 +57,7 @@ TEST(wc3_bot_nonhero_restore_scan, first_hit_checks_mana_before_the_scan) {
     T_ASSERT(scan_give(shortfall, &scan_replenish));
     T_ASSERT(scan_give(pack, &scan_replenish));
     T_ASSERT(scan_give(hero, &scan_clarity));
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
     scan_frames(1);
     S_ResolveAttackHit(foe, ready, 10);
     S_ResolveAttackHit(foe, shortfall, 10);
@@ -86,8 +86,8 @@ TEST(wc3_bot_nonhero_restore_scan, regeneration_scroll_distinguishes_scan_from_h
     edict_t *foe = scan_carrier(id, 1, -2200, true, 0);
     T_ASSERT(scan_give(group, &scan_regen));
     T_ASSERT(scan_give(pair, &scan_regen));
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
-    scan_frames(2000 / FRAMETIME);
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
+    scan_frames(SCAN_BEAT + 10); /* and a second to the first pulse of what it gives */
     T_NOT_NULL(G_InventoryItem(pair, 0));
     pair->health.value = 276;
     S_ResolveAttackHit(foe, pair, 10);

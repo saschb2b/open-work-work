@@ -355,7 +355,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 210 has when a unit in a fight of its own next looks for a better target (native 350). */
 /* Browser version 211 has the ground that Blight turned to dirt (native 351). */
 /* Browser version 212 has the images and ubersplats a script laid on the ground (native 352). */
-static uint32_t const save_version = 212;
+/* Browser version 213 has when a carried item was taken and when a computer may aim its next one (native 353). */
+static uint32_t const save_version = 213;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -649,7 +650,8 @@ static uint32_t const save_version = 212;
 /* Version 350 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
 /* Version 351 has the ground Blight turned to dirt in one cell of each tile of the Blight plane (#3092). */
 /* Version 352 adds level.script_images, and an image's or ubersplat's handle holds its id in that list (#3164). */
-static uint32_t const save_version = 352;
+/* Version 353 adds item_t.taken and bot_t.aim_next, and drops bot_t's two clocks of the old look at the packs (#1651). */
+static uint32_t const save_version = 353;
 
 #endif
 

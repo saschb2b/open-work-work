@@ -128,7 +128,7 @@ float S_RegenGridAmount(edict_t const *unit, bool mana) {
 }
 
 /* Does a life instance of a row with a BuffID run on `unit` (a Healing Ward's Boar)? A computer Hero places no ward
- * while it does: hwd1-4's Paladins waited out the buff's 2.8-4.1 s after leaving a ward's reach (g_bot_ward.c). */
+ * while it does: hwd1-4's Paladins waited out the buff's 2.8-4.1 s after leaving a ward's reach (g_bot_item_rules.c). */
 bool S_RegenGridHasBuff(edict_t const *unit, uint32_t buff) {
     regenGrid_t const *grid = G_GetRegenGrid(unit);
     FOR_LOOP(i, grid ? REGEN_GRID_STACK : 0) {

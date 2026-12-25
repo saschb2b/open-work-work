@@ -2,14 +2,9 @@
 
 /* #580. A Human computer's Paladins on a 1.29.2 probe map spent their figurines and Book of the Dead
  * against three nearby enemies at full life, but kept them against two even at 20% life. */
-#include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 
 enum {
@@ -90,8 +85,7 @@ static void bis_scene(uint32_t owner) {
     old = G_SetSLKRows("AbilityData", rows);
     memset(level.alliances, 0, sizeof(level.alliances));
     level.time = 5000;
-    game.clients[BIS_BOT].ps.number = BIS_BOT;
-    T_ASSERT(G_BotStart(&game.clients[BIS_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(BIS_BOT));
     hero = bis_carrier(owner);
     /* Retail spent the last pickup. Keep the Egg in slot zero so its short cooldown runs first. */
     bis_give(hero, &bis_book, 1);

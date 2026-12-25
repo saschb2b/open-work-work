@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 353 (browser 213) has the moment a carried item came to its carrier and the moment from which a computer may aim
+its next item (#1651). Both say [when a computer uses what it carries](ai-item-rules.md#when-an-item-is-asked). Two clocks
+of the old look at the packs are gone. A queued sale of an item names the item now, as that of a unit named the unit, and no
+global does. Regression: `wc3_bot_item_notice.a_save_keeps_the_items_beat_and_the_pause`.
+
 Version 352 (browser 212) has the [images and ubersplats a script laid on the ground](script-images.md#in-open-work-work)
 (#3164): a list behind the terrain's pathing edits. An image's or ubersplat's handle holds the id of its picture there.
 It held the picture's values before, which nothing drew. Regression:

@@ -3,8 +3,8 @@
 A computer player's Hero drinks a healing potion (ability class `AIhe`: Potion of Healing, Potion of Greater
 Healing, Health Stone) in the frame an enemy's weapon hit lands on it, once it misses the potion's whole heal. It
 reads a Scroll of Healing (`AIha`) the same way, and drinks a Potion of Restoration (`AIre`) on a hit under 100
-life. A unit of the computer's that is no Hero but has an inventory does the same. It is part of
-[Heroes use their items](player-ai.md#heroes-use-their-items) (#580).
+life. A unit of the computer's that is no Hero but has an inventory does the same (#580). The rules of all items stand in
+[when a computer's units use and buy items](ai-item-rules.md).
 
 ## Measured in 1.29.2
 
@@ -38,24 +38,21 @@ and a drink came during either leg.
 
 ## How the engine does it
 
-`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`ai/g_bot.c`) for primary hits, splash and cleave.
+`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`ai/g_bot_items.c`) for all damage but the ticks of a buff:
+in the program of 1.29.2 the handler of any damage asks the items (0x667910), whoever dealt it and whatever its kind.
 In the seated TFT trials for #1652, a Paladin near 405/1000 life gained 250 before the damage callback for
-both Demolisher splash and Pit Lord Cleave aimed at a different unit. These paths used to call generic
-`T_Damage`, losing the hit source. `HIT_AREA` preserves it without enabling primary effects such as Pillage
-or changing the event's attack flag. `t_bot_secondary_hit.c` also checks that a hit crossing the missing-life
+both Demolisher splash and Pit Lord Cleave aimed at a different unit, and healed before a Storm Bolt.
+`t_bot_secondary_hit.c` also checks that a hit crossing the missing-life
 threshold leaves the potion available for the next hit. The call comes before the
-damage event and the damage. A computer unit with a running script checks its carried items from newest pickup
-to oldest. Each use changes the life and cooldowns used to evaluate the next item (`G_BotRestoreValue`
-with `hit`):
+damage event and the damage. A computer's unit, with or without a running script, asks its carried items from newest pickup
+to oldest. Each use changes the life and cooldowns the next item finds:
 
-| Row | Classes | When, on the hit | Worth |
-|---|---|---|---|
-| `BOT_ITEM_HIT` | `AIhe` healing potions, `AIha` Scroll of Healing | the Hero misses the row's whole `DataA` (`G_BotRestoreGain`); the Scroll counts the Hero only | that `DataA` |
-| `BOT_ITEM_LAST` | `AIre` Potion of Restoration | under `BOT_HERO_LAST_LIFE` (100) hit points, whatever it gives | the life the Hero misses |
+| Rule | Classes | When, on the hit |
+|---|---|---|
+| `use_heal` | `AIhe` healing potions, `AIha` Scroll of Healing | the carrier misses the row's whole `DataA`; the Scroll counts the carrier only |
+| `use_last_life` | `AIre` Potion of Restoration | under `USE_LAST_LIFE` (100) hit points, whatever it gives |
 
-The once-a-second item scan (`G_BotUpdateHeroItems`) no longer uses these. A hostile `UnitDamageTarget`
-also checks the pack before damage. `S_ScriptDamageTarget` carries this distinction through mitigation without
-changing the attack flag, point damage or weapon bonuses. See `t_bot_script_hit.c`.
+A hostile `UnitDamageTarget` asks the pack before its damage too. See `t_bot_script_hit.c`.
 
 The #1652 seated TFT control equipped eight full-life Paladins (800 maximum) before wounding them at 2 s.
 At 4.3 s a paused hostile Footman dealt 32 normal damage to each of five victims at 403–514 life, including
@@ -69,8 +66,8 @@ For #1652, two Potions of Healing with the same cooldown group gave priority to 
 visible slot was moved. This held with reversed creation order, transfer between carriers, and reacquisition of the
 same dropped item. Acquiring Restoration last could spend it and Healing before the first damage. Acquiring Healing
 last could raise life over 100 and leave Restoration in the pack. The retail save/load control kept all ten inventory
-and first-hit results. Since #2664, `wc3_bot_save.loaded_computer_drinks_only_with_saved_ai` checks the
-checkpoint without restarting the script. A saved running AI drinks on the next hit and a stopped one stays idle.
+and first-hit results. Since #2664, `wc3_bot_save.loaded_computer_drinks_with_and_without_its_ai` checks the
+checkpoint without restarting the script. The Hero drinks on the next hit, whether its AI ran at the save or had stopped.
 
 The raw inventory save record stores a bounded list of slot indices, newest first. Moving an item remaps its slot in
 that list. Empty slots are skipped until something is acquired into them. Before using anything, the hit path captures
@@ -89,14 +86,14 @@ Priest accepted a Clarity Potion and drank it on command. The computer Priest an
 after a script lowered its mana to miss 220. Its Potion of Healing on a separate unit went on the first
 weapon hit, as did the potion on a Peasant with an authored inventory.
 
-`G_BotUpdateHeroItems` considers Clarity (`AIpr`) and Lesser Clarity (`AIpl`) for usable inventories during its existing
-item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown, and active regeneration checks.
-`t_bot_nonhero_restore_scan.c` covers the scan, manual use, a transport-only inventory and the hit-only potion control.
+The clock of a regeneration item (`use_regeneration` in `ai/g_bot_item_rules.c`) asks every unit with a usable inventory. It
+reads the item's own amount of mana. `t_bot_nonhero_restore_scan.c` covers it, manual use, a transport-only inventory and
+the hit-only potion control.
 
 In the seated TFT follow-up, give quiet computer Peasants `AInv`, 500 maximum mana and one potion each.
 At 4.3 seconds Lesser Clarity remained at 99 missing and had gone at 100 and 101, with mana increasing.
 Regular Clarity stayed at 160 missing and went at 220. The test uses a custom 110 mana amount for Lesser
-Clarity to distinguish the ability row from the shared cooldown group. Scan timing remains unmodified.
+Clarity to distinguish the ability row from the shared cooldown group.
 
 For Healing Salve, the #1654 seated TFT control separated computer Peasants by 1500 units, gave them
 `AInv` and three charges each, and logged the target order, use, charges and life. With 220 maximum life,
@@ -104,10 +101,10 @@ For Healing Salve, the #1654 seated TFT control separated computer Peasants by 1
 At 200.1 the carrier kept the Salve and at 200.0 it used one charge. The probe reset life every 0.01 s
 until use so passive regeneration would not carry a unit across the boundary between passes.
 
-`ai/g_bot_salve.c` accepts a partial deficit at 50 or more life missing and at most 200 left.
-Each player gets one order every two seconds. By 22.3 s the same eleven
-Peasants had used one charge in both engines. Retail treated 169.9 before 170.0, while the engine
-used entity order. The earlier Priest at 80 missing kept the Salve and at 130 missing used it.
+So a wound of 50 is enough at 200 life or less (`G_BotUnitMisses`). A salve looks for its carrier first, then for the first
+friend it [meets](group-member-order.md). Its clock beats every 2 s, and a computer aims one item a second. By
+22.3 s the same eleven Peasants had used one charge in both engines. The earlier Priest at 80 missing kept the Salve
+and at 130 missing used it.
 
 The larger-pool control below used 1000 maximum life. Hold a Peasant and a Paladin at 600 each
 and another pair at 600.1. Only the first pair spent charges, at 2.301 and 4.301 s. In isolation
@@ -149,16 +146,14 @@ manual use at 9.400 s in the scripted run.
 | Replenishment scroll (rej5) | 400 life or zero mana | |
 | Clarity and Lesser Clarity | zero mana | |
 
-`G_BotRestoreValue` uses the carrier's pre-damage deficit on a hit, even for an area item.
-Only the quiet area scan counts recipients. The normal item order still applies the effect
+What uses them there is the [notice](ai-item-rules.md#when-an-item-is-asked) of the enemy, which asks for the one in need
+alone, even for an area item. Only the clock of a scroll counts recipients. The use still applies the effect
 to nearby friends. Tests in `bot_replenishment.inc` use the authored Priest inventory too.
 
 ## Not settled
 
-- **Other damage.** The #1652 probes saw Healing before Storm Bolt. Spell damage remains on
-  [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
-- **Salve selection.** Where several units qualify, the engine uses entity order. The measurements
-  above establish eligibility and the shared pass, leaving tie-breaking uncertain.
+- **A buff's ticks.** The program's handler does not tell them from other damage. No run has shown whether a tick of a
+  poison or a burn asks the items; ours does not ask them.
 - **Script-added Peasant inventory.** An authored inventory works in both engines. In retail a stock Peasant
   given `AInv` through `UnitAddAbility` reads six usable slots. The earlier Footman, Knight, Priest and Rifleman
   controls read zero because their [authored Backpack already owns the inventory](inventory-and-items.md#inventory-capability-and-capacity).

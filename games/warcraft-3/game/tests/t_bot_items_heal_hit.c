@@ -147,10 +147,7 @@ static uint32_t bhh_left(edict_t *hero) {
 /* One game frame through the thinkers and the bots' own frame entry, `hero` held at `life` first when it is above 0,
  * as the probes set their Paladins' life against the potion. */
 static bool bhh_frame(edict_t *hero, float life) {
-    if (!level.bots[BHH_BOT].vm) {
-        game.clients[BHH_BOT].ps.number = BHH_BOT;
-        if (!G_BotStart(&game.clients[BHH_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
-    }
+    if (!level.bots[BHH_BOT].vm && !start_test_computer(BHH_BOT)) return false;
     if (life > 0.0f) hero->health.value = life;
     level.time += FRAMETIME;
     level.framenum++;
@@ -241,17 +238,22 @@ TEST(wc3_bot_items_heal_hit, kept_while_the_hero_only_attacks) {
     bhh_restore(abil, old);
 }
 
-/* Generic damage with the attack flag alone has no specific hit source. UnitDamageTarget has its own test. */
-TEST(wc3_bot_items_heal_hit, kept_after_generic_damage_with_attack_flag) {
+/* Any damage asks the pack, before it is dealt: 1.29.2 healed before a Storm Bolt's too (#1652), as its handler stands in the
+ * one function all damage goes through (0x667910). Ours asked at weapon hits and at UnitDamageTarget alone. A wound the hit
+ * itself makes waits for the next one. */
+TEST(wc3_bot_items_heal_hit, drinks_as_any_damage_comes_in) {
     slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
-    edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE / 2 + 11, 80, NULL), *foe = bhh_foe();
+    edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE - BHH_HEAL + 5, 80, NULL), *foe = bhh_foe();
 
     T_NOT_NULL(foe);
     T_ASSERT(bhh_frame(hero, 0));
-    T_DamageEx(hero, foe, 11, true);
+    T_Damage(hero, foe, 11);
     T_EQ(hero->hurt_time, level.time);
     FOR_LOOP(i, 30) T_ASSERT(bhh_frame(hero, BHH_LIFE / 2));
     T_EQ(bhh_left(hero), 3);
+    T_Damage(hero, foe, 11);
+    T_EQ(bhh_left(hero), 2);
+    T_FEQ(hero->health.value, BHH_LIFE / 2 + BHH_HEAL - 11, 0.5f);
     bhh_restore(abil, old);
 }
 

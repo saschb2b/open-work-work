@@ -1,0 +1,12 @@
+// Imported by ai-item-rules.j: a melee script that gives no orders. It allows what the stock scripts of a Normal computer
+// allow its Heroes and groups: to flee, and to buy at shops. They pick up nothing.
+function main takes nothing returns nothing
+    call SetMeleeAI()
+    call SetHeroesFlee(true)
+    call SetGroupsFlee(true)
+    call SetHeroesBuyItems(true)
+    call SetHeroesTakeItems(false)
+    loop
+        call Sleep(10.0)
+    endloop
+endfunction

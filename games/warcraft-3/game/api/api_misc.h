@@ -1065,17 +1065,18 @@ uint32_t GetBuyingUnit(jass_t *j) {
 }
 uint32_t GetSoldUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
-    edict_t *unit = context && !G_IsPawnItemEvent(context->eventType) && !G_IsDropItemEvent(context->eventType)
-        ? context->soldUnit : NULL;
+    edict_t *unit = context && !G_IsPawnItemEvent(context->eventType) && !G_IsDropItemEvent(context->eventType) &&
+        !G_IsSellItemEvent(context->eventType) ? context->soldUnit : NULL;
     return jass_pushlighthandle(j, unit && unit->inuse &&
         unit->spawn_time == context->soldUnitSpawnTime ? unit : NULL, "unit");
 }
+/* The event of a sale carries its item. It was a global of the last sale, so when several Heroes of a computer bought in
+ * one frame every trigger named the last one's item (#1575). */
 uint32_t GetSoldItem(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
     if (G_IsPawnItemEvent(context->eventType))
         return jass_pushlighthandle(j, G_ShopItemBeingPawned(context->source) ? context->source : NULL, "item");
-    if (context->soldUnit && G_IsDropItemEvent(context->eventType)) return jass_pushnullhandle(j, "item");
-    return jass_pushlighthandle(j, eventsolditem, "item");
+    return jass_pushlighthandle(j, G_IsSellItemEvent(context->eventType) ? context->soldUnit : NULL, "item");
 }
 uint32_t StringLength(jass_t *j) {
     cstring_t s = jass_checkstring(j, 1);

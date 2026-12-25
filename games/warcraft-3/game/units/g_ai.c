@@ -1,6 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "ai/bot_captain.h"
+#include "ai/bot_items.h"
 #include "units/acquisition.h"
 #include "units/call_for_help.h"
 #include "units/creep_camp.h"
@@ -350,7 +351,8 @@ void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
 }
 
 #define CALL_FOR_HELP_PAUSE 3000 // ms of game time between two calls of one unit
-#define CALL_FOR_HELP_BOT 500 // the same for a unit of a computer whose script runs
+#define CALL_FOR_HELP_BOT 500 // the same for a computer's unit
+#define CALL_FOR_HELP_BOT_RADIUS 900.0f // world units a computer's unit is heard; a fixed number of 1.29.2's, not in MiscGame.txt (0x694290)
 
 /* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
  * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
@@ -377,23 +379,26 @@ bool G_UnitCallsForHelp(edict_t *victim, edict_t *attacker) {
         !(victim->svflags & SVF_MONSTER) || victim->s.player >= MAX_PLAYERS ||
         level.mapinfo->players[victim->s.player].playerType == kPlayerTypeNeutral ||
         !S_SpellIsEnemy(victim, attacker)) return false;
-    uint32_t const pause = level.bots[victim->s.player].vm ? CALL_FOR_HELP_BOT : CALL_FOR_HELP_PAUSE;
+    uint32_t const pause = S_UnitIsComputers(victim) ? CALL_FOR_HELP_BOT : CALL_FOR_HELP_PAUSE;
     if (victim->call_time && level.time != victim->call_time && level.time - victim->call_time < pause) return false;
     victim->call_time = level.time;
     return true;
 }
 
-/* The answer to a call of the victim's (G_UnitCallsForHelp). */
+/* The answer to a call of the victim's (G_UnitCallsForHelp). A computer's unit is heard from farther away (ai-item-rules.j:
+ * 850, not 1000), and those who hear it look at their items first, whatever they do (0x67e750). */
 void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
-    float const radius = G_CreepGuardMisc("CallForHelp", 600.0f);
+    float const radius = S_UnitIsComputers(victim) ? CALL_FOR_HELP_BOT_RADIUS : G_CreepGuardMisc("CallForHelp", 600.0f);
     if (radius <= 0.0f) return;
     botCaptain_t const *captain = G_BotCaptainOf(victim);
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
-        if (ally == victim || !ally->inuse || !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
-            !ally->currentmove || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) ||
+        if (ally == victim || !ally->inuse || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) || !victim->inuse || !attacker->inuse ||
+            !G_PlayerAnswersCall(victim->s.player, ally->s.player) ||
+            Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius) continue;
+        G_BotItemsTold(ally, attacker, victim);
+        if (!ally->inuse || !attacker->inuse || !ally->currentmove || (ally->aiflags & AI_IMMOBILE) ||
             G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) || G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
-            Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             (captain && G_BotCaptainOf(ally) == captain) ||
             S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
             S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
