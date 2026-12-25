@@ -83,20 +83,15 @@ static uint32_t socket_own_words(mdxAttachment_t *point) {
 }
 
 mdxAttachment_t const *MDLX_FindSocket(mdxModel_t const *model, cstring_t name) {
-    uint32_t asked[SOCKET_ASKED_MAX] = { 0 }, count = 0, all = 0, best_rank = 0, best_spare = 0;
+    uint32_t asked[SOCKET_ASKED_MAX] = { 0 }, count = 0, all = 0, best_rank = 0;
     bool const exact = *name == WC3_ATTACH_EXACT;
     mdxAttachment_t const *best = NULL;
     if (*name == WC3_ATTACH_FIRST) return model->attachments;
     if (exact) name++;
     while (count < SOCKET_ASKED_MAX && socket_next_word(&name, asked + count)) all |= asked[count++];
     FOR_EACH_LIST(mdxAttachment_t, point, model->attachments) {
-        uint32_t const own = socket_own_words(point);
-        uint32_t rank = 0, spare = 0;
-        if (!(own & asked[0]) || (exact && own != all)) continue;
-        FOR_LOOP(i, count) rank = rank * 2 + ((own & asked[i]) != 0);
-        for (uint32_t rest = own & ~all; rest; rest &= rest - 1) spare++;
-        if (best && (rank < best_rank || (rank == best_rank && spare >= best_spare))) continue;
-        best = point, best_rank = rank, best_spare = spare;
+        uint32_t const own = socket_own_words(point), rank = WC3_NameRank(own, asked, count);
+        if (rank > best_rank && (!exact || own == all)) best = point, best_rank = rank;
     }
     return best;
 }

@@ -23,6 +23,7 @@ typedef enum {
     NFT_ANGLE, /* Radians, one turn in 65536 unsigned wire steps. */
     NFT_DELTA_ANGLE, /* Radians, signed 16-bit step delta as zigzag varint (exact 65536-step turn grid). */
     NFT_DELTA_LONG, /* Bit-exact uint32_t delta as zigzag varint (e.g. animation frames advancing by FRAMETIME). */
+    NFT_LOOK_AT, /* LOOK_AT_BYTES: look_at, look_part and, only with a named part, look_offset. */
     NFT_TEXT,
     NFT_DUPTEXT,
 } netFieldType_t;
@@ -67,7 +68,7 @@ netField_t entityStateFields[] = {
     { NETF(entityState_t, event), NFT_BYTE },
     { NETF(entityState_t, sound), NFT_SHORT },
     { NETF(entityState_t, sound_damp), NFT_BYTE },
-    { NETF(entityState_t, look_at), NFT_LONG },
+    { NETF(entityState_t, look_at), NFT_LOOK_AT },
     { NULL }
 };
 
@@ -352,6 +353,9 @@ static uint32_t MSG_GetBits(void const *from, void const *to, netField_t *fields
             case NFT_SHORT:
                 if (*(uint16_t *)fromF != *(uint16_t *)toF) bits |= MSG_FIELDBIT(field, fields);
                 break;
+            case NFT_LOOK_AT:
+                if (memcmp(fromF, toF, LOOK_AT_BYTES)!=0) bits |= MSG_FIELDBIT(field, fields);
+                break;
             default:
                 if (*fromF != *toF) {
                     if (!text_offsets && (field->type == NFT_TEXT || field->type == NFT_DUPTEXT) && **((cstring_t *)toF) == 0) {
@@ -398,6 +402,12 @@ static void MSG_WriteFields(sizeBuf_t *msg,
             }
             case NFT_SHORT: MSG_WriteShort(msg, *(uint16_t *)toF); break;
             case NFT_BYTE: MSG_WriteByte(msg, *(uint8_t *)toF); break;
+            case NFT_LOOK_AT: {
+                uint16_t const *more = (uint16_t const *)(toF + 1); /* look_part, look_offset */
+                MSG_WriteLong(msg, *toF);
+                FOR_LOOP(i, more[0] ? 4 : 1) MSG_WriteShort(msg, more[i]);
+                break;
+            }
             case NFT_TEXT:
                 if (text_offsets) MSG_WriteLong(msg, *toF);
                 else MSG_WriteString(msg, *(cstring_t *)toF);
@@ -465,6 +475,13 @@ static void MSG_ReadFields(sizeBuf_t *msg,
             case NFT_DELTA_LONG: *(uint32_t *)toF += MSG_ZigzagDecode(MSG_ReadVarUInt(msg)); break;
             case NFT_SHORT: *(uint16_t *)toF = (uint16_t)MSG_ReadShort(msg); break;
             case NFT_BYTE: *(uint8_t *)toF = (uint8_t)MSG_ReadByte(msg); break;
+            case NFT_LOOK_AT: {
+                uint16_t *more = (uint16_t *)(toF + 1);
+                *toF = MSG_ReadLong(msg);
+                more[0] = (uint16_t)MSG_ReadShort(msg);
+                FOR_LOOP(i, 3) more[1 + i] = more[0] ? (uint16_t)MSG_ReadShort(msg) : 0;
+                break;
+            }
             case NFT_TEXT:
                 if (text_offsets) *toF = MSG_ReadLong(msg);
                 else *((cstring_t *)toF) = MSG_ReadText(msg);

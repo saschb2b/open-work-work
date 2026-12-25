@@ -356,7 +356,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 211 has the ground that Blight turned to dirt (native 351). */
 /* Browser version 212 has the images and ubersplats a script laid on the ground (native 352). */
 /* Browser version 213 has when a carried item was taken and when a computer may aim its next one (native 353). */
-static uint32_t const save_version = 213;
+/* Browser version 214 has what a script points a part of a unit's model at (native 354). */
+static uint32_t const save_version = 214;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -651,7 +652,8 @@ static uint32_t const save_version = 213;
 /* Version 351 has the ground Blight turned to dirt in one cell of each tile of the Blight plane (#3092). */
 /* Version 352 adds level.script_images, and an image's or ubersplat's handle holds its id in that list (#3164). */
 /* Version 353 adds item_t.taken and bot_t.aim_next, and drops bot_t's two clocks of the old look at the packs (#1651). */
-static uint32_t const save_version = 353;
+/* Version 354 adds the lookAt_t pool and entityState_t.look_part and look_offset, and moves event in it (#2935). */
+static uint32_t const save_version = 354;
 
 #endif
 

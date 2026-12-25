@@ -541,7 +541,9 @@ void MDLX_UpdateEntityAnimationPause(renderEntity_t const *entity) {
     if (entity && entity->number < MAX_GAME_ENTITIES) {
         mdxGlobalSequencePauseState_t *state = &global_sequence_pause[entity->number];
         bool const paused = (entity->flags & RF_MDX_ANIMATION_PAUSED) != 0;
-        if (!state->valid || state->generation != entity->generation) {
+        bool const came = !state->valid || state->generation != entity->generation;
+        MDLX_AimObserve(entity, now, came);
+        if (came) {
             *state = (mdxGlobalSequencePauseState_t){ .generation = entity->generation,
                 .last_time = now, .pause_start = now, .valid = true, .paused = paused };
         } else {
@@ -574,7 +576,7 @@ void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTime
     }
     entity_global_time = effective;
     entity_global_time_valid = true;
-    scope->previous_aim = MDLX_AimBegin(entity, now);
+    scope->previous_aim = MDLX_AimBegin(entity);
 }
 
 void MDLX_PopEntityAnimationTime(mdxAnimationTimeScope_t const *scope) {
@@ -1086,8 +1088,7 @@ mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model
         } else {
             *global_matrix = *local_matrix;
         }
-        if (model->aim_node && node->node_id == model->aim_node->node_id)
-            MDLX_AimNode(model, model_matrix, node, global_matrix);
+        if (node == mdx_aim.node) MDLX_AimNode(model, model_matrix, node, global_matrix);
         if (node->flags & MDLXNODE_Billboarded) {
             mat4_t tmp1, tmp2;
             vec3_t pivot = { 0, 0, 0 };

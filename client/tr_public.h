@@ -87,7 +87,8 @@ typedef struct {
     uint16_t effect_flags;
     model_t const *effect_model;
     uint32_t look_at_target; /* what a part of the model points at (entityState_t.look_at), to tell targets apart; 0 = none */
-    vec2_t look_at;     /* where that target is this frame, world XY */
+    vec3_t look_at;     /* the place it points at this frame, in the world */
+    cstring_t look_part; /* server-authored name of that part (NULL = the one the model has for it) */
     float angle;        /* Canonical actor heading in radians, independent of height anchoring. */
     uint32_t hover_value; /* Game-specific passthrough value; 0 = none. */
     float scale;

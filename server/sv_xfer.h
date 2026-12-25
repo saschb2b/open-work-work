@@ -29,7 +29,7 @@ void SV_StorageTransferReset(void);
 bool SV_ReplayTransferPending(uint32_t since);
 void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv);
 // sv_startdata.c
-#define BZ_BASELINE_MAX_BYTES 128 // bytes; worst-case svc_spawnbaseline (1) + header (6) + entityStateFields (<= 98); replaces 512 so signon pages pack densely
+#define BZ_BASELINE_MAX_BYTES 128 // bytes; worst-case svc_spawnbaseline (1) + header (6) + entityStateFields (<= 100); replaces 512 so signon pages pack densely
 void SV_WriteBaseline(sizeBuf_t *msg, uint32_t number);
 bool SV_OfferStartData(client_t *cl);
 void SV_StartDataRequest(netadr_t const *from, uint32_t offset);

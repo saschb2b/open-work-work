@@ -19,6 +19,8 @@
                                // svc_ground_image brings the pictures a script lays on the ground (#3164).
                                // The pools of names hold all that a map can bring, a configstring's number carries
                                // CS_LATER, and a labelled hover_value holds a second name (#2207).
+                               // entityState_t.look_at travels with the name of the part that points there and an
+                               // offset (#2935).
                                // v82: the game datagram's BZ_GAME_DATAGRAM_PEERS section shows other players' pointers,
                                // plans and selections, from the BZ_INPUT_POINTER their clients send; a v81 client
                                // would count the flag as 4096 weather effects.

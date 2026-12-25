@@ -1,7 +1,8 @@
 # Turret heads
 
-A tower, ward or rooted Ancient turns its head to what it attacks while the building stands still (#2900). Read from
-1.29.2's `Warcraft III.exe` and seen in a 30 fps recording of `tools/parity/probes/turret-look.j`.
+A tower, ward or rooted Ancient turns its head to what it attacks while the building stands still (#2900), and a script
+can turn a part of any unit ([below](#turned-by-a-script)). Read from 1.29.2's `Warcraft III.exe` and seen in a 30 fps
+recording of `tools/parity/probes/turret-look.j`.
 
 ## What 1.29.2 does
 
@@ -42,17 +43,42 @@ when 1.29.2's head turns there was not measured.
 A tower that comes into view while it attacks already points at its target, and one whose attack ended out of sight
 stands at rest.
 
-The field costs four bytes when it changes (network version 81). The client cannot work the target out: no other field
-names it, a missile shows its direction only after the shot, and the nearest enemy is a guess.
+The field costs six bytes when it changes (four in network versions 81 and 82). The client cannot work the target out: no
+other field names it, a missile shows its direction only after the shot, and the nearest enemy is a guess.
 
-`SetUnitLookAt` and `ResetUnitLookAt` use the same mechanism in 1.29.2 with a named bone and an offset. They still do
-nothing in ours (#2935).
+## Turned by a script
+
+`SetUnitLookAt(unit, bone, target, x, y, z)` turns a part of any unit the same way, and `ResetUnitLookAt` gives it back to
+the animation (#2935). Both did nothing in ours. From 1.29.2's program and from pictures of
+`tools/parity/probes/input-look-at.j`, whose stages are the numbers below:
+
+| Rule | Where |
+|---|---|
+| The text is words with spaces between them: `bone_chest`, `bone_foot`, `bone_hand`, `bone_head`, `bone_turret`, `alternate`, `left`, `right`, `mount`, `smart`, whole and in any case. Every other word means `bone_head`. A text without a word does nothing, nor does a null target | `0x4ab650`, `0x4ac800`, `0x6db590`, `0x6db020`; 12 |
+| The type's `Boneprops` come after them: `alternate` on six morphed forms, whose model has a second head | `0x4ab650` |
+| A bone or helper of the file answers whose name has the first word, then as many of the others and as few besides as possible. A name counts up to its first word that is not in the list. Without one (`bone_foot` on a Footman) nothing turns | `0x967570`, `0x984a10`; 9 to 12 |
+| The part points right at the target, without a limit: behind the unit, up and down. Its left side stays level | `0x80b7f0`; 1, 2, 8, 10, 11 |
+| The place is the target's plus the offset, both in the world and with their height, in every drawn frame | `0x69ddd0`, `0x6970a0` |
+| It goes on while the unit walks and dies. After the target's removal the part points where the target was | 3, 4, 13 |
+| A unit has one such part. The next call replaces it, and so does a tower's attack, whose end leaves none | `0x69bc90` |
+
+The first units of a type can miss a call made in the frame that created them, as if their model were not loaded yet: the
+heads of stage 6 stayed still in one run and turned in the next. Ours always turns them.
+
+`units/look_at.c` keeps the part's words, the target and the offset per unit (`lookAt_t`). `G_CustomizeLookAt` writes
+them into each viewer's copy of the state as `look_at`, `look_part`, the number of the part's name, and `look_offset`. A
+viewer who does not see the target is told nothing. 1.29.2 goes on pointing there and gives a hidden unit away. No
+client is sent a target without a model, so its place goes instead. In the renderer `MDLX_FindBone` finds the node, and
+`MDLX_AimObserve` follows every entity of the scene, also those out of the picture.
 
 ## Tests
 
-- `wc3_tower_head_aim.*` (engine): who names a target, to whom, and for how long.
-- `renderer_model.aim_*`: the direction, what turns along, the 150 ms, the bone's name, poses of two towers apart.
-- `client_entities.look_at_follows_the_target_between_snapshots` and `net.entity_delta_carries_what_a_model_part_points_at`.
+- `wc3_tower_head_aim.*` and `wc3_look_at.*` (engine): who points where, who is told, and for how long.
+- `renderer_model.aim_*` and `look_part_*`: the direction, what turns along, the 150 ms, the bone's name, poses of two
+  towers apart.
+- `client_entities.look_at_*` and `net.entity_delta_carries_*`: the place between two snapshots, the bytes.
+- By eye, beside 1.29.2 (`--side both` with a flat map as `--stock`):
+  `python3 tools/parity/probes/input-probe.py tools/parity/probes/input-look-at.j tools/parity/probes/input-look-at.txt`.
 - `tools/parity/probes/no-move-units.j` against 1.29.2, with one value changed per unit type:
 
   ```sh

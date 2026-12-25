@@ -191,7 +191,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Unit facing](unit-facing.md): the gameplay facing that turns at `turnRate` and the drawn facing `GetUnitFacing`
   reports, which follows it by the `orientInterp` curve decoded from 1.29.2.
-- [Turret heads](turret-heads.md): towers, wards and rooted Ancients turn their head to what they attack.
+- [Turret heads](turret-heads.md): towers, wards and rooted Ancients turn their head to what they attack, and
+  `SetUnitLookAt` turns a part of any unit.
 - [Unit types with an empty or zero field](empty-unit-fields.md): what 1.29.2 makes of them, and Move as an ability.
 - [Moving buildings](moving-buildings.md): unit types marked as a building that have a speed, and what they leave behind.
 - [Building ground textures](building-ground-textures.md): how the picture under a building comes, goes and lies under craters.

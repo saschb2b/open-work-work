@@ -211,6 +211,7 @@ void monster_think(edict_t *self) {
          * so its retry timer can recover when movement becomes available. */
         G_CreepGuardTick(self);
         G_RunHeldOrder(self); /* a stunned or paused unit's script order, once it is free (#3218) */
+        G_RunLookAt(self);
     }
     if (!self->currentmove)
         return;

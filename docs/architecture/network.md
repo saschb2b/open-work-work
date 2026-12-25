@@ -197,6 +197,9 @@ same version packs the [start data](start-data.md) and names all that a map can 
 ([named media](named-media.md), #2207). For that the pools of names grew, so every configstring after `CS_MODELS` has
 another number. The top bit of the number in `svc_configstring` is `CS_LATER`, a file the client loads when it first
 shows it. A labelled `hover_value` holds the number of a second name in its bits 16 to 30.
+`entityState_t.look_at` brings two bytes more, the number of the name of the part that points there, and with a named
+part an offset of three 16-bit numbers ([turned by a script](../games/warcraft-3/turret-heads.md#turned-by-a-script),
+#2935). The three are one field, `NFT_LOOK_AT`, as the delta's change mask has one bit left.
 
 Protocol version 80 extends the target range of [sound bus gain](#sound-bus-gain-protocol-74) to policy
 groups. A version 79 client would discard those gains. Packet size and snapshot fields are unchanged.
