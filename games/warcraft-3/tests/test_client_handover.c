@@ -2,11 +2,16 @@
  * #2936, docs/architecture/host-migration.md). This machine plays player 1 of the game that player 0 hosts, and players
  * 2 and 3 are elsewhere. The server it would start from a copy is a stand-in here (SV_TakeOver);
  * test_server_handover.c has the real one, and the host. */
-#include <arpa/inet.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
+#ifdef _WIN32
+#include <direct.h>
+#define tch_mkdir(dir) _mkdir(dir)
+#else
+#define tch_mkdir(dir) mkdir(dir, 0755)
+#endif
 
 #include "test.h"
 #include "test_handover_stubs.h"
@@ -57,7 +62,7 @@ static void tch_begin(void) {
     CL_HandoverReset();
     memset(&tch, 0, sizeof(tch)), memset(&test_handover, 0, sizeof(test_handover));
     test_disconnect_notice[0] = '\0';
-    FS_UserPath("", home, sizeof(home)), mkdir(home, 0755);
+    FS_UserPath("", home, sizeof(home)), tch_mkdir(home);
     test_client_realtime = 500000;
     SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
     cls.state = ca_active, cls.netchan.remote_address = tch_host;
