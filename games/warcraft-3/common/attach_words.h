@@ -30,4 +30,38 @@ static inline int WC3_AttachWord(cstring_t text, bool any_case) {
     return -1;
 }
 
+/* The words it knows in the name of a bone ("Bone_Head Alternate") and in the one a script gives SetUnitLookAt: whole
+ * ones, in any case (table at 0x6db590). The game module writes the asked name with them (units/look_at.c), the game's
+ * renderer finds the bone (renderer/mdx/r_mdx_aim.c). */
+static cstring_t const wc3_bone_words[] = {
+    "bone_chest", "bone_foot", "bone_hand", "bone_head", "bone_turret", "alternate", "left", "right", "mount", "smart",
+};
+#define WC3_BONE_WORDS (sizeof(wc3_bone_words) / sizeof(*wc3_bone_words)) // 10; each is a bit in the renderer
+#define WC3_BONE_HEAD 3 // index; "bone_head", which it also takes for every asked word it does not know (0x6db06d)
+#define WC3_BONE_TURRET 4 // index; "bone_turret", alone on the bone a tower turns to what it attacks (0xb19010)
+#define WC3_BONE_ASKED_MAX 4 // words of an asked name; a script names one or two, a unit type adds one at most
+#define WC3_BONE_BREAKS " \t\r\n\",;" // characters; between the words of a bone's name (0xe90604)
+
+/* Takes the next word off a text: its index in wc3_bone_words, -1 for an unknown one. False at the end. */
+static inline bool WC3_NextBoneWord(cstring_t *text, cstring_t breaks, int *word) {
+    cstring_t const start = *text + strspn(*text, breaks);
+    size_t const len = strcspn(start, breaks);
+    *text = start + len, *word = -1;
+    FOR_LOOP(i, WC3_BONE_WORDS)
+        if (strlen(wc3_bone_words[i]) == len && !strncasecmp(start, wc3_bone_words[i], len)) *word = (int)i;
+    return len > 0;
+}
+
+/* How well a name with the words of `own` answers the asked ones, each word a bit; 0 for not at all. It must have the
+ * first. Then it is the asked words it has, the earlier the heavier, and among equals the fewer words nobody asked for.
+ * 1.29.2 picks a point and a bone this way, the first in the file among equals (0x963760, 0x9630f0). */
+static inline uint32_t WC3_NameRank(uint32_t own, uint32_t const *asked, uint32_t count) {
+    uint32_t rank = 0, spare = own;
+    if (!count || !(own & asked[0])) return 0;
+    FOR_LOOP(i, count) rank = rank * 2 + ((own & asked[i]) != 0), spare &= ~asked[i];
+    rank = rank * 32 + 31;
+    for (; spare; spare &= spare - 1) rank--;
+    return rank;
+}
+
 #endif

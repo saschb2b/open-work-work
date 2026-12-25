@@ -506,26 +506,15 @@ uint32_t AddUnitAnimationProperties(jass_t *j) {
     return 0;
 }
 
-//JASS_API(SetUnitLookAt,
-//(EDICT, whichUnit, "unit"),
-//(string, whichBone),
-//(EDICT, lookAtTarget, "unit"),
-//(number, offsetX),
-//(number, offsetY),
-//(number, offsetZ))
-//{
-//}
 uint32_t SetUnitLookAt(jass_t *j) {
-//    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-//    cstring_t whichBone = jass_checkstring(j, 2);
-//    handle_t lookAtTarget = jass_checkhandle(j, 3, "unit");
-//    float offsetX = jass_checknumber(j, 4);
-//    float offsetY = jass_checknumber(j, 5);
-//    float offsetZ = jass_checknumber(j, 6);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *lookAtTarget = jass_checkhandle(j, 3, "unit");
+    vec3_t const offset = { jass_checknumber(j, 4), jass_checknumber(j, 5), jass_checknumber(j, 6) };
+    if (whichUnit && lookAtTarget) G_SetUnitLookAt(whichUnit, jass_checkstring(j, 2), lookAtTarget, &offset);
     return 0;
 }
 uint32_t ResetUnitLookAt(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_FreeLookAt(whichUnit);
     return 0;
 }
 uint32_t SetUnitRescuable(jass_t *j) {

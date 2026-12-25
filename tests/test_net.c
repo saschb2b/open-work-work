@@ -4401,7 +4401,7 @@ TEST(net, entity_delta_preserves_hover_value) {
 }
 
 /* What a model part points at (#2900): an entity by number or a ground point to 2 units, gone again when it ends. It
- * costs its four bytes when it changes, not while it stays. */
+ * costs its six bytes, two of them for the part, when it changes, not while it stays. */
 TEST(net, entity_delta_carries_what_a_model_part_points_at) {
     vec2_t const corner = { -30720.0f, 30719.0f };
     uint32_t const targets[] = { 0, 32767, 32767, LookAtPackPoint(&corner), 0 };
@@ -4421,12 +4421,44 @@ TEST(net, entity_delta_carries_what_a_model_part_points_at) {
         T_EQ(sb.readcount, sizes[i]);
         from = to;
     }
-    T_ASSERT(sizes[1] >= sizes[0] + 4);
+    T_ASSERT(sizes[1] >= sizes[0] + 6);
     T_EQ(sizes[2], sizes[0]);
     vec2_t const named = LookAtPoint(targets[3]);
     T_ASSERT(targets[3] & LOOK_AT_POINT);
     T_FEQ(named.x, corner.x, 2.0f);
     T_FEQ(named.y, corner.y, 2.0f);
+}
+
+/* A part the map names (#2935) brings the number of its name and an offset, six bytes more, and leaves neither behind
+ * when a tower's head or nothing follows it. A change of the offset alone goes out too. */
+TEST(net, entity_delta_carries_a_named_part_and_its_offset) {
+    entityState_t const looks[] = {
+        { .look_at = 12, .look_part = 3, .look_offset = { 10, -20, 90 } },
+        { .look_at = 12, .look_part = 3, .look_offset = { 10, -20, 90 } },
+        { .look_at = 12, .look_part = 3, .look_offset = { 10, -32767, 32767 } },
+        { .look_at = 12, .look_part = 65535 },
+        { .look_at = 12 },
+        { .look_at = 0 },
+    };
+    uint32_t const count = sizeof(looks) / sizeof(*looks), more[] = { 12, 0, 12, 12, 6, 6 };
+    entityState_t from = { .number = 9, .model = 1 }, seen = from;
+    FOR_LOOP(i, count) {
+        uint8_t buf[256], plain[256];
+        sizeBuf_t sb = make_msg_buf(buf, sizeof(buf)), other = make_msg_buf(plain, sizeof(plain));
+        entityState_t to = looks[i], still = from;
+        uint32_t bits = 0;
+        to.number = 9, to.model = 1, to.frame = still.frame = 10 + i;
+        MSG_WriteDeltaEntity(&other, &from, &still, true);
+        MSG_WriteDeltaEntity(&sb, &from, &to, true);
+        T_ASSERT(sb.cursize >= other.cursize + more[i]);
+        T_ASSERT(sb.cursize <= other.cursize + more[i] + 2); /* the change mask grows with a high field */
+        sb.readcount = 0;
+        int const number = MSG_ReadEntityBits(&sb, &bits);
+        MSG_ReadDeltaEntity(&sb, &seen, number, bits);
+        T_EQ(sb.readcount, sb.cursize);
+        T_ASSERT(!memcmp(&seen.look_at, &looks[i].look_at, LOOK_AT_BYTES));
+        from = to;
+    }
 }
 
 TEST(net, entity_delta_preserves_destructable_presentation_image) {

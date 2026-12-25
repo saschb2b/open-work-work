@@ -1871,7 +1871,8 @@ typedef struct shopStockItem_s {
     X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(44, PHOENIX, phoenix, Phoenix, phoenix_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(44, PHOENIX, phoenix, Phoenix, phoenix_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(45, LOOK_AT, look_at, LookAt, lookAt_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1886,6 +1887,7 @@ typedef enum {
 #include "skills/s_work_cast.h"
 #include "skills/s_couple.h"
 #include "skills/s_phoenix_egg.h"
+#include "units/look_at.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:

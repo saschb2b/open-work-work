@@ -329,21 +329,18 @@ static vec3_t V_LerpOrigin(centity_t const *ent, float frac) {
 }
 
 /* Where entityState_t.look_at is this frame: the place the named entity is drawn at, so that what points at it follows
- * smoothly between two snapshots, or the ground point itself. An entity the snapshot does not hold (its removal cleared
- * the model) is no target. */
-static void V_ResolveLookAt(renderEntity_t *re, uint32_t look_at, float frac) {
-    re->look_at_target = look_at;
-    if (look_at & LOOK_AT_POINT) {
-        re->look_at = LookAtPoint(look_at);
-        return;
-    }
-    centity_t const *target = look_at && look_at < MAX_CLIENT_ENTITIES ? &cl.ents[look_at] : NULL;
-    if (!target || !target->current.model) {
-        re->look_at_target = 0;
-        return;
-    }
-    vec3_t const at = V_LerpOrigin(target, frac);
-    re->look_at = (vec2_t){ at.x, at.y };
+ * smoothly between two snapshots, or the point itself, and from there the offset. An entity the snapshot does not hold
+ * (its removal cleared the model) is no target, nor is any while the name of the part is still on its way. */
+static void V_ResolveLookAt(renderEntity_t *re, entityState_t const *state, float frac) {
+    bool const point = state->look_at & LOOK_AT_POINT;
+    vec2_t const spot = LookAtPoint(state->look_at);
+    centity_t const *target = !point && state->look_at < MAX_CLIENT_ENTITIES ? &cl.ents[state->look_at] : NULL;
+    re->look_part = state->look_part ? CL_EntityName(state->look_part) : NULL;
+    re->look_at_target = point || (target && target->current.model) ? state->look_at : 0;
+    if (state->look_part && (!re->look_part || !*re->look_part)) re->look_at_target = 0;
+    if (!re->look_at_target) return;
+    re->look_at = point ? (vec3_t){ spot.x, spot.y, 0.0f } : V_LerpOrigin(target, frac);
+    FOR_LOOP(i, 3) (&re->look_at.x)[i] += state->look_offset[i];
 }
 
 /* Rebuild from both samples on cache hits too, so presentation offsets never accumulate or disappear. */
@@ -351,7 +348,7 @@ static void V_PositionEntity(renderEntity_t *re, centity_t const *ent, float fra
     re->origin = V_LerpOrigin(ent, frac);
     re->ground_origin = (vec2_t){ re->origin.x, re->origin.y };
     CL_GamePositionModel(&ent->current, &re->origin);
-    if (ent->current.look_at) V_ResolveLookAt(re, ent->current.look_at, frac);
+    if (ent->current.look_at) V_ResolveLookAt(re, &ent->current, frac);
     re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
     float const s0 = ent->prev.scale, s1 = ent->current.scale;
     /* Entity scale defaults to one; an omitted replacement delta must not
@@ -1204,6 +1201,37 @@ TEST(client_entities, look_at_follows_the_target_between_snapshots) {
     cl.entities_generation = saved_generation, cl.viewDef = saved_view;
     memcpy(view_state.entities, saved_entities, sizeof(saved_entities));
     view_state.num_entities = saved_count, view_state.num_moving = 0, view_state.cached_generation = 0;
+}
+
+/* A part the map names (#2935) points at the target's place and the offset, height included. While the part's name has
+ * not come it points nowhere: another part would turn. */
+TEST(client_entities, look_at_adds_the_offset_and_waits_for_the_parts_name) {
+    centity_t const saved = cl.ents[8];
+    PATHSTR saved_names;
+    vec2_t const spot = { -640.0f, 1282.0f };
+    renderEntity_t re = { 0 };
+    entityState_t state = { .look_at = 8, .look_part = 1, .look_offset = { 10, -20, 90 } };
+    memcpy(saved_names, cl.configstrings[CS_GENERAL], sizeof(saved_names));
+    memset(cl.configstrings[CS_GENERAL], 0, sizeof(saved_names));
+    cl.ents[8] = (centity_t){ .current = { .number = 8, .model = 1, .origin = { 300, 40, 80 } },
+                              .prev = { .number = 8, .model = 1, .origin = { 100, 80, 40 } } };
+    V_ResolveLookAt(&re, &state, 0.5f);
+    T_EQ(re.look_at_target, 0u);
+    snprintf(cl.configstrings[CS_GENERAL], sizeof(saved_names), "bone_head");
+    V_ResolveLookAt(&re, &state, 0.5f);
+    T_EQ(re.look_at_target, 8u);
+    T_STREQ(re.look_part, "bone_head");
+    T_FEQ(Vector3_distance(&re.look_at, &(vec3_t){ 210, 40, 150 }), 0.0f, 0.001f);
+    state.look_at = LookAtPackPoint(&spot);
+    V_ResolveLookAt(&re, &state, 0.5f);
+    T_EQ(re.look_at_target, state.look_at);
+    T_FEQ(Vector3_distance(&re.look_at, &(vec3_t){ -630, 1262, 90 }), 0.0f, 0.001f);
+    state = (entityState_t){ .look_at = 8 }; /* a tower's attack: the part the model has for it */
+    V_ResolveLookAt(&re, &state, 1.0f);
+    T_NULL(re.look_part);
+    T_FEQ(Vector3_distance(&re.look_at, &(vec3_t){ 300, 40, 80 }), 0.0f, 0.001f);
+    memcpy(cl.configstrings[CS_GENERAL], saved_names, sizeof(saved_names));
+    cl.ents[8] = saved;
 }
 
 TEST(client_entities, omitted_scale_defaults_to_one_in_render_path) {

@@ -1,0 +1,16 @@
+# The script of input-look-at.j. The units' own idle motion differs, so the parts that turn are what to compare.
+wait 2; move 1000 500
+console s1; wait 1; shot head; wait 0.5; shot head2
+console s2; wait 1; shot chest
+console s3; wait 0.8; shot walk; wait 1.2; shot walked
+console s4; wait 0.6; shot gone
+console s5; wait 0.05; shot reset; wait 0.6; shot rest
+console s6; wait 1; shot others
+console s7; wait 1; shot again
+console s8; wait 1; shot chests
+console s9; wait 1; shot types
+console s10; wait 1; shot behind
+console s11; wait 1; shot behind2
+console s12; wait 1; shot words
+console s13; wait 0.4; shot dying; wait 1.5; shot dead
+wait 1

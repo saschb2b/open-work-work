@@ -1,5 +1,6 @@
 #include "r_mdx.h"
 #include "renderer/r_local.h"
+#include "games/warcraft-3/common/attach_words.h"
 
 uint32_t GetModelKeyFrameSize(MODELKEYTRACKDATATYPE dataType, MODELKEYTRACKTYPE keyTrackType);
 
@@ -845,7 +846,8 @@ static void MDLX_BakePickMotion(mdxModel_t *model) {
     model->has_bone_rotation = false;
     FOR_LOOP(i, model->num_nodes) {
         mdxNode_t const *node = model->node_list[i];
-        if ((node->rotation && node->rotation->keyframeCount > 0) || node == model->aim_node) model->has_bone_rotation = true;
+        /* A node with one of the bones' words may be turned to a target (r_mdx_aim.c). */
+        if ((node->rotation && node->rotation->keyframeCount > 0) || node->words) model->has_bone_rotation = true;
         if (node->translation && node->translation->datatype == TDATA_FLOAT3) {
             uint32_t const stride = GetModelKeyFrameSize(node->translation->datatype, node->translation->linetype);
             float max_mag = 0.0f;
@@ -883,7 +885,8 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
     model->aim_node = NULL;
     FOR_LOOP(i, model->num_nodes) {
         mdxNode_t *node = model->node_list[i];
-        if (!model->aim_node && !strncasecmp(node->name, MDX_AIM_BONE, sizeof(node->name))) model->aim_node = node;
+        node->words = MDLX_BoneWords(node->name);
+        if (!model->aim_node && node->words == 1u << WC3_BONE_TURRET) model->aim_node = node;
         node->flags &= ~(MDLXNODE_ViewDependent | MDLXNODE_CachedTrs);
         mdxNode_t const *up = node;
         for (uint32_t steps = 0; up && steps < MDX_MAX_NODES; steps++) { /* bounded: a parent cycle ends it */

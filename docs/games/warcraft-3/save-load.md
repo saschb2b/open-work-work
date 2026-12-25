@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 354 (browser 214) has the pool of `lookAt_t`: what a script [points a part of a unit
+at](turret-heads.md#turned-by-a-script) (#2935). The raw entity state has the part and the offset beside `look_at`, 0 in a
+save. Regression: `wc3_look_at.a_save_keeps_it`.
+
 Version 353 (browser 213) has the moment a carried item came to its carrier and the moment from which a computer may aim
 its next item (#1651). Both say [when a computer uses what it carries](ai-item-rules.md#when-an-item-is-asked). Two clocks
 of the old look at the packs are gone. A queued sale of an item names the item now, as that of a unit named the unit, and no

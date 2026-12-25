@@ -155,6 +155,7 @@ typedef struct mdxNode_s {
     mdxKeyTrack_t *translation; // vec3
     mdxKeyTrack_t *rotation; // quat
     mdxKeyTrack_t *scale; // vec3
+    uint16_t words; /* those of common/attach_words.h's bone names in its name, as bits; set by MDLX_PrepareInstancing */
 } mdxNode_t;
 
 typedef struct mdxBone_s {
@@ -185,12 +186,14 @@ typedef struct mdxAttachmentPosition_s {
     mat4_t transform;
 } mdxAttachmentPosition_t;
 
-/* The entity whose MDX_AIM_BONE the pose evaluated now turns (r_mdx_aim.c); without a state the node just follows its
- * animation. */
+/* The node that the pose evaluated now turns to its entity's look_at (r_mdx_aim.c); without one every node just follows
+ * its animation. */
 typedef struct {
     struct mdxAim_s *state;
     struct mdxModel_s const *model;
-    vec2_t point; /* world XY of the target */
+    mdxNode_t const *node;
+    vec3_t point; /* in the world */
+    bool level; /* a tower's head turns about the vertical only, a part a script names tilts too */
 } mdxAimScope_t;
 
 typedef struct {
@@ -529,7 +532,7 @@ typedef struct mdxModel_s {
     uint16_t view_node_list[MDX_MAX_NODES]; /* indices into node_list for MDLXNODE_ViewDependent nodes */
     uint16_t trs_node_list[MDX_MAX_NODES]; /* indices into node_list for MDLXNODE_CachedTrs nodes */
     int num_nodes;
-    mdxNode_t const *aim_node; /* the node named MDX_AIM_BONE, or NULL; set by MDLX_PrepareInstancing */
+    mdxNode_t const *aim_node; /* a tower's head: the node named bone_turret, or NULL; set by MDLX_PrepareInstancing */
     vec3_t *pivots;
     int num_textures;
     int num_sequences;
@@ -610,9 +613,13 @@ void MDLX_GetViewKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *key
 void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTimeScope_t *scope);
 void MDLX_PopEntityAnimationTime(mdxAnimationTimeScope_t const *scope);
 void MDLX_UpdateEntityAnimationPause(renderEntity_t const *entity);
-/* r_mdx_aim.c: the head of a tower turns to its target. MDLX_PushEntityAnimationTime begins and Pop ends it. */
-#define MDX_AIM_BONE "bone_turret" // node name; the whole name 1.29.2 looks up, in any case (0x967570)
-mdxAimScope_t MDLX_AimBegin(renderEntity_t const *entity, uint32_t now);
+/* r_mdx_aim.c: a part of a model turns to a target. MDLX_UpdateEntityAnimationPause observes every entity of the scene,
+ * MDLX_PushEntityAnimationTime begins and Pop ends the turning of one. */
+extern mdxAimScope_t mdx_aim;
+uint16_t MDLX_BoneWords(cstring_t name);
+mdxNode_t const *MDLX_FindBone(mdxModel_t const *model, cstring_t name);
+void MDLX_AimObserve(renderEntity_t const *entity, uint32_t now, bool came);
+mdxAimScope_t MDLX_AimBegin(renderEntity_t const *entity);
 void MDLX_AimEnd(mdxAimScope_t const *previous);
 bool MDLX_AimActive(mdxModel_t const *model);
 void MDLX_AimNode(mdxModel_t const *model, mat4_t const *model_matrix, mdxNode_t const *node, mat4_t *global);

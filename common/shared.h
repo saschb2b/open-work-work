@@ -922,8 +922,8 @@ typedef struct entityState_s {
     uint32_t hover_value;   /* hover detail or named-attachment parent+1 when EF_NAMED_ATTACHMENT is set */
     uint16_t sound;
     uint8_t sound_damp; /* the looping sound plays at (255 - sound_damp) / 255 of full volume; 0, unset, is full */
-    uint32_t frame;
     uint8_t event;
+    uint32_t frame;
     uint32_t flags;
     uint8_t renderfx;
     uint8_t ability;
@@ -931,11 +931,17 @@ typedef struct entityState_s {
     uint16_t pathing_height;  /* authored cursor/building pathing texture height in 32-unit cells */
     uint32_t pathing_preview;  /* low16 ignore entity, bits16..23 prevented predicates, bits24..31 required predicates */
     uint32_t look_at; /* what a part of the model points at: an entity's number or LookAtPackPoint; 0 = nothing */
+    uint16_t look_part; /* packed name of that part, 0 = the one the model has for it */
+    int16_t look_offset[3]; /* world units from what a named part points at; from height 0 with LookAtPackPoint */
     uint32_t splat;
     uint32_t shadow;
     uint32_t shadow_rect;
 } entityState_t;
 
+/* The three travel as one field (common/msg.c, NFT_LOOK_AT), as the change mask has one bit left. */
+#define LOOK_AT_BYTES (sizeof(uint32_t) + 4 * sizeof(uint16_t)) // look_at, look_part and look_offset without a gap
+_Static_assert(offsetof(entityState_t, look_part) == offsetof(entityState_t, look_at) + 4 &&
+               offsetof(entityState_t, splat) == offsetof(entityState_t, look_at) + LOOK_AT_BYTES, "look_* are contiguous");
 _Static_assert(MAX_CLIENTS     <= 256,  "entityState_t.player is uint8_t — bump to uint16_t if MAX_CLIENTS exceeds 255");
 _Static_assert(MAX_GAME_ENTITIES <= 65535, "entityState_t.pathing_preview reserves 16 bits for the ignored entity number");
 _Static_assert(MAX_GAME_ENTITIES <= 32768, "entity numbers travel as 16-bit shorts that MSG_ReadEntityBits reads signed");
