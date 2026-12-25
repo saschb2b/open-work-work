@@ -319,6 +319,7 @@ void reset_test_state(void) {
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearTerrainPathEdits();
+    G_ClearScriptImages();
     G_ClearMultiboardRegistry();
     memset(&level, 0, sizeof(level));
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;

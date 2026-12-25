@@ -57,6 +57,9 @@ const char *Test_TempPath(const char *name);
 /* Remove root's openwarcraft3-tests-<pid> folders whose run has ended: owner lock free, or, without an owner file,
  * pid gone and a day old. */
 void Test_SweepStale(const char *root);
+#ifndef _WIN32
+int  Test_LockDir(const char *dir); /* dir's owner lock, held for as long as the file it gives stays open; -1 without one */
+#endif
 /* Remove a directory tree; Test_FreshDir leaves an empty directory (its parent must exist), 0 on success. */
 void Test_RemoveTree(const char *root);
 int  Test_FreshDir(const char *dir);

@@ -4,6 +4,7 @@
 #include "g_local.h"
 
 void G_RecordPlayer(edict_t *ent, bool recorded);
+void G_WritePlayerState(edict_t *ent);
 bool UI_WritePlayerConsole(edict_t *ent, int32_t food_used, int32_t food_cap);
 
 #endif

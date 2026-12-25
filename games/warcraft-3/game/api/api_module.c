@@ -12,6 +12,7 @@
 #include "api_effect.h"
 #include "api_camera.h"
 #include "api_misc.h"
+#include "api_images.h"
 #include "api_player.h"
 #include "api_neutral_order.h"
 #include "api_leaderboard.h"

@@ -112,6 +112,20 @@ static bool ground_is_over(ground_t const *ground) {
     return !ground->number && (float)(tr.viewDef.time - ground->start) >= ubersplat_ms(ground->row->decay_time);
 }
 
+/* A script's ubersplats and its images of the lowest type (#3164). 1.29.2 mixes them with the buildings' grounds by age.
+ * Here they lie over all of those, as a building's ground is the renderer's own and has no place in the game's order. */
+static void ground_images(void) {
+    FOR_LOOP(i, tr.viewDef.num_ground_images) {
+        renderGroundImage_t const *image = tr.viewDef.ground_images + i;
+        if (!R_GroundImageShows(image, GROUND_IMAGE_TERRAIN)) continue;
+        vec2_t const half = { image->size.x / 2, image->size.y / 2 };
+        vec3_t middle = { image->origin.x + half.x, image->origin.y + half.y, 0 };
+        middle.z = R_GetHeightAtPoint(middle.x, middle.y);
+        R_SetSplatLighting(&middle, MAX(half.x, half.y));
+        R_DrawGroundImage(image, R_SPLAT_SHADER(&tr.shader_default));
+    }
+}
+
 /* Ground textures take the shadows of the ground (R_ShadeGround) and lie under the Classic shadows and the pictures of the
  * models' events. Drawn per entity after the batched shadows (34a556f2), each one covered the part of its own building's
  * shadow and of every unit shadow lying on it: a building's shadow then started at the edge of its ground texture. */
@@ -126,7 +140,7 @@ void R_W3DrawGroundTextures(void) {
     }
     FOR_LOOP(i, grounds.count)
         if (grounds.list[i].number && grounds.list[i].pass != grounds.pass) ground_goes(grounds.list + i);
-    if (!grounds.count) return;
+    if (!grounds.count && !tr.viewDef.num_ground_images) return;
     defaultState_t const state = tr.shader_default.state; /* the events' pictures come next, in the ground's own light */
     R_ShadeGround(true);
     grounds.fading = 0;
@@ -142,5 +156,6 @@ void R_W3DrawGroundTextures(void) {
         R_RenderSplat((vec2_t const *)&ground->at, ground->size, ground->texture, R_SPLAT_SHADER(&tr.shader_default), ground_color(ground));
     }
     grounds.count = kept;
+    ground_images();
     tr.shader_default.state = state;
 }

@@ -2566,21 +2566,6 @@ uint32_t ConvertPlayerScore(jass_t *j) {
 /* Lightning handles are stable pointers into the same game-owned registry
  * used by ability presentation.  The client therefore renders JASS and spell
  * lightning through one endpoint/data-row path. */
-typedef struct {
-    uint32_t pool_id; /* first: GetHandleId reads this non-agent graphical pool ID outside 0x100000+ */
-    vec3_t pos, size, origin;
-    float color[4];
-    bool shown, render, render_always;
-    char file[128];
-} jassImage_t;
-typedef struct {
-    uint32_t pool_id; /* first: GetHandleId reads this non-agent graphical pool ID outside 0x100000+ */
-    vec2_t pos;
-    float color[4];
-    bool shown, render, render_always, finished;
-    char name[64];
-} jassUbersplat_t;
-
 static uint32_t JassLightningCode(cstring_t code) {
     return code && strlen(code) >= 4 ? MAKEFOURCC(code[0], code[1], code[2], code[3]) : 0;
 }
@@ -2660,63 +2645,6 @@ uint32_t GetLightningColorR(jass_t *j) { return JassGetLightningColor(j, 0); }
 uint32_t GetLightningColorG(jass_t *j) { return JassGetLightningColor(j, 1); }
 uint32_t GetLightningColorB(jass_t *j) { return JassGetLightningColor(j, 2); }
 uint32_t GetLightningColorA(jass_t *j) { return JassGetLightningColor(j, 3); }
-
-uint32_t CreateImage(jass_t *j) {
-    cstring_t file = jass_checkstring(j, 1);
-    jassImage_t *img = jass_newhandle(j, sizeof(*img), "image");
-    if (!img) return jass_pushnullhandle(j, "image");
-    memset(img, 0, sizeof(*img));
-    img->pool_id = ++level.next_image_id ? level.next_image_id : (level.next_image_id = 1);
-    img->size = MAKE(vec3_t, jass_checknumber(j, 2), jass_checknumber(j, 3), jass_checknumber(j, 4));
-    img->pos = MAKE(vec3_t, jass_checknumber(j, 5), jass_checknumber(j, 6), jass_checknumber(j, 7));
-    img->origin = MAKE(vec3_t, jass_checknumber(j, 8), jass_checknumber(j, 9), jass_checknumber(j, 10));
-    (void)jass_checkinteger(j, 11);
-    img->color[0] = img->color[1] = img->color[2] = img->color[3] = 1.0f;
-    img->shown = true;
-    if (file) strlcpy(img->file, file, sizeof(img->file));
-    return 1;
-}
-uint32_t DestroyImage(jass_t *j) { jassImage_t *img = jass_checkhandle(j, 1, "image"); if (img) img->shown = false; return 0; }
-uint32_t ShowImage(jass_t *j) { jassImage_t *img = jass_checkhandle(j, 1, "image"); if (img) img->shown = jass_checkboolean(j, 2); return 0; }
-uint32_t SetImagePosition(jass_t *j) {
-    jassImage_t *img = jass_checkhandle(j, 1, "image");
-    if (img) img->pos = MAKE(vec3_t, jass_checknumber(j, 2), jass_checknumber(j, 3), jass_checknumber(j, 4));
-    return 0;
-}
-uint32_t SetImageColor(jass_t *j) {
-    jassImage_t *img = jass_checkhandle(j, 1, "image");
-    if (img) {
-        img->color[0] = jass_checkinteger(j, 2) / 255.0f; img->color[1] = jass_checkinteger(j, 3) / 255.0f;
-        img->color[2] = jass_checkinteger(j, 4) / 255.0f; img->color[3] = jass_checkinteger(j, 5) / 255.0f;
-    }
-    return 0;
-}
-uint32_t SetImageRender(jass_t *j) { jassImage_t *img = jass_checkhandle(j, 1, "image"); if (img) img->render = jass_checkboolean(j, 2); return 0; }
-uint32_t SetImageRenderAlways(jass_t *j) { jassImage_t *img = jass_checkhandle(j, 1, "image"); if (img) img->render_always = jass_checkboolean(j, 2); return 0; }
-uint32_t SetImageConstantHeight(jass_t *j) { (void)j; return 0; }
-uint32_t SetImageAboveWater(jass_t *j) { (void)j; return 0; }
-uint32_t SetImageType(jass_t *j) { (void)j; return 0; }
-
-uint32_t CreateUbersplat(jass_t *j) {
-    jassUbersplat_t *u = jass_newhandle(j, sizeof(*u), "ubersplat");
-    cstring_t name = jass_checkstring(j, 3);
-    if (!u) return jass_pushnullhandle(j, "ubersplat");
-    memset(u, 0, sizeof(*u));
-    u->pool_id = ++level.next_ubersplat_id ? level.next_ubersplat_id : (level.next_ubersplat_id = 1);
-    u->pos = MAKE(vec2_t, jass_checknumber(j, 1), jass_checknumber(j, 2));
-    u->color[0] = jass_checkinteger(j, 4) / 255.0f; u->color[1] = jass_checkinteger(j, 5) / 255.0f;
-    u->color[2] = jass_checkinteger(j, 6) / 255.0f; u->color[3] = jass_checkinteger(j, 7) / 255.0f;
-    (void)jass_checkboolean(j, 8); (void)jass_checkboolean(j, 9);
-    u->shown = true;
-    if (name) strlcpy(u->name, name, sizeof(u->name));
-    return 1;
-}
-uint32_t DestroyUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->shown = false; return 0; }
-uint32_t ResetUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->finished = false; return 0; }
-uint32_t FinishUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->finished = true; return 0; }
-uint32_t ShowUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->shown = jass_checkboolean(j, 2); return 0; }
-uint32_t SetUbersplatRender(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render = jass_checkboolean(j, 2); return 0; }
-uint32_t SetUbersplatRenderAlways(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render_always = jass_checkboolean(j, 2); return 0; }
 
 /* The edition being played as common.j's version payload (VERSION_REIGN_OF_CHAOS = 0, VERSION_FROZEN_THRONE = 1):
  * fs_expansion, which -roc, -tft and the launcher set and the map's data set already follows. The three natives

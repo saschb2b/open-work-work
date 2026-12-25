@@ -4,6 +4,7 @@
 
 #include "client.h"
 #include "cl_configstrings.h"
+#include "cl_ground_images.h"
 #include "cl_replay.h"
 #include "cl_input_local.h"
 #include "cl_peers.h"
@@ -463,6 +464,7 @@ static void V_ClearScene(void) {
     cl.viewDef.num_marks = 0;
     cl.viewDef.num_decals = 0;
     cl.viewDef.num_splat_rects = 0;
+    cl.viewDef.num_ground_images = 0;
     cl.viewDef.splat_before_entity = 0;
 }
 
@@ -985,6 +987,7 @@ void V_RenderView(void) {
 
     V_RefreshPeers();
     CL_RefreshCursorSplat();
+    CL_AddGroundImages(&cl.viewDef);
     V_UpdateEnvironmentLighting(&cl.viewDef, true);
     SCR_SetupViewBlend(&cl.viewDef, &cl.playerstate, cl.pics);
     re.RenderFrame(&cl.viewDef);

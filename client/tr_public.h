@@ -20,6 +20,7 @@ KNOWN_AS(modelInfo_s, modelInfo_t);
 #define MAX_RENDER_SPLAT_RECTS 1024
 
 #include "tr_draw.h"
+#include "tr_ground.h"
 #include "tr_hdr.h"
 #include "tr_marks.h"
 #include "tr_text.h"
@@ -105,24 +106,6 @@ typedef struct {
 } renderEntity_t;
 
 typedef struct {
-    vec2_t origin;
-    texture_t const *texture;
-    color32_t color;
-    float radius;
-    bool recolor; /* the texture in `color`, whatever its own hue, and its white lighter; otherwise the two multiply */
-    bool supported; /* set by R_ConformGroundSurfaces when an authored walkable surface overlaps this decal */
-} renderDecal_t;
-
-/* Terrain-conforming solid-colour rectangles. The renderer batches these with
- * its built-in white texture, so callers can submit many placement/pathing
- * cells without allocating textures or issuing one draw per cell. */
-typedef struct {
-    vec2_t mins;
-    vec2_t maxs;
-    color32_t color;
-} renderSplatRect_t;
-
-typedef struct {
     viewCamera_t camerastate[2];
     vec3_t target; /* Rendered camera focus shared by projection, drag-panning, and shadows. */
     rect_t viewport;
@@ -143,6 +126,8 @@ typedef struct {
     uint32_t num_splat_rects;
     renderSplatRect_t *splat_rects;
     uint32_t splat_before_entity; /* layer these rectangles over earlier solids, below this entity */
+    uint32_t num_ground_images;
+    renderGroundImage_t const *ground_images; /* the game's pictures, the oldest first (tr_ground.h) */
     uint32_t num_weather_effects;
     wc3WeatherEffect_t const *weather_effects;
     uint32_t num_lightning_effects;

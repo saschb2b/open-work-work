@@ -23,6 +23,7 @@
 #include "cl_statistics.h"
 #include "cl_mapsite.h"
 #include "cl_control_groups.h"
+#include "cl_ground_images.h"
 #include "cl_input_local.h"
 #include "cl_peers.h"
 #include "../common/video_modes.h"
@@ -96,6 +97,7 @@ void CL_ClearState(void) {
     CL_ChatReset();
     CL_ClearMinimap();
     CL_ClearPeers();
+    CL_ClearGroundImages();
     cl_restart_guard = 0;
 
     SAFE_DELETE(cl.loading.data, MemFree);

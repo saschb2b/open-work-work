@@ -151,6 +151,8 @@ uint32_t jass_pushnullhandle(jass_t *j, cstring_t type);
 uint32_t jass_pushlocalplayer(jass_t *j); /* GetLocalPlayer() outside a player's context: one player per lane */
 /* A native presenting to one machine, called in the shared context: run it in each player's context, answer per player */
 uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native);
+/* What a native changes stands for each player: one that ran once per player has lost nothing then (jass_callperplayer) */
+void jass_keepslanes(jass_t *j);
 
 /* Hashtables (jtable.c). What an entry holds keeps its object and number like a variable. */
 void jass_tablesave(jass_t *j, jassKey_t key, int index); /* the argument at `index` */

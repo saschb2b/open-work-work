@@ -1,4 +1,4 @@
-#include "r_war3map.h"
+#include "r_splat.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_game.h"
 #include "renderer/r_shader.h"
@@ -286,7 +286,7 @@ static void R_EnsureTileGroundCache(war3map_t const *map) {
     g_tile_ground.ground = buf;
 }
 
-static bool R_TileAcceptsSplat(war3map_t const *map, uint32_t x, uint32_t y) {
+bool R_TileAcceptsSplat(war3map_t const *map, uint32_t x, uint32_t y) {
     /* Splats follow the same ground ownership as base tiles. */
     if (g_tile_ground.map == map && g_tile_ground.ground &&
         x + 1 < g_tile_ground.width && y + 1 < g_tile_ground.height)
@@ -360,14 +360,6 @@ static inline uint32_t R_ClipSplatPoly##axis_(vec3_t const *src, vec3_t *dst, ui
 DEFINE_SPLAT_CLIP(X, x, ((vec3_t){edge, prev->y + (cur->y - prev->y) * t, prev->z + (cur->z - prev->z) * t}))
 DEFINE_SPLAT_CLIP(Y, y, ((vec3_t){prev->x + (cur->x - prev->x) * t, edge, prev->z + (cur->z - prev->z) * t}))
 #undef DEFINE_SPLAT_CLIP
-
-typedef struct {
-    war3map_t const *map;
-    uint32_t x, y;
-    vec2_t const *mins, *uv_mins, *uv_maxs;
-    float width, height;
-    color32_t color;
-} splatTileParams_t;
 
 enum {
     SPLAT_CLIP_MIN_X = 1u << 0,
@@ -512,7 +504,7 @@ static void R_EmitSplatTile(splatTileParams_t const *params, vec3_t const p[4]) 
     FOR_LOOP(i, 2) R_EmitSplatTriangle(params, triangles[i], mins, &maxs, clip_edges);
 }
 
-static void R_MakeSplatTile(splatTileParams_t const *params) {
+void R_MakeSplatTile(splatTileParams_t const *params) {
     /* The original four-sample path also serves oversized rectangles and
      * stationary splats being baked into the persistent geometry cache. */
     vec3_t const p[4] = {
@@ -546,6 +538,11 @@ static void R_FlushSplatBatch(void) {
     R_StatsDraw(GL_TRIANGLES, num_vertices, 1);
     R_Call(glDrawArrays, GL_TRIANGLES, 0, num_vertices);
     ground_current_vertex = ground_vertex_buffer;
+}
+
+void R_ReserveSplatTile(void) {
+    if (ground_current_vertex - ground_vertex_buffer > GROUND_VERTEX_BUFFER_CAPACITY - SPLAT_TILE_MAX_VERTICES)
+        R_FlushSplatBatch();
 }
 
 /* Persistent CPU geometry for repeated terrain-conforming splat rectangles. The
@@ -830,7 +827,7 @@ static bool R_GenerateCliffSplatsSlow(rectSplatParams_t const *params, vertex_t 
 
 /* A cliff-owned cell has no base quad. Project onto its actual replacement
  * mesh; the spatial index prevents rescanning every map triangle per shadow. */
-static bool R_GenerateCliffSplats(rectSplatParams_t const *params, vertex_t *limit) {
+bool R_GenerateCliffSplats(rectSplatParams_t const *params, vertex_t *limit) {
     war3map_t const *map = tr.world;
     if (!R_EnsureCliffSplatIndex(map)) return R_GenerateCliffSplatsSlow(params, limit);
     if (!cliff_splat_index.triangle_count) return true;
@@ -1017,10 +1014,7 @@ static bool R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *param
             p[1] = columns[right][row];
             p[2] = columns[right][row + 1];
             p[3] = columns[left][row + 1];
-            if (ground_current_vertex - ground_vertex_buffer >
-                GROUND_VERTEX_BUFFER_CAPACITY - SPLAT_TILE_MAX_VERTICES) {
-                R_FlushSplatBatch();
-            }
+            R_ReserveSplatTile();
             R_EmitSplatTile(&MAKE(splatTileParams_t, .map = tr.world,
                 .x = (uint32_t)x, .y = (uint32_t)y, .mins = params->mins,
                 .uv_mins = params->uv_mins, .uv_maxs = params->uv_maxs,
@@ -1058,6 +1052,10 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
     }
     if (params->level) {
         R_EmitLevelSplat(params);
+        return;
+    }
+    if (params->over != SPLAT_OVER_GROUND) {
+        R_GenerateSurfaceSplat(params);
         return;
     }
 
@@ -1104,10 +1102,7 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
                 any_cliff = true;
                 continue;
             }
-            if (ground_current_vertex - ground_vertex_buffer >
-                GROUND_VERTEX_BUFFER_CAPACITY - SPLAT_TILE_MAX_VERTICES) {
-                R_FlushSplatBatch();
-            }
+            R_ReserveSplatTile();
             R_MakeSplatTile(&MAKE(splatTileParams_t, .map = tr.world, .x = (uint32_t)x, .y = (uint32_t)y,
                 .mins = mins, .uv_mins = params->uv_mins, .uv_maxs = params->uv_maxs,
                 .width = width, .height = height, .color = params->color));
@@ -1162,97 +1157,20 @@ void R_EndSplatBatch(void) {
     g_splat_shader = NULL;
 }
 
-/* The shadows of this view that reach over water, laid on its surface once it is drawn. Values, not the caller's
- * pointers: the rectangles live on the stack of the pass that lays them on the ground. */
-typedef struct {
-    vec2_t mins, maxs, uv_mins, uv_maxs;
-    texture_t const *texture;
-    splat_shader_t *shader;
-    color32_t color;
-} waterSplat_t;
-static waterSplat_t *water_splats;
-static uint32_t num_water_splats, max_water_splats;
-
-void R_ResetWaterSplats(void) {
-    SAFE_DELETE(water_splats, ri.MemFree);
-    num_water_splats = max_water_splats = 0;
-}
-
-/* The cells under a rectangle, clamped to the map: x0 to x1 and y0 to y1, both ends excluded at the top. */
-typedef struct { int x0, y0, x1, y1; } splatCells_t;
-
-static splatCells_t R_SplatCells(vec2_t const *mins, vec2_t const *maxs) {
-    war3map_t const *map = tr.world;
-    return (splatCells_t){
-        .x0 = MAX(0, (int)floorf((mins->x - map->center.x) / TILE_SIZE)),
-        .y0 = MAX(0, (int)floorf((mins->y - map->center.y) / TILE_SIZE)),
-        .x1 = MIN((int)map->width - 1, (int)ceilf((maxs->x - map->center.x) / TILE_SIZE)),
-        .y1 = MIN((int)map->height - 1, (int)ceilf((maxs->y - map->center.y) / TILE_SIZE)),
-    };
-}
-
-/* Fix (#3130): shadows lay on the bed alone, so deep water hid them. 1.29.2 draws a shadow on the ground and a second
- * time on the surface, there as strong as the water is opaque: in shallow water the one on the bed still shows, over deep
- * water only the one on the surface does (input-water-depths.j). */
-void R_LaySplatOnWater(rectSplatParams_t const *params) {
-    if (!tr.world || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
-    splatCells_t const at = R_SplatCells(params->mins, params->maxs);
-    bool wet = false;
-    for (int y = at.y0; y < at.y1 && !wet; y++) for (int x = at.x0; x < at.x1 && !wet; x++) wet = R_CellHasWater(tr.world, x, y);
-    if (!wet) return;
-    if (num_water_splats == max_water_splats) {
-        uint32_t const room = MAX(64, max_water_splats * 2);
-        waterSplat_t *grown = ri.MemAlloc(room * sizeof(*grown));
-        if (!grown) { fprintf(stderr, "WC3 renderer: no memory for %u shadows on water\n", room); return; }
-        if (water_splats) memcpy(grown, water_splats, num_water_splats * sizeof(*grown)), ri.MemFree(water_splats);
-        water_splats = grown, max_water_splats = room;
-    }
-    water_splats[num_water_splats++] = (waterSplat_t){ .mins = *params->mins, .maxs = *params->maxs,
-        .uv_mins = *params->uv_mins, .uv_maxs = *params->uv_maxs, .texture = params->texture, .shader = params->shader,
-        .color = params->color };
-}
-
-/* One cell's share of a splat on the surface, its strength taken from the water's corners. */
-static void R_EmitWaterCell(splatTileParams_t const *clip, vec2_t const *maxs) {
-    vec3_t p[4];
-    color32_t water[4];
-    R_WaterTileCorners(clip->map, clip->x, clip->y, p, water);
+/* One cell's share of a splat on corners of the caller's (SW, SE, NE and NW), as strong at each as `opaque` has it. */
+void R_EmitSplatCorners(splatTileParams_t const *clip, vec2_t const *maxs, vec3_t const p[4], color32_t const opaque[4]) {
     FOR_LOOP(half, 2) {
-        int const b = half ? 2 : 1, c = half ? 3 : 2; /* the water's own two triangles: 0 1 2 and 0 2 3 */
-        float const east = half ? water[2].a - water[3].a : water[1].a - water[0].a;
-        float const north = half ? water[3].a - water[0].a : water[2].a - water[1].a;
+        int const b = half ? 2 : 1, c = half ? 3 : 2; /* the two triangles of the ground and of the water: 0 1 2 and 0 2 3 */
+        float const east = half ? opaque[2].a - opaque[3].a : opaque[1].a - opaque[0].a;
+        float const north = half ? opaque[3].a - opaque[0].a : opaque[2].a - opaque[1].a;
         vec3_t const triangle[3] = { p[0], p[b], p[c] };
         vertex_t *v = ground_current_vertex;
         R_EmitSplatTriangle(clip, triangle, clip->mins, maxs, SPLAT_CLIP_ALL);
         for (; v < ground_current_vertex; v++) {
-            float const opaque = water[0].a + (east * (v->position.x - p[0].x) + north * (v->position.y - p[0].y)) / TILE_SIZE;
-            v->color.a = (uint8_t)(clip->color.a * MIN(255, MAX(0, opaque)) / 255 + 0.5f);
+            float const alpha = opaque[0].a + (east * (v->position.x - p[0].x) + north * (v->position.y - p[0].y)) / TILE_SIZE;
+            v->color.a = (uint8_t)(clip->color.a * MIN(255, MAX(0, alpha)) / 255 + 0.5f);
         }
     }
-}
-
-void R_DrawSplatsOnWater(void) {
-    if (!num_water_splats) return;
-    R_BeginSplatBatch(water_splats->shader);
-    FOR_LOOP(i, num_water_splats) {
-        waterSplat_t const *splat = water_splats + i;
-        splatCells_t const at = R_SplatCells(&splat->mins, &splat->maxs);
-        if (splat->texture != g_splat_texture || splat->shader != g_splat_shader) {
-            R_FlushSplatBatch();
-            R_SetupSplatState(&MAKE(rectSplatParams_t, .texture = splat->texture, .shader = splat->shader));
-        }
-        for (int y = at.y0; y < at.y1; y++) for (int x = at.x0; x < at.x1; x++) {
-            if (!R_CellHasWater(tr.world, x, y)) continue;
-            if (ground_current_vertex - ground_vertex_buffer > GROUND_VERTEX_BUFFER_CAPACITY - SPLAT_TILE_MAX_VERTICES)
-                R_FlushSplatBatch();
-            R_EmitWaterCell(&MAKE(splatTileParams_t, .map = tr.world, .x = (uint32_t)x, .y = (uint32_t)y,
-                .mins = &splat->mins, .uv_mins = &splat->uv_mins, .uv_maxs = &splat->uv_maxs,
-                .width = splat->maxs.x - splat->mins.x, .height = splat->maxs.y - splat->mins.y,
-                .color = splat->color), &splat->maxs);
-        }
-    }
-    R_EndSplatBatch();
-    num_water_splats = 0;
 }
 
 typedef struct {

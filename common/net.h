@@ -16,6 +16,7 @@
                                // block (#3029); svc_save_offer states a size, and a save's pieces are packed (#3030).
                                // A terrain mask's cell on a tile's north-east corner tells whether the ground of the
                                // south-west one is dirt (WC3_IsDirtCorner, #3092); a v82 client read the tile there.
+                               // svc_ground_image brings the pictures a script lays on the ground (#3164).
                                // v82: the game datagram's BZ_GAME_DATAGRAM_PEERS section shows other players' pointers,
                                // plans and selections, from the BZ_INPUT_POINTER their clients send; a v81 client
                                // would count the flag as 4096 weather effects.

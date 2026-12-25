@@ -10,16 +10,20 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <utime.h>
 
 #define SWEEP_DEAD_PID 1073741823L // a pid above every pid_max (4194304 at most on Linux): no process has it
 #define SWEEP_OLD_SECS (2 * 24 * 60 * 60) // seconds; older than shared/test.c's day for a lock-less folder
+#define SWEEP_STARTS 2000 // folders made while another process sweeps
+#define SWEEP_WAIT 100 // microseconds; a sweep that took a folder for a dead run's has removed it by then
 
 /* root/name made with an .owner file when owner, and its mtime set back SWEEP_OLD_SECS when old. */
 static const char *Sweep_Make(const char *root, const char *name, bool owner, bool old) {
@@ -83,6 +87,34 @@ TEST(test_temp_sweep, lockless_folders_need_a_dead_pid_and_a_day) {
     T_ASSERT(Sweep_Exists(root, "openwarcraft3-tests-12x"));
     T_ASSERT(Sweep_Exists(root, "openwarcraft3-tests-"));
     T_ASSERT(Sweep_Exists(root, "unrelated-1073741823"));
+    Test_RemoveTree(root);
+}
+
+/* A run that starts while others sweep keeps its folder. Its owner file used to lie there for a moment before it was
+ * locked, and a sweep in that moment took the folder for a dead run's: a run on macOS lost its files that way. */
+TEST(test_temp_sweep, a_starting_run_keeps_its_folder) {
+    char root[512], name[64];
+    pid_t const self = getpid();
+    int lost = 0;
+    snprintf(root, sizeof(root), "%s", Test_TempPath("sweep-start"));
+    T_EQ(Test_FreshDir(root), 0);
+    pid_t const sweeper = fork();
+    if (!sweeper) {
+        while (getppid() == self) Test_SweepStale(root);
+        _exit(0);
+    }
+    T_ASSERT(sweeper > 0);
+    for (int i = 0; i < SWEEP_STARTS; i++) {
+        snprintf(name, sizeof(name), "openwarcraft3-tests-%ld", SWEEP_DEAD_PID - i);
+        const char *dir = Sweep_Make(root, name, false, false);
+        int const lock = Test_LockDir(dir);
+        usleep(SWEEP_WAIT);
+        if (lock < 0 || !Sweep_Exists(root, name)) lost++;
+        if (lock >= 0) close(lock);
+        Test_RemoveTree(dir);
+    }
+    if (sweeper > 0) kill(sweeper, SIGKILL), waitpid(sweeper, NULL, 0);
+    T_EQ(lost, 0);
     Test_RemoveTree(root);
 }
 

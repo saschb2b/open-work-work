@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 352 (browser 212) has the [images and ubersplats a script laid on the ground](script-images.md#in-open-work-work)
+(#3164): a list behind the terrain's pathing edits. An image's or ubersplat's handle holds the id of its picture there.
+It held the picture's values before, which nothing drew. Regression:
+`wc3_script_images.a_save_keeps_them_and_their_handles`.
+
 Version 351 (browser 211) has the [ground that Blight turned to dirt](blight.md#the-ground-under-blight-turns-to-dirt)
 (#3092): the cell on each tile's north-east corner of the saved Blight plane, which told the tile's Blight before. The
 cell on its south-west corner also says whether the ground there has turned since the Blight came and whether the tile

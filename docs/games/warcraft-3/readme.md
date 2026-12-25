@@ -327,7 +327,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [The abilities a unit keeps as its type changes](form-abilities.md): what a script gave goes with a morph or an upgrade unless it was made permanent, and what it took comes back, measured in 1.29.2.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
-- [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.
+- [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them, and how ours does.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [The spells creeps open a fight with](creep-opening-spells.md): when a creep throws Sleep, Purge, its bolts and the like, and at whom, measured in 1.29.2.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.

@@ -353,7 +353,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 209 has computers of the levels Hard and Master, which play a script of ours (native 349). */
 /* Browser version 210 has when a unit in a fight of its own next looks for a better target (native 350). */
 /* Browser version 211 has the ground that Blight turned to dirt (native 351). */
-static uint32_t const save_version = 211;
+/* Browser version 212 has the images and ubersplats a script laid on the ground (native 352). */
+static uint32_t const save_version = 212;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -646,7 +647,8 @@ static uint32_t const save_version = 211;
  * #3397). */
 /* Version 350 adds unitOrders_t.target_look: when a unit in a fight of its own next looks for a better target (#1834). */
 /* Version 351 has the ground Blight turned to dirt in one cell of each tile of the Blight plane (#3092). */
-static uint32_t const save_version = 351;
+/* Version 352 adds level.script_images, and an image's or ubersplat's handle holds its id in that list (#3164). */
+static uint32_t const save_version = 352;
 
 #endif
 
@@ -1202,6 +1204,7 @@ static field_t const level_fields[] = {
     F(level_locals, next_lightning_id, F_INT),
     F(level_locals, next_image_id, F_INT),
     F(level_locals, next_ubersplat_id, F_INT),
+    F(level_locals, next_script_image, F_INT),
     F(level_locals, lightning_effects, F_STRUCT, MAX_LIGHTNING_EFFECTS, lightning_fields),
     F(level_locals, quests, F_STRUCT, MAX_QUESTS, quest_fields),
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
@@ -3269,6 +3272,7 @@ bool WriteGame(cstring_t filename) {
     }
     if (!WriteBlight(f)) { fprintf(stderr, "WC3 SaveGame: failed at blight state\n"); goto done; }
     if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
+    if (!G_WriteScriptImages(f)) { fprintf(stderr, "WC3 SaveGame: failed at images on the ground\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
     if (!WriteCampMemory(f)) { fprintf(stderr, "WC3 SaveGame: failed at remembered creep camps\n"); goto done; }
     if (!G_WriteIssuedOrders(f, globals.num_edicts)) { fprintf(stderr, "WC3 SaveGame: failed at issued orders\n"); goto done; }
@@ -3450,6 +3454,7 @@ bool ReadGame(cstring_t filename) {
     if (!ReadTerrainPaths(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at terrain pathing edits\n"); fclose(f); return false;
     }
+    if (!G_ReadScriptImages(f)) { fprintf(stderr, "WC3 LoadGame: failed at images on the ground\n"); fclose(f); return false; }
     if (!ReadFow(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at FOW exploration state\n"); fclose(f); return false;
     }

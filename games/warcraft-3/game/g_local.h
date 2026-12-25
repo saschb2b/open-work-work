@@ -28,6 +28,7 @@
 #include "g_unitrow.h"
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
+#include "world/ground_images.h"
 #include "world/lightning.h"
 #include "audio/volume_groups.h"
 #include "units/group_id.h"
@@ -3227,6 +3228,8 @@ struct level_locals {
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
     uint32_t next_lightning_id, next_image_id, next_ubersplat_id;
+    ARRAY(scriptImage_t, script_images); /* world/g_ground_images.c; saved, as is the id of the last one made */
+    uint32_t next_script_image;
     targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
     uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */

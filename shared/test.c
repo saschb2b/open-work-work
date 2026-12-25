@@ -96,19 +96,29 @@ int Test_FreshDir(const char *dir) {
 
 /* The process holds its folder's owner lock until it ends, however it ends: the system drops a lock with its
  * process, SIGKILL and a crash included, and a lock means the same in every pid namespace, where a pid does not. */
+#ifdef _WIN32
 static void Test_TakeOwner(const char *dir) {
     char path[TEST_TEMP_PATH_SIZE + sizeof(TEST_OWNER)];
     snprintf(path, sizeof(path), "%s/" TEST_OWNER, dir);
-#ifdef _WIN32
     test_owner = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
     if (test_owner == INVALID_HANDLE_VALUE)
         fprintf(stderr, "Test_TempPath: cannot hold %s (error %lu); a later run may take it for a dead run's\n", path, GetLastError());
-#else
-    test_owner = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (test_owner < 0 || flock(test_owner, LOCK_EX | LOCK_NB))
-        fprintf(stderr, "Test_TempPath: cannot lock %s: %s; a later run may take it for a dead run's\n", path, strerror(errno));
-#endif
 }
+#else
+/* The file gets its name once it is locked. It used to have it from the start, and a run that swept in between found the
+ * lock free, took the folder for a dead run's and removed it: a starting run lost its files (macOS, December 2026). */
+int Test_LockDir(const char *dir) {
+    char path[TEST_TEMP_PATH_SIZE * 2 + sizeof(TEST_OWNER)], made[sizeof(path) + sizeof(".new")];
+    snprintf(path, sizeof(path), "%s/" TEST_OWNER, dir);
+    snprintf(made, sizeof(made), "%s.new", path);
+    int const lock = open(made, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) || rename(made, path))
+        fprintf(stderr, "Test_TempPath: cannot lock %s: %s; a later run may take it for a dead run's\n", path, strerror(errno));
+    return lock;
+}
+
+static void Test_TakeOwner(const char *dir) { test_owner = Test_LockDir(dir); }
+#endif
 
 /* True while the run that made dir lives: its owner lock is held, or, with no owner file (a build before the lock, or
  * a run between its mkdir and its lock), its pid is alive or the folder is younger than TEST_STALE_SECS. */

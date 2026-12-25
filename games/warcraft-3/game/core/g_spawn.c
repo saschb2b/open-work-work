@@ -1028,6 +1028,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_FowShutdown();
     G_BlightShutdown();
     G_ClearTerrainPathEdits();
+    G_ClearScriptImages();
     memset(&level, 0, sizeof(level));
     G_ResetScriptPlayback();
     G_ResetSelectionSoundState();

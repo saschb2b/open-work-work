@@ -1,10 +1,9 @@
 # Images And Ubersplats A Script Makes
 
-What 1.29.2 draws for `CreateImage` and `CreateUbersplat` ([#3164](https://github.com/saschb2b/open-work-work/issues/3164)).
-
-**Open Work Work draws neither yet.** `games/warcraft-3/game/api/api_misc.h` keeps their values in handles that nothing
-sends. Showing them needs a new network message. The proposed message and its cost are in the issue and wait for the
-project owner. The ubersplats a model leaves are in [MDX event objects](mdx-event-objects.md#splats-in-1292).
+What 1.29.2 draws for `CreateImage` and `CreateUbersplat`, and [how ours draws it](#in-open-work-work)
+([#3164](https://github.com/saschb2b/open-work-work/issues/3164)). The ubersplats a model leaves are in
+[MDX event objects](mdx-event-objects.md#splats-in-1292), those of buildings in
+[building ground textures](building-ground-textures.md).
 
 ## Reproduce
 
@@ -56,3 +55,27 @@ row's colours and alphas do nothing, so one vanishes without a fade.
 | `forcePaused`, also with `noBirthTime` | never |
 | `FinishUbersplat` at 1 s or at 3 s, also of a paused one | 2 s more: the decay starts at once |
 | `ResetUbersplat` at 3 s | 7 s: the pause starts again |
+
+## In Open Work Work
+
+- The game keeps the pictures in `level.script_images` in the order they were made (`world/g_ground_images.c`). A handle
+  names its picture by an id, so one whose handles are gone stays, and a [save](save-load.md) has both.
+- The game decides who sees a picture, where it lies and when an ubersplat is over. At the end of each frame it tells the
+  machines of those who see one what came, changed or went: `svc_ground_image`, 33 bytes, 9 for one that went. The other
+  machines hear nothing ([fog leaks](../../architecture/fog-leaks.md#filtered)).
+- A value that a script sets for one player alone ([local players](jass-local-player.md)) splits a picture into parts
+  with the same id. `ShowImage` and `SetImageRenderAlways` split nothing, as each player has a bit for them.
+- The client keeps what it was told (`client/cl_ground_images.c`). A picture that a script moves glides with the units of
+  the same snapshot.
+- Each layer is a pass of its own: type 4 with the ground under buildings (`r_ubersplat.c`), types 2 and 3 behind the
+  shadows of units and type 1 behind the water (`renderer/r_ground_images.c`). What lies on the surface is in
+  `w3m/r_war3map_surface.c`.
+
+All stages of `input-images.j` look the same in both games but for two differences:
+
+- Where 1.29.2 goes by age, a type 4 image and an ubersplat lie over the ground of every building here, and a type 1
+  image under every selection ring (stage s13).
+- 1.29.2 shades a type 4 image on a slope as the ground there. Ours lights it as level ground (stage s5).
+
+Tests: `wc3_script_images.*`, `client_ground_images.*`, `renderer_ground_images.*` and
+`renderer_terrain.picture_on_the_surface_covers_water_and_shore`.

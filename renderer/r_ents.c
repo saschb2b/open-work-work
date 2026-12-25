@@ -224,7 +224,11 @@ void R_DrawEntities(void) {
     shadowMode_t const shadows = R_ShadowMode();
     bool shad = shadows != SHADOWS_OFF;
 
-    if (tr.render_phase == RENDER_PHASE_SOLID) R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
+    if (tr.render_phase == RENDER_PHASE_SOLID) {
+        R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
+        R_DrawGroundImages(GROUND_IMAGE_LOW);
+        R_DrawGroundImages(GROUND_IMAGE_HIGH);
+    }
 
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities+i;
@@ -522,8 +526,10 @@ void R_DrawEntity(renderEntity_t const *entity, bool shad) {
 
 /* Every ring under an entity and the decals on a raised surface, after the water and all blended model layers.
  * Fix (#3130): a ring on the ground used to draw with its model, so water hid the ring of a unit on the bed and a blended
- * layer tinted it. In 1.29.2 both show in their own colour, hidden by solid models alone. */
+ * layer tinted it. In 1.29.2 both show in their own colour, hidden by solid models alone. The game's topmost pictures lie
+ * under the rings. 1.29.2 draws the two in the order they came, which no snapshot tells. */
 void R_DrawEntityOverlays(void) {
+    R_DrawGroundImages(GROUND_IMAGE_TOP);
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *entity = tr.viewDef.entities + i;
         if ((entity->flags & RF_HIDDEN) || !entity->model) continue;

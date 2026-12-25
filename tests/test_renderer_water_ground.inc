@@ -121,3 +121,59 @@ TEST(renderer_terrain, shadow_lies_on_the_water_as_strong_as_the_water_is_opaque
     tr.world = world; tr.buffer[RBUF_TEMP1] = buffer; tr.viewDef = view;
     test_ground_water_end(&saved);
 }
+
+/* A picture on the surface (#3164): on the water where there is some and on the ground beside it, one whole rectangle. In
+ * 1.29.2 it is full everywhere, or as see-through as the water is there and full on the shore (input-images.j). The cells
+ * go from deep water over a shallow to a shore that comes out of the water. */
+TEST(renderer_terrain, picture_on_the_surface_covers_water_and_shore) {
+    static float const depth[5] = { 100, 100, 10, -20, -60 };
+    static struct { splatOver_t over; float opaque[5]; } const cases[] = {
+        { SPLAT_OVER_SURFACE, { 255, 255, 255, 255, 255 } },
+        { SPLAT_OVER_CLEAR_SURFACE, { 250, 250, 50, 255, 255 } },
+    };
+    war3mapVertex_t verts[15];
+    war3map_t map = { .width = 5, .height = 3, .vertices = verts };
+    viewDef_t const view = tr.viewDef;
+    war3map_t const *world = tr.world;
+    buffer_t temp = { .vao = 11, .vbo = 12 }, *buffer = tr.buffer[RBUF_TEMP1];
+    splat_shader_t shader = {0};
+    texture_t texture = { .width = 9, .height = 5 };
+    vec2_t const mins = { 32, 32 }, maxs = { 480, 224 }, uv0 = { 0, 0 }, uv1 = { 1, 1 };
+    refImport_t const saved = test_ground_water_begin();
+    FOR_LOOP(i, 15) verts[i] = test_bed(depth[i % 5], i % 5 < 3);
+    tr.world = &map; tr.buffer[RBUF_TEMP1] = &temp; tr.viewDef.rdflags = 0;
+    FOR_LOOP(n, sizeof(cases) / sizeof(*cases)) {
+        float area = 0;
+        memset(&splat_submit, 0, sizeof(splat_submit));
+        R_TestProductionRenderRectSplatUV(&MAKE(rectSplatParams_t, .mins = &mins, .maxs = &maxs, .uv_mins = &uv0,
+            .uv_maxs = &uv1, .texture = &texture, .shader = &shader, .color = { 0, 0, 0, 128 }, .over = cases[n].over));
+        T_EQ(splat_submit.draws, 1);
+        T_ASSERT(splat_submit.results[0].count <= SPLAT_TEST_VERTEX_CAPTURE);
+        for (uint32_t i = 0; i + 2 < splat_submit.results[0].count; i += 3) {
+            vertex_t const *v = splat_submit.results[0].vertices + i;
+            area += fabsf((v[1].position.x - v[0].position.x) * (v[2].position.y - v[0].position.y) -
+                          (v[2].position.x - v[0].position.x) * (v[1].position.y - v[0].position.y)) / 2;
+            FOR_LOOP(k, 3) {
+                uint32_t const cell = MIN(3, (uint32_t)(v[k].position.x / TILE_SIZE));
+                float const t = v[k].position.x / TILE_SIZE - cell, *opaque = cases[n].opaque;
+                T_FEQ(v[k].position.z, LerpNumber(MAX(0, depth[cell]), MAX(0, depth[cell + 1]), t), 0.5f);
+                T_FEQ(v[k].color.a, 128 * LerpNumber(opaque[cell], opaque[cell + 1], t) / 255, 1.01f);
+                T_FEQ(v[k].texcoord.x, (v[k].position.x - mins.x) / (maxs.x - mins.x), 0.0001f);
+            }
+        }
+        T_FEQ(area, (maxs.x - mins.x) * (maxs.y - mins.y), 1.0f);
+    }
+
+    /* A cliff in the water has no square of its own: the picture stays level with the water there. */
+    FOR_LOOP(i, 15) verts[i] = test_bed(100, true), verts[i].level = i % 5 < 2 ? 2 : 3;
+    memset(&splat_submit, 0, sizeof(splat_submit));
+    R_TestProductionRenderRectSplatUV(&MAKE(rectSplatParams_t, .mins = &(vec2_t){ 128, 0 }, .maxs = &(vec2_t){ 256, 128 },
+        .uv_mins = &uv0, .uv_maxs = &uv1, .texture = &texture, .shader = &shader, .color = COLOR32_WHITE, .over = SPLAT_OVER_SURFACE));
+    T_EQ(splat_submit.draws, 1);
+    T_EQ(splat_submit.results[0].count, 6u);
+    FOR_LOOP(i, 6) T_FEQ(splat_submit.results[0].vertices[i].position.z, 100, 0.5f);
+
+    ground_current_vertex = NULL;
+    tr.world = world; tr.buffer[RBUF_TEMP1] = buffer; tr.viewDef = view;
+    test_ground_water_end(&saved);
+}
