@@ -10,7 +10,7 @@ TEST(wc3_bot_nonhero_restore_scan, lesser_clarity_uses_its_own_amount) {
     edict_t *shortfall = scan_carrier(id, SCAN_PLAYER, 1200, true, 109);
     T_ASSERT(scan_give(ready, &lesser));
     T_ASSERT(scan_give(shortfall, &lesser));
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
     scan_frames(2000 / FRAMETIME);
     T_ASSERT(!G_InventoryItem(ready, 0));
     T_ASSERT(ready->mana.value > 290);

@@ -67,7 +67,14 @@ static void ch_setup(helpFix_t *fix, cstring_t misc) {
     fix->enemy = ch_unit(CH_ENEMY, CH_FOE, CH_REACH);
 }
 
+/* A person or a computer plays the victim's side, as the map's load sets it. */
+static void ch_owner_is(playerType_t type) {
+    ((mapInfo_t *)level.mapinfo)->players[CH_OWNER].playerType = type;
+    game.clients[CH_OWNER].jass.controller = type == kPlayerTypeComputer;
+}
+
 static void ch_done(helpFix_t *fix) {
+    ch_owner_is(kPlayerTypeHuman);
     Stb_IniCacheFree(&game.config.misc);
     game.config.misc = fix->misc;
     reset_entities(); setup_test_world();
@@ -216,15 +223,14 @@ TEST(wc3_player_call_for_help, radius_is_the_misc_value) {
     ch_done(&fix);
 }
 
-/* However often a unit is hit, it calls once in three seconds, and one of a computer whose script runs twice a second
- * (0x67e330, ally-defend.j). Ours called at each hit. */
+/* However often a unit is hit, it calls once in three seconds, and one of a computer twice a second, whether a script runs
+ * for it or not (0x67e330, ally-defend.j). Ours called at each hit. */
 TEST(wc3_player_call_for_help, a_unit_calls_once_in_three_seconds) {
     FOR_LOOP(human, 2) {
         helpFix_t fix;
         uint32_t const pause = human ? 3000 : 500;
         ch_setup(&fix, NULL);
-        ((mapInfo_t *)level.mapinfo)->players[CH_OWNER].playerType = human ? kPlayerTypeHuman : kPlayerTypeComputer;
-        if (!human) T_ASSERT(G_BotStart(G_GetPlayerByNumber(CH_OWNER), "test_idle.ai", BOT_MELEE));
+        ch_owner_is(human ? kPlayerTypeHuman : kPlayerTypeComputer);
         ch_hit(&fix);
         edict_t *mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
         level.time += pause - FRAMETIME;
@@ -233,7 +239,25 @@ TEST(wc3_player_call_for_help, a_unit_calls_once_in_three_seconds) {
         level.time += FRAMETIME;
         ch_hit(&fix);
         T_ASSERT(ch_attacks(mate, fix.enemy));
-        if (!human) G_BotStop(CH_OWNER);
+        ch_done(&fix);
+    }
+}
+
+/* A computer's unit is heard 900 away, whatever [Misc] says (0x694290; guard-friend-850 and -1000 in ai-item-rules.j). Ours
+ * took CallForHelp's 600 for it too. */
+TEST(wc3_player_call_for_help, a_computers_unit_is_heard_farther) {
+    static struct { float away; bool comes; } const cases[] = {
+        { 850, true },
+        { 900, true },
+        { 901, false },
+    };
+    FOR_LOOP(human, 2) FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        helpFix_t fix;
+        ch_setup(&fix, human ? NULL : "[Misc]\nCallForHelp=250\n");
+        ch_owner_is(human ? kPlayerTypeHuman : kPlayerTypeComputer);
+        edict_t *mate = ch_unit(CH_VICTIM - cases[i].away, CH_OWNER, 30.0f);
+        ch_hit(&fix);
+        T_EQ(ch_attacks(mate, fix.enemy), !human && cases[i].comes);
         ch_done(&fix);
     }
 }

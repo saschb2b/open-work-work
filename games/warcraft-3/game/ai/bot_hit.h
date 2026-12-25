@@ -7,10 +7,8 @@
 
 bool G_BotFleeStep(edict_t *unit, edict_t const *foe); // it runs from `foe` whatever its life
 bool G_BotFleeHit(edict_t *unit, edict_t *foe); // it steps back from a hit when its script's policy and its life say so
-void G_BotUseHitItems(edict_t *unit, edict_t *attacker);
-bool G_BotWantsHitRestore(edict_t *unit, edict_t const *item);
-bool G_BotNeedsSummon(edict_t *carrier);
 edict_t *G_BotMainHall(player_t *player);
 void G_BotTeleportHit(edict_t *unit, edict_t *attacker, float life);
+bool G_BotReadingPortal(edict_t const *unit); // no order of the computer's may break its teleport
 
 #endif

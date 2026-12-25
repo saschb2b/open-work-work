@@ -7,16 +7,10 @@
  * near, at 500 or 800. Each test puts the Hero into the situation through the ordinary thinkers and the bots' own
  * frame entry; no test calls the item policy itself. */
 
-#include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
-#include "shared/test.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
 
@@ -126,8 +120,7 @@ static edict_t *bw_hero(float x, uint32_t player, float life) {
  * through the thinkers and the bots' own frame entry. */
 static bool bw_run(uint32_t frames) {
     if (!level.bots[BW_BOT].vm) {
-        game.clients[BW_BOT].ps.number = BW_BOT;
-        if (!G_BotStart(&game.clients[BW_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
+        if (!start_test_computer(BW_BOT)) return false;
         level.bots[BW_BOT].flags |= BOT_HEROES_FLEE | BOT_HEROES_TAKE_ITEM;
     }
     FOR_LOOP(i, frames) {
@@ -155,18 +148,30 @@ static uint32_t bw_wards_out(edict_t const *hero) {
 }
 
 /* Under four fifths of its life in a fight the Hero places a ward, and no second while the first lives: retail's
- * Paladin placed one at 780 of 1000 three seconds into the fight and its life climbed back to 924. */
+ * Paladin placed one at 780 of 1000 three seconds into the fight and its life climbed back to 924. The look round ends at the
+ * first friend who needs one, so the enemy has to be met before him, west of him here (ward-enemy-first). */
 TEST(wc3_bot_items_ward, hurt_fighting_hero_places_one_ward) {
     bwFix_t f = bw_install();
     edict_t *hero = bw_hero(0, BW_BOT, 0.7f);
 
-    T_NOT_NULL(bw_unit(BW_FOE, 90, BW_ENEMY));
+    T_NOT_NULL(bw_unit(BW_FOE, -90, BW_ENEMY));
     T_ASSERT(bw_run(BW_WAIT));
     T_EQ(bw_left(hero), 2);
     T_EQ(bw_wards_out(hero), 1);
     hero->health.value = BW_LIFE * 0.5f;
     T_ASSERT(bw_run(BW_WAIT));
     T_EQ(bw_left(hero), 2); /* the live ward, reaching the Hero, holds the next one back */
+    bw_restore(f);
+}
+
+/* ward-friend-first: with the wounded Hero met before its enemy the look round ends without one. Ours placed it. */
+TEST(wc3_bot_items_ward, hero_met_before_its_enemy_keeps_its_wards) {
+    bwFix_t f = bw_install();
+    edict_t *hero = bw_hero(0, BW_BOT, 0.7f), *foe = bw_unit(BW_FOE, 290, BW_ENEMY);
+
+    hero->runtime.acquisition_range = foe->runtime.acquisition_range = 0;
+    T_ASSERT(bw_run(BW_WAIT + 5));
+    T_EQ(bw_left(hero), 3);
     bw_restore(f);
 }
 

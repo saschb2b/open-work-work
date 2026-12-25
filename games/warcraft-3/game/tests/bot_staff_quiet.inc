@@ -1,4 +1,4 @@
-#include "ai/bot_salve.h"
+#include "ai/bot_hit.h"
 
 /* #1653: four seconds beside a paused Footman, far from an owned hall, never started a channel. */
 TEST(wc3_bot_items_combat, quiet_enemy_does_not_prompt_staff) {

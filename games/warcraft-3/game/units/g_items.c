@@ -522,7 +522,7 @@ static bool G_ConsumedItemHasQueuedEvent(edict_t const *item) {
     if (!item) return false;
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
         gameEvent_t const *evt = G_QueuedEvent(i);
-        if (evt->edict == item || (evt->source == item &&
+        if (evt->edict == item || evt->sold_unit == item || (evt->source == item &&
             (!evt->source_spawn_tracked || evt->source_spawn_time == item->spawn_time)))
             return true;
     }
@@ -626,6 +626,7 @@ bool G_AddItemToSlotInternal(edict_t *unit, edict_t *item, uint32_t slot, bool p
     rec->in_world = false;
     rec->carrier = unit;
     rec->inventory_slot = (int32_t)slot;
+    rec->taken = level.time;
     G_InitInventory(unit);
     unit->inventory->slots[slot] = item;
     G_RecordInventoryPickup(unit->inventory, slot);
@@ -705,6 +706,7 @@ static bool G_TransferCarriedItemInternal(edict_t *recipient, edict_t *item, boo
     G_RecordInventoryPickup(recipient->inventory, (uint32_t)target_slot);
     rec->carrier = recipient;
     rec->inventory_slot = target_slot;
+    rec->taken = level.time;
     G_ApplyItemStats(recipient, item, true);
     G_RefreshInventoryUI(source);
     G_RefreshInventoryUI(recipient);

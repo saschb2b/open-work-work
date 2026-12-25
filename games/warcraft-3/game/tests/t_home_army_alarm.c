@@ -81,12 +81,13 @@ TEST(wc3_home_army_alarm, a_wave_in_a_fight_comes_after_it) {
 
 /* A wave that has waited for one of its own goes on to the attacker of its town once all are together, with its goal still where
  * it was: 1.29.2's was called to its captain at 14.5 and got "AImove" to him at 16.5 (ai-home-army.j, scene 17). Ours went
- * back to its place with "move", as a campaign's does (0xad21a0). The hall stands too far from them for its call for help. */
+ * back to its place with "move", as a campaign's does (0xad21a0). The hall stands too far from them for its call for help,
+ * which a computer's units hear 900 away. */
 TEST(wc3_home_army_alarm, a_wave_together_again_goes_to_the_attacker) {
     FOR_LOOP(melee, 2) {
         botCaptain_t const *wave = hal_wave(hom_world(5, melee));
         float const goal = wave->goal.x;
-        capt_put(hom_hall(), CAPT_BASE - 800, 0);
+        capt_put(hom_hall(), CAPT_BASE - 1100, 0);
         edict_t *foe = hal_attacker(CAPT_BASE, 1500);
         capt_put(wave->units[0], CAPT_BASE + 1120, 0);
         capt_run(1000);

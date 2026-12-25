@@ -6,8 +6,7 @@ static void bis_edge(float radius, bool peasant) {
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     memset(level.alliances, 0, sizeof(level.alliances));
     level.time = 5000;
-    game.clients[BIS_BOT].ps.number = BIS_BOT;
-    T_ASSERT(G_BotStart(&game.clients[BIS_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(BIS_BOT));
     edict_t *hero = bis_carrier(BIS_BOT), *foe = bis_unit(BIS_ENEMY, 90);
     if (peasant) {
         static UnitBalance_t const balance = { .speed = 190 };

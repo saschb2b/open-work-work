@@ -6,16 +6,10 @@
  * A person's Hero decides for itself. Each test puts the Hero into the fight through the ordinary thinkers and the
  * bots' own frame entry. */
 
-#include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
-#include "shared/test.h"
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
 
@@ -102,10 +96,7 @@ static edict_t *ii_scene(uint32_t player, edict_t **stone) {
 
 /* An idle script for the computer player, then `frames` game frames through the thinkers and the bots' frame. */
 static bool ii_run(uint32_t frames) {
-    if (!level.bots[II_BOT].vm) {
-        game.clients[II_BOT].ps.number = II_BOT;
-        if (!G_BotStart(&game.clients[II_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
-    }
+    if (!level.bots[II_BOT].vm && !start_test_computer(II_BOT)) return false;
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;

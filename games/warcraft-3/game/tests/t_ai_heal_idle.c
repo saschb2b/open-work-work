@@ -6,7 +6,7 @@
  * fight or stage the quiet after one and run simulation frames through the ordinary thinkers and the bots' own frame
  * entry: no test calls the policy itself (docs/games/warcraft-3/ai-spell-casting.md, player-ai.md). */
 
-#include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 #define HI(a, b, c, d) MAKEFOURCC(a, b, c, d)
@@ -27,13 +27,8 @@
 #define HI_LONG 150 // frames; fifteen seconds: past Holy Light's cooldown and Rejuvenation's duration
 #define HI_FIGHT 40 // frames; two 1.5 s weapon cooldowns
 
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
 void G_RunEntities(void);
 void CM_ProcessPathJobs(uint32_t work_budget);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* The rows as 1.29.2's AbilityData.slk has them (target lists, cooldowns, ranges, Area, durations, BuffIDs, the
  * regeneration family's Data fields: DataE is Dispel On Attack), except the amounts and costs, so no constant can
@@ -82,8 +77,7 @@ static hiWorld_t hi_begin(void) {
     info->players[HI_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     w.old = G_SetSLKRows("AbilityData", w.rows);
-    game.clients[HI_BOT].ps.number = HI_BOT;
-    T_ASSERT(G_BotStart(&game.clients[HI_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(HI_BOT));
     return w;
 }
 
@@ -256,22 +250,14 @@ TEST(wc3_ai_heal_idle, computer_hero_uses_a_healing_salve_out_of_combat) {
     hi_end(w);
 }
 
-/* A hit ends the regeneration, so the salve waits while an enemy is near and while the hero is in a fight; it is
- * used once both are over. */
-TEST(wc3_ai_heal_idle, computer_hero_keeps_its_salve_near_enemies) {
+/* An enemy near keeps no salve in the pack (salve-enemy-near in ai-item-rules.j), only an attack does
+ * (wc3_bot_items_restore.salve_waits_out_a_fight). Ours kept it for both. */
+TEST(wc3_ai_heal_idle, computer_hero_uses_its_salve_beside_an_enemy) {
     hiWorld_t w = hi_begin();
     edict_t *hero = hi_hero(0, HI_BOT, false, 0), *salve = hi_give(hero, &hi_salve);
-    edict_t *near = hi_unit(HI('h', 'f', 'o', 'o'), 500, 0, HI_FOE, false, NULL), *far;
 
+    T_NOT_NULL(hi_unit(HI('h', 'f', 'o', 'o'), 500, 0, HI_FOE, false, NULL));
     hero->health.value = HI_LOW;
-    hi_run(HI_WAIT);
-    T_EQ(hi_charges(hero, salve), HI_SALVE_USES);
-    G_FreeEdict(near);
-    far = hi_unit(HI('h', 'f', 'o', 'o'), 1000, 0, HI_FOE, false, NULL);
-    unit_entercombat(hero, far);
-    hi_run(HI_WAIT);
-    T_EQ(hi_charges(hero, salve), HI_SALVE_USES);
-    unit_leavecombat(hero);
     hi_run(HI_WAIT);
     T_EQ(hi_charges(hero, salve), HI_SALVE_USES - 1);
     hi_end(w);

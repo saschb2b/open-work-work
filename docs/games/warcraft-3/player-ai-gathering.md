@@ -70,7 +70,8 @@ The units, from `Units\UnitAbilities.slk`:
   the units in edict order and makes it again once an edict has been given out since
   ([#3394](https://github.com/saschb2b/open-work-work/issues/3394)). `FILTER_BOT_UNITS` (`ai/bot_units.h`) walks it
   as `FILTER_EDICTS` walks the edicts, with the same answers. A unit freed since then is still in the list, so the
-  condition has to ask `inuse` here too. The towns, `GetUnitCount` and its like, `GetTownUnitCount` and the harvest
+  condition has to ask `inuse` here too. A walk whose body makes an edict and has the list made again goes on behind the unit
+  it stands at (`G_BotUnitNext`). It went on at the old place in the new list before, which could pass over a unit. The towns, `GetUnitCount` and its like, `GetTownUnitCount` and the harvest
   passes read it. Trees are no units: the woodcutters' search for one still walks every edict.
 
 ## Workers

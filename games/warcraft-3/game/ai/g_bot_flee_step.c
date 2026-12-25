@@ -1,6 +1,5 @@
 #include "ai/bot_captain.h"
 #include "ai/bot_hit.h"
-#include "ai/bot_salve.h"
 #include "ai/bot_spawn_guard.h"
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"

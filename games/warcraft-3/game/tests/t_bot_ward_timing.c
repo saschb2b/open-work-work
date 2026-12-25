@@ -2,9 +2,10 @@
 
 /* Issue #580: when a computer Hero places its Healing Wards. 1.29.2 measured with build/retail hwd1-hwd4.j (eight
  * computer Paladins of 1000 life with the item, each fighting a Footman of 20000 life, life held at 300 to 780; three
- * identical runs): every use fell on a whole multiple of 3 s of game time, whatever the AI's own start; none while the
- * Hero's order was a move; none while a live ward of its player stood in reach or the Hero still had the ward's Boar;
- * a Hero that stood still placed one every 33 s (the 30 s ward, its Boar's last 4 s instance, the next 3 s point).
+ * identical runs): every use fell on a whole multiple of 3 s since the item had come into the pack (ai-item-rules.j,
+ * #1651; those had theirs from the map's start), whatever the AI's own start; none while the Hero's order was a move;
+ * none while a live ward of its player stood in reach or the Hero still had the ward's Boar; a Hero that stood still
+ * placed one every 33 s (the 30 s ward, its Boar's last 4 s instance, the next 3 s point).
  * Each test drives the ordinary thinkers and the bots' own frame entry; no test calls the ward policy itself. */
 
 #include "t_utils.h"
@@ -20,7 +21,8 @@ enum {
     BWT_BOT = 2,     // player slot of the computer player whose script runs
     BWT_ENEMY = 1,   // player slot hostile to it
     BWT_LIFE = 1000, // hit points; every unit's maximum, as the measured Paladins'
-    BWT_GRID = 30,   // frames; the 3 s of game time on whose multiples the measured wards went down
+    BWT_GRID = 30,   // frames; the 3 s after which, counted from the item's arrival, the measured wards went down
+    BWT_GIVEN = 25,  // frame of game time at which most of the items here arrive
 };
 
 /* AIhw and Aoar as 1.29.2's AbilityData.slk has them, except the ward's unit: a Footman, a unit type the fixture data
@@ -96,7 +98,8 @@ static edict_t *bwt_unit(uint32_t class_id, float x, uint32_t player) {
     return unit;
 }
 
-/* A computer Paladin at `x` at `life` of its hit points, carrying Healing Wards, with an enemy at its side. */
+/* A computer Paladin at `x` at `life` of its hit points, carrying Healing Wards, with an enemy at its side, whom the look
+ * round has to meet before him (t_bot_items_ward.c). */
 static edict_t *bwt_hero(float x, float life) {
     static UnitAbilities_t const abilities = { .abilList = "AInv", .heroAbilList = "" };
     static UnitBalance_t const balance = { .strength = 20 };
@@ -114,7 +117,7 @@ static edict_t *bwt_hero(float x, float life) {
     G_GetItem(item)->charges = (uint32_t)bwt_wards.uses;
     gi.LinkEntity(item);
     T_ASSERT(G_AddItemToSlot(hero, item, (uint32_t)G_FindFreeInventorySlot(hero)));
-    T_NOT_NULL(bwt_unit(BWT_FOE, x + 90, BWT_ENEMY));
+    T_NOT_NULL(bwt_unit(BWT_FOE, x - 90, BWT_ENEMY));
     return hero;
 }
 
@@ -134,8 +137,7 @@ static bool bwt_placing(edict_t *hero, uint32_t charges) {
  * set their Paladins' life each second against the ward's healing. */
 static bool bwt_frame(edict_t **held, uint32_t count, float life) {
     if (!level.bots[BWT_BOT].vm) {
-        game.clients[BWT_BOT].ps.number = BWT_BOT;
-        if (!G_BotStart(&game.clients[BWT_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
+        if (!start_test_computer(BWT_BOT)) return false;
         level.bots[BWT_BOT].flags |= BOT_HEROES_TAKE_ITEM;
     }
     FOR_LOOP(i, count) held[i]->health.value = BWT_LIFE * life;
@@ -164,42 +166,45 @@ static edict_t *bwt_ward(edict_t const *hero) {
 }
 
 /* hwd1-4: a Paladin hurt 1.3 s before a 3 s point placed its ward on that point, not when the item policy's scan of
- * once a second came round. */
+ * once a second came round. The points count from the item's arrival: ours took whole multiples of game time. */
 TEST(wc3_bot_ward_timing, ward_goes_down_on_the_three_second_grid) {
-    bwtFix_t f = bwt_install(BWT_GRID + 13);
-    edict_t *hero = bwt_hero(0, 0.5f);
+    uint32_t const given = BWT_GRID + 13;
+    bwtFix_t f = bwt_install(given);
+    edict_t *hero = bwt_hero(0, 0.9f);
 
-    T_EQ(bwt_next_use(hero, 3 * BWT_GRID), 2 * BWT_GRID);
+    FOR_LOOP(i, 17) T_ASSERT(bwt_frame(&hero, 1, 0.9f));
+    T_EQ(bwt_next_use(hero, 3 * BWT_GRID), given + BWT_GRID);
     bwt_restore(f);
 }
 
 /* hwd1-4: no Paladin placed a ward while its order was a move (the flee legs); at the next point standing it did. */
 TEST(wc3_bot_ward_timing, moving_hero_waits_for_the_next_point) {
-    bwtFix_t f = bwt_install(BWT_GRID - 25);
+    bwtFix_t f = bwt_install(BWT_GIVEN);
     edict_t *hero = bwt_hero(0, 0.5f);
     vec2_t const away = { 2000, 0 };
 
     FOR_LOOP(i, 20) T_ASSERT(bwt_frame(&hero, 1, 0.5f));
     T_ASSERT(unit_affectingcombat(hero) && !bwt_placing(hero, 3));
-    T_ASSERT(G_IssuePointOrderById(hero, 851986, &away)); /* move, half a second before the point */
+    T_ASSERT(G_IssuePointOrderById(hero, 851986, &away)); /* move, a second before the point */
     FOR_LOOP(i, 10) T_ASSERT(bwt_frame(&hero, 1, 0.5f));
-    T_ASSERT(G_BotHostileNear(&game.clients[BWT_BOT].ps, hero, false));
+    FILTER_EDICTS(foe, foe->inuse && foe->s.player == BWT_ENEMY) T_ASSERT(Vector2_distance(&hero->s.origin2, &foe->s.origin2) < 500);
     T_ASSERT(!bwt_placing(hero, 3));
-    T_ASSERT(G_IssueImmediateOrderById(hero, 851972)); /* stop */
-    T_EQ(bwt_next_use(hero, 2 * BWT_GRID), 2 * BWT_GRID);
+    order_stop(hero);
+    T_EQ(bwt_next_use(hero, 2 * BWT_GRID), BWT_GIVEN + 2 * BWT_GRID);
     bwt_restore(f);
 }
 
 /* hwd1-4: a live ward of the player in reach held a second Hero's back, wherever the first Hero went; out of its reach
  * the second placed its own at the next point once its Boar ran out. */
 TEST(wc3_bot_ward_timing, ward_in_reach_holds_the_next_back) {
-    bwtFix_t f = bwt_install(BWT_GRID - 5);
+    bwtFix_t f = bwt_install(BWT_GIVEN);
     edict_t *first = bwt_hero(0, 0.5f), *second;
     edict_t *both[2] = { first };
 
-    T_EQ(bwt_next_use(first, BWT_GRID), BWT_GRID);
+    T_EQ(bwt_next_use(first, BWT_GRID), BWT_GIVEN + BWT_GRID);
     FOR_LOOP(i, 10) T_ASSERT(bwt_frame(&first, 1, 0.5f));
     T_NOT_NULL(bwt_ward(first));
+    uint32_t const given = level.framenum;
     both[1] = second = bwt_hero(300, 0.5f);
     FOR_LOOP(i, 2 * BWT_GRID) T_ASSERT(bwt_frame(both, 2, 0.5f));
     T_ASSERT(!bwt_placing(second, 3));
@@ -213,25 +218,25 @@ TEST(wc3_bot_ward_timing, ward_in_reach_holds_the_next_back) {
         if (bwt_placing(second, 3)) break;
     }
     T_ASSERT(bwt_placing(second, 3));
-    T_EQ(level.framenum % BWT_GRID, 0);
+    T_EQ((level.framenum - given) % BWT_GRID, 0);
     bwt_restore(f);
 }
 
 /* hwd2: Paladin 5 placed nothing at 12 s, 457 from a ward Paladin 1 had placed at that point, before it had Boar:
  * the ward's reach holds it back, not only the buff. */
 TEST(wc3_bot_ward_timing, ward_in_reach_holds_back_before_its_boar) {
-    bwtFix_t f = bwt_install(BWT_GRID - 5);
+    bwtFix_t f = bwt_install(BWT_GIVEN);
     edict_t *first = bwt_hero(0, 0.5f), *second = bwt_hero(1500, 0.9f); /* fighting, over the cut */
     edict_t *both[2] = { first, second };
 
-    T_EQ(bwt_next_use(first, BWT_GRID), BWT_GRID);
+    T_EQ(bwt_next_use(first, BWT_GRID), BWT_GIVEN + BWT_GRID);
     FOR_LOOP(i, BWT_GRID - 1) T_ASSERT(bwt_frame(&first, 1, 0.5f));
     T_NOT_NULL(bwt_ward(first));
     T_ASSERT(unit_affectingcombat(second));
     second->s.origin2.x = 300; /* in reach of the first Hero's ward, under the cut; no check of it has come yet */
     gi.LinkEntity(second);
     T_ASSERT(bwt_frame(both, 2, 0.5f));
-    T_EQ(level.framenum % BWT_GRID, 0);
+    T_EQ(level.framenum, BWT_GIVEN + 2 * BWT_GRID);
     T_EQ(S_RegenGridAmount(second, false), 0.0f);
     T_ASSERT(!bwt_placing(second, 3));
     bwt_restore(f);
@@ -240,11 +245,11 @@ TEST(wc3_bot_ward_timing, ward_in_reach_holds_back_before_its_boar) {
 /* hwd1-4: a Paladin that stood in its ward placed the next 33 s after the first: the ward lives 30 s, its last Boar
  * instance 4 s on, then the next 3 s point. */
 TEST(wc3_bot_ward_timing, standing_hero_places_one_every_thirty_three_seconds) {
-    bwtFix_t f = bwt_install(BWT_GRID - 5);
+    bwtFix_t f = bwt_install(BWT_GIVEN);
     edict_t *hero = bwt_hero(0, 0.5f);
 
-    T_EQ(bwt_next_use(hero, BWT_GRID), BWT_GRID);
-    T_EQ(bwt_next_use(hero, 15 * BWT_GRID), 12 * BWT_GRID);
+    T_EQ(bwt_next_use(hero, BWT_GRID), BWT_GIVEN + BWT_GRID);
+    T_EQ(bwt_next_use(hero, 15 * BWT_GRID), BWT_GIVEN + 12 * BWT_GRID);
     bwt_restore(f);
 }
 

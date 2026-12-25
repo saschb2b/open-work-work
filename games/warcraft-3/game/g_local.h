@@ -1288,7 +1288,7 @@ typedef struct gameevent_s {
     edict_t *source;
     uint32_t source_spawn_time;
     bool source_spawn_tracked;
-    edict_t *sold_unit; /* sale-specific GetSoldUnit; never a mutable last-sale global */
+    edict_t *sold_unit; /* what a shop sold, a unit or an item; the shop of a pawned item */
     uint32_t sold_unit_spawn_time;
     int32_t value; /* scalar JASS callback payload (for example spell/research rawcode) */
     float amount; /* real payload: the damage a damaged event landed, fractions kept (GetEventDamage, #1663) */
@@ -2239,6 +2239,7 @@ typedef struct {
     component_t component;
     edict_t *carrier;
     int32_t inventory_slot;
+    uint32_t taken;          /* level.time at which its carrier took it; a computer's looks round with it count from there */
     bool in_world;
     uint32_t charges;
     uint32_t drop_id;        /* SetItemDropID unit rawcode metadata */
@@ -3109,8 +3110,7 @@ typedef struct {
     uint32_t hero_id;
     uint32_t hero_level;
     bool repair_policy_dirty;
-    uint32_t item_policy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero item policy */
-    uint32_t hero_buy_last_scan; /* BZ_COMPAT_GUESS cadence for autonomous Hero shop purchases */
+    uint32_t aim_next; /* level.time before which none of its units aims an item at a target again (ai/g_bot_items.c) */
     bool paused, stop_requested, restart_requested;
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
@@ -3523,10 +3523,7 @@ uint32_t G_BotCaptainGroupSize(player_t *);
 bool G_BotCaptainIsFull(player_t *);
 bool G_BotCaptainRetreating(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
-void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
-void G_BotUpdateHeroItems(player_t *);
-void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
-bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
+void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* ai/g_bot_items.c; what a computer's unit uses as damage comes in (#580) */
 void G_BotRemoveInjuries(player_t *);
 void G_BotRemoveSiege(player_t *);
 int32_t G_BotCaptainReadiness(player_t *, bool);
@@ -4994,7 +4991,6 @@ void G_ClearPlayerAbilityAvailability(gameClient_t *client);
 bool G_IsPlayerAbilityAvailable(gameClient_t const *client, uint32_t abilid);
 bool G_IsUnitAbilityAvailable(edict_t const *unit, uint32_t abilid);
 cstring_t G_ObjectName(uint32_t objectId);
-extern edict_t *eventsolditem;
 bool G_HeroHasCandidateSkill(edict_t const *ent, uint32_t abilcode);
 void G_HeroInitializeProgression(edict_t *ent);
 uint32_t G_HeroSkillRequiredLevel(edict_t *ent, uint32_t abilcode);

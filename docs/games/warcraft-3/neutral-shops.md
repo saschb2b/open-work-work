@@ -116,6 +116,14 @@ activation radius and `DataB` for the authored interaction type (inventory unit,
 eligible living **unit the local player can control**, including units with explicit shared-control authority, with entity number as a stable tie-break. Item shops without Aneu/Aall preserve their older
 inventory-carrier rule; `Sellunits` has no safe interaction fallback and therefore requires valid Aneu/Aall `DataB` data.
 
+### How far a shop serves
+
+`DataA` is measured from the middle of the shop to the edge of the unit (`G_ShopPatronInRange`). In 1.29.2 an Arcane Vault
+(`DataA` 600) sold to Paladins (collision 32) who stood 580, 600, 610, 625 and 630 from its middle and not to those at 634,
+640 and farther (`tools/parity/probes/shop-reach.j`, a computer's Heroes who
+[buy by themselves](ai-item-rules.md#what-a-hero-buys)). The program agrees: the shop watches a circle of `DataA` round its own
+place (0xb42cdc). Ours added the size of the building, so an Arcane Vault served 144 farther and a Goblin Merchant likewise.
+
 Item purchase still requires inventory capacity even when Aneu is more permissive, except for items used up when acquired: a
 tome, rune or ability-less quest powerup (`G_ItemTypeUsedOnAcquire`, the same rule as world pickup, asked by item type because
 the item does not exist yet) can be bought with a full inventory, and `G_PickupItem` uses it at once. Unit purchase does not incorrectly require an

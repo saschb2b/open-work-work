@@ -51,10 +51,9 @@ static hitItemsFixture_t priority_setup(void) {
     map->players[PRIORITY_FOE].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     level.time = 5000;
-    game.clients[PRIORITY_BOT].ps.number = PRIORITY_BOT;
     hitItemsFixture_t fixture = { .rows = parse_slk_string(priority_abilities) };
     fixture.old = G_SetSLKRows("AbilityData", fixture.rows);
-    T_ASSERT(G_BotStart(&game.clients[PRIORITY_BOT].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(PRIORITY_BOT));
     return fixture;
 }
 
@@ -217,7 +216,7 @@ void priority_checkpoint(bool restart, bool active) {
                 T_ASSERT(G_BotStart(&game.clients[PRIORITY_BOT].ps, "test_idle.ai", BOT_MELEE));
             }
             priority_hit(hero, 300);
-            T_EQ(G_InventoryItem(hero, 0), active ? NULL : small);
+            T_NULL(G_InventoryItem(hero, 0));
             T_EQ(G_InventoryItem(hero, 1), large);
         }
     }

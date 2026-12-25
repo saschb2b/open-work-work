@@ -18,7 +18,7 @@ TEST(wc3_bot_nonhero_restore_scan, salve_treats_one_wounded_carrier_per_pass) {
     T_ASSERT(scan_give(next, &scan_salve));
     level.framenum = 0;
     level.time = 0;
-    T_ASSERT(G_BotStart(&game.clients[SCAN_PLAYER].ps, "test_idle.ai", BOT_MELEE));
+    T_ASSERT(start_test_computer(SCAN_PLAYER));
     scan_frames(2000 / FRAMETIME - 1);
     T_EQ(G_ItemCharges(G_InventoryItem(first, 0)), 3);
     scan_frames(1);

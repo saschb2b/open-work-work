@@ -26,6 +26,7 @@ void reset_entities(void);
 void reset_test_state(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void setup_test_world(void);
+bool start_test_computer(uint32_t player);
 void test_first_farm(vec2_t mine, vec2_t block, vec2_t want);
 void test_build_buffer(uint32_t id, uint32_t order, vec2_t const want[2]);
 /* Farm orders after a fixed prefix of completed buildings, optionally at a shifted spot. */

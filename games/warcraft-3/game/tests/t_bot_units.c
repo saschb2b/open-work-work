@@ -54,6 +54,25 @@ TEST(wc3_bot_units, the_list_is_what_a_walk_of_the_edicts_finds) {
     T_EQ(G_TestBotUnitWalks(), walks + 2);
 }
 
+/* The list is made anew while a walk is on it, once the body has made something and asks for units itself. The walk went on
+ * at its old place in the new list: a unit freed before had moved all others up by one, so a shop beside one that had just
+ * sold something was passed over (#1575). */
+TEST(wc3_bot_units, a_walk_goes_on_behind_its_unit_in_a_new_list) {
+    edict_t *units[4];
+    uint32_t met = 0;
+    reset_entities();
+    setup_test_world();
+    FOR_LOOP(i, 4) units[i] = bun_unit(i * 100.0f);
+    T_ASSERT(bun_as_walk());
+    G_FreeEdict(units[0]);
+    FILTER_BOT_UNITS(unit, unit->inuse) {
+        if (met < 3) T_ASSERT(unit == units[met + 1]);
+        if (!met++) bun_unit(900);
+        T_ASSERT(*G_BotUnits() == units[1]);
+    }
+    T_EQ(met, 4); /* the new one too, as a walk of the edicts meets it */
+}
+
 /* A load brings back the serial counter of its save: a list made after that save lacks a unit that died since. */
 TEST(wc3_bot_units, a_new_game_begins_a_new_list) {
     reset_entities();

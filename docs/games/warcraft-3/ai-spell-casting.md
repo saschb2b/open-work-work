@@ -467,7 +467,7 @@ not cover it.
 | Unit spells whose `targs` name no side, not yet classed | Frost Nova's `Afrb`; Breath of Frost (`ACbf`), a cone since #3095 | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish, Drain and Doom are rows now. No 1.29.2 creep was seen to breathe frost |
 | Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
 | Transforms | Metamorphosis (`AEme`) | Even groups of eight level 10 creep Demon Hunters never used it against a Rifleman (#581) |
-| Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
+| Item spells | wands, scrolls | carried as items, not in the unit's ability list; they have [rules of their own](ai-item-rules.md) |
 
 ### Measured in 1.29.2
 
