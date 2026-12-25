@@ -2,9 +2,10 @@
  * test_client_reset.c - test-core's per-test reset: every test starts from the client a fresh process has, so it
  * passes alone and in TEST_ORDER=reverse / shuffle runs (docs/unit-testing-cookbook.md#order-independent-tests).
  * test_client_stubs_init() zeroes cl, cls and the re/menu tables; the client files keep state of their own outside
- * them (minimap pings, open windows, layout layers, frame history, the map transfer), which CL_ClearState clears in
- * the game and this hook clears here. Left behind, a ping or a layout layer from one test was drawn by the next
- * through renderer imports it never set. Part of test-core only: test-server-net links the stubs without these files.
+ * them (minimap pings, open windows, layout layers, frame history, the map transfer, the copy of the game), which
+ * CL_ClearState and the disconnect clear in the game and this hook clears here. Left behind, a ping or a layout layer
+ * from one test was drawn by the next through renderer imports it never set. Part of test-core only: test-server-net
+ * links the stubs without these files.
  */
 #include "../../client/client.h"
 #include "../../client/cl_control_groups.h"
@@ -25,6 +26,7 @@ static void test_client_reset(void) {
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
     CL_ResetFrameHistory();
     CL_MapTransferReset();
+    CL_HandoverReset();
     test_client_stubs_clear_cvars();
     test_client_stubs_init();
     /* Clearing the layers leaves decoded children behind. A later edit box could draw a freed text frame. */

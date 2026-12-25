@@ -163,6 +163,8 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         SV_StorageTransferRequest(from, attempt);
     } else if (!strcmp(command, "getstart") && protocol == BZ_PROTOCOL_VERSION) {
         SV_StartDataRequest(from, attempt);
+    } else if (!strcmp(command, BZ_HOST_CALL_TAG) && protocol == BZ_PROTOCOL_VERSION) {
+        SV_HandoverCalled(attempt, status);
     }
 }
 
@@ -408,13 +410,24 @@ static void SV_RejoinGiveUp(uint32_t player) {
     ge->PlayerConnection(player, PLAYER_CONNECTION_GONE, 0);
 }
 
-/* A remote player has begun: it gets (or, after a rejoin, gets again) this game's id, its token and its name as the
- * host knows it on the reliable stream, and the client keeps them in its user folder. */
+/* Tells a player this game's id, its token and its name as the host compares it, sanitized; the client keeps them in
+ * its user folder. */
+void SV_RejoinTell(client_t *cl) {
+    rejoinSlot_t const *slot = &svs.rejoin.players[cl->playernum];
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
+    char text[24];
+    MSG_WriteByte(reliable, svc_rejoin);
+    snprintf(text, sizeof(text), "%016llx", (unsigned long long)svs.rejoin.game);
+    MSG_WriteString(reliable, text);
+    snprintf(text, sizeof(text), "%016llx", (unsigned long long)slot->token);
+    MSG_WriteString(reliable, text);
+    MSG_WriteString(reliable, slot->name);
+}
+
+/* A remote player has begun: it gets (or, after a rejoin, gets again) its claim on its slot. */
 void SV_RejoinBegin(client_t *cl) {
     uint32_t const player = cl->playernum;
     rejoinSlot_t *slot;
-    sizeBuf_t *reliable;
-    char text[24];
     bool returned;
 
     if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
@@ -425,7 +438,8 @@ void SV_RejoinBegin(client_t *cl) {
      * never waits for it, so its return is no news to the game. The seat's one token is the first remote machine's. */
     if (SV_SeatShared(cl) && slot->token && slot->client < MAX_CLIENTS && slot->client != (uint32_t)(cl - svs.clients))
         return;
-    returned = slot->away;
+    returned = slot->away && !slot->moved; /* one that followed the game to its new host was never gone */
+    slot->moved = false;
     if (!slot->token) {
         slot->token = SV_RandomId();
         slot->lobby_slot = cl->lobby_slot;
@@ -437,13 +451,7 @@ void SV_RejoinBegin(client_t *cl) {
     Online_HoldPeer(&slot->address, true);
     slot->client = (uint32_t)(cl - svs.clients);
     slot->away = false;
-    reliable = Netchan_Reliable(&cl->netchan);
-    MSG_WriteByte(reliable, svc_rejoin);
-    snprintf(text, sizeof(text), "%016llx", (unsigned long long)svs.rejoin.game);
-    MSG_WriteString(reliable, text);
-    snprintf(text, sizeof(text), "%016llx", (unsigned long long)slot->token);
-    MSG_WriteString(reliable, text);
-    MSG_WriteString(reliable, slot->name); /* the name as the host compares it, sanitized */
+    SV_RejoinTell(cl);
     if (SV_SeatShared(cl)) fprintf(stderr, "SV_Rejoin: %s plays player %u with the host\n", slot->name, (unsigned)player);
     if (!returned) return;
     fprintf(stderr, "SV_Rejoin: player %u (%s) rejoined\n", (unsigned)player, slot->name);
@@ -458,6 +466,7 @@ void SV_RejoinDrop(client_t *cl) {
 
     if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
         return;
+    if (SV_HandoverMoved()) return; /* it plays on at the new host */
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;
     /* A shared seat's player is still played from another machine: it neither waits nor leaves, and its guest keeps
@@ -482,6 +491,23 @@ void SV_RejoinDrop(client_t *cl) {
         return;
     }
     fprintf(stderr, "SV_Rejoin: player %u (%s) lost connection; the slot is held for %u minutes\n", (unsigned)player,
+            slot->name, (unsigned)minutes);
+    ge->PlayerConnection(player, PLAYER_CONNECTION_LOST, minutes);
+}
+
+/* A player of a game this machine took over did not come along (sv_takeover.c), or was the lost host: its slot waits as
+ * after any lost connection. The copy of the game knows its client as connected. */
+void SV_RejoinMissing(uint32_t player) {
+    rejoinSlot_t *slot = &svs.rejoin.players[player];
+    uint32_t const minutes = SV_RejoinMinutes();
+    if (!slot->away || slot->client < MAX_CLIENTS) return;
+    slot->since = svs.realtime;
+    ge->ClientDisconnect(ge->ClientEntity(player));
+    if (!minutes) {
+        SV_RejoinGiveUp(player);
+        return;
+    }
+    fprintf(stderr, "SV_Rejoin: player %u (%s) did not come along; the slot is held for %u minutes\n", (unsigned)player,
             slot->name, (unsigned)minutes);
     ge->PlayerConnection(player, PLAYER_CONNECTION_LOST, minutes);
 }
@@ -512,6 +538,6 @@ void SV_RejoinFrame(void) {
     if (sv.state != ss_game || !svs.rejoin.game) return;
     FOR_LOOP(i, MAX_PLAYERS) {
         rejoinSlot_t const *slot = &svs.rejoin.players[i];
-        if (slot->away && svs.realtime - slot->since > hold) SV_RejoinGiveUp(i);
+        if (slot->away && !slot->moved && svs.realtime - slot->since > hold) SV_RejoinGiveUp(i);
     }
 }

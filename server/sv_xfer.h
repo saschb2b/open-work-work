@@ -22,6 +22,11 @@ void SV_XferAnswer(netadr_t const *to, cstring_t tag, xferPack_t const *pack, ui
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);
 void SV_MapTransferReset(void);
 // sv_savexfer.c
+typedef struct svStoredFile svStoredFile_t; /* one packed file, kept while an offer or its maker holds it */
+svStoredFile_t *SV_KeepPack(gameStorageKind_t kind, cstring_t name, xferPack_t const *pack);
+void SV_ReleaseFile(svStoredFile_t *file);
+void SV_OfferFile(client_t *client, svStoredFile_t *file);
+bool SV_OfferPending(client_t const *client, gameStorageKind_t *kind);
 uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients);
 void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);
 void SV_StorageTransferDrop(client_t const *client);

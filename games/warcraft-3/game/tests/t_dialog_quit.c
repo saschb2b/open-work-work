@@ -72,6 +72,7 @@ TEST(wc3_dialog_quit, defeat_choice_keeps_its_score_flag_across_callbacks) {
 }
 
 static int dq_returns, dq_finishes, dq_sends, dq_leaves;
+static int dq_host_leaves; /* the host's own player left, and the game may go on at a guest's machine */
 static edict_t *dq_left_ent;
 static uint32_t dq_score_opens[2];
 static uint32_t dq_win_state, dq_win_op, dq_win_id;
@@ -85,8 +86,12 @@ static void dq_return(sessionAction_t action, cstring_t target) {
         dq_left_ent = num < globals.max_edicts ? &g_edicts[num] : NULL;
         return;
     }
-    T_EQ(action, SESSION_MENU);
     T_STREQ(target, "menu_game_ended");
+    if (action == SESSION_LEAVE_GAME) {
+        ++dq_host_leaves;
+        return;
+    }
+    T_EQ(action, SESSION_MENU);
     ++dq_returns;
 }
 static bool dq_host_only(edict_t *ent) { return ent == &g_edicts[0]; }
@@ -323,10 +328,12 @@ TEST(wc3_dialog_quit, multiplayer_host_quit_opens_host_scores_and_both_quitting_
     T_EQ(dq_left_ent, &g_edicts[1]);
     T_EQ(dq_returns, 0);
 
-    /* Host OK ends the local host session to menu_game_ended. */
+    /* Host OK takes the host's own player to menu_game_ended. It used to end the game for everybody who still played. */
+    dq_host_leaves = 0;
     G_ScoreTransitionContinue(&g_edicts[0]);
     T_ASSERT(!G_ScoreTransitionAwaiting(&g_edicts[0]));
-    T_EQ(dq_returns, 1);
+    T_EQ(dq_host_leaves, 1);
+    T_EQ(dq_returns, 0);
 
     G_TestResetScoreTransition();
     dq_teardown_score_hud();
@@ -483,9 +490,11 @@ TEST(wc3_dialog_quit, multiplayer_missing_score_fdf_fails_open_per_player) {
     T_EQ(dq_left_ent, &g_edicts[1]);
     T_EQ(dq_returns, 0);
 
+    dq_host_leaves = 0;
     G_JassDialogClick(&g_edicts[0], d->id, quit->id);
     G_FlushScoreTransition();
-    T_EQ(dq_returns, 1);
+    T_EQ(dq_host_leaves, 1);
+    T_EQ(dq_returns, 0);
 
     G_TestResetScoreTransition();
     gi.RequestSession = old_session;

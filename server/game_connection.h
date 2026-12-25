@@ -20,4 +20,14 @@ typedef enum {
     CLIENT_VIEW_GONE,  /* that view's machine left while another still plays the client: the player stays */
 } clientViewEvent_t;
 
+/* The game passes to another player's machine (game_export.HostTransfer). The world stands still from HOST_LEAVES
+ * until HOST_STAYS, or until this server closes. */
+typedef enum {
+    HOST_LEAVES, /* the host, player `value`, leaves and player `player`'s machine takes over; told again for the next
+                  * one when that fails */
+    HOST_STAYS,  /* nobody could take over from player `player`, the host: the game goes on where it was */
+    HOST_TAKEN,  /* player `player`'s machine has the game now, on that machine; `value` seconds of play since its copy
+                  * are lost, 0 when the host left on purpose */
+} hostTransferEvent_t;
+
 #endif

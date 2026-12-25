@@ -123,6 +123,7 @@ typedef struct {
     netadr_t address;           // where it last began from; an Internet (NA_EOS) player's transport admits it while held
     uint32_t delay;             // milliseconds a late observer on this map player watches behind the game (sv_delay.c)
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
+    bool moved;                 // away on its way from the old host of a game this machine took over (sv_takeover.c)
 } rejoinSlot_t;
 
 extern struct server_static {
@@ -207,11 +208,13 @@ void SV_CreateBaseline(void);
 bool SV_LoadGame(cstring_t name, cstring_t map);
 bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
+bool SV_LoadGameFile(cstring_t path, cstring_t map);
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 void SV_ClientConnect(void);
 client_t *SV_AllocClientSlot(uint32_t *clientnum);
 #include "sv_reconnect.h"
 #include "sv_xfer.h"
+#include "sv_handover.h"
 void SV_InitGame(void);
 void SV_ReapZombieClients(void);
 void SV_DropClient(client_t *cl);
@@ -239,7 +242,9 @@ bool SV_RejoinRequested(cstring_t userinfo);
 uint32_t SV_RejoinFind(cstring_t userinfo, cstring_t *reason);
 void SV_RejoinRefuse(netadr_t const *from, uint32_t attempt, cstring_t reason);
 void SV_RejoinClaim(uint32_t player, uint32_t clientnum);
+void SV_RejoinTell(client_t *cl);
 void SV_RejoinBegin(client_t *cl);
+void SV_RejoinMissing(uint32_t player);
 void SV_RejoinDrop(client_t *cl);
 void SV_RejoinLeave(client_t *cl);
 void SV_RejoinFrame(void);

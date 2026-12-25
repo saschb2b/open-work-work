@@ -458,8 +458,9 @@ void CL_ParseFrame(sizeBuf_t *msg) {
         SAFE_DELETE(cl.layout[LAYER_LOADING], MemFree);
         SCR_ClearLayoutLayer(LAYER_LOADING);
         CL_SetGameplayInput();
+        CL_HandoverArrived();
     }
-    
+
     FOR_LOOP(i, cl.num_active) {
         centity_t *ce = &cl.ents[cl.active_entities[i]];
         ce->prev = ce->current;
@@ -1536,11 +1537,10 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_rejoin:
                 CL_ParseRejoin(msg);
                 break;
-            case svc_save_offer: /* a replay recorded the offer but has no host to fetch it from */
-                CL_ParseSaveOffer(msg, !CL_ReplayActive());
-                break;
+            case svc_save_offer:
             case svc_start_data:
-                CL_ParseStartData(msg, !CL_ReplayActive());
+            case svc_host_transfer:
+                CL_ParseHostNews(pack_id, msg);
                 break;
             case svc_fogofwar:
                 CL_ParseFogOfWar(msg);
@@ -1567,7 +1567,7 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_disconnect:
                 /* A presentation blackout that already sent its continue command asked to leave cleanly. A host that has
                  * left hears its own server's goodbye over loopback, too: leaving again ended the scene over its menu. */
-                if (cls.state != ca_disconnected) CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
+                if (cls.state != ca_disconnected && !CL_HandoverMoved()) CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
                 goto discard;
             default:
                 fprintf(stderr, "Unknown message %d\n", pack_id);

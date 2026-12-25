@@ -14,6 +14,11 @@ These are the owner's standing decisions. Read the relevant subsystem page for i
 
 ## Beyond retail
 
+- **2026-12-24** — A network game outlives its host: "automatic host transfer like in Warframe". Another player's machine
+  takes it over by itself, without a question to anybody, when the host leaves and when its machine is lost. 1.29.2
+  does the first alone. It is on from the start with one switch, and *Host Keeps Saves* turns it off for a game. LAN and
+  VPN games have it ([host transfer](architecture/host-migration.md)), Internet games are to follow
+  ([#3032](https://github.com/saschb2b/open-work-work/issues/3032)).
 - **2026-12-22** — Quality-of-life features that 1.29.2 does not have are opt-out, because they enrich the game so
   much: on from the start, and each player can turn them off in Options. They are
   [Ally Plans](games/warcraft-3/ally-plans.md), the count of

@@ -1,22 +1,170 @@
-# Host migration
+# Host transfer
 
-What it would take to keep a multiplayer game alive when its host leaves
-([#2936](https://github.com/saschb2b/open-work-work/issues/2936)). This is research: nothing here is in the game.
-Today the host's machine is the server, so everybody's game ends with it. A prototype on the branch
-`proto/host-migration` hands a running game over, and every number here comes from it or from dev.
+The machine that hosts a multiplayer game is its server. A LAN or VPN game goes on without it: when the host leaves or
+is lost, one of its guests hosts the game from a copy of it, and the others follow by themselves
+([#2936](https://github.com/saschb2b/open-work-work/issues/2936), the owner's
+[decision](../project-decisions.md#beyond-retail): automatic, "like in Warframe"). A game over the Internet still ends
+with its host ([#3032](https://github.com/saschb2b/open-work-work/issues/3032)).
 
-**Recommendation: build the planned exit first.** The leaving host pauses the game, saves it once, sends the
-compressed save to one guest, and leaves only when that guest runs the game. The others come back through the existing
-[rejoin](network.md#lan-rejoin-protocol-29). It costs nothing during play and loses no play. In the prototype
-everybody played on 5.3 s after the host's command, with the same units, orders, resources and timers. About 4 s of that
-was the way a guest loaded into a running game, page by page. Since protocol 83 it fetches one packed block
-([start data](start-data.md)), which every game start and rejoin gains from too. A copy for crashes works too, loses the
-play since the last copy, and can follow as an option.
+| Who | File |
+| --- | --- |
+| The host: makes the copies, chooses who is next, closes only when the next host has the game | `server/sv_handover.c` |
+| The next host: loads its copy, calls the others, goes on when they have come | `server/sv_takeover.c` |
+| Every guest: keeps its copy, notices that the host is lost, takes the game over or follows | `client/cl_handover.c` |
+| The game: who may hold a copy, the host's own quit, what everybody reads | `games/warcraft-3/game/session/g_host_transfer.c` |
+| Both sides: the copy's header, the times, the messages | `common/host_transfer.h` |
 
-## The hand-over, measured
+## What players see
 
-Three hidden copies of the game on one machine: the host, two guests and one computer player. All times are
-milliseconds after the host's command, the median of the runs (shortest to longest).
+| | The host leaves | The host is lost (crash, power, network) |
+| --- | --- | --- |
+| Begins with | Quit Mission in the game menu, or OK on its score screen | 10 s without a sign of the host (`CL_TIMEOUT_MSEC`) |
+| Everybody reads | "*Name* is leaving. *Name* takes over the game." The picture dims and the game stands still. Then "*Name* now hosts the game." | "*Name* now hosts the game. It goes on from *N* seconds before the host was lost." |
+| Play lost | None | Everything since the last copy, a minute at most by default |
+| The old host's slot | Given up: "*Name* has left the game." | Held for 10 minutes, like any lost player's (`sv_rejoin_minutes`). It comes back from the LAN list or with Rejoin |
+| Nobody can take over | The host reads "The game could not be handed over. It goes on here until *Name* leaves." and can quit once more, which ends the game for all | The disconnect notice, as before |
+
+Each guest sees a loading screen. Control groups stay, because the game's units keep their numbers.
+
+A script's `EndGame` still ends the game for everybody. So does a host that quits when the game is already decided for
+all (`G_ScoreTransitionOwnsExit`).
+
+## The copy
+
+`hostCopy_t` followed by an ordinary save (`ge->CopyGame`, which skips the flush to disk and the previous save's
+backup). The header holds what a save does not: the game's id, the old host's player number, the game speed and, for
+each player, the token of its slot with its name and address. Behind the same tokens a player
+[rejoins](network.md#lan-rejoin-protocol-29), so the next host takes the others in as the old one would have.
+
+- The save is written between two frames, and only that stops the game. A thread packs it at zlib's fastest level
+  ([why](#compressed-size)). It goes out as a [save transfer](network.md#save-transfer-protocol-52) of the kind
+  `GAME_STORAGE_HOST_COPY`.
+- Two guests hold one at a time (`BZ_HOST_KEEPERS`): the one who would go on, and one more in case that one is lost as
+  well. The first copy is made after 30 s of play, then one every `sv_host_copy_seconds` (60). A game whose saves take
+  longer gets fewer: it stands still for them for at most 1/600 of the time. When somebody joins or leaves, a new copy
+  follows within 5 s, because it names who is in the game.
+- A guest keeps it in memory, packed. It shows the whole map, so it is no save that the player could open, and it is
+  gone with the game. A modified program could read it, as it can the snapshot's hidden parts
+  ([fog leaks](fog-leaks.md)).
+
+## Who goes on
+
+The host decides and tells everybody (`HOST_TRANSFER_HOLDERS`), so no vote is needed. The lowest player number comes
+first. A guest that already holds a copy keeps its place.
+
+These get no copy, and the game never passes to them:
+
+- an observer, a player who is out of the game or on its score screen (`ge->CanHost`)
+- a guest that turned the option off, or whose program is another release or for another system: a save loads only in
+  the program that wrote it
+- a guest over the Internet
+
+And these games have no copies at all: *Host Keeps Saves* (its guests must not hold a save), a
+[co-op campaign](../games/warcraft-3/coop-campaign.md) (its guest plays the host's own player), one whose host
+turned the option off, an Internet game, one driven by the SC2API.
+
+The option is *Keep a LAN game going when its host leaves* on the Multiplayer page (`sv_host_transfer`, on from the
+start). The host's own decides for the game, a guest's for its own machine. `sv_host_copy_seconds 0` leaves only the
+planned exit.
+
+### The host leaves
+
+1. The client asks the server before it ends (`SESSION_LEAVE_GAME`, `SV_HandoverLeave`). The game stands still. The
+   guest whose turn it is gets a copy of this moment and `HOST_TRANSFER_TAKE`.
+2. It loads the game. Its new server calls the old host twice a second, already while the map loads.
+3. "Ready" in such a call: the old host tells the others where the game went (`HOST_TRANSFER_MOVED`). They follow, and
+   it closes.
+4. A guest that refuses, leaves or is silent for 8 s is passed over (`BZ_HOST_TURN_MSEC`). The next one gets a new copy
+   of the same moment, which no longer waits for the one that failed. When nobody is left the game goes on at the old
+   host.
+
+The old host leaves only when the next one has the game. The first version of the research prototype quit as soon as the
+copy had arrived, and the game was lost when the next host then failed.
+
+### The host is lost
+
+1. Each guest notices it for itself after 10 s of silence. The first holder goes on at once, the second only when it has
+   heard nothing of the first for 8 s.
+2. The next host's server calls each player of the copy at the address the old host knew it by. A call names that
+   player's own token, which only a copy holds. A guest follows a call only when its host is lost or has said that the
+   game moved.
+3. The game stands still until everybody has come who was in it at the copy, 30 s at most (`TAKEOVER_COME_MSEC`). The
+   slots of the others are held like those of any lost player.
+4. A guest that nobody calls gets the disconnect notice once every holder's turn has passed.
+
+### One game never becomes two
+
+- A machine that took the game over although others were in it, and to which none of them comes in 30 s, leaves its own
+  game (`SV_TakeOverFailed`). It had lost the network, not the host, or it loaded for so long that the leaving host gave
+  the game to the next one. It goes to a new host whose call it heard, or shows the notice, whose Rejoin asks the old
+  host.
+- When two machines take the game over at the same time and hear each other, the one with the lower player number keeps
+  it as long as nobody has come to either (`CL_HandoverYields`).
+- After `HOST_TRANSFER_MOVED` no guest goes on from an older copy, and a host that is heard again before its game went on
+  elsewhere keeps it.
+- With two players there is nobody to ask. The guest goes on alone, and the old host does as well when only the cable was
+  out.
+
+## Messages
+
+Both are new in [protocol 83](network.md#entity-snapshot-flags). A copy itself goes out as a
+[save transfer](network.md#save-transfer-protocol-52).
+
+| Message | From, to | Content |
+| --- | --- | --- |
+| `svc_host_transfer`, on the reliable stream | the host to each LAN guest | `[byte kind] [byte a] [byte b]`. `HOLDERS`: a guests hold a copy, this one's place is b (b ≥ a: it holds none). `TAKE`: go on with the game once the copy offered last is there. `MOVED`: player a's machine has the game |
+| `hosting <protocol> <player>`, then `<token> <ready>`, connectionless, twice a second | the next host's server to every other player and to an old host that is leaving | the caller's player, the token of the player who is called, and whether the game stands there |
+
+A replay records `svc_host_transfer` and ignores it when it is watched.
+
+## What does not come along
+
+- **Replays.** The new host starts a recording of its own, so the game is split in two. A guest's own LastReplay holds
+  its last part.
+- **Random numbers.** Their state is not in a save, so results differ from what the old host would have rolled.
+- **Files a map wrote** stay on the old host. Game caches in memory travel with the script's state.
+- **Cinematic filters** are not saved. A cut scene goes on without them.
+- **Each player's one save and its used pauses** start afresh, as after a
+  [loaded multiplayer game](../games/warcraft-3/multiplayer-save-load.md). The map's scripts get no "game loaded" event.
+- **`sv_cheats`** and the host's other settings: the new host has its own. The game speed does come along.
+
+## Known limits
+
+- A new host that is lost before its own first copy (30 s) ends the game.
+- The new host needs a port that the others can reach. Windows may ask about its firewall the first time a player hosts,
+  and until that is answered the others wait. When `game_port` is taken on that machine, the server listens on another
+  one: those who are called find it, the LAN list does not.
+- A guest on the old host's own computer was known as 127.0.0.1. The new host calls it at the old host's address, so
+  that one must have been joined by its address in the LAN.
+- A copy stops the host's picture as well as the game, for 70 to 100 ms once a minute.
+- A guest that waits for a new host sees the still game without a text.
+
+## Tested
+
+- `tools/lan_pair.py --host-transfer` plays all of it with four programs on one machine: a host that leaves, one that is
+  killed, one that comes back, and a next host that is killed while it loads. After each move it compares every unit,
+  the control groups and who can give orders.
+- The server: `server_handover.*` and `server_takeover.*`, the client: `client_handover.*`, the game:
+  `wc3_host_transfer.*` and `wc3_dialog_quit.*`.
+- No real LAN with several machines yet, and no Windows.
+
+## Measured
+
+`tools/lan_pair.py --host-transfer` on 2026-12-25: four hidden copies of the game on one machine, Lost Temple, four
+players, 125 units. Seconds from the host's Quit Mission or from its last sign:
+
+| | The host leaves | The host is killed |
+| --- | --- | --- |
+| Noticed | 0 | 10.0 |
+| The next host has loaded the game | 1.8 | 11.1 |
+| Everybody plays on | 2.7 | 12.0 |
+| Play lost, the copy's age | 0 | 6.6 |
+
+A copy stops the game for 78 to 83 ms. It is 42.3 MB, 0.84 MB packed.
+
+The prototype (`proto/host-migration`, 2026-12-24) gave the numbers for the design. Three hidden copies of the game on
+one machine: the host, two guests and one computer player. All times are milliseconds after the host's command, the
+median of the runs (shortest to longest).
 
 | Planned exit, Lost Temple after 60 s, 9 runs | Time |
 | --- | --- |
@@ -27,35 +175,18 @@ milliseconds after the host's command, the median of the runs (shortest to longe
 | The next host's player sees the game | 5,298 (4,853 to 8,272) |
 | The other guest sees the game | 5,279 (4,838 to 8,118) |
 
-| | Does the game go on? | Play lost | Pause for the others |
-| --- | --- | --- | --- |
-| Planned exit | Yes, 9 of 9 | None | 5.3 s. 1.25 s on Footman Frenzy, whose start has 14 pages instead of 197. |
-| Host killed, a guest holds a copy | Yes, 8 of 8 | Everything since the copy (20.5 s here) | 14.5 s (14.3 to 15.8). Noticing the silence takes 10 s of it (`CL_TIMEOUT_MSEC`). |
-| Planned exit, then the next host is killed while it loads | Yes, 4 of 4 | None | 17.1 to 18.9 s. The old host waits 15 s for the first, then hands over to the second guest. |
+About 4 s of that was the way a guest loaded into a running game, page by page. Since protocol 83 it fetches one packed
+block ([start data](start-data.md)).
 
-A tenth planned exit and two crash runs never began: a guest was stuck on the loading screen of the first game. That was
-a fault of every LAN start, not of the hand-over ([#3020](https://github.com/saschb2b/open-work-work/issues/3020)).
-
-**The state is the same.** The prototype lists every unit (type, owner, place, life, mana, order, target, queued orders,
-experience, cooldowns, building and research progress), tree, player (gold, lumber, supply) and running timer when the
-save is written and again when the next host has read it. The four runs that compared them (one of each kind on Lost
-Temple, a planned exit on Footman Frenzy) showed no difference:
+**The state is the same.** The prototype listed every unit (type, owner, place, life, mana, order, target, queued
+orders, experience, cooldowns, building and research progress), tree, player (gold, lumber, supply) and running timer
+when the save was written and again when the next host had read it. The four runs that compared them (one of each kind on
+Lost Temple, a planned exit on Footman Frenzy) showed no difference:
 
 | Map | Compared | With an order, with queued orders, in construction |
 | --- | --- | --- |
 | Lost Temple, 60 s | 267 units, 4,349 trees, 28 players, 1 timer | 9, 3, 3 |
 | Footman Frenzy v5.0 AI, 120 s | 280 units, 12 trees, 28 players, 25 timers | 13, 0, 0 |
-
-Afterwards the game clock runs at normal speed and a unit that the other guest orders obeys.
-
-**Where the pause came from.** A guest that loaded into a game asked for its start data page by page, one page of up to
-1,400 bytes for every answer. Lost Temple had 197 pages, 180 of them baselines, at about 20 ms each on the loopback
-address, where a page waits for the next frame. Loading the map itself takes the guest about 0.2 s. Over the Internet
-each page also waited for the round trip, so the same 197 pages would take about 12 s at 40 ms (estimate). The
-[packed block](start-data.md) that replaced them comes in three requests; the hand-over has not been timed with it.
-
-**The old host must stay.** The first version of the prototype quit as soon as the copy had arrived, and the game was
-lost when the next host then failed. Now it leaves when the next host reports a running game.
 
 ## How the original game does it
 
@@ -67,7 +198,8 @@ Two copies of 1.29.2 on 2026-12-24 (`oww retail --lan`), one host and one guest:
 | Vanishes (its process frozen) | Within 5 s it reads "Waiting for host..." with a Disconnect button, greyed at first and lit by 15 s. After 62 to 65 s its game is over: "You were disconnected." with End Mission as the only button, then the score screen without Save Replay |
 | Comes back 99 s after it vanished | Is gone. The host plays on alone |
 
-So 1.29.2 hands a game over when its host leaves on purpose, and gives it up when the host is lost.
+So 1.29.2 hands a game over when its host leaves on purpose, and gives it up when the host is lost. What three players
+or more see there was not measured.
 
 ## Saves
 
@@ -95,7 +227,7 @@ computer players on the melee maps, one human alone on DotA. A full human lobby 
 - **The size hardly depends on game time.** On Lost Temple about 60 % is component pools (25.5 MB), 10.7 MB is
   level and fog state of fixed size and 5 MB is entities. Scripts take 0.1 to 1.2 MB.
 - **The flush to disk is the unpredictable part.** It took 20 ms to 1.6 s on the shared Linux machine and 106 ms on
-  Windows. A copy for another machine does not need it.
+  Windows. The copy for another machine does without it.
 - **DotA loaded slowly on Windows because the map started slowly**: 5.0 s before the save was read, 1.0 s on Linux. The
   reason is not known. Its archive has 16 MB sectors and `Mpq_ReadSectors` allocates one for every read. Doing so only
   for compressed sectors made no difference on Linux (12 loads each) and was not tried on Windows.
@@ -133,17 +265,7 @@ address:
 Loopback reaches only 1.9 MB/s because one request goes out per frame, about 22 ms each. The network adds its round
 trip to each request. The estimates assume no lost packets.
 
-## Not measured
-
-| What | Why, or what it would decide |
-| --- | --- |
-| What the other guests of 1.29.2 see when the host leaves on purpose, with three players or more | The run above had one guest, so nobody had to agree on the next host. |
-| Transfers over a real LAN, VPN or EOS | Estimated above. |
-| A full lobby of human players | Each guest loads at its own pace, so the slowest decides the pause. |
-| A map whose save is larger than 59 MB; Green Circle TD | The map is not on the Linux machine. The Windows run was stopped before it finished. |
-| A second machine simulating alongside: its cost, and whether two machines agree | Not started, see below. |
-
-## Repeat it
+### Repeat the prototype
 
 The branch `proto/host-migration` is not meant to be merged. `net_ip` keeps its test games on the loopback address.
 The scripts and the numbers above (`results`) are in its
@@ -163,96 +285,18 @@ python pack.py NAME SAVE [LATER_SAVE]   # compression, and the difference of two
 
 `HM_STATE=0` leaves out the comparison, which takes longer than the save. Use it for timings.
 
-## Getting the state to the next host
+## Ways that were not taken
 
-| | A save on leaving | A save every so often to a standby | A second machine simulating alongside |
-| --- | --- | --- | --- |
-| Covers | Leaving on purpose | Also a crash or a lost connection | Also a crash |
-| Cost during play | None | A stop of about 0.1 s and less than 1 MB of upload for every copy | A full simulation on the standby, and every order sent to it |
-| Play lost | None | Everything since the last complete copy | None, if both machines agree |
-| Seen through the fog | The whole map, by the player who becomes host and would see it anyway | The whole map, by one guest, throughout the game | The whole map, by one guest, throughout the game |
-| Missing | Compression, passing on the identity of the game | The same, and a save that does not stop the game | The same simulation on every machine and compiler, which is unproven |
-
-The second simulation is not recommended. Guests send orders to the server and receive snapshots. There is no lockstep
-to build on, and one difference between two machines would go unnoticed until the hand-over.
-
-## Who takes over
-
-The host chooses and tells everybody, so all machines agree without a vote.
-
-1. Candidates are connected, playing guests that have the map. Observers never take over.
-2. The lowest player number goes first. The others form an ordered list that every guest holds.
-3. If the first candidate leaves or fails to load, the old host is still there. It takes the next one, or resumes its
-   own game when the list is empty.
-4. The old host leaves only after the new one reports a running game, not when its copy has arrived.
-
-Connection quality is a possible later refinement. Speed matters less: the load took at most 1.5 s on Linux.
-
-**A split network** cannot produce two games on a planned exit, because the old host decides. After a crash only the
-one standby holding the copy may continue, and only when another guest reaches it. With two players left it continues
-alone. Any other guest waits and then gives up. It never starts a game of its own.
-
-## How guests find the new host
-
-Rejoin already does most of it: guests keep their slot by a per-player token, and the game waits for them. Two things
-are missing everywhere. Tokens are not in the save, and `SV_Map` gives a loaded game a new id, so a plain load
-orphans every token. The old host must hand the game id and the tokens to the new one, and the new address to the rest.
-The prototype does so on the loopback address.
-
-| | Address to pass on | What is different |
+| | A second machine simulating alongside | An Internet game |
 | --- | --- | --- |
-| LAN | The address the old host sees the new one at, with the port the new host reports | A guest that never hosted may meet a Windows Firewall question or a silent block. Test that it can be reached before choosing it. |
-| VPN (Radmin) | The same, as seen inside the VPN | Same firewall risk. No broadcast is needed, since the address is sent. |
-| Internet (EOS) | The new host's Product User ID, no port | The room closes with its owner and is private after Start, and EOS's own migration is off (`bDisableHostMigration`). The new host must admit the others by ID (`Online_HoldPeer`) and guests connect without a room (`Online_Rejoin`). A closing room must no longer end a guest's game, as `CL_FramePrepare` does today. EOS keeps choosing between a direct and a relayed path. |
-
-See [LAN rejoin](network.md#lan-rejoin-protocol-29) and [Internet rejoin](internet-rejoin.md).
-
-## What a guest may hold
-
-A save contains everything behind the fog. With a planned exit it reaches only the player who becomes host, and only
-at that moment. A copy for crashes would lie on a guest's disk during the game. Encrypting it does not help much: the
-standby needs the key exactly when the host can no longer send it, so another guest would have to keep it.
-
-A map with *Host Keeps Saves* (`WC3_MAP_HOST_SAVES`) says that guests must not get the save. It should block the
-hand-over.
-
-## What players see
-
-A pause box as for a lost player: who left, who takes over, and the time left. Suggested texts: "*Name* is leaving.
-*Name* takes over the game." and, on failure, "The game could not be handed over." A host that left on purpose gives up
-its slot. After a crash its slot is held like any lost player's (`sv_rejoin_minutes`, 10 minutes), so it can return as
-a guest.
-
-## What breaks
-
-- **Random numbers.** `G_Rand`'s state is not in the save, so results after a hand-over differ from what the old host
-  would have rolled. Nobody sees the difference, but a replay cannot run across it.
-- **Replays.** A loaded game starts a new replay, so the game is split in two.
-- **Game caches and files.** Caches in memory travel with the script's state. Files a map wrote stay on the old host.
-- **Cinematic filters** are not saved. A hand-over during a cut scene loses them.
-- **Versions and editions.** The save header refuses a different build or edition. The host must check before choosing.
-- **Co-op campaign.** Its save has no record of shared units, so the second player could not come back.
-- **Pauses and saves.** Each player's one save and its used pauses start afresh, as after any
-  [loaded multiplayer game](../games/warcraft-3/multiplayer-save-load.md).
-
-## Steps
-
-Each is useful without the next.
-
-1. Done in protocol 83 ([#3029](https://github.com/saschb2b/open-work-work/issues/3029)): the start data comes as one
-   packed block. It shortens every game start, rejoin and hand-over.
-2. Done in protocol 83 ([#3030](https://github.com/saschb2b/open-work-work/issues/3030)): saves are sent compressed, at
-   level 1. It also helps a saved LAN game that guests load together.
-3. Planned exit on LAN and VPN. The old host stays until the next one runs the game.
-4. Planned exit on the Internet.
-5. The ordered list of next hosts, and a second player leaving at the same moment.
-6. An optional copy for crashes, off by default, once such a save skips the flush to disk.
-
-Steps 1, 3 and 4 change messages and step 2 changes how a save is sent. Each needs the owner's approval and a new
-`BZ_PROTOCOL_VERSION`.
+| Would give | No play lost after a crash | The same as on a LAN |
+| Why not | A full simulation on the standby and every order sent to it. Guests send orders and receive snapshots: there is no lockstep to build on, and one difference between two machines would go unnoticed until the hand-over | [#3032](https://github.com/saschb2b/open-work-work/issues/3032): the room closes with its owner and is private after the start, and EOS's own migration is off (`bDisableHostMigration`). The new host would admit the others by Product User ID (`Online_HoldPeer`), guests connect without a room (`Online_Rejoin`), and a closing room must no longer end a guest's game as `CL_FramePrepare` does ([Internet rejoin](internet-rejoin.md)) |
 
 ## Found on the way
 
+- **A loaded LAN game stayed dark** for everybody until the next pause ended, and a unit that the map's start had
+  removed took the loaded game's unit in its place along, a Gold Mine on Lost Temple. Both were so in every multiplayer
+  save up to v0.23.0 ([details](../games/warcraft-3/multiplayer-save-load.md#what-a-load-must-not-keep)).
 - A game with computer players could crash in `ai_cast_short`, which read an item's ability without checking that it
   has code (seen with the Archer's `Aegr`). Fixed with [#2984](https://github.com/saschb2b/open-work-work/issues/2984).
 - A LAN game started right after the last guest sat down could leave a guest on the loading screen, because one of its

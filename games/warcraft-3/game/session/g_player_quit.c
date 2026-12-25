@@ -2,6 +2,7 @@
  * player clicks a DialogAddQuitButton (MeleeDefeatDialogBJ, MeleeVictoryDialogBJ, GameOverDialogBJ, custom maps),
  * gameresult_quit, or a guest's menu_quit_game. Transient session state; never serialized in saves. */
 #include "session/g_player_quit.h"
+#include "session/g_host_transfer.h"
 #include "hud/hud_local.h"
 #include "hud/score_screen_table.h"
 
@@ -75,11 +76,18 @@ bool G_PlayerQuitGuest(edict_t *player) {
     return true;
 }
 
+/* The host's own player leaves too, and another machine takes the game over first: it used to end for everybody here.
+ * A campaign mission returns to the campaign and has nobody to go on with. */
+static void PlayerQuitLeave(edict_t *ent, bool local) {
+    if (!local) PlayerQuitLeaveRemote(ent);
+    else if (level.campaign_select_on_end) G_RequestEndGame(false);
+    else G_RequestLeaveGame(GAME_ENDED_MENU);
+}
+
 static void PlayerQuitFinish(uint32_t slot, edict_t *ent) {
     bool const local = player_quit[slot].local_host;
     PlayerQuitClear(slot);
-    if (local) G_RequestEndGame(false);
-    else PlayerQuitLeaveRemote(ent);
+    PlayerQuitLeave(ent, local);
 }
 
 void G_RequestPlayerQuit(edict_t *ent, bool do_score_screen) {
@@ -98,8 +106,7 @@ void G_RequestPlayerQuit(edict_t *ent, bool do_score_screen) {
     }
     if (!do_score_screen) {
         PlayerQuitClear(slot);
-        if (local) G_RequestEndGame(false);
-        else PlayerQuitLeaveRemote(ent);
+        PlayerQuitLeave(ent, local);
         return;
     }
     if (player_quit[slot].pending || player_quit[slot].shown) return;

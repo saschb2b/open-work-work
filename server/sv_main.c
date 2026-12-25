@@ -44,6 +44,7 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         if (!arg || !*arg ||
             !Com_ResolveMapArgument(arg, pending.arg, sizeof(pending.arg))) return;
         break;
+    case SESSION_LEAVE_GAME:
     case SESSION_MENU:
         /* Only an already registered menu route, never command text. */
         if (Cvar_Integer("dedicated", 0) || !arg || strncmp(arg, "menu_", 5) ||
@@ -504,13 +505,13 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
         return;
     }
 
-    if (sv.paused || external_clock) {
+    if (sv.paused || SV_HandoverHolds() || external_clock) {
         sv.pause_msec += msec;
         if (sv.pause_msec >= FRAMETIME) {
             uint32_t const still = sv.pause_msec - sv.pause_msec % FRAMETIME;
             sv.pause_msec %= FRAMETIME;
             /* The game used to get nothing while paused, so its text stayed up for the whole pause. */
-            if (sv.paused && !external_clock && sv.state == ss_game) ge->PausedFrame(still);
+            if (!external_clock && sv.state == ss_game) ge->PausedFrame(still);
             SV_SendClientMessages();
         }
         return;
@@ -549,7 +550,8 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
  * whoever loaded first waits on the loading screen ("WAITING FOR OTHER PLAYERS"). It used to start as soon as the
  * first player was in. The wait ends for good once nobody is loading; a player who joins or rejoins later never
  * pauses the game. sv_load_wait_ms (default 5 minutes) starts without a player stuck loading. sv_wait_for_begin keeps
- * Android's single-player rule: no simulation until the local player has acknowledged the loading screen. */
+ * Android's single-player rule: no simulation until the local player has acknowledged the loading screen. A game this
+ * machine took over waits for its players the same way, connected or still on their way (sv_takeover.c). */
 bool SV_HoldForLoadingPlayers(void) {
     bool loading = false, spawned = false, remote = false;
     uint32_t limit;
@@ -562,6 +564,7 @@ bool SV_HoldForLoadingPlayers(void) {
         spawned |= client->state == cs_spawned;
         remote |= client->netchan.remote_address.type != NA_LOOPBACK;
     }
+    FOR_LOOP(p, MAX_PLAYERS) if (svs.rejoin.players[p].moved) loading = remote = true;
     if (loading && !spawned && Cvar_Integer("sv_wait_for_begin", 0)) return sv.loading_hold = true;
     if (sv.loading_released) return false;
     if (!loading) {
@@ -584,10 +587,12 @@ bool SV_HoldForLoadingPlayers(void) {
 
 void SV_Frame(uint32_t msec) {
     SV_FrameInternal(msec, true);
+    SV_HandoverFrame();
 }
 
 void SV_FrameWorker(uint32_t msec) {
     sv_frame_worker = true;
     SV_FrameInternal(msec, false);
+    SV_HandoverFrame();
     sv_frame_worker = false;
 }

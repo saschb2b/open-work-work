@@ -146,6 +146,7 @@ typedef enum {
     OPTC_SHARE_PLANS,
     OPTC_CHAT_FROM, /* docs/games/warcraft-3/chat.md */
     OPTC_MUTED_PLAYERS,
+    OPTC_HOST_TRANSFER, /* docs/architecture/host-migration.md */
     /* Video */
     OPTC_GAMMA, /* retail's own row, as the Gameplay page's are */
     OPTC_FPS_LIMIT,
@@ -203,10 +204,11 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
 
     [OPTC_ALLY_CURSORS] = { "cl_ally_cursors", OPT_CHECK, 1, "Their cursors" },
     [OPTC_ALLY_ORDERS] = { "cl_ally_orders", OPT_CHECK, 1, "Their next orders and buildings" },
-    [OPTC_ALLY_SELECTIONS] = { "cl_ally_selections", OPT_CHECK, 1, "What they have selected" },
+    [OPTC_ALLY_SELECTIONS] = { "cl_ally_selections", OPT_CHECK, 1, "Their selections" },
     [OPTC_SHARE_PLANS] = { "cl_share_plans", OPT_CHECK, 1, "My cursor, orders and selections" },
     [OPTC_CHAT_FROM] = OPT_POPUP("cl_chat_from", 0, "Chat From:", opt_chat_from), /* issue #2970 */
     [OPTC_MUTED_PLAYERS] = { "cl_muted_players", OPT_CHOICE, 0, "Muted Players:" }, /* names; common/mute_list.h */
+    [OPTC_HOST_TRANSFER] = { "sv_host_transfer", OPT_CHECK, 1, "Keep a LAN game going when its host leaves" }, /* issue #2936 */
 
     [OPTC_GAMMA] = { "r_gamma", OPT_GAMMA, 1, NULL },
     [OPTC_FPS_LIMIT] = OPT_POPUP("com_maxfps", 64, "FPS Limit:", opt_fps),

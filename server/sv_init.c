@@ -25,6 +25,33 @@ static void SV_SetMapConfigStrings(void) {
     SV_SetConfigString(CS_MAPCHECKSUM, checksum, (uint32_t)(strlen(checksum) + 1));
 }
 
+static bool SV_NotifyCheckpoint(gameCheckpointPhase_t phase, cstring_t name) {
+    return !ge->Checkpoint || ge->Checkpoint(phase, name);
+}
+
+static bool SV_RestoreSaveFile(cstring_t path, cstring_t name, cstring_t map, gameCheckpointPhase_t phase) {
+    if (!path || !map || !*map) return false;
+    /* Q2 SpawnEntities then SV_CheckForSavegame: ClearWorld + ReadLevel before
+     * reconnect/begin. JASS main() must run during SV_Map before ReadGame. */
+    SV_Map(map);
+    if (sv.state != ss_game) return false;
+    if (!ge || !ge->LoadGame || !ge->LoadGame(path)) {
+        fprintf(stderr, "load: failed to read %s; restoring map baseline\n", path);
+        SV_Map(map);
+        return false;
+    }
+    /* Keep named restores distinct from scripted zone restores: the latter
+     * must not replace live campaign zone storage with a slot's backup. */
+    if (name) SV_NotifyCheckpoint(phase, name);
+    return true;
+}
+
+/* A running game's copy that this machine goes on with (sv_takeover.c). Nobody loaded a game, so its map's script does
+ * not hear that somebody did. */
+bool SV_LoadGameFile(cstring_t path, cstring_t map) {
+    return SV_RestoreSaveFile(path, NULL, map, GAME_CHECKPOINT_USER_RESTORED);
+}
+
 #ifndef TOOL_COMMON_NO_MPQ
 static bool SV_SavePath(cstring_t name, PATHSTR path) {
     if (!name || !name[0] || strchr(name, '/') || strchr(name, '\\')) {
@@ -45,10 +72,6 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size) {
         return false;
     }
     return true;
-}
-
-static bool SV_NotifyCheckpoint(gameCheckpointPhase_t phase, cstring_t name) {
-    return !ge->Checkpoint || ge->Checkpoint(phase, name);
 }
 
 /* A multiplayer game's save goes to the multiplayer saves' folder and is the game alone: the local control groups and
@@ -282,23 +305,6 @@ bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size) {
     return true;
 }
 
-static bool SV_RestoreSaveFile(cstring_t path, cstring_t name, cstring_t map, gameCheckpointPhase_t phase) {
-    if (!path || !map || !*map) return false;
-    /* Q2 SpawnEntities then SV_CheckForSavegame: ClearWorld + ReadLevel before
-     * reconnect/begin. JASS main() must run during SV_Map before ReadGame. */
-    SV_Map(map);
-    if (sv.state != ss_game) return false;
-    if (!ge || !ge->LoadGame || !ge->LoadGame(path)) {
-        fprintf(stderr, "load: failed to read %s; restoring map baseline\n", path);
-        SV_Map(map);
-        return false;
-    }
-    /* Keep named restores distinct from scripted zone restores: the latter
-     * must not replace live campaign zone storage with a slot's backup. */
-    SV_NotifyCheckpoint(phase, name);
-    return true;
-}
-
 bool SV_LoadGame(cstring_t name, cstring_t map) {
     PATHSTR path;
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
@@ -421,6 +427,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify, bool leave) {
     SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
     SV_StartDataDrop(cl);
+    SV_HandoverDrop(cl);
     if (notify) SV_SendDisconnect(cl);
     cl->state = cs_zombie;
     cl->drop_time = svs.realtime;
@@ -689,6 +696,12 @@ bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_
     }
 }
 
+/* A map's load yields here. That of a game this machine takes over goes on telling its players so (sv_takeover.c). */
+static void SV_PumpMapLoad(void) {
+    Com_PumpMapPresentation();
+    SV_TakeOverCall();
+}
+
 void SV_Map(cstring_t mapFilename) {
     savedLobbyClient_t lobby_clients[MAX_CLIENTS], seat_guests[MAX_CLIENTS];
     uint32_t num_lobby_clients, num_guests = 0;
@@ -705,6 +718,7 @@ void SV_Map(cstring_t mapFilename) {
     FS_SetMapContainer(mapFilename); /* a campaign's map sees the campaign's files under its own */
 #endif
     SV_ReplayStop(); /* the game being left is LastReplay.owr now */
+    SV_HandoverReset();
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
     /* A game's next level (a campaign's ChangeLevel) carries this machine's client and the guests that share its
@@ -753,8 +767,8 @@ void SV_Map(cstring_t mapFilename) {
         /* num_clients spans reusable holes after disconnects; send only to live peers. */
         if (cl->state == cs_connected || cl->state == cs_spawned) SV_SendLoadingScreen(cl);
     }
-    Com_PumpMapPresentation();
-    if (!ge->LoadMap(mapFilename, Com_PumpMapPresentation)) {
+    SV_PumpMapLoad();
+    if (!ge->LoadMap(mapFilename, SV_PumpMapLoad)) {
         fprintf(stderr, "SV_Map: map load failed\n");
         SV_Shutdown();
         Sys_UpdateLoadingPresentation(false, 1.0f, true);
@@ -882,6 +896,7 @@ void SV_Shutdown(void) {
     SV_MapTransferReset();
     SV_StorageTransferReset();
     SV_StartDataReset();
+    SV_HandoverReset();
     Cbuf_ClearDefer();
     SV_ReplayStop(); /* before the clients are told the server is going: that is not part of the game */
     if (!svs.initialized) {

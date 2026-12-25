@@ -8,7 +8,7 @@ order only once it is given, by what the units do. The four boxes are on the Mul
 |---|---|---|
 | Their cursors | `cl_ally_cursors` | you see where your allies point |
 | Their next orders and buildings | `cl_ally_orders` | you see what each is about to order or to build, and where |
-| What they have selected | `cl_ally_selections` | you see what each has selected |
+| Their selections | `cl_ally_selections` | you see what each has selected |
 | My cursor, orders and selections | `cl_share_plans` | your allies may see all of this of you |
 
 So a team sees each other's plans without anybody having to open the page or to ask. The first three each take one thing

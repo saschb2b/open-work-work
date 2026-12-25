@@ -310,6 +310,12 @@ struct game_export {
      * follows ClientDisconnect when the slot is held for hold_minutes; RETURNED follows the rejoined client's
      * ClientBegin; GONE gives the slot up for good, so the map's own leave rules apply. */
     void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
+    /* The game goes on at another player's machine when its host leaves or is lost (server/sv_handover.c). CanHost:
+     * whether ent's machine may hold a copy of the whole game and go on from it. CopyGame: SaveGame without the flush
+     * to disk, for such a copy. HostTransfer: what the players are to read. */
+    bool (*CanHost)(edict_t *ent);
+    bool (*CopyGame)(cstring_t filename);
+    void (*HostTransfer)(hostTransferEvent_t event, uint32_t player, uint32_t value);
     /* Joining a running game to watch it (server/sv_observe.c): whether map player `playernum`, which no client holds,
      * may take a late observer now. With a name the game also seats it there, an observer before its signon; NULL only
      * asks, for the LAN list. `delay` (may be NULL) gets the seconds the observer watches behind the game, the host's
