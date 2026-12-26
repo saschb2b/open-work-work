@@ -127,12 +127,12 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Footman following an allied Peasant,I1974,1974,,,,,
 2026-12-14,Gameplay,Shadow Meld after a scripted dusk jump,I2347,2347,,2026-12-15,2688,2026-12-15,2688
 2026-12-14,Gameplay,Archer visibility north of the Lost Temple Giant,I2317,2317,2026-12-14,2026-12-15,2630,2026-12-15,2630
-2026-12-14,Gameplay,Guard retargeting at a Barracks and Town Hall,I1916,1916,2026-12-14,,,,
+2026-12-14,Gameplay,Guard retargeting at a Barracks and Town Hall,I1916,1916,2026-12-14,2026-12-24,3442,,
 2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,2026-12-15,2700,2026-12-15,2700
-2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,,,,
+2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,2026-12-24,3445,,
 2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,2026-12-14,2026-12-19,3017,2026-12-19,3017
 2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,2026-12-22,3374,2026-12-22,3374
-2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,,,,
+2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,2026-12-25,3452,2026-12-25,3452
 2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,2026-12-24,3421,2026-12-24,3421
 2026-12-14,Gameplay,"Day clock starts one timer sample late after Lost Temple setup",I2359,2359,2026-12-14,2026-12-15,2568,2026-12-15,2568
 2026-12-14,Interface,"The Abomination’s info panel omits the Undead label",I2363,2363,2026-12-14,2026-12-15,2548,2026-12-15,2548

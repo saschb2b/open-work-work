@@ -7,6 +7,114 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.24.0 (2026-12-26)
+
+A LAN game goes on when its host leaves or crashes, and multiplayer games start several seconds sooner. A game you play alone saves itself every five minutes, and a double click on a replay plays it. Computers and creeps pick their targets, cast their battle spells and use their items as in Warcraft III 1.29.2, and a building in the fog stays as you last saw it. Everyone in a LAN or Internet game needs this version, and saved games and replays from older versions no longer open.
+
+### Highlights
+
+- **A LAN game goes on when its host leaves or crashes.** Another player's computer takes it over by itself, and the
+  others follow within seconds. When the host leaves on purpose, nothing is lost. After a crash the game goes back a
+  minute at most, and the old host can come back into its slot. The next host needs the same system, Windows for example.
+  You can turn it off on the Multiplayer page of Options. Games over the Internet still end with their host
+  ([how it works](docs/architecture/host-migration.md)).
+- **A game you play alone saves itself.** Every five minutes, and as a campaign mission begins, so a crash or a forgotten
+  save no longer costs the whole mission. The last three stand first in Load Saved Game, and your own saves are never
+  touched. A choice under that list sets it to 10 or 15 minutes or turns it off. All saves are six to eight times smaller
+  and take less time to write. The first two acts of the bonus campaign have no automatic saves.
+- **Multiplayer games start several seconds sooner.** On Lost Temple everybody was ready after one to two seconds instead
+  of about eight, and a guest who rejoins gains the same time. A multiplayer save reaches the other players at once: on
+  Lost Temple it takes a second instead of 38. The replay that guests get at the end of a game comes the same way.
+- **A LAN game of another version says who has to update.** Its row in the list names the version, and Join tells you
+  whether you or the host has to update. Until now Join did nothing for ten seconds and then said "You were disconnected
+  from the game." A player whose older version cannot tell gets the reason from an up-to-date host, and the host reads in
+  the lobby who could not join ([which versions play together](docs/architecture/lan-versions.md)).
+- **A double click on a replay plays it.** Replay files (`.owr`) have the game's icon, and one that somebody sent you
+  plays from wherever you saved it. You can also drop it on the game's window. On Windows, run the new installer once
+  for this: a copy that updates itself does not change what a double click does.
+- **Units pick their targets as in 1.29.2.** Your idle unit goes for the enemy who fights it or your other units before one
+  that is nearer. A computer's army goes for what its weapons hurt most, for the badly wounded and for Healing Wards, and
+  leaves summoned units for last. Creeps leave a building for the units that attack them, and shoot at a flyer over their
+  camp. A unit that is hit or called to help takes up to a quarter of a second to answer.
+- **Computers and creeps cast battle spells and use items as in 1.29.2.** A Tauren Chieftain stomps with three enemies
+  beside him, a Paladin raises his shield at the first blow and a Raider nets a wounded Hero from afar. A Hero reads a
+  Scroll of Protection for a friend in need and catches an enemy Hero in a Soul Gem. Many items used to stay in the pack.
+  Heals, blessings and wards still follow rules of our own.
+- **A building in the fog stays as you last saw it.** An enemy's building that is finished, upgraded, given away or
+  destroyed out of your sight no longer shows it: you see it as it was, on the minimap too, until you scout its place
+  again, as in 1.29.2. The game sent what had really become of it, so a cheat program could read that too.
+- **Circles and burn marks that a map lays on the ground are drawn.** Whatever a map makes with `CreateImage` and
+  `CreateUbersplat`, such as the burn mark of the largest bomb in Bomber Command, lies where 1.29.2 has it: under or over
+  shadows, on the water or on its bed, in fog and for one player alone. None of it was drawn. A saved game and a replay
+  keep it.
+- **Blight leaves dirt behind.** The ground under it, and here and there beside it, turns to the map's dirt for good, as in
+  1.29.2, also for a map's `GetTerrainType`. The old grass came back when the Blight went.
+
+### LAN, internet and replays
+
+- **Two players hold a copy of a LAN game, in case its host is lost.** The copy is a minute old at most and shows the whole
+  map. A game with *Host Keeps Saves* does without.
+- **No computer in a game is told any more what an unseen enemy is up to.** The first Hero, spell or building of each
+  kind was announced to every player's computer by its name, and the start of a game gave away the race of an opponent
+  who had chosen Random. The game never showed it, but a cheat program could read it. All that a map can bring is now
+  named while it loads, the same for everybody.
+
+### Interface, options and minimap
+
+- **Load Saved Game says when saves are from another version.** They were left out without a word. The Load Game panel in
+  the game shows all of your saves now, not only the first dozen or so.
+- **Every save keeps what a map stored.** A save with brackets or umlauts in its name, such as one named after
+  (4)LostTemple, lost the map's own stored data when it was loaded.
+- **The bar of a Human building site shows how far the site is, also when several Peasants raise it.** It was empty
+  in the first half minute of a game and fell behind the site later.
+- **F5 selects your fifth Hero.** With fewer than five Heroes it still puts the camera back to its usual distance.
+- **A replay that does not open says why.** The map is not on this computer, the file is damaged, or it was recorded
+  with another version of the game. Until now nothing on the screen said so.
+- **A game that cannot load brings you back to the menu at once.** When its map was missing or damaged, or the host left
+  while you loaded, the loading picture stood for up to two minutes.
+- **The menu's message boxes are as tall as their text, as in 1.29.2.** A long message ran under the OK button, and a short
+  one had a box that was too large.
+
+### Computer players and creeps
+
+- **Computer Heroes buy what they need.** At a shop they take a Scroll of Town Portal, an orb if they cannot strike at the
+  air, then a Potion of Healing, one thing a visit. Before, they bought again and again until the pack was full.
+- **A computer led by a map's triggers alone casts and uses its items too.** Without an AI script its Heroes never opened
+  their packs.
+- **A struck creep wakes whoever is near it.** Strike one that has followed you to another camp and that camp joins in.
+  Before, only creeps from near its own home heard its call.
+
+### Units, combat and sight
+
+- **A unit in a fight of its own looks round every second for a better target.** A Footman at a Farm turns to the Footman
+  beside him, and a Beastmaster's Hawk goes for the Gryphon Rider before a Footman.
+- **A shop serves as far as in 1.29.2.** Its reach goes from its middle to the edge of your unit. The size of the building
+  came on top, so you could buy from about a Farm's length too far away.
+- **A Mortar Team spares your own units.** It picks an enemy with few of yours around him, and leaves one alone who stands
+  among three of them.
+- **Units stuck behind the front go round it.** The last ones of an army no longer walk up and down behind the fight.
+
+### Custom maps and scripts
+
+- **A map learns which item each shop sold.** When two shops sold in the same moment, `GetSoldItem` gave the second item to
+  both triggers.
+- **A map can turn a unit's head to another unit.** `SetUnitLookAt` points a unit's head or chest at a target and keeps
+  it there while both move, as in 1.29.2, and `ResetUnitLookAt` lets it go. Both did nothing.
+- **Two more kinds of pathing for map scripts.** `IsTerrainPathable` tells where a harvesting worker and an amphibious unit
+  may not go, as in 1.29.2. It called the whole map open to both.
+- **A script's arrays end at element 32767, as in 1.29.2.** A map that wrote past the end found its value there again
+  later. Now nothing is kept there, and the element reads as empty.
+
+### Looks and sound
+
+- **Blight stays off water, cliffs and rock.** A hole in it is as wide as in 1.29.2, and cleared Blight leaves no black strip
+  at its northern edge.
+
+### Fixes
+
+- **A loaded LAN game is no longer dark.** Everybody's screen stayed as dim as behind the "Saving Game..." box until
+  somebody paused the game and went on, and single units or a gold mine could be missing.
+
 ## 0.23.0 (2026-12-24)
 
 Two new computer opponents wait in the lobby: Hard, who gathers what you gather, and Master, who beats Insane. Armies set out together and file through narrow gaps, the View Replay screen finds a game by its map, its players or the day, and you choose whose chat you see. On a weak Wi-Fi link a LAN guest's orders no longer get lost. Saved games from older versions no longer load.

@@ -49,15 +49,15 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
    Throne, then **Play**.
 
 <p align="center">
-  <img src="web/assets/launcher-tft.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, the Editor and Change Folder buttons, and the news of version 0.23.0" />
+  <img src="web/assets/launcher-tft.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, the Editor and Change Folder buttons, and the news of version 0.24.0" />
 </p>
 
 To try it without installing anything, the experimental [browser build](https://saschb2b.github.io/open-work-work/play/)
 plays a single-player custom game from your own 1.29.2 files in Chrome or Edge; LAN games need the desktop game.
 
 The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
-LAN game needs the same network protocol. You need OpenGL 3.1 on Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0
-on Linux handhelds.
+LAN game needs the same network protocol, and the list of LAN games says who has to update. You need OpenGL 3.1 on
+Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0 on Linux handhelds.
 
 If the Windows launcher stopped at `cannot unpack share/warcraft-3/release/4.jpg`, press **F5** in the launcher.
 Once What's New shows 0.17.1 or later, choose **Update** or **Try Again**, then **Restart** when ready.
@@ -150,10 +150,14 @@ It also does what the original never did:
   buildings, in LAN and internet games alike; the disconnect notice has a Rejoin button, and the host holds the slot
   for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29),
   [internet rejoin](docs/architecture/internet-rejoin.md)).
+- A LAN game goes on when the host's game crashes: another player's computer takes it over within seconds
+  ([host transfer](docs/architecture/host-migration.md)).
+- A game you play alone saves itself every five minutes and as a campaign mission begins
+  ([automatic saves](docs/games/warcraft-3/automatic-saves.md)).
 - A friend can play your campaign missions with you on LAN, hosted from the campaign screen, and follows you into
   the next mission ([co-op campaign](docs/games/warcraft-3/coop-campaign.md)).
-- Two more computer opponents wait in the lobby. Hard gathers what you gather, and Master beats Insane
-  ([how they play](docs/games/warcraft-3/master-computer.md)).
+- Two more computer opponents wait in the lobby. Hard gathers what you gather, and Master won 14 of 16 test games
+  against Insane ([how they play](docs/games/warcraft-3/master-computer.md)).
 - Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view. A search
   finds replays by map, player, race or day ([the replay list](docs/replay-list.md)).
 - In a team game you see your allies' cursors, next orders, planned buildings and selections

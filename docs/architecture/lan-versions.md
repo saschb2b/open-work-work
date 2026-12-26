@@ -36,7 +36,7 @@ Another release with the same protocol is an ordinary game and is joined. A buil
 | 0.15 to 0.19 | 80 |
 | 0.20 and 0.21 | 81 |
 | 0.22 and 0.23 | 82 |
-| after 0.23 | 83 |
+| 0.24 | 83 |
 
 ## The decision
 

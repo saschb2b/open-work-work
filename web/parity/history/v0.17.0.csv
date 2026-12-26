@@ -27,7 +27,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-17,Gameplay,Poison damage and slow from a single missile,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
 2026-12-17,Map scripts,First damage event for passive frost on a missile versus splash,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
 2026-12-17,Map scripts,Counting poison and frost with both magic and physical filters,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
-2026-12-17,Gameplay,Missile line damage 160 units behind a unit target,P2753,,2026-12-17,,,,
-2026-12-17,Gameplay,Artillery line damage 256 units behind a unit target,P2753,,2026-12-17,,,,
-2026-12-17,Map scripts,Poison buff IDs after normal and instant attacks,P2753,,2026-12-17,,,,
-2026-12-17,Gameplay,Attack starts in four seconds at a 0.3 second cooldown,P2753,,2026-12-17,,,,
+2026-12-17,Gameplay,Missile line damage 160 units behind a unit target,P2753,3464,2026-12-17,,,,
+2026-12-17,Gameplay,Artillery line damage 256 units behind a unit target,P2753,3464,2026-12-17,,,,
+2026-12-17,Map scripts,Poison buff IDs after normal and instant attacks,P2753,3464,2026-12-17,,,,
+2026-12-17,Gameplay,Attack starts in four seconds at a 0.3 second cooldown,P2753,3464,2026-12-17,,,,
