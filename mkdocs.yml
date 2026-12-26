@@ -124,6 +124,7 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.24.0: releases/v0.24.0.md
       - Open Work Work 0.23.0: releases/v0.23.0.md
       - Open Work Work 0.22.0: releases/v0.22.0.md
       - Open Work Work 0.21.1: releases/v0.21.1.md

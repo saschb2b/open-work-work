@@ -17,12 +17,14 @@ behave differently.
 - LAN games between Linux, Windows, macOS, the Steam Deck, Android and PortMaster handhelds, with map download in the lobby, observers and
   referees (who can also join a running game, held a minute or more behind if the host likes),
   [campaign missions played together](coop-campaign.md) from the campaign screen, pause, save
-  and load, a replay for every player, and
-  [rejoin after a crash or a dropped connection](../../architecture/network.md#lan-rejoin-protocol-29).
+  and load, a replay for every player,
+  [rejoin after a crash or a dropped connection](../../architecture/network.md#lan-rejoin-protocol-29), and a game that
+  [goes on when its host leaves or crashes](../../architecture/host-migration.md).
 - Internet games through [Epic Online Services](../../architecture/epic-online-services.md), with the
   [internet game list](../../internet-game-list.md), map download from the host, observers who join a running game
   and [rejoin](../../architecture/internet-rejoin.md); no Epic account is needed.
-- Single-player save and load, cinematics, music, unit voices and the score screen.
+- Single-player save and load with [automatic saves](automatic-saves.md), cinematics, music, unit voices and the score
+  screen.
 - [Free cursor aiming and command shortcuts](gamepad-controls.md#free-cursor-and-command-shortcuts) on controllers,
   optional Steam Controller layouts and [HDR on Linux](../../video-and-graphics-options.md#hdr-calibration).
 - Map scripts can run deeply recursive functions, change ability tooltips by rank and adjust sound groups
@@ -50,6 +52,7 @@ Where the original's own behaviour has not been measured yet, the issue also car
 | Sound | [parity, sound](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Asound) |
 | Lobby, multiplayer and replays | [parity, network](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Anetwork) |
 | Interface and options | [parity, ui](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Aui) |
+| Map scripts | [parity, jass](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Ajass) |
 
 When you find another difference, open an [issue](https://github.com/saschb2b/open-work-work/issues/new/choose). Name
 the campaign and mission or the map, your Warcraft III data version and your Open Work Work version. Work that goes

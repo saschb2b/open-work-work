@@ -132,25 +132,33 @@ so.
 
 ## Measured
 
-Three series with the script as it is now ([match runner](match-runner.md), release build, 2026-12-24). In each every race
-plays every race once, 45 minutes at most, on Echo Isles, Terenas Stand and Twisted Meadows of The Frozen Throne and Lost
-Temple of Reign of Chaos:
+Three series with the release build of 0.24.0 ([match runner](match-runner.md), 2026-12-26). In each every race plays every
+race once, 45 minutes at most, on Echo Isles, Terenas Stand and Twisted Meadows of The Frozen Throne and Lost Temple of
+Reign of Chaos:
 
 | 16 games each | Won | Lost | Undecided |
 |---|---|---|---|
-| Hard against Normal | 13, after 16:20 to 42:23, half of them by 29:26 | 2, Orc against Human and Night Elf against Orc | 1, Undead against Orc, far ahead |
-| Master against Insane | 16, after 9:46 to 31:25, half of them by 13:21 | 0 | 0 |
-| Hard against Insane | 1, Undead against Human | 13 | 2, both behind |
+| Hard against Normal | 12, after 17:01 to 39:58, half of them by 24:04 | 3, Undead against Human and Night Elf, Night Elf against Night Elf | 1, Undead against Undead, with one building left |
+| Master against Insane | 14, after 9:26 to 23:38, half of them by 12:46 | 2, Undead against Undead and Night Elf against Human | 0 |
+| Hard against Insane | 2, Human and Night Elf against Orc | 12 | 2, Undead against Orc ahead, Night Elf against Night Elf behind |
 
-So Hard stands where the list has it, between Normal and Insane. To play a game of a series again, count the races Human,
-Orc, Undead and Night Elf from 0. The seed is 120, 100 or 140 for the three rows, plus 4 times our race, plus theirs. The
-two races added up name the map in the order above, starting over at Echo Isles after Lost Temple:
+So Hard stands where the list has it, between Normal and Insane.
+
+The same games just before 0.23.0 (2026-12-24) ended with 13 won, 2 lost and 1 undecided for Hard against Normal, 16, 0 and
+0 for Master against Insane and 1, 13 and 2 for Hard against Insane. The script has not changed since. What changed is how
+every computer's units pick [their targets](target-choice.md), cast [their spells](ai-spell-rules.md) and use
+[their items](ai-item-rules.md).
+
+To play a game of a series again, count the races Human, Orc, Undead and Night Elf from 0. The seed is 120, 100 or 140 for
+the three rows, plus 4 times our race, plus theirs. The two races added up name the map in the order above, starting over
+at Echo Isles after Lost Temple:
 
 ```bash
 tools/oww.py match "Maps/FrozenThrone/(2)TerenasStand.w3x" human:master orc:insane --seed 101 --games 1 --minutes 45
 ```
 
-Fourteen games of more than two computers, played with a copy of the match runner, which itself seats two:
+Fourteen games of more than two computers, played just before 0.23.0 with a copy of the match runner, which itself seats
+two:
 
 | Sides | Maps | Won | Lost |
 |---|---|---|---|
@@ -159,8 +167,9 @@ Fourteen games of more than two computers, played with a copy of the match runne
 | Two Hard against two Normal | the same three as in the first row | 2, at 21:49 and 28:41 | 2, at 32:41 and 42:36, both with a Night Elf |
 | Two Masters and two Insanes, each for itself | Twisted Meadows | A Master, at 39:43. The Insanes were out at 10:45 and 17:45 | |
 
-[A tick](server-tick.md) of a game with twelve Masters, the worst case, takes 32 ms of the 100 it has on average, 107 ms
-at p99 and 165 ms at most (`(12)EmeraldGardens`, the first 12 minutes). With twelve Insanes these are 18, 40 and 110 ms.
+[A tick](server-tick.md) of a game with twelve Masters, the worst case, took 32 ms of the 100 it has on average, 107 ms at
+p99 and 165 ms at most on that build (`(12)EmeraldGardens`, the first 12 minutes). With twelve Insanes these were 18, 40 and
+110 ms.
 
 ## Changing it
 

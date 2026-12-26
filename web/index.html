@@ -179,7 +179,7 @@
           <div class="section-kicker">Cross-platform LAN</div>
           <h2 class="section-title">One lobby for everyone</h2>
           <p>Bring Windows PCs, Linux laptops, Apple Silicon Macs and Steam Decks into the same game. Use the same Open Work Work release. Missing maps download from the host.</p>
-          <p>If a guest disconnects, the host holds their slot for ten minutes by default. Rejoin from the LAN list with your army and gold intact.</p>
+          <p>If a guest disconnects, the host holds their slot for ten minutes by default. Rejoin from the LAN list with your army and gold intact. If the host leaves or crashes, another player’s computer takes the game over.</p>
           <a href="docs/architecture/network/#lan-rejoin-protocol-29">How rejoining works →</a>
         </div>
         <a href="images/lan-lobby.jpg" data-lightbox><img src="images/lan-lobby.jpg" loading="lazy" alt="LAN lobby with chat and player slots"></a>
@@ -219,8 +219,8 @@
             of our own. Choose it for any computer slot in the lobby.</p>
         </div>
         <p class="score">
-          <strong>16 of 16</strong>
-          <span class="games" style="--won: 16; --of: 16" aria-hidden="true"></span>
+          <strong>14 of 16</strong>
+          <span class="games" style="--won: 14; --of: 16" aria-hidden="true"></span>
           test games won one on one against Insane. Every race played every race, on four maps.
         </p>
       </div>
@@ -238,7 +238,7 @@
           <li><h3>Master <span class="tag-badge">New</span></h3><p>Our script</p><p>Double gold and lumber</p></li>
         </ol>
         <p class="levels-note">
-          Hard plays Master’s script without the double income and won 13 of 16 test games against Normal.
+          Hard plays Master’s script without the double income and won 12 of 16 test games against Normal.
           All levels know where your army and bases are without scouting, as in the original game.
         </p>
       </div>
@@ -290,8 +290,9 @@
         <div>
           <h3 class="opponents-title">Games now end with a winner</h3>
           <p>Insane played Easy of the same race on Echo Isles, eight games per race, stopped after 45 minutes. Before
-            their armies stayed together, 27 of the 32 games had no winner. Now it is one.</p>
-          <p>Both columns are Open Work Work. How many of these games the original finishes has not been measured.</p>
+            their armies stayed together, 27 of the 32 games had no winner. Now all of them have one.</p>
+          <p>Both columns are Open Work Work, measured on December 22 and 26, 2026. How many of these games the original
+            finishes has not been measured.</p>
           <a href="docs/games/warcraft-3/match-runner/">How we run test games →</a>
         </div>
         <table>
@@ -423,7 +424,7 @@
               <tr><td>Platform</td><td class="col-oww">Windows, Linux, Steam Deck and Apple Silicon Macs</td><td class="col-legacy">Windows and older Macs</td></tr>
               <tr><td>Offline play</td><td class="col-oww">No login. The launcher finds your Legacy files.</td><td class="col-legacy">Offline single player and LAN</td></tr>
               <tr><td>Computer opponents</td><td class="col-oww">Easy, Normal and Insane with Blizzard’s scripts, Hard and Master with our own</td><td class="col-legacy">Easy, Normal and Insane</td></tr>
-              <tr><td>LAN parties</td><td class="col-oww">Up to 24 players, automatic map transfers and a ten-minute guest rejoin window</td><td class="col-legacy">Up to 24 players. A dropped guest loses their seat.</td></tr>
+              <tr><td>LAN parties</td><td class="col-oww">Up to 24 players, automatic map transfers, a ten-minute guest rejoin window and a new host when the old one crashes</td><td class="col-legacy">Up to 24 players. A dropped guest loses their seat.</td></tr>
               <tr><td>Large battles</td><td class="col-oww">Instanced rendering and a separate simulation thread</td><td class="col-legacy">Original 1.29.2 renderer and simulation</td></tr>
               <tr><td>Custom maps</td><td class="col-oww">Also runs older scripts such as DotA 6.61c and many maps saved in newer editors</td><td class="col-legacy">1.29.2 formats and script rules</td></tr>
               <tr><td>Widescreen</td><td class="col-oww">Classic or full-width HUD, optional enhanced lighting and water</td><td class="col-legacy">Widescreen with the classic console</td></tr>

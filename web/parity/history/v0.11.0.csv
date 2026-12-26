@@ -213,7 +213,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Gameplay,Zero-collision crowd closing up,P1231,,2026-12-13,2026-12-13,1231,,
 2026-12-13,Map scripts,Camera target height,I1233,1233,2026-12-13,2026-12-14,1292,2026-12-14,1292
 2026-12-13,Interface,Weak creep camp disc size,P1240,,2026-12-13,2026-12-13,1240,2026-12-13,1240
-2026-12-13,Computer players,Re-acquisition after a cast,I1247,1247,2026-12-13,,,,
+2026-12-13,Computer players,Re-acquisition after a cast,I1247,1247,2026-12-13,2026-12-25,3453,,
 2026-12-13,Interface,Default player colours,P1251,,2026-12-13,2026-12-13,1251,2026-12-13,1251
 2026-12-13,Gameplay,Zero-collision crowd behind a pinned leader,P1252,,2026-12-13,2026-12-13,1252,,
 2026-12-13,Interface,Minimap contact colours,P1255,,2026-12-13,2026-12-13,1255,2026-12-13,1255

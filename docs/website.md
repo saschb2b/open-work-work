@@ -114,8 +114,8 @@ computers play. Each claim has a source. When a source changes, change the page 
 
 | On the page | Source |
 | --- | --- |
-| 16 of 16, and Hard's 13 of 16 | [Measured](games/warcraft-3/master-computer.md#measured): one game for each pairing of two races, on Echo Isles, Terenas Stand, Twisted Meadows and Lost Temple. A change to the script or to how every computer's army fights needs the series again. |
-| Before and Now per race | [First series](games/warcraft-3/match-runner.md#first-series): "once the captain fights as one" is Before, "once its group stays together" is Now. They count the games our computers finish. How many the original finishes is not measured, and the page says so. |
+| 14 of 16, and Hard's 12 of 16 | [Measured](games/warcraft-3/master-computer.md#measured): one game for each pairing of two races, on Echo Isles, Terenas Stand, Twisted Meadows and Lost Temple. A change to the script or to how every computer's army fights needs the series again. |
+| Before and Now per race | [First series](games/warcraft-3/match-runner.md#first-series): "once the captain fights as one" is Before, the release build of 0.24.0 is Now. They count the games our computers finish. How many the original finishes is not measured, and the page says so. |
 | Double gold and lumber | [What Upkeep takes](games/warcraft-3/food-and-upkeep.md#what-upkeep-takes) |
 | The four cards | [Creep camps](games/warcraft-3/player-ai-creep-camps.md#the-rules), [gold mines](games/warcraft-3/player-ai-expansion.md#which-mine-it-takes), [the group](games/warcraft-3/player-ai-captain-group.md#the-rules), [the end of a fight](games/warcraft-3/player-ai-captain-fight.md#how-it-ends) and [an enemy without a town hall](games/warcraft-3/player-ai-enemy-targets.md#the-rules) |
 | Without scouting | [What a computer is told of its enemies](games/warcraft-3/player-ai-enemy-targets.md). Its army still fights only what it sees. |

@@ -46,10 +46,14 @@ layout follows Cyberworld Endless's release notes.
 - Write the title and each highlight heading to stand alone. Older launchers read just those lines from
   [the feed](../updates.md#whats-new). The installed launcher also shows the first local `.jpg` in each
   highlight. If the first highlight has no picture, it uses the opening picture.
+- Keep a highlight to about 450 characters under a heading of one line, 350 under one of two. The launcher at
+  1280 × 720 has no room for the picture beside a longer text and leaves it out, as it did for four of 0.24.0's ten
+  before they were cut.
 - Pages before 0.11.0 show every entry as a `###` with its picture; they stay as published.
 
 ## The releases
 
+- [Open Work Work 0.24.0](v0.24.0.md) covers LAN games that go on without their host, automatic saves, faster multiplayer starts, LAN games of another version, replays by double click, whom units and creeps attack, the computers' spells and items, buildings in the fog, pictures on the ground and Blight.
 - [Open Work Work 0.23.0](v0.23.0.md) covers the computer opponents Hard and Master, armies that set out together, the replay search, whose chat you see, building sites, scoreboards, closing scenes for every player and LAN orders on a weak link.
 - [Open Work Work 0.22.0](v0.22.0.md) covers computer armies that fight as one, allies' plans, health bars by side, army and item keys, the new Options pages, Zeppelins, Blight, Random Farm TD and game files copied over the network.
 - [Open Work Work 0.21.1](v0.21.1.md) fixes creep camps and their opening spells, the end of LAN games, revive buttons on full command cards, custom Hero skills, walking buildings and old key bindings.

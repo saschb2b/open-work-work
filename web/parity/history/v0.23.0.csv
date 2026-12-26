@@ -22,6 +22,6 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-24,Interface,Offset of a text's shadow,P3434,,2026-12-24,2026-12-24,3434,2026-12-24,3434
 2026-12-24,Map scripts,Lasting crater after TerrainDeformStopAll,P3435,,2026-12-24,2026-12-24,3435,2026-12-24,3435
 2026-12-24,Gameplay,Moment every unit of a group sets out,P3436,,2026-12-24,2026-12-24,3436,2026-12-24,3436
-2026-12-24,Multiplayer,Guests of a host that leaves on purpose,P3437,3031,2026-12-24,,,,
+2026-12-24,Multiplayer,Guests of a host that leaves on purpose,P3437,3031,2026-12-24,2026-12-25,3455,2026-12-25,3455
 2026-12-24,Gameplay,Next tree of a Wisp whose tree has fallen,P3438,,2026-12-24,2026-12-24,3438,2026-12-24,3438
 2026-12-24,Gameplay,Units on their way while trees fall,P3439,,2026-12-24,2026-12-24,3439,2026-12-24,3439

@@ -95,6 +95,16 @@ And once [its group stays together](player-ai-captain-group.md) and it weighs a 
 In the undecided game, seed 3003, Easy destroys the Insane army in minute 33 and does not finish it off, although every
 building left can be walked to. Why is open.
 
+With the release build of 0.24.0 (2026-12-26), whose computers also pick [their targets](target-choice.md), cast
+[their spells](ai-spell-rules.md) and use [their items](ai-item-rules.md) as in 1.29.2, every game has a winner:
+
+| Race | Insane wins | Easy wins | Undecided |
+|---|---|---|---|
+| Human | 8 (15:33 to 21:55) | 0 | 0 |
+| Orc | 8 (13:59 to 44:03) | 0 | 0 |
+| Undead | 8 (15:06 to 27:40) | 0 | 0 |
+| Night Elf | 7 (20:05 to 26:29) | 1 (18:25) | 0 |
+
 ## Insane against Insane
 
 One game of 40 minutes for each pairing of two races, seeds in the order Human and Orc, Human and Night Elf, Human and
