@@ -50,7 +50,7 @@ static void shv_copied(uint32_t guests) {
     shv_run(31000);
     T_EQ(shv.copies, 1u);
     FOR_LOOP(i, MIN(guests, (uint32_t)BZ_HOST_KEEPERS)) shv_offered(i + 1, 1), shv_answers(i + 1, true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
 }
 
 /* The guest heard last that so many machines hold a copy, and which place in their order is its own. */
@@ -98,10 +98,10 @@ TEST(server_handover, two_guests_keep_a_copy_and_everyone_knows_the_order) {
     T_EQ(shv.guest[3].offers, 0u);
     T_EQ(shv.guest[1].holders, 0u); /* offered is not held */
     shv_answers(2, true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     shv_order(2, 1, 0);
     shv_answers(1, true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     FOR_LOOP(i, 3) shv_order(i + 1, 2, i); /* the third holds none */
     T_ASSERT(shv.frames >= 290); /* the game went on all the while */
     shv_run(60000);
@@ -133,13 +133,13 @@ TEST(server_handover, a_copy_follows_when_somebody_leaves) {
     shv_run(10000);
     T_EQ(shv.copies, 1u);
     SV_DropClient(&svs.clients[1]);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     shv_order(2, 1, 0);
     shv_run(5100);
     T_EQ(shv.copies, 2u);
     shv_offered(3, 1), shv_offered(2, 2);
     shv_answers(3, true), shv_answers(2, true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     shv_order(2, 2, 0);
     shv_order(3, 2, 1);
     shv_end();
@@ -161,7 +161,7 @@ TEST(server_handover, who_cannot_go_on_gets_no_copy) {
     shv_order(2, 1, 1);
     shv_order(3, 1, 0);
     shv_answers(3, false); /* it could not use the copy it has (CL_CopyTransferRefuse) */
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[2].holders, 0u);
     shv_end();
 }
@@ -218,13 +218,13 @@ TEST(server_handover, the_next_host_takes_the_game_and_the_others_follow) {
     T_EQ(shv.news.count, 1u);
     T_EQ(shv.guest[2].moved, 0u);
     shv_calls(1, shv_host_token(), true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[1].moved, 0u);
     T_EQ(shv.guest[2].moved, 2u);
     T_EQ(shv.guest[3].moved, 2u);
     T_EQ(SV_HandoverLeave(), HANDOVER_WAIT);
     SV_DropClient(&svs.clients[2]), SV_DropClient(&svs.clients[3]);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.lost, 0u);
     T_EQ(SV_HandoverLeave(), HANDOVER_GO);
     T_EQ(shv.frames, frames);
@@ -254,7 +254,7 @@ TEST(server_handover, a_next_host_that_fails_is_passed_over) {
     shv_begin(3);
     shv_run(2000);
     T_EQ(SV_HandoverLeave(), HANDOVER_WAIT);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[1].takes, 1u);
     head = shv_header(1), time = head.time;
     FOR_LOOP(i, SHV_PLAYERS) T_ASSERT(head.players[i].player == i && head.players[i].here);
@@ -303,16 +303,16 @@ TEST(server_handover, a_next_host_has_a_minute) {
 TEST(server_handover, a_call_needs_the_hosts_token_and_the_turn) {
     shv_copied(2);
     shv_calls(1, shv_host_token(), true); /* nobody leaves */
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[2].moved, 0u);
     T_EQ(SV_HandoverLeave(), HANDOVER_WAIT);
     shv_calls(1, shv_host_token() + 1, true);
     shv_calls(2, shv_host_token(), true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[1].moved, 0u);
     T_EQ(shv.guest[2].moved, 0u);
     shv_calls(1, shv_host_token(), true);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[2].moved, 2u);
     shv_end();
 }
@@ -328,7 +328,7 @@ TEST(server_handover, the_copy_waits_for_the_save_before_it) {
     T_ASSERT(SV_XferPack(&pack, raw, sizeof(raw)));
     save = SV_KeepPack(GAME_STORAGE_MULTIPLAYER_SAVE, "Evening", &pack);
     SV_OfferFile(&svs.clients[1], save), SV_ReleaseFile(save);
-    shv_run(100);
+    shv_run(SHV_HEARD);
     T_EQ(shv.guest[1].saves, 1u);
     T_EQ(SV_HandoverLeave(), HANDOVER_WAIT);
     shv_run(1000);

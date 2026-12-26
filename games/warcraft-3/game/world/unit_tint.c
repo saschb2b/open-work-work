@@ -62,6 +62,9 @@ bool G_UnitTint(edict_t *viewer, edict_t const *unit, color32_t *out) {
     bool tint;
 
     if (!unit || !unit->inuse || !out) return false;
+    /* A building in the fog keeps the colour it had when the player last saw it. */
+    lastLook_t const *last = viewer && viewer->client ? G_LastLook(viewer->client->ps.number, unit) : NULL;
+    if (last) return *out = last->tint, last->tinted;
     tint = G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET);
     color = tint ? unit->vertex_color : COLOR32_WHITE;
     /* Doodads and destructables never have any of these states, and they are most edicts (6,000 of 8,500 on Divide

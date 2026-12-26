@@ -136,6 +136,7 @@ void G_FreeEdict(edict_t *ent) {
      * queue walks never ended (Footmen Frenzy froze). */
     if (G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_CancelQueuedEntry(ent)) return;
     G_MinimapMarkersUnitRemoved(ent); /* a creep made and removed between frames still marks its camp (#1096) */
+    G_LeaveLastSeen(ent); /* who remembers a building goes on doing so (#3249) */
     G_DeselectRemovedEntity(ent);
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||

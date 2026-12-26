@@ -99,9 +99,12 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
  * it is explored). A building drawn dimmed on never-explored ground under the dark mask is not known: its marker stays
  * the contact. 1.29.2 dropped a camp's disc while the spot was in sight and brought it back under fog (#848). Fix
  * (#3254): it is the spot and not the camp's first creep, which ours looked at: that one dead or seen elsewhere changed
- * nothing. A camp whose creeps went is sent to the players who have not seen its spot since (mm_remember). */
+ * nothing. A camp whose creeps went is sent to the players who have not seen its spot since (mm_remember).
+ * A building the player remembers is sent as it was last seen, whatever became of it, and the picture one left behind
+ * is for those who remember it alone (units/last_seen.c, #3249). */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
+    if (ent && ent->vision && (G_IsRecalled(player, ent) || G_IsLeftPicture(ent))) return G_ShowsLastLook(player, ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
     if (ent && (ent->unit_flags & UNIT_FLAG_SPECIAL_EFFECT)) return G_EffectInSnapshot(player, ent);
     /* An entity rally's flag stands on its target, and its RF_NO_FOGOFWAR showed its owner a rallied enemy walking
@@ -110,7 +113,7 @@ bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
         return G_FowPlayerCanSeeEntity(player, ent) && G_SnapshotCanSeeEntity(player, ent->goalentity);
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
-    if (!marker->camp) return !G_FowPlayerCanSeeEntity(player, marker->source);
+    if (!marker->camp) return !G_KnowsBuilding(player, marker->source);
     return !mm_camps_hidden[player] && marker->remember & (1u << player) && !G_FowPointIsVisible(player, &ent->s.origin2);
 }
 

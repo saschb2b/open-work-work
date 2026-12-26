@@ -13,6 +13,9 @@
 edict_t *G_ClickTarget(gameClient_t const *client, uint32_t number) {
     edict_t *ent = number < globals.num_edicts ? &globals.edicts[number] : NULL;
     if (!ent || !ent->inuse || !G_SnapshotCanSeeEntity(client->ps.number, ent)) return NULL;
+    /* The player clicks a building it remembers (units/last_seen.c), and nothing is there any more: the ground is. */
+    if (G_IsLeftPicture(ent)) return NULL;
+    if (G_IsRecalled(client->ps.number, ent) && (M_IsDead(ent) || (ent->s.renderfx & RF_HIDDEN))) return NULL;
     /* 1.29.2 clicks the ground where a dead item lies (input-item-death.txt, #2988). */
     return G_ItemIsDead(ent) ? NULL : ent;
 }

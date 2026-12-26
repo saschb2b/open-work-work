@@ -337,7 +337,8 @@ In 1.29.2 the model and its minimap square agree at all seven steps.
 A control that wrote `VISIBLE` and immediately overwrote it with `FOGGED` left the Barracks unknown.
 `G_FowUpdate` records viewers in the building's `vision->seen` just before retiring the previous sight
 plane. Replacing the building on the same explored cell starts with no viewers. Only a remembered
-enemy building follows the explored plane in fog. Neutral Passive landmarks keep their terrain rule.
+enemy building follows the explored plane in fog, and it is drawn there [as it was last seen](last-seen-buildings.md).
+Neutral Passive landmarks keep their terrain rule: they are known on explored ground, seen or not.
 Hover still requires current sight.
 
 Spell reveals are not direct writes: a direct `VISIBLE` write lasts only to the next fog update, which ends every

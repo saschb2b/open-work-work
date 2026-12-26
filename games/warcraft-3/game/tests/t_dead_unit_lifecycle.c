@@ -407,9 +407,9 @@ TEST(wc3_dead_unit_lifecycle, paused_dead_units_still_decay_and_free) {
     T_ASSERT(!flyer->inuse);
 }
 
-/* #2803: a destroyed building must not remain visible as a fog-of-war known
- * building snapshot once its tile returns to fog. */
-TEST(wc3_dead_unit_lifecycle, dead_building_is_not_shown_as_fow_ghost) {
+/* #2803: a building destroyed in sight must not stand in the fog as a known building once its tile returns there. What
+ * the player saw of its remains stays as a still picture without a dot, and goes when they go (#3249, last_seen.c). */
+TEST(wc3_dead_unit_lifecycle, a_building_seen_to_die_is_only_its_remains_in_the_fog) {
     reset_entities();
     setup_test_world();
     G_FowInit();
@@ -420,16 +420,23 @@ TEST(wc3_dead_unit_lifecycle, dead_building_is_not_shown_as_fow_ghost) {
     b->s.model = 1;
     b->s.flags |= EF_BUILDING;
     b->runtime.flags |= UNIT_BALANCE_BUILDING;
-    box2_t const area = { .min = { 256.0f, 256.0f }, .max = { 768.0f, 768.0f } };
+    edict_t *scout = dul_make_unit(MAKEFOURCC('h','f','o','o'), 0, 512.0f, 384.0f);
+    entityState_t state;
 
-    G_FowSetStateRect(&(fogWrite_t){ 0, WC3_FOG_STATE_VISIBLE, false }, &area);
+    scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 400.0f;
     G_FowUpdate();
     T_ASSERT(globals.CanSeeEntity(0, b));
 
     unit_die(b, NULL);
-    G_FowSetStateRect(&(fogWrite_t){ 0, WC3_FOG_STATE_FOGGED, false }, &area);
     G_FowUpdate();
-    T_ASSERT(!globals.CanSeeEntity(0, b));
+    scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 0.0f;
+    G_FowUpdate();
+    T_ASSERT(!G_FowPlayerCanSeeEntity(0, b));
+    T_ASSERT(G_LastLook(0, b) && G_LastLook(0, b)->remains);
+    T_ASSERT(globals.RecallEntity(0, b, &state));
+    T_EQ(EFX_GAME_VARIANT_GET(state.effect_flags), WC3_MINIMAP_CONTACT_NONE);
+    G_FreeEdict(b);
+    FOR_LOOP(i, globals.num_edicts) T_ASSERT(!g_edicts[i].inuse || !G_IsLeftPicture(&g_edicts[i]));
     G_FowShutdown();
 }
 #endif

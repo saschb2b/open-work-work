@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 355 (browser 215) has the pool of `lastSeen_t` and `visibility_t.recalled`: the
+[buildings each player remembers](last-seen-buildings.md#in-open-work-work) in the fog, each as that player last saw it
+(#3249). A look is a whole entity state. Its model is named again by its unit type after a load. Regression:
+`wc3_last_seen.a_save_keeps_them`.
+
 Version 354 (browser 214) has the pool of `lookAt_t`: what a script [points a part of a unit
 at](turret-heads.md#turned-by-a-script) (#2935). The raw entity state has the part and the offset beside `look_at`, 0 in a
 save. Regression: `wc3_look_at.a_save_keeps_it`.

@@ -83,7 +83,9 @@ def main():
         #     with Host Keeps Saves.
         # 40: CopyGame, the running game written for another machine: a save without the flush to disk or a save's traces.
         # 41: HostTransfer, one export for the news of a host that leaves, stays or is followed by another.
-        ("game_export", 41, EXPORT_DATA, ()),
+        # 42: RecallEntity, what a player remembers of an entity out of its sight, which a replay's full view must not
+        #     show (#3249).
+        ("game_export", 42, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

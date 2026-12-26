@@ -74,6 +74,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Held order | `units/held_orders.c` | a script's order to a stunned unit, or `stop` to a paused one ([held orders](held-orders.md)) | the unit's first think free of both, which issues it; entity teardown |
 | Work cast | `skills/s_work_cast.c` | a repair, load or unload that has begun ([work spell events](work-spell-events.md)) | the work's end or cut, which raises its last events; entity teardown |
 | Couple | `skills/s_couple_instant.c` | an order that brings two units together, on each of the two ([Couple Instant](hippogryph-couple.md#couple-instant)) | the pair's merging or parting; entity teardown |
+| Last seen | `units/last_seen.c` | a player with a screen loses sight of a building ([last seen buildings](last-seen-buildings.md)), or a building leaves its picture behind | nobody has a look of it any more, on the picture; on the building when it leaves its place; entity teardown |
 
 - `G_GetComponent` and the typed getters (`G_GetWaygate`, `G_GetAvatar`,
   `G_GetPolymorph`, `G_GetRaven`, `G_GetEnsnare`, `G_GetArtillery`, `G_GetSleep`,
