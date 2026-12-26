@@ -6,9 +6,10 @@
 #define FS_SCOPE_BINDING_MAGIC "ORCSCOPE2"
 #define FS_SCOPE_BINDING_MAX_FILE (512u * 1024u * 1024u)
 
+/* Only the engine names a binding, so any save's name will do, also what no script may use, like the brackets of
+ * "(4)LostTemple". */
 static bool FS_ScopeManualName(cstring_t name, PATHSTR leaf) {
-    if (!name || !*name || strlen(name) > FS_SCRIPT_COMPONENT_MAX ||
-        !FS_ScriptComponent(name, strlen(name))) return false;
+    if (!name || !FS_FileComponent(name, strlen(name))) return false;
     if (snprintf(leaf, MAX_PATHLEN, "%s%s", name,
                  FS_PathHasExtension(name, ".sav") ? "" : ".sav") >= MAX_PATHLEN) return false;
     return true;
@@ -497,6 +498,39 @@ TEST(script_saves, saved_script_file_uses_checkpoint_without_a_zone_transition) 
     FS_ResetScriptSaveScope();
     T_ASSERT(FS_RestoreScriptSaveScope("manual"));
     T_ASSERT(FS_ScriptSaveExists("script-slot"));
+    strlcpy(fs_home_dir, old_home, sizeof(fs_home_dir));
+    strlcpy(fs_save_dir, old_save, sizeof(fs_save_dir));
+    strlcpy(fs_script_session, old_session, sizeof(fs_script_session));
+}
+
+/* The name offered for a save is the map's and the moment, "(4)LostTemple_...", and an automatic save has a "~" before
+ * it. Neither passed for a script's name, so such a save had no binding and its load lost what the script had stored. */
+TEST(script_saves, a_save_of_any_name_keeps_what_the_script_stored) {
+    static cstring_t const names[] = { "(4)LostTemple_2026-12-26_14-35-12", "~Human02_2026-12-26_14-35-12", "\xC3\x9C" "ber, 1+1!" };
+    static cstring_t const refused[] = { "../up", "a/b", "a\\b", "c:x", "a*", ".hidden", "dot.", "space ", "NUL", "com1.x", "a\nb" };
+    PATHSTR old_home, old_save, script_file, manual;
+    char old_session[sizeof(fs_script_session)];
+    strlcpy(old_home, fs_home_dir, sizeof(old_home));
+    strlcpy(old_save, fs_save_dir, sizeof(old_save));
+    strlcpy(old_session, fs_script_session, sizeof(old_session));
+    FS_SetHomeDirectory(Test_TempPath("script-any-name"));
+    FS_ResetScriptSaveScope();
+    T_ASSERT(FS_ScriptSavePath("script-slot", script_file, sizeof(script_file)));
+    FILE *f = fopen(script_file, "wb");
+    T_NOT_NULL(f);
+    if (f) { T_EQ(fwrite("script", 1, 6, f), 6); fclose(f); }
+    FOR_LOOP(i, sizeof(names) / sizeof(*names)) {
+        FS_SavePath(names[i], manual, sizeof(manual));
+        f = fopen(manual, "wb");
+        T_NOT_NULL(f);
+        if (f) { T_EQ(fwrite("manual", 1, 6, f), 6); fclose(f); }
+        T_ASSERT(FS_BindScriptSaveScope(names[i]));
+        FS_ResetScriptSaveScope();
+        T_ASSERT(FS_RestoreScriptSaveScope(names[i]));
+        T_ASSERT(FS_ScriptSaveExists("script-slot"));
+        T_ASSERT(!FS_ScriptSavePath(names[i], script_file, sizeof(script_file))); /* a script's own names stay as they were */
+    }
+    FOR_LOOP(i, sizeof(refused) / sizeof(*refused)) T_ASSERT(!FS_BindScriptSaveScope(refused[i]));
     strlcpy(fs_home_dir, old_home, sizeof(fs_home_dir));
     strlcpy(fs_save_dir, old_save, sizeof(fs_save_dir));
     strlcpy(fs_script_session, old_session, sizeof(fs_script_session));

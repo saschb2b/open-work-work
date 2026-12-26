@@ -3293,6 +3293,9 @@ struct level_locals {
     bool modal_paused;
     playerPause_t pause;
     playerSave_t mp_save;
+    /* A solo game's next automatic save (session/g_autosave.c): level.time its interval runs from and the last moment
+     * something disturbed, and whether a mission's first one is due. Not saved: a load starts the interval again. */
+    struct { uint32_t from, busy; bool mission; } autosave;
     jassDialog_t dialogs[MAX_JASS_DIALOGS];
     jassDialogButton_t dialog_buttons[MAX_JASS_DIALOG_BUTTONS];
     uint32_t dialog_count, dialog_button_count; /* high-water slot counts; free slots below are reused */
@@ -3853,6 +3856,7 @@ bool G_HashtableIndex(hashtable_t const *table, uint32_t *index); /* false for o
 uint32_t G_HashtableSerial(hashtable_t const *table);
 void G_ClearSaveRegistries(void);
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size);
+bool G_SaveIsForeign(cstring_t filename);
 bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out);
 uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]);
 void G_HeroSaveLoadAuditFrame(void);

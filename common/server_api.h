@@ -18,6 +18,7 @@ bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_
 void SV_InitGameProgs(void);
 void SV_Map(cstring_t mapFilename);
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
+bool SV_SaveIsForeign(cstring_t name); /* SV_GetSaveMap refuses the save because another version of the game wrote it */
 bool SV_IsActive(void);
 bool SV_HasGuests(void);
 bool SV_NeedsFrame(void);

@@ -5,10 +5,9 @@
 #include "hud_window_state.h"
 #include "hud_parts.h"
 #include "common/options_pages.h"
-#include <time.h>
+#include "common/save_names.h"
 #include <stddef.h>
 
-#define MENU_SAVE_LIST_TEXT 2048 // bytes; bounded transient list payload; used for serialized save rows
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
 #define HUD_OPTIONS_GROW 0.048f // FDF units; the Options dialog's height over retail's, one for the list and every page
                                 // so that its title and OK stay put. The fullest pages set it: Gameplay, whose copied
@@ -30,9 +29,13 @@ typedef enum {
     MENU_SAVE_PANEL_LOAD,
 } menuSavePanel_t;
 
+/* The save list's rows, `display\thidden-value` each. The hidden basename is submitted by the transient-window
+ * placeholder expander. */
 typedef struct {
-    char text[MENU_SAVE_LIST_TEXT];
-    uint32_t used;
+    char text[MAX_LIST_FETCH_TEXT];
+    uint32_t used, count;
+    cstring_t newest;  /* the newest save's name in the catalog's list, which is newest first */
+    uint32_t selected; /* its row, on which the Load list opens */
 } menuSaveRows_t;
 
 static int MenuSaveDebugLevel(void) {
@@ -92,37 +95,6 @@ frameDef_t *MenuSaveListBox(void) {
     return hud.save_list.inuse && hud.save_list.Parent == hud.save_list_art.MapListBox ? &hud.save_list : NULL;
 }
 
-/* Use the active map file, not the localized mission title. */
-static void MenuFormatSaveName(string_t out, uint32_t out_size,
-                               cstring_t map_path, struct tm const *local) {
-    cstring_t base = map_path ? map_path : "";
-    cstring_t dot;
-    char timestamp[32] = { 0 };
-    size_t length;
-
-    if (!out || !out_size) return;
-    out[0] = '\0';
-    if (!local || !strftime(timestamp, sizeof(timestamp), "%Y-%m-%d_%H-%M-%S", local)) {
-        snprintf(out, out_size, "Save Game");
-        return;
-    }
-    for (cstring_t p = base; *p; p++)
-        if (*p == '/' || *p == '\\') base = p + 1;
-    dot = strrchr(base, '.');
-    length = dot && dot > base ? (size_t)(dot - base) : strlen(base);
-    /* Leave the timestamp intact even if the active map has a long name. */
-    if (!length || length + 1 + strlen(timestamp) >= out_size) {
-        snprintf(out, out_size, "%s", timestamp);
-        return;
-    }
-    snprintf(out, out_size, "%.*s_%s", (int)length, base, timestamp);
-}
-
-static void MenuDefaultSaveName(string_t out, uint32_t out_size) {
-    time_t now = time(NULL);
-    MenuFormatSaveName(out, out_size, level.map_path, localtime(&now));
-}
-
 bool MenuSavePanelReady(void) {
     return hud.save_menu.EscMenuSaveGamePanel && hud.save_menu.EscMenuSaveLoadContainer && MenuSaveListBox() &&
            hud.save_list_art.MapListBoxBackdrop && hud.save_list_art.MapListScrollBar &&
@@ -171,29 +143,13 @@ static void MenuListSaveNames(string_t names, uint32_t size) {
     gi.VisitCatalog(G_IsSinglePlayer() ? GAME_CATALOG_SAVES : GAME_CATALOG_MULTIPLAYER_SAVES, "", MenuAppendSaveName, &list);
 }
 
-/* Build the authored LISTBOX payload as `display\thidden-value` rows. The
- * hidden basename is submitted by the transient-window placeholder expander.
- * Only saves whose headers still resolve to a map are exposed to Load. */
-static uint32_t MenuBuildSaveList(void) {
-    char names[MENU_SAVE_ENUM_TEXT] = { 0 };
-    menuSaveRows_t rows = { 0 };
-    uint32_t count = 0;
-    frameDef_t *list = MenuSaveListBox();
-
-    if (!MenuSavePanelReady() || !list) {
-        if (MenuSaveDebugLevel())
-            fprintf(stderr, "WC3_SAVE_MENU build-list unavailable panel=%d list=%d\n",
-                    MenuSavePanelReady(), list != NULL);
-        return 0;
-    }
-    MenuListSaveNames(names, sizeof(names));
-    if (MenuSaveDebugLevel())
-        fprintf(stderr, "WC3_SAVE_MENU enumerate begin list=%s\n", list->Name);
+/* Adds the automatic saves among `names`, or the player's own. Only saves whose headers still resolve to a map are
+ * exposed to Load. */
+static void MenuAppendSaves(menuSaveRows_t *rows, cstring_t names, bool automatic) {
     for (cstring_t name = names; *name; name += strlen(name) + 1) {
-        PATHSTR path = { 0 };
-        PATHSTR map = { 0 };
-        cstring_t display;
+        PATHSTR path = { 0 }, map = { 0 }, display;
 
+        if (WC3_SaveIsAutomatic(name) != automatic) continue;
         if (!UI_FileNameSafe(name)) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=unsafe\n", name);
@@ -212,27 +168,51 @@ static uint32_t MenuBuildSaveList(void) {
                         name, path);
             continue;
         }
-        display = !strcasecmp(name, "quick") ? "Quick Save" : name;
-        if (!MenuAppendSaveRow(&rows, display, name)) {
+        WC3_SaveLabel(display, sizeof(display), name);
+        if (!MenuAppendSaveRow(rows, display, name)) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate stop reason=row-buffer-full count=%u\n",
-                        (unsigned)count);
+                        (unsigned)rows->count);
             break;
         }
         if (MenuSaveDebugLevel())
             fprintf(stderr,
                     "WC3_SAVE_MENU enumerate add index=%u display=\"%s\" value=\"%s\" map=\"%s\"\n",
-                    (unsigned)count, display, name, map);
-        count++;
+                    (unsigned)rows->count, display, name, map);
+        if (!rows->newest || name < rows->newest) rows->newest = name, rows->selected = rows->count;
+        rows->count++;
     }
-    UI_SetText(list, "%s", rows.text);
+}
+
+/* The list of one panel and the number of its rows. Load begins with the automatic saves, three at most, and opens on
+ * the newest save, whoever made it. Save leaves them out: a click there takes the row's name for the save to write. */
+static uint32_t MenuBuildSaveList(bool saving) {
+    static menuSaveRows_t rows; /* the list's text until it is built again */
+    char names[MENU_SAVE_ENUM_TEXT] = { 0 };
+    frameDef_t *list = MenuSaveListBox();
+
+    if (!MenuSavePanelReady() || !list) {
+        if (MenuSaveDebugLevel())
+            fprintf(stderr, "WC3_SAVE_MENU build-list unavailable panel=%d list=%d\n",
+                    MenuSavePanelReady(), list != NULL);
+        return 0;
+    }
+    MenuListSaveNames(names, sizeof(names));
+    if (MenuSaveDebugLevel())
+        fprintf(stderr, "WC3_SAVE_MENU enumerate begin list=%s\n", list->Name);
+    memset(&rows, 0, sizeof(rows));
+    if (!saving) MenuAppendSaves(&rows, names, true);
+    MenuAppendSaves(&rows, names, false);
+    /* UI_SetText formats into 1024 bytes and cut a list of some fifteen saves in the middle of a name. */
+    UI_SetTextPointer(list, rows.text);
+    list->ListBox.Selected = rows.selected;
     if (MenuSaveDebugLevel())
         fprintf(stderr,
                 "WC3_SAVE_MENU enumerate done count=%u bytes=%u list=%s size=%.4fx%.4f "
                 "font=%u fontSize=%.4f text=\"%s\"\n",
-                (unsigned)count, (unsigned)rows.used, list->Name, list->Width, list->Height,
+                (unsigned)rows.count, (unsigned)rows.used, list->Name, list->Width, list->Height,
                 (unsigned)list->Font.Index, list->Font.Size, rows.text);
-    return count;
+    return rows.count;
 }
 
 static void MenuSetButton(frameDef_t *button, bool enabled, cstring_t command) {
@@ -447,7 +427,7 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
 static void MenuSelectSavePanel(menuSavePanel_t panel) {
     bool saving = panel == MENU_SAVE_PANEL_SAVE;
     frameDef_t *list = MenuSaveListBox();
-    uint32_t saves = MenuBuildSaveList();
+    uint32_t saves = MenuBuildSaveList(saving);
     bool can_load = G_IsSinglePlayer() && list && saves > 0;
     frameDef_t *root = hud.save_menu.EscMenuSaveGamePanel;
     char load_command[128] = { 0 };
@@ -472,7 +452,8 @@ static void MenuSelectSavePanel(menuSavePanel_t panel) {
 
     /* 1.29.2's multiplayer panel offered an empty name */
     if (saving && G_IsSinglePlayer()) {
-        MenuDefaultSaveName(default_name, sizeof(default_name));
+        time_t const now = time(NULL);
+        WC3_SaveName(default_name, sizeof(default_name), level.map_path, localtime(&now));
         UI_SetText(hud.save_menu.SaveGameFileEditBoxText, "%s", default_name);
     }
 
@@ -676,11 +657,11 @@ TEST(wc3_menu, save_default_uses_map_basename_without_extension) {
     struct tm date = { .tm_year = 126, .tm_mon = 8, .tm_mday = 20,
                        .tm_hour = 21, .tm_min = 30, .tm_sec = 30 };
     char name[CMDARG_LEN];
-    MenuFormatSaveName(name, sizeof(name), "Maps\\Campaign\\NightElf04.w3x", &date);
+    WC3_SaveName(name, sizeof(name), "Maps\\Campaign\\NightElf04.w3x", &date);
     T_STREQ(name, "NightElf04_2026-09-20_21-30-30");
-    MenuFormatSaveName(name, sizeof(name), "Maps/Campaign/Human02.w3m", &date);
+    WC3_SaveName(name, sizeof(name), "Maps/Campaign/Human02.w3m", &date);
     T_STREQ(name, "Human02_2026-09-20_21-30-30");
-    MenuFormatSaveName(name, sizeof(name), "", &date);
+    WC3_SaveName(name, sizeof(name), "", &date);
     T_STREQ(name, "2026-09-20_21-30-30");
 }
 

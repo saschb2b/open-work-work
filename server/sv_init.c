@@ -74,6 +74,13 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size) {
     return true;
 }
 
+bool SV_SaveIsForeign(cstring_t name) {
+    PATHSTR path;
+    if (!SV_SavePath(name, path)) return false;
+    if (!ge) SV_InitGameProgs();
+    return ge->SaveIsForeign(path);
+}
+
 /* A multiplayer game's save goes to the multiplayer saves' folder and is the game alone: the local control groups and
  * the campaign zone storage a single-player save keeps beside it belong to one player's machine. */
 void SV_SaveNamed(cstring_t requested_name, bool multiplayer) {

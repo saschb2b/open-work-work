@@ -862,6 +862,8 @@ static void Cvar_InitOptions(void) {
               "show cinematic and gameplay dialogue text");
     Cvar_GetD("sv_replay_autosave", "0",               CVAR_ARCHIVE | CVAR_UI,
               "keep a copy of every recorded game beside replays/LastReplay.owr: 0=no, 1=named by date, 2=by map and players");
+    Cvar_GetD("sv_autosave",      "5",                 CVAR_ARCHIVE | CVAR_UI,
+              "minutes of play between the saves a solo game makes by itself, of which the newest three stay; 0=none");
     Cvar_GetD("ui_hud_mode",      "0",                 CVAR_ARCHIVE | CVAR_UI, "HUD layout: 0=classic, 1=modern (full-width edge-anchored)");
     Cvar_GetD("cl_camera_edge_scroll", "0",            CVAR_ARCHIVE | CVAR_UI, "1=the camera scrolls when the mouse touches the screen's edge");
     Cvar_GetD("cl_camera_scroll_speed", "0",           CVAR_ARCHIVE | CVAR_UI,

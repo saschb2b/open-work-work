@@ -40,6 +40,7 @@
 #include "g_minimap_markers.h"
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "session/g_autosave.h"
 #include "session/g_host_transfer.h"
 #include "session/g_player_quit.h"
 #include "core/g_strings.h"
@@ -2178,6 +2179,7 @@ void G_RunFrame(void) {
      * contain any transient outgoing session request. */
     G_FlushScriptSave();
     G_FlushScoreTransition();
+    G_RunAutosave();
     G_PerfEndFrame();
     G_StateHashFrame();
 }
@@ -3849,6 +3851,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.SaveGame = WriteGame;
     globals.LoadGame = ReadGame;
     globals.GetSaveMap = G_GetSaveMap;
+    globals.SaveIsForeign = G_SaveIsForeign;
     globals.GetSaveLobby = G_GetSaveLobby;
     globals.Checkpoint = G_Checkpoint;
     globals.GetWorldBounds = CM_GetWorldBounds;

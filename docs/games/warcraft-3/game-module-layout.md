@@ -24,7 +24,7 @@ it. A source listed here is either still at the top level or already in its fold
 | `script/` | Objects a map script makes and the events it listens for: triggers' events, game cache, dialogs, frames, boards | `g_events.c`, `g_gamecache.c`, `g_dialog.c`, `g_jass_frame.c`, `g_leaderboard.c`, `g_multiboard.c`, `g_board_layout.c`, `g_map_skin_text.c`, `g_arrow_keys.c` |
 | `audio/` | Sounds, music and their durations | `g_sound.c`, `g_music.c`, `g_audio_duration.c`, `g_ability_sound.c` |
 | `player/` | What a player sends: client commands, chat, cheats, hotkeys, shortcuts, Quick Cast | `g_commands.c`, `g_chat.c`, `g_chat_cheats.c`, `g_cmd_status.c`, `g_custom_keys.c`, `g_shortcuts.c`, `g_quick_cast.c` |
-| `session/` | The game as a whole: lobby options, observers, tournaments, campaign progress, score, saves | `g_game_options.c`, `g_observers.c`, `g_tournament.c`, `g_director.c`, `g_campaign_progress.c`, `g_custom_campaign.c`, `g_score.c`, `g_score_replay.c`, `g_player_quit.c`, `g_save.c`, `g_mp_save.c`, `g_hero_saveload_audit.c` |
+| `session/` | The game as a whole: lobby options, observers, tournaments, campaign progress, score, saves | `g_game_options.c`, `g_observers.c`, `g_tournament.c`, `g_director.c`, `g_campaign_progress.c`, `g_custom_campaign.c`, `g_score.c`, `g_score_replay.c`, `g_player_quit.c`, `g_save.c`, `save_bytes.c`, `g_autosave.c`, `g_mp_save.c`, `g_hero_saveload_audit.c` |
 
 A new domain is a new row and a new folder in the same pull request. A source that fits two rows goes where most
 of its callers are.

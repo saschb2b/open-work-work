@@ -46,7 +46,8 @@ FILE *G_OpenSaveFile(saveFile_t *save) {
 }
 
 /* Puts a whole file in the save's place and drops one that is not. The flush to disk is most of a save's stop when the
- * disk is busy (20 ms to 1.6 s, docs/architecture/host-migration.md), so a copy that another machine gets skips it. */
+ * disk is busy (20 ms to 1.6 s, docs/architecture/host-migration.md), so a copy that another machine gets skips it, and
+ * an automatic save, which nobody waits for: a power cut in the next half minute leaves the two before it. */
 bool G_CloseSaveFile(saveFile_t const *save, FILE *f, bool whole) {
     bool ok = whole;
     if (ok && fflush(f)) ok = false;

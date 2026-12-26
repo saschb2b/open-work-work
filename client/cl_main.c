@@ -1975,6 +1975,7 @@ void CL_Init(void) {
         .UserPath = FS_UserPath,
         .ListSaves = FS_ListSaves,
         .GetSaveMap = SV_GetSaveMap,
+        .SaveIsForeign = SV_SaveIsForeign,
         .ListMultiplayerSaves = FS_ListMultiplayerSaves,
         .ReadMultiplayerSave = SV_ReadMultiplayerSave,
         .DeleteSave = FS_DeleteSave,

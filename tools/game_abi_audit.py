@@ -85,7 +85,8 @@ def main():
         # 41: HostTransfer, one export for the news of a host that leaves, stays or is followed by another.
         # 42: RecallEntity, what a player remembers of an entity out of its sight, which a replay's full view must not
         #     show (#3249).
-        ("game_export", 42, EXPORT_DATA, ()),
+        # 43: SaveIsForeign, whether another version of the game wrote a save, for the Load list to say so (#2968).
+        ("game_export", 43, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

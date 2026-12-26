@@ -8,6 +8,7 @@
 #include "wait_clock.h"
 #include "player/player_state.h"
 #include "core/g_event_order.h"
+#include "session/g_autosave.h"
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
 #include "units/blocked_ground.h"
@@ -97,6 +98,7 @@ static void G_NotifyScriptRestored(cstring_t name) {
 }
 
 bool G_Checkpoint(gameCheckpointPhase_t phase, cstring_t name) {
+    if (G_AutosaveCheckpoint(phase)) return true;
     switch (phase) {
         case GAME_CHECKPOINT_BEFORE_SAVE:
             return G_DispatchSaveLoadEvent(EVENT_GAME_SAVE, name);

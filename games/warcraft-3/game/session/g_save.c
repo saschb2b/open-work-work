@@ -9,7 +9,9 @@
 #include "script/handle_ids.h"
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
+#include "session/g_autosave.h"
 #include "session/g_host_transfer.h"
+#include "session/save_bytes.h"
 #include "session/save_file.h"
 #include "session/save_strings.h"
 #include "units/hero_names.h"
@@ -75,7 +77,6 @@ static uint32_t const save_magic = MAKEFOURCC('W', '3', 'W', 'B');
 #else
 static uint32_t const save_magic = MAKEFOURCC('W', '3', 'S', 'V');
 #endif
-static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Version 68 adds construction_t duration_ms and Tiny construction type to version 67 dialog generations. */
 /* Version 69 adds persistent Awan scheduling and internal-order ownership. */
 /* Version 70 persists multiboard suppression state. */
@@ -346,7 +347,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 213 has when a carried item was taken and when a computer may aim its next one (native 353). */
 /* Browser version 214 has what a script points a part of a unit's model at (native 354). */
 /* Browser version 215 has the buildings each player remembers in the fog (native 355). */
-static uint32_t const save_version = 215;
+/* Browser version 216 writes a long record without its zeros (native 356). */
+static uint32_t const save_version = 216;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -643,7 +645,8 @@ static uint32_t const save_version = 215;
 /* Version 353 adds item_t.taken and bot_t.aim_next, and drops bot_t's two clocks of the old look at the packs (#1651). */
 /* Version 354 adds the lookAt_t pool and entityState_t.look_part and look_offset, and moves event in it (#2935). */
 /* Version 355 adds the lastSeen_t pool and visibility_t.recalled: the buildings each player remembers (#3249). */
-static uint32_t const save_version = 355;
+/* Version 356 writes a record of 64 bytes and more without its zeros (session/save_bytes.c, #2968). */
+static uint32_t const save_version = 356;
 
 #endif
 
@@ -775,8 +778,6 @@ typedef struct {
     uint32_t lobby_size, lobby_options, lobby_count;
     lobbySlot_t lobby[MAX_PLAYERS];
 } saveHeader_t;
-
-typedef struct { uint32_t checksum, commit; } saveFooter_t;
 
 typedef enum {
     JASS_HANDLE_ENTITY,
@@ -1881,8 +1882,6 @@ static void ClearRuntimeFields(void *object, field_t const *fields, uint32_t fla
     }
 }
 
-static bool SaveBytes(FILE *f, void const *data, size_t size) { return fwrite(data, 1, size, f) == size; }
-static bool LoadBytes(FILE *f, void *data, size_t size) { return fread(data, 1, size, f) == size; }
 static bool DisabledAbilityBytes(uint32_t count, size_t *size) {
     if (!size || (count && sizeof(uint32_t) > SIZE_MAX / (size_t)count)) return false;
     *size = (size_t)count * sizeof(uint32_t);
@@ -1900,65 +1899,9 @@ static uint32_t SaveHash(uint32_t hash, void const *data, size_t size) {
     return hash;
 }
 
-/* Footer checksum: four independent 64-bit FNV-style lanes over native words. Saves are raw native
- * structs already, so native byte order costs no portability; the lanes keep multiplies pipelined. */
-typedef struct { uint64_t lane[4]; } saveChecksum_t;
-
-static void SaveChecksumInit(saveChecksum_t *sum) {
-    FOR_LOOP(i, 4) sum->lane[i] = 0xcbf29ce484222325ull + i;
-}
-
-/* Callers feed whole buffers; only the final call may end on a partial 32-byte block. */
-static void SaveChecksumUpdate(saveChecksum_t *sum, void const *data, size_t size) {
-    uint8_t const *bytes = data;
-    uint64_t word[4];
-    for (; size >= sizeof(word); size -= sizeof(word), bytes += sizeof(word)) {
-        memcpy(word, bytes, sizeof(word));
-        FOR_LOOP(i, 4) sum->lane[i] = (sum->lane[i] ^ word[i]) * 0x100000001b3ull;
-    }
-    while (size--) sum->lane[0] = (sum->lane[0] ^ *bytes++) * 0x100000001b3ull;
-}
-
-static uint32_t SaveChecksumFinal(saveChecksum_t const *sum) {
-    uint64_t hash = sum->lane[0];
-    for (int i = 1; i < 4; i++) hash = (hash ^ sum->lane[i]) * 0x100000001b3ull;
-    return (uint32_t)(hash ^ (hash >> 32));
-}
-
-/* A committed checksum rejects truncation and corruption before ReadGame mutates live state. */
-static bool WriteFooter(FILE *f) {
-    static uint8_t bytes[1u << 16]; // multiple of the 32-byte checksum block
-    long payload;
-    saveChecksum_t checksum;
-    saveFooter_t footer;
-    SaveChecksumInit(&checksum);
-    if (fflush(f) || (payload = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) return false;
-    while (payload > 0) {
-        size_t size = MIN((size_t)payload, sizeof(bytes));
-        if (fread(bytes, 1, size, f) != size) return false;
-        SaveChecksumUpdate(&checksum, bytes, size); payload -= (long)size;
-    }
-    footer = (saveFooter_t){ SaveChecksumFinal(&checksum), save_commit };
-    return fseek(f, 0, SEEK_END) == 0 && SaveBytes(f, &footer, sizeof(footer));
-}
-
-static bool ReadFooter(FILE *f) {
-    static uint8_t bytes[1u << 16]; // multiple of the 32-byte checksum block
-    long payload;
-    saveChecksum_t checksum;
-    saveFooter_t footer;
-    SaveChecksumInit(&checksum);
-    if (fseek(f, 0, SEEK_END) || (payload = ftell(f)) < (long)sizeof(footer)) return false;
-    payload -= sizeof(footer);
-    if (fseek(f, payload, SEEK_SET) || !LoadBytes(f, &footer, sizeof(footer)) || footer.commit != save_commit ||
-        fseek(f, 0, SEEK_SET)) return false;
-    for (long remaining = payload; remaining > 0;) {
-        size_t size = MIN((size_t)remaining, sizeof(bytes));
-        if (fread(bytes, 1, size, f) != size) return false;
-        SaveChecksumUpdate(&checksum, bytes, size); remaining -= (long)size;
-    }
-    return SaveChecksumFinal(&checksum) == footer.checksum && fseek(f, 0, SEEK_SET) == 0;
-}
+/* The header lies raw at the start (session/save_bytes.h), so that a save of any version says which one it is. */
+static bool WriteHeader(FILE *f, saveHeader_t const *header) { return fwrite(header, sizeof(*header), 1, f) == 1; }
+static bool ReadHeader(FILE *f, saveHeader_t *header) { return fread(header, sizeof(*header), 1, f) == 1; }
 
 /* The header of a whole save of this version, which names its map. */
 static bool ReadSaveHeader(cstring_t filename, saveHeader_t *header) {
@@ -1966,7 +1909,7 @@ static bool ReadSaveHeader(cstring_t filename, saveHeader_t *header) {
     uint32_t magic, version;
     bool const ok = f && ReadFooter(f) && LoadBytes(f, &magic, sizeof(magic)) &&
                     LoadBytes(f, &version, sizeof(version)) && magic == save_magic && version == save_version &&
-                    !fseek(f, 0, SEEK_SET) && LoadBytes(f, header, sizeof(*header)) &&
+                    !fseek(f, 0, SEEK_SET) && ReadHeader(f, header) &&
                     header->edict_size == sizeof(edict_t) && header->lobby_size == sizeof(lobbySlot_t) &&
                     header->lobby_count <= MAX_PLAYERS && header->map_path[0];
     if (!ok) fprintf(stderr, "WC3 LoadGame: invalid or incompatible save map header %s\n", filename);
@@ -1980,6 +1923,17 @@ bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size) {
     if (!map || !map_size || !ReadSaveHeader(filename, &header)) return false;
     strlcpy(map, header.map_path, map_size);
     return true;
+}
+
+/* Whether another version of the game wrote the save: it is whole there and only cannot be loaded here. The first eight
+ * bytes say so in every version. The Load list used to leave such a save out without a word (#2968). */
+bool G_SaveIsForeign(cstring_t filename) {
+    uint32_t head[2] = { 0 };
+    FILE *f = fopen(filename, "rb");
+    if (!f) return false;
+    bool const read = fread(head, sizeof(head), 1, f) == 1;
+    fclose(f);
+    return read && head[0] == save_magic && head[1] != save_version;
 }
 
 /* A save's lobby: its map, options and saved players, for the load lobby of a multiplayer save. */
@@ -3239,7 +3193,7 @@ static bool WriteGameFile(cstring_t filename, bool lasting) {
     f = G_OpenSaveFile(&save);
     if (!f) { fprintf(stderr, "WC3 SaveGame: cannot open %s\n", filename); return false; }
     setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
-    if (!SaveBytes(f, &header, sizeof(header))) { fprintf(stderr, "WC3 SaveGame: failed at header\n"); goto done; }
+    if (!WriteHeader(f, &header)) { fprintf(stderr, "WC3 SaveGame: failed at header\n"); goto done; }
     if (!WriteMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 SaveGame: failed at level fields\n"); goto done;
     }
@@ -3280,7 +3234,7 @@ done:
     return G_CloseSaveFile(&save, f, ok);
 }
 
-bool WriteGame(cstring_t filename) { return WriteGameFile(filename, true); }
+bool WriteGame(cstring_t filename) { return WriteGameFile(filename, !G_AutosaveRuns()); }
 
 /* The same save for another machine, which takes the game over from it (session/g_host_transfer.c). */
 bool G_CopyGame(cstring_t filename) { return WriteGameFile(filename, false); }
@@ -3329,7 +3283,7 @@ bool ReadGame(cstring_t filename) {
         fprintf(stderr, "WC3 LoadGame: incompatible save version %u (expected %u)\n", header.version, save_version);
         fclose(f); return false;
     }
-    if (!LoadBytes(f, &header, sizeof(header))) {
+    if (!ReadHeader(f, &header)) {
         fprintf(stderr, "WC3 LoadGame: invalid header\n"); fclose(f); return false;
     }
     {
@@ -3467,15 +3421,11 @@ bool ReadGame(cstring_t filename) {
     if (!G_JassNumberSnapshot(&(jassSnapshot_t){ f, ReadJassBytes }, true)) {
         fprintf(stderr, "WC3 LoadGame: failed at handle numbers\n"); goto failed_entities;
     }
-    {
-        saveFooter_t footer;
-        /* ReadFooter already verified the checksum. The current payload must
-         * end exactly here; no optional or unknown trailing records. */
-        if (!LoadBytes(f, &footer, sizeof(footer)) || footer.commit != save_commit ||
-            fgetc(f) != EOF || ferror(f)) {
-            fprintf(stderr, "WC3 LoadGame: payload does not match the current save layout\n");
-            goto failed_entities;
-        }
+    /* ReadFooter already verified the checksum. The current payload must
+     * end exactly here; no optional or unknown trailing records. */
+    if (!ReadPayloadEnd(f)) {
+        fprintf(stderr, "WC3 LoadGame: payload does not match the current save layout\n");
+        goto failed_entities;
     }
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
@@ -4298,15 +4248,15 @@ static bool write_save_fixture_header(cstring_t source_path, cstring_t output_pa
     long payload;
     FILE *source = fopen(source_path, "rb"), *output = NULL;
     if (!source || fseek(source, 0, SEEK_END) || (payload = ftell(source)) < (long)sizeof(saveFooter_t) ||
-        fseek(source, 0, SEEK_SET) || !LoadBytes(source, &header, sizeof(header))) goto fail;
+        fseek(source, 0, SEEK_SET) || !ReadHeader(source, &header)) goto fail;
     payload -= sizeof(saveFooter_t);
     header.version = version;
     header.edict_size = edict_size;
     output = fopen(output_path, "w+b");
-    if (!output || !SaveBytes(output, &header, sizeof(header))) goto fail;
+    if (!output || !WriteHeader(output, &header)) goto fail;
     for (long remaining = payload - (long)sizeof(header); remaining > 0;) {
         size_t size = MIN((size_t)remaining, sizeof(buffer));
-        if (!LoadBytes(source, buffer, size) || !SaveBytes(output, buffer, size)) goto fail;
+        if (fread(buffer, 1, size, source) != size || fwrite(buffer, 1, size, output) != size) goto fail;
         remaining -= (long)size;
     }
     if (!WriteFooter(output)) goto fail;
@@ -4331,7 +4281,7 @@ TEST(wc3_save, rejects_previous_combat_cargo_format_before_restoring_world) {
     FILE *f = fopen(filename, "rb");
     T_NOT_NULL(f);
     if (!f) return;
-    T_ASSERT(LoadBytes(f, &header, sizeof(header)));
+    T_ASSERT(ReadHeader(f, &header));
     fclose(f);
     T_ASSERT(write_save_fixture_header(filename, old_filename, 56, header.edict_size));
     unit->user_data = 777;
@@ -4353,7 +4303,7 @@ TEST(wc3_save, rejects_version_77_after_cinematic_portrait_format_change) {
     FILE *f = fopen(filename, "rb");
     T_NOT_NULL(f);
     if (!f) return;
-    T_ASSERT(LoadBytes(f, &header, sizeof(header)));
+    T_ASSERT(ReadHeader(f, &header));
     fclose(f);
     T_EQ(header.version, save_version);
     T_ASSERT(write_save_fixture_header(filename, previous_filename, 77, header.edict_size));
@@ -4532,12 +4482,16 @@ TEST(wc3_save, cargo_unload_rejects_unallocated_goal_index) {
     reset_entities();
     edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     int const index = globals.num_edicts;
+    uint32_t head[2]; /* the number of records, and whose the first one is */
+    unitOrders_t orders;
     FILE *f = tmpfile();
     T_NOT_NULL(f);
     if (!f) return;
     T_ASSERT(WritePool(f, &save_pools[0]));
-    T_ASSERT(fseek(f, sizeof(uint32_t) * 2 + offsetof(unitOrders_t, cargo_unload_goal), SEEK_SET) == 0);
-    T_ASSERT(SaveBytes(f, &index, sizeof(index)));
+    rewind(f);
+    T_ASSERT(LoadBytes(f, head, sizeof(head)) && LoadBytes(f, &orders, sizeof(orders)));
+    memcpy(&orders.cargo_unload_goal, &index, sizeof(index));
+    T_ASSERT(!fseek(f, sizeof(head), SEEK_SET) && SaveBytes(f, &orders, sizeof(orders)));
     rewind(f);
     G_FreeOrders(unit);
     T_ASSERT(!ReadPool(f, &save_pools[0]));
@@ -4778,7 +4732,7 @@ TEST(wc3_save, current_format_uses_current_entity_layout) {
     f = fopen(filename, "rb");
     T_NOT_NULL(f);
     if (f) {
-        T_ASSERT(LoadBytes(f, &header, sizeof(header)));
+        T_ASSERT(ReadHeader(f, &header));
         fclose(f);
     }
     T_EQ(header.version, save_version);
@@ -4898,8 +4852,8 @@ TEST(wc3_save, late_restore_failure_releases_loaded_pools) {
     T_ASSERT(payload > 0);
     while (payload > 0) {
         size_t count = MIN((size_t)payload, sizeof(bytes));
-        T_ASSERT(LoadBytes(input, bytes, count));
-        T_ASSERT(SaveBytes(output, bytes, count));
+        T_EQ(fread(bytes, 1, count, input), count);
+        T_EQ(fwrite(bytes, 1, count, output), count);
         payload -= (long)count;
     }
     fputc(0xA5, output);

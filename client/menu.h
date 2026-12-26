@@ -116,6 +116,7 @@ typedef struct {
     /* Manual save slots belong to the engine; the menu never traverses the host filesystem or parses save headers. */
     uint32_t (*ListSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
     bool (*GetSaveMap)(cstring_t name, string_t map, uint32_t map_size); /* Reject unreadable/mismatched headers */
+    bool (*SaveIsForeign)(cstring_t name); /* GetSaveMap rejects it because another version of the game wrote it */
     bool (*DeleteSave)(cstring_t name);
     void (*LoadSavedGame)(cstring_t name); /* Queue the client session-boundary load */
     /* Multiplayer saves, which a LAN host loads into a lobby: listed as saves are, each read as its saved lobby. */
