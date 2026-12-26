@@ -26,6 +26,8 @@
 #define LAN_KEY_ESCAPE 27
 #include "../menu_screen.h"
 #include "../menu_dialog.h"
+#include "../lan_version.h"
+#include "../online_list.h"
 #include "../generated/local_multiplayer_join.h"
 #include "../generated/local_multiplayer_create.h"
 #include "../generated/map_list_box.h"
@@ -598,8 +600,12 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
      * host that does not say its name (before the LAN reply's "host" key) keeps the game's own. */
     if (game->host[0]) snprintf(name, sizeof(name), UI_GetString("GAMENAME"), game->host);
     else snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->address);
-    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" :
-             game->observe ? "%s (in progress - observe)%s" : "%s%s", name, tag);
+    /* a game Join cannot take for its version: that instead of the slots, in the color such a game has in the Internet
+     * list (issue #3457) */
+    if (game->net != MENU_GAME_NET_SAME) LanVersion_Tag(game, tag, sizeof(tag));
+    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s%s (in progress - rejoin)%s" :
+             game->observe ? "%s%s (in progress - observe)%s" : "%s%s%s",
+             game->net != MENU_GAME_NET_SAME ? ONLINE_LIST_ORANGE : "", name, tag);
     item->kind = UI_MAP_ITEM_TEXT;
     item->flags = index;
 }
@@ -1103,7 +1109,22 @@ void LAN_SelectMapIndex(uint32_t index) {
     GameSetup_MapSelectionChanged();
 }
 
+/* The box over the list with the reason why Join did nothing. */
+static void LAN_ShowJoinError(cstring_t message) {
+    uiDialogWar3Init_t const init = { .modal_name = "LanJoinErrorModal", .template_name = "DialogWar3" };
+    uiDialogWar3Config_t const config = {
+        .message = message,
+        .icon = UI_DIALOG_WAR3_ICON_ERROR,
+        .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
+        .ok_command = "menu_multiplayer",
+    };
+    if (UI_DialogWar3Init(&lan_dialog, lan.root, &init)) UI_DialogWar3Show(&lan_dialog, &config);
+}
+
 void LAN_JoinSelectedGame(void) {
+    menuLanGame_t game;
+    char reason[256];
+
     if (!lan.ready || lan.mode != LAN_MODE_BROWSER) {
         return;
     }
@@ -1112,14 +1133,13 @@ void LAN_JoinSelectedGame(void) {
      * the selection, at the index the client holds it now, only while its host is listed. */
     LAN_LoadGames();
     if (lan.games.count == 0 || lan.games.selected >= lan.games.count) {
-        uiDialogWar3Init_t const init = { .modal_name = "LanJoinErrorModal", .template_name = "DialogWar3" };
-        uiDialogWar3Config_t const config = {
-            .message = UI_GetString("NETERROR_NOGAMESPECIFIED"),
-            .icon = UI_DIALOG_WAR3_ICON_ERROR,
-            .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
-            .ok_command = "menu_multiplayer",
-        };
-        if (UI_DialogWar3Init(&lan_dialog, lan.root, &init)) UI_DialogWar3Show(&lan_dialog, &config);
+        LAN_ShowJoinError(UI_GetString("NETERROR_NOGAMESPECIFIED"));
+        return;
+    }
+    /* A host of another network protocol cannot take this player, and one of 0.23 or older does not even answer: Join
+     * used to do nothing for ten seconds and then said "You were disconnected from the game." (issue #3457). */
+    if (LAN_Game(lan.games.items[lan.games.selected].flags, &game) && LanVersion_Reason(&game, reason, sizeof(reason))) {
+        LAN_ShowJoinError(reason);
         return;
     }
     LAN_ApplyPlayerName();

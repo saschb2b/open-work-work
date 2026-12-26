@@ -790,6 +790,10 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     game->options = (uint32_t)strtoul(value, NULL, 10);
     CL_InfoValue(info, "open", value, sizeof(value));
     game->open = (uint32_t)strtoul(value, NULL, 10);
+    CL_InfoValue(info, "version", game->version, sizeof(game->version));
+    CL_InfoValue(info, "protocol", value, sizeof(value)); /* 0 from a host before the key, older than any with it */
+    game->net = atoi(value) == BZ_PROTOCOL_VERSION ? MENU_GAME_NET_SAME :
+                atoi(value) > BZ_PROTOCOL_VERSION ? MENU_GAME_NET_NEWER : MENU_GAME_NET_OLDER;
     if (!game->hostname[0]) {
         snprintf(game->hostname, sizeof(game->hostname), "%s", "OpenWarcraft3");
     }
@@ -2659,6 +2663,7 @@ TEST(client_session, a_lost_game_is_offered_and_rejoin_reconnects_with_its_token
     cl_realtime += CL_TIMEOUT_MSEC + 1; CL_ResendConnect(); /* nobody answered: the LAN token stays, offered again */
     T_EQ(cls.state, ca_disconnected);
     T_STREQ(Cvar_String("cl_rejoin_game", ""), entry.game);
+    T_STREQ(Cvar_String("cl_reject_reason", ""), ""); /* a reason would hide the Rejoin button */
 
     Cvar_Set("cl_rejoin_game", "");
     CL_Rejoin_f();
@@ -2963,6 +2968,9 @@ static void CL_ResendConnect(void) {
     if (cls.state != ca_connecting || cls.netchan.remote_address.type == NA_LOOPBACK) return;
     if (cl_realtime - cl_connect_started > CL_TIMEOUT_MSEC) {
         CL_RejoinFailed(), CL_RejoinOffer(); /* a LAN rejoin nobody answered keeps its token: Rejoin tries again */
+        /* the notice used to say "You were disconnected from the game." of a game this player never was in (#3457) */
+        if (!Cvar_String("cl_rejoin_game", "")[0])
+            Cvar_Set("cl_reject_reason", "The host did not answer. The game may be over, or the host plays an older version.");
         CL_Disconnect(cls.netchan.remote_address.type == NA_EOS ? "Internet host connection timed out." : "Connection to host timed out.", true);
     } else if (cl_realtime - cl_connect_retry >= 1000) {
         cl_connect_retry = cl_realtime;
@@ -3093,9 +3101,12 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
     cl_realtime += 1000; CL_ResendConnect();
     T_EQ(CL_TestHostReceive(&packet, &from), 0);
 
-    cls.state = ca_connecting; /* never answered: give up */
+    cls.state = ca_connecting; /* never answered: give up, and say what that means */
+    Cvar_Set("cl_reject_reason", "");
     cl_realtime += CL_TIMEOUT_MSEC; CL_ResendConnect();
     T_EQ(cls.state, ca_disconnected);
+    T_ASSERT(strstr(Cvar_String("cl_reject_reason", ""), "The host did not answer."));
+    Cvar_Set("cl_reject_reason", "");
 
     NET_Config(false);
     Cvar_Set("game_port", ""); Cvar_Set("map", "");

@@ -65,6 +65,33 @@ TEST(client_session, another_machine_does_not_stand_in_for_a_silent_host) {
     cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
 }
 
+/* A host's reply to the LAN list names its version and network protocol (issue #3457), so the list can mark a game of
+ * another protocol, which this program cannot join. A host from before the two keys speaks an older one. */
+TEST(client_session, a_lan_reply_says_whose_version_is_older) {
+    static struct { cstring_t keys, version; menuGameNet_t net; } const hosts[] = {
+        { "", "", MENU_GAME_NET_OLDER },
+        { "\\version\\0.31.0\\protocol\\" BZ_XSTR(BZ_PROTOCOL_VERSION), "0.31.0", MENU_GAME_NET_SAME },
+        { "\\version\\0.30.0\\protocol\\1", "0.30.0", MENU_GAME_NET_OLDER },
+        { "\\version\\9.9.9\\protocol\\9999", "9.9.9", MENU_GAME_NET_NEWER },
+    };
+    struct client_static old_cls = cls;
+    uint32_t const old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = MemAlloc(sizeof(cl_lan_servers));
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cls.state = ca_disconnected;
+    FOR_LOOP(i, sizeof(hosts) / sizeof(hosts[0])) {
+        char info[160];
+        snprintf(info, sizeof(info), "info\n\\hostname\\Test\\mapname\\Test.w3m\\host\\hosty%s", hosts[i].keys);
+        cl_num_lan_servers = 0;
+        CL_TestLanInfo(&cps_stranger, info);
+        T_EQ(cl_num_lan_servers, 1);
+        T_STREQ(cl_lan_servers[0].version, hosts[i].version);
+        T_EQ(cl_lan_servers[0].net, hosts[i].net);
+    }
+    cls = old_cls, cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); MemFree(saved);
+}
+
 /* The server of one's own game runs on in this process, however long the whole process stood still because the computer
  * hung. The client gave it up before the first frame after that: its player stood in the menu while the game ran on. */
 TEST(process_client_session, a_stall_does_not_end_ones_own_game) {

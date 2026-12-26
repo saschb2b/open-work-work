@@ -145,7 +145,8 @@ Quake 2:
    server (the version comes from `BZ_PROTOCOL_VERSION`).
 2. The server's `SV_ReadPackets` reads the datagram, checks that the payload
    starts with `"connect"`, validates the protocol version, and calls `SV_DirectConnect(from, userinfo)`
-   to allocate a new client slot with `NA_IP` type. Missing or mismatched versions are rejected before allocation.
+   to allocate a new client slot with `NA_IP` type. Missing or mismatched versions are rejected before allocation, with
+   a `client_reject` that says who has to update ([games of another version](lan-versions.md)).
 3. The server replies `"client_connect <version>"`; the client validates that version before clearing its state
    and sending the `"new"` command. This also rejects an old server's unversioned reply.
 4. From this point the normal `clc_*` / `svc_*` message exchange proceeds over
@@ -706,7 +707,8 @@ The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\v
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
 reads for the [observers tag](../games/warcraft-3/observers.md) and options summary, 0 for a running game), `host` (the host player's
 name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), `open` (the
-lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), `session` (a unique
+lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), `version` and
+`protocol` (the host's release and network protocol, [games of another version](lan-versions.md)), `session` (a unique
 16-hex-digit 64-bit id generated per lobby in `SV_BeginLobby` and retained into `ss_game` so multi-homed hosts
 deduplicate across interfaces and running-game replies on any interface evict the lobby row immediately, `#2780`),
 and for a running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name
