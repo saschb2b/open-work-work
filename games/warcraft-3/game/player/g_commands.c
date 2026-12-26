@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "common/save_names.h"
 #include "hud/command_card_refresh.h"
 #include "hud/hud_menu_options.h"
 #include "units/ability_ranks.h"
@@ -2638,7 +2639,7 @@ static bool MenuNormalizeSaveName(cstring_t input, string_t out, uint32_t out_si
 CLIENTCOMMAND(MenuSaveNamed) {
     char name[CMDARG_LEN] = { 0 };
 
-    if (argc < 2 || !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
+    if (argc < 2 || !MenuNormalizeSaveName(WC3_TypedSaveName(argv[1]), name, sizeof(name))) {
         fprintf(stderr, "WC3 menu: invalid save name\n");
         return;
     }

@@ -89,6 +89,7 @@ bool SinglePlayerMenu_PrepareSavedGameMap(cstring_t map);
 void SinglePlayerMenu_LoadSelectedSave(void);
 void SinglePlayerMenu_ConfirmDeleteSave(void);
 void SinglePlayerMenu_DeleteSelectedSave(void);
+void SinglePlayerMenu_SetAutosave(uint32_t minutes); /* menu_autosave: the pop-up's pick, 0 for never (saved_games.c) */
 void SinglePlayerMenu_BackCampaign(void);
 void SinglePlayerMenu_LaunchCampaign(cstring_t name);
 void SinglePlayerMenu_LaunchCampaignIndex(uint32_t index);

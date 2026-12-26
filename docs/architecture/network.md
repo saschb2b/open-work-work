@@ -965,11 +965,13 @@ connectionless `getsave <protocol> <offset>`, answered with `savedata\n` pieces 
 (`SV_XferSend`, one receiver in `client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole.
 
 Since protocol 83 the pieces hold the file packed with zlib at its fastest level (`SV_XferPack`, `server/sv_xfer.c`,
-[why that level](host-migration.md#compressed-size)): a save of 42 MB crosses as 826 KB, and what took 38 s from one
+[why that level](host-migration.md#compressed-size)): a save of 42 MB crossed as 826 KB, and what took 38 s from one
 program to another on the same machine takes under a second
-([#3030](https://github.com/saschb2b/open-work-work/issues/3030)). The offer states the packed size, the file's own size
-and its CRC-32. The client unpacks each piece as it comes, so a save is never whole in its memory, and stops with a log
-line at more bytes than the offer announced. Damaged bytes are asked for again from the start.
+([#3030](https://github.com/saschb2b/open-work-work/issues/3030)). The same save is 5 MB
+[since version 356](../games/warcraft-3/automatic-saves.md#what-a-save-costs) and crosses as 446 KB. The offer states
+the packed size, the file's own size and its CRC-32. The client unpacks each piece as it comes, so a save is never whole
+in its memory, and stops with a log line at more bytes than the offer announced. Damaged bytes are asked for again from
+the start.
 
 The game decides who gets which save (`gi.SendStorage`); the flow, retail's rule and the tests are in
 [multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client

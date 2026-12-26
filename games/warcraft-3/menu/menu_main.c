@@ -124,6 +124,7 @@ static void UI_MenuCampaignTutorial_f(void);
 static void UI_MenuVideoMode_f(void);
 static void UI_MenuCampaignSelect_f(void);
 static void UI_MenuSaveSelect_f(void);
+static void UI_MenuAutosave_f(void);
 static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
@@ -178,6 +179,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_save_load", SinglePlayerMenu_LoadSelectedSave },
     { "menu_single_player_save_delete_confirm", SinglePlayerMenu_ConfirmDeleteSave },
     { "menu_single_player_save_delete", SinglePlayerMenu_DeleteSelectedSave },
+    { "menu_autosave", UI_MenuAutosave_f },
     { "menu_single_player_profile", SinglePlayerMenu_ToggleProfiles },
     { "menu_single_player_profile_select", UI_MenuProfileSelect_f },
     { "menu_single_player_profile_create", SinglePlayerMenu_CreateProfile },
@@ -844,6 +846,7 @@ static void UI_MenuSoundDevice_f(void) { UI_MenuIndex(OptionsMenu_SoundDevice); 
 static void UI_MenuUnmute_f(void) { UI_MenuIndex(OptionsMenu_Unmute); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }
+static void UI_MenuAutosave_f(void) { UI_MenuIndex(SinglePlayerMenu_SetAutosave); }
 static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }
 static void UI_MenuMissionSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchMissionIndex); }
 static void UI_MenuDifficulty_f(void) { UI_MenuIndex(SinglePlayerMenu_SetDifficulty); }

@@ -17,7 +17,8 @@ generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22" }
 ## Rule
 
 A feature that only adds to what 1.29.2 shows is on for everybody and has one switch in Options. The player who does not
-want it turns it off, and it stays off.
+want it turns it off, and it stays off. A feature whose results a menu screen lists has its switch on that screen, under
+the list, where a player who wonders about a row finds it.
 
 The [owner decided](../../project-decisions.md#beyond-retail) this on 2026-12-22: such features enrich the game so much
 that nobody should have to find them first.
@@ -28,6 +29,7 @@ that nobody should have to find them first.
 |---|---|---|
 | adds something to see that retail doesn't show | on | worker count, game timer, "Denied", allies' plans |
 | goes on where retail gives up | on | [a LAN game whose host is lost](../../architecture/host-migration.md) |
+| does unseen what a player may forget to do | on | [a solo game saves itself](../../games/warcraft-3/automatic-saves.md) |
 | changes what a key or a click does | off | Quick Cast, a drag box that leaves workers out |
 | changes how the whole game looks | off | Modern HUD, Reforged Player Colors |
 | costs frames | off | Enhanced Lighting, Anti-aliasing |

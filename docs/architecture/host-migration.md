@@ -136,7 +136,8 @@ A replay records `svc_host_transfer` and ignores it when it is watched.
   one: those who are called find it, the LAN list does not.
 - A guest on the old host's own computer was known as 127.0.0.1. The new host calls it at the old host's address, so
   that one must have been joined by its address in the LAN.
-- A copy stops the host's picture as well as the game, for 70 to 100 ms once a minute.
+- A copy stops the host's picture as well as the game, once a minute. It is written like an
+  [automatic save](../games/warcraft-3/automatic-saves.md#what-a-save-costs), which takes 34 ms on Lost Temple.
 - A guest that waits for a new host sees the still game without a text.
 
 ## Tested
@@ -160,7 +161,7 @@ players, 125 units. Seconds from the host's Quit Mission or from its last sign:
 | Everybody plays on | 2.7 | 12.0 |
 | Play lost, the copy's age | 0 | 6.6 |
 
-A copy stops the game for 78 to 83 ms. It is 42.3 MB, 0.84 MB packed.
+A copy was 42.3 MB in that run, 0.84 MB packed. Since save version 356 leaves out the zeros it is 5.1 MB, 0.45 MB packed.
 
 The prototype (`proto/host-migration`, 2026-12-24) gave the numbers for the design. Three hidden copies of the game on
 one machine: the host, two guests and one computer player. All times are milliseconds after the host's command, the
@@ -202,6 +203,9 @@ So 1.29.2 hands a game over when its host leaves on purpose, and gives it up whe
 or more see there was not measured.
 
 ## Saves
+
+These are saves of the format before version 356, which wrote every zero of an unused field. The same maps in the
+smaller one: [what a save costs](../games/warcraft-3/automatic-saves.md#what-a-save-costs).
 
 Linux: Intel Core Ultra X7 358H (16 threads), Intel Arc B390, 30 GB RAM, NVMe SSD with ext4, Ubuntu 26.04, branch
 `proto/host-migration` at `84b4a774f`. Windows: AMD Ryzen 9 5900X (Windows shows 6 cores, 12 threads), 32 GB RAM, Radeon

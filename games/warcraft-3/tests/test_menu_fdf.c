@@ -122,6 +122,7 @@ void CL_BeginLoadingMap(cstring_t map) { (void)map; Cbuf_AddText("menu_ingame\n"
 void CL_Shutdown(void) {}
 void SV_Map(cstring_t path) { (void)path; }
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t size) { (void)name; (void)map; (void)size; return false; }
+bool SV_SaveIsForeign(cstring_t name) { (void)name; return false; }
 bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
 bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out) { (void)name; (void)out; return false; }
 bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
@@ -654,6 +655,7 @@ TEST(menu_fdf, saved_game_browser_filters_loads_and_deletes_through_menu_callbac
     test_fs_expansion = false;
     mi.ListSaves = test_list_saved_games;
     mi.GetSaveMap = test_get_saved_game_map;
+    mi.SaveIsForeign = SV_SaveIsForeign;
     mi.DeleteSave = test_delete_saved_game;
     mi.LoadSavedGame = test_load_saved_game;
     mi.Cvar_Set = test_cvar_set;

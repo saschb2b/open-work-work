@@ -352,6 +352,7 @@ struct game_export {
     bool (*SaveGame)(cstring_t filename);
     bool (*LoadGame)(cstring_t filename);
     bool (*GetSaveMap)(cstring_t filename, string_t map, uint32_t map_size);
+    bool (*SaveIsForeign)(cstring_t filename); /* a save GetSaveMap refuses because another version of the game wrote it */
     /* A save's map, lobby options and saved players, read from its header alone (a multiplayer save's load lobby). */
     bool (*GetSaveLobby)(cstring_t filename, saveLobby_t *out);
     /* Optional checkpoint notification. Only BEFORE_SAVE can veto I/O.

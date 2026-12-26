@@ -258,6 +258,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Campaign screen ambient sound](campaign-ambient.md): each campaign's AmbientSound loop on its screen.
 - [Campaign completion check](campaign-completion.md): every mission played to its end headless, per-mission result.
 - [Save/Load](save-load.md): versioned game serializer, Hero walk/save/load campaign diagnostic.
+- [Automatic saves](automatic-saves.md): when a solo game saves itself, the three it keeps, and what a save costs.
 - [Preload files](preload-files.md): what `Preload`/`PreloadGenEnd` write to CustomMapData, 1.29.2's text measured.
 - [JASS location-handle lifecycle](jass-location-lifecycle.md): safe removal, alias invalidation and snapshot treatment.
 - [Score Screen](score-screen.md): authoritative player-score accounting, `GetPlayerScore`, save contract, and remaining retail-FDF/result-transition work.

@@ -5,6 +5,7 @@
 #include "../menu_local.h"
 #include "../menu_screen.h"
 #include "../menu_dialog.h"
+#include "saved_games.h"
 #include "../generated/map_list_box.h"
 #include "../generated/single_player_menu.h"
 #include "common/campaign_progress.h"
@@ -34,8 +35,6 @@
 #define SINGLE_PLAYER_CAMPAIGN_VISIBILITY_CVAR "wc3_campaign_visibility"
 #define SINGLE_PLAYER_LIST_FLAG_CINEMATIC 0x80000000u // bit; marks cinematic list items; separates them from mission indices
 #define SINGLE_PLAYER_LIST_INDEX_MASK 0x7fffffffu // bitmask; retains the 31-bit item index; strips the cinematic marker
-#define SINGLE_PLAYER_SAVE_ENUM_BYTES 16384 // bytes; bounded engine save-basename enumeration
-#define SINGLE_PLAYER_SAVE_ROWS 12 // rows; list height 0.24 / 0.019 with FDF insets
 #define SINGLE_PLAYER_PROFILE_FILE "profiles.txt" // user-path file; one single-player profile name per line
 #define SINGLE_PLAYER_PROFILE_ROWS 5 // rows; ProfileListContainer's 0.110 height less 0.007 insets / 0.019 per row
 
@@ -180,15 +179,9 @@ static cstring_t const play_keys[SINGLE_PLAYER_PLAY_COUNT] = { "KEY_SINGLE_PLAYE
 static singlePlayerPlay_t mission_play_mode;
 static frameDef_t *mission_play;
 
-/* A frontend-only save chooser using the same engine-owned basenames as the F10 chooser.
- * A map is restored later by the client, never from a menu render/input callback. */
-static uiMapListState_t saved_games;
-static MapListBox_t saved_game_list_art;
-static frameDef_t *saved_game_panel, *saved_game_list, *saved_game_title;
-static frameDef_t *saved_game_empty, *saved_game_load, *saved_game_delete, *saved_game_back;
 /* The screen's one DialogWar3: DialogWar3.fdf has a single dialog frame and every UI_DialogWar3Init reparents it,
  * so the save and profile prompts share this instance instead of stealing the frame from each other. */
-static uiDialogWar3_t saved_game_delete_dialog;
+static uiDialogWar3_t single_player_dialog;
 
 /* Single-player profiles, as retail's ProfilePanel lists them. The names live in SINGLE_PLAYER_PROFILE_FILE under the
  * user path, one per line; the chosen profile is the `name` cvar, which campaign maps and Game Setup already show as
@@ -707,8 +700,8 @@ static void SinglePlayer_SetView(singlePlayerView_t view) {
     /* Retail asks for a profile before it offers anything to play: with none chosen only ProfilePanel and Cancel show. */
     bool const chosen = SinglePlayer_ProfileChosen() >= 0;
     SinglePlayer_SetHidden(single_player.MainPanel, view != SINGLE_PLAYER_VIEW_MAIN || !chosen);
-    SinglePlayer_SetHidden(saved_game_panel, view != SINGLE_PLAYER_VIEW_SAVED_GAMES);
-    UI_DialogWar3Hide(&saved_game_delete_dialog);
+    SavedGames_Show(view == SINGLE_PLAYER_VIEW_SAVED_GAMES);
+    UI_DialogWar3Hide(&single_player_dialog);
     UI_SetOnClick(single_player.CancelButton, view == SINGLE_PLAYER_VIEW_SAVED_GAMES
         ? "menu_game" : "menu_main");
     SinglePlayer_SetHidden(single_player.ProfilePanel, view != SINGLE_PLAYER_VIEW_MAIN || (chosen && !profile_open));
@@ -1196,235 +1189,17 @@ static void SinglePlayer_PopulateCampaignList(void) {
     }
 }
 
-/* Reuse the authored MapListBox and main-menu button skins. The list owns only
- * rendered rows/selection; filesystem enumeration and save-header validation
- * stay in the client/server imports. */
-static frameDef_t *SinglePlayer_SaveButton(cstring_t name, cstring_t title,
-                                          float x, cstring_t command) {
-    frameDef_t *outer, *button, *label;
-
-    if (!single_player.LoadSavedBackdrop || !saved_game_panel) return NULL;
-    outer = UI_CloneFrameTree(single_player.LoadSavedBackdrop, saved_game_panel);
-    if (!outer) return NULL;
-    snprintf(outer->Name, sizeof(outer->Name), "%s", name);
-    /* Clones retain the authored LoadSavedBackdrop's opposing anchors. Clear
-     * them so our explicit button width and left position control the rect. */
-    outer->AnyPointsSet = false;
-    UI_SetSize(outer, 0.123f, 0.034f);
-    UI_SetPoint(outer, FRAMEPOINT_TOPLEFT, saved_game_panel, FRAMEPOINT_TOPLEFT, x, -0.345f);
-    button = UI_FindChildFrame(outer, "LoadSavedButton");
-    label = button ? UI_FindChildFrame(button, "LoadSavedButtonText") : NULL;
-    if (!button || !label) return NULL;
-    button->AnyPointsSet = false;
-    UI_SetPoint(button, FRAMEPOINT_TOPLEFT, outer, FRAMEPOINT_TOPLEFT, 0, 0);
-    UI_SetPoint(button, FRAMEPOINT_BOTTOMRIGHT, outer, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
-    UI_SetText(label, "%s", title);
-    UI_SetOnClick(button, "%s", command);
-    return button;
-}
-
-static bool SinglePlayer_SaveNameSafe(cstring_t name) {
-    size_t len;
-
-    if (!name || !(len = strlen(name)) || len >= CMDARG_LEN ||
-        !strcmp(name, ".") || !strcmp(name, "..") || name[len - 1] == '.') return false;
-    for (cstring_t p = name; *p; p++) {
-        unsigned char ch = (unsigned char)*p;
-        if (ch < 0x20 || strchr("\\/:*?\"<>|", ch)) return false;
-    }
-    return true;
-}
-
-static void SinglePlayer_UpdateSaveButtons(void) {
-    bool selected = current_view == SINGLE_PLAYER_VIEW_SAVED_GAMES &&
-                    saved_games.count && saved_games.selected < saved_games.count &&
-                    mi.GetSaveMap && mi.LoadSavedGame;
-    if (saved_game_load) UI_SetEnabled(saved_game_load, selected);
-    if (saved_game_delete) UI_SetEnabled(saved_game_delete,
-                                         selected && mi.DeleteSave && saved_game_delete_dialog.frame);
-    if (saved_game_empty) UI_SetHidden(saved_game_empty, saved_games.count != 0);
-}
-
-static void SinglePlayer_RefreshSaves(void) {
-    char names[SINGLE_PLAYER_SAVE_ENUM_BYTES] = { 0 };
-    uint32_t old_count = saved_games.count;
-    char selected_name[sizeof(saved_games.items[0].path)] = { 0 };
-
-    uint32_t const generation = saved_games.generation + 1;
-
-    if (old_count && saved_games.selected < old_count)
-        snprintf(selected_name, sizeof(selected_name), "%s", saved_games.items[saved_games.selected].path);
-    memset(&saved_games, 0, sizeof(saved_games));
-    saved_games.generation = generation;
-    if (mi.ListSaves && mi.GetSaveMap) {
-        mi.ListSaves(names, sizeof(names));
-        for (cstring_t name = names; *name; name += strlen(name) + 1) {
-            PATHSTR map;
-            uiMapListItem_t *item;
-            size_t name_len = strlen(name);
-            cstring_t display = !strcasecmp(name, "quick") ? "Quick Save" : name;
-            size_t display_len = strlen(display);
-            if (saved_games.count >= UI_MAX_MAP_LIST_ITEMS) break;
-            if (!SinglePlayer_SaveNameSafe(name) ||
-                name_len >= sizeof(saved_games.items[0].path) ||
-                display_len >= sizeof(saved_games.items[0].name) ||
-                !mi.GetSaveMap(name, map, sizeof(map))) continue;
-            item = &saved_games.items[saved_games.count++];
-            memcpy(item->path, name, name_len + 1);
-            memcpy(item->name, display, display_len + 1);
-        }
-    }
-    for (uint32_t i = 0; i < saved_games.count; i++) {
-        if (!strcmp(saved_games.items[i].path, selected_name)) {
-            saved_games.selected = i;
-            break;
-        }
-    }
-    SinglePlayer_UpdateSaveButtons();
-}
-
-/* FDF clones survive panel navigation. Rebind, rather than allocating more
- * controls when SinglePlayerMenu_Init is called again on an existing tree. */
+/* The Load Saved Game panel (saved_games.c), and the screen's one dialog, which the panel and the profiles share. */
 static void SinglePlayer_CreateSavedGamePanel(void) {
-    MapListBox_t template_box = { 0 };
-
-    saved_game_panel = single_player.SinglePlayerMenu
-        ? UI_FindChildFrame(single_player.SinglePlayerMenu, "SavedGamesPanel") : NULL;
-    if (!saved_game_panel) {
-        saved_game_panel = UI_Spawn(FT_FRAME, single_player.SinglePlayerMenu);
-        if (!saved_game_panel) return;
-        snprintf(saved_game_panel->Name, sizeof(saved_game_panel->Name), "SavedGamesPanel");
-        UI_SetSize(saved_game_panel, 0.42f, 0.39f);
-        UI_SetPoint(saved_game_panel, FRAMEPOINT_CENTER, single_player.SinglePlayerMenu,
-                    FRAMEPOINT_CENTER, -0.12f, 0.0f);
-        saved_game_title = UI_CloneFrameTree(UI_FindFrame("StandardTitleTextTemplate"), saved_game_panel);
-        if (saved_game_title) {
-            snprintf(saved_game_title->Name, sizeof(saved_game_title->Name), "SavedGamesTitle");
-            UI_SetSize(saved_game_title, 0.37f, 0.035f);
-            UI_SetPoint(saved_game_title, FRAMEPOINT_TOPLEFT, saved_game_panel, FRAMEPOINT_TOPLEFT, 0.02f, -0.005f);
-            UI_SetText(saved_game_title, "Load Saved Game");
-        }
-        saved_game_empty = UI_CloneFrameTree(UI_FindFrame("StandardSmallTextTemplate"), saved_game_panel);
-        if (saved_game_empty) {
-            snprintf(saved_game_empty->Name, sizeof(saved_game_empty->Name), "SavedGamesEmpty");
-            UI_SetSize(saved_game_empty, 0.37f, 0.028f);
-            UI_SetPoint(saved_game_empty, FRAMEPOINT_TOPLEFT, saved_game_panel, FRAMEPOINT_TOPLEFT, 0.03f, -0.08f);
-            UI_SetText(saved_game_empty, "No saved games available.");
-        }
-        if (MapListBox_Load(&template_box)) {
-            saved_game_list = UI_CloneFrameTree(template_box.MapListBox, saved_game_panel);
-            if (saved_game_list) {
-                MapListBox_Bind(&saved_game_list_art, saved_game_list);
-                snprintf(saved_game_list->Name, sizeof(saved_game_list->Name), "SavedGamesList");
-                UI_SetSize(saved_game_list, 0.41f, 0.275f);
-                UI_SetPoint(saved_game_list, FRAMEPOINT_TOPLEFT, saved_game_panel, FRAMEPOINT_TOPLEFT,
-                            0.0f, -0.05f);
-                /* Cloning changes the root name, so re-anchor the scrollbar to the clone. */
-                if (saved_game_list_art.MapListScrollBar)
-                    UI_SetPoint(saved_game_list_art.MapListScrollBar, FRAMEPOINT_TOPRIGHT,
-                                saved_game_list, FRAMEPOINT_TOPRIGHT, 0, 0);
-            }
-        }
-        saved_game_load = SinglePlayer_SaveButton("SavedGamesLoad", "Load", 0.03f,
-                                                 "menu_single_player_save_load");
-        saved_game_delete = SinglePlayer_SaveButton("SavedGamesDelete", "Delete", 0.165f,
-                                                   "menu_single_player_save_delete_confirm");
-        saved_game_back = SinglePlayer_SaveButton("SavedGamesBack", "Back", 0.30f, "menu_game");
-    } else {
-        saved_game_list = UI_FindChildFrame(saved_game_panel, "SavedGamesList");
-        saved_game_title = UI_FindChildFrame(saved_game_panel, "SavedGamesTitle");
-        saved_game_empty = UI_FindChildFrame(saved_game_panel, "SavedGamesEmpty");
-        saved_game_load = UI_FindChildFrame(saved_game_panel, "SavedGamesLoad");
-        saved_game_delete = UI_FindChildFrame(saved_game_panel, "SavedGamesDelete");
-        saved_game_back = UI_FindChildFrame(saved_game_panel, "SavedGamesBack");
-        if (saved_game_load) saved_game_load = UI_FindChildFrame(saved_game_load, "LoadSavedButton");
-        if (saved_game_delete) saved_game_delete = UI_FindChildFrame(saved_game_delete, "LoadSavedButton");
-        if (saved_game_back) saved_game_back = UI_FindChildFrame(saved_game_back, "LoadSavedButton");
-    }
-    if (saved_game_list) {
-        UI_BindMapList(saved_game_list, &saved_games, saved_game_title,
-                       SINGLE_PLAYER_SAVE_ROWS, "menu_single_player_save_select %u");
-        /* Match 1.29.2 LoadSavedGameScreen (0x558b4b): double-clicking a save loads it like OKButton. */
-        snprintf(saved_game_list->MapListControl.ActivateCommand,
-                 sizeof(saved_game_list->MapListControl.ActivateCommand), "menu_single_player_save_load");
-    }
-    UI_DialogWar3Init(&saved_game_delete_dialog, single_player.SinglePlayerMenu,
+    UI_DialogWar3Init(&single_player_dialog, single_player.SinglePlayerMenu,
         &(uiDialogWar3Init_t){ .modal_name = "SavedGameDeleteModal", .template_name = "DialogWar3" });
-    UI_DialogWar3Hide(&saved_game_delete_dialog);
-    SinglePlayer_UpdateSaveButtons();
+    UI_DialogWar3Hide(&single_player_dialog);
+    SavedGames_Create(single_player.SinglePlayerMenu, single_player.LoadSavedBackdrop, &single_player_dialog);
 }
 
 void SinglePlayerMenu_ShowSavedGames(void) {
-    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen || !saved_game_panel) return;
-    UI_DialogWar3Hide(&saved_game_delete_dialog);
-    SinglePlayer_RefreshSaves();
-    SinglePlayer_SetView(SINGLE_PLAYER_VIEW_SAVED_GAMES);
-    SinglePlayer_UpdateSaveButtons();
-}
-
-void SinglePlayerMenu_SelectSavedGame(uint32_t index) {
-    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen ||
-        current_view != SINGLE_PLAYER_VIEW_SAVED_GAMES || index >= saved_games.count ||
-        UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
-    saved_games.selected = index;
-    if (index < saved_games.scroll) saved_games.scroll = index;
-    if (index >= saved_games.scroll + SINGLE_PLAYER_SAVE_ROWS) saved_games.scroll = index - SINGLE_PLAYER_SAVE_ROWS + 1;
-    saved_games.visualScroll = (float)saved_games.scroll;
-    SinglePlayer_UpdateSaveButtons();
-}
-
-bool SinglePlayerMenu_PrepareSavedGameMap(cstring_t map) {
-    static cstring_t const backslash_prefix = "Maps\\FrozenThrone\\Campaign\\";
-    static cstring_t const slash_prefix = "Maps/FrozenThrone/Campaign/";
-    bool const is_tft_campaign = map &&
-        (!strncasecmp(map, backslash_prefix, strlen(backslash_prefix)) ||
-         !strncasecmp(map, slash_prefix, strlen(slash_prefix)));
-
-    if (is_tft_campaign && mi.Cvar_Set) mi.Cvar_Set("fs_expansion", "1");
-    return is_tft_campaign;
-}
-
-void SinglePlayerMenu_LoadSelectedSave(void) {
-    PATHSTR map;
-    cstring_t name;
-
-    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen ||
-        current_view != SINGLE_PLAYER_VIEW_SAVED_GAMES ||
-        saved_games.selected >= saved_games.count || !mi.GetSaveMap || !mi.LoadSavedGame ||
-        UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
-    name = saved_games.items[saved_games.selected].path;
-    /* A slot may have been removed or replaced while the chooser is open. */
-    if (!SinglePlayer_SaveNameSafe(name) || !mi.GetSaveMap(name, map, sizeof(map))) {
-        SinglePlayer_RefreshSaves();
-        return;
-    }
-    SinglePlayerMenu_PrepareSavedGameMap(map);
-    mi.LoadSavedGame(name);
-}
-
-void SinglePlayerMenu_ConfirmDeleteSave(void) {
-    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen ||
-        current_view != SINGLE_PLAYER_VIEW_SAVED_GAMES ||
-        saved_games.selected >= saved_games.count) return;
-    UI_DialogWar3Show(&saved_game_delete_dialog, &(uiDialogWar3Config_t){
-        .message = "Delete this saved game?",
-        .icon = UI_DIALOG_WAR3_ICON_QUESTION,
-        .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
-        .yes_command = "menu_single_player_save_delete",
-        .no_command = "menu_single_player_saved_games",
-    });
-}
-
-void SinglePlayerMenu_DeleteSelectedSave(void) {
-    char name[sizeof(saved_games.items[0].path)];
-
-    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen ||
-        current_view != SINGLE_PLAYER_VIEW_SAVED_GAMES ||
-        saved_games.selected >= saved_games.count || !mi.DeleteSave ||
-        !UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
-    snprintf(name, sizeof(name), "%s", saved_games.items[saved_games.selected].path);
-    UI_DialogWar3Hide(&saved_game_delete_dialog);
-    if (SinglePlayer_SaveNameSafe(name) && mi.DeleteSave(name)) SinglePlayer_RefreshSaves();
+    if (UI_GetCurrentScreen() == &singlePlayerMenuScreen && SavedGames_Made())
+        SinglePlayer_SetView(SINGLE_PLAYER_VIEW_SAVED_GAMES);
 }
 
 /* Unreadable lines are reported, not dropped quietly: the file is the user's own list. */
@@ -1442,7 +1217,7 @@ static void SinglePlayer_LoadProfiles(void) {
         while (fgets(line, sizeof(line), file)) {
             char *name = SinglePlayer_Trim(line);
             if (!*name || *name == '#') continue;
-            if (profiles.count >= UI_MAX_MAP_LIST_ITEMS || !SinglePlayer_SaveNameSafe(name) ||
+            if (profiles.count >= UI_MAX_MAP_LIST_ITEMS || !SavedGames_NameSafe(name) ||
                 strlen(name) >= sizeof(profiles.items[0].name)) {
                 fprintf(stderr, "UI: %s: skipping profile '%s'\n", path, name);
                 continue;
@@ -1524,7 +1299,7 @@ static void SinglePlayer_CreateProfilePanel(void) {
 
 static bool SinglePlayer_ProfileInput(void) {
     return UI_GetCurrentScreen() == &singlePlayerMenuScreen && current_view == SINGLE_PLAYER_VIEW_MAIN &&
-           !UI_DialogWar3Visible(&saved_game_delete_dialog);
+           !UI_DialogWar3Visible(&single_player_dialog);
 }
 
 /* Entering from another screen rereads the list and starts with the panel closed; with no profile chosen the
@@ -1560,11 +1335,11 @@ void SinglePlayerMenu_CreateProfile(void) {
 
     if (!SinglePlayer_ProfileInput() || SinglePlayer_NewProfileName(name, sizeof(name))) return;
     if (!name[0]) {
-        UI_DialogWar3Show(&saved_game_delete_dialog, &(uiDialogWar3Config_t){ .message = UI_GetString("PROFILE_NEEDS_A_NAME"),
+        UI_DialogWar3Show(&single_player_dialog, &(uiDialogWar3Config_t){ .message = UI_GetString("PROFILE_NEEDS_A_NAME"),
             .icon = UI_DIALOG_WAR3_ICON_MESSAGE, .buttons = UI_DIALOG_WAR3_BUTTONS_OK, .ok_command = "menu_game" });
         return;
     }
-    if (!SinglePlayer_SaveNameSafe(name) || profiles.count >= UI_MAX_MAP_LIST_ITEMS) {
+    if (!SavedGames_NameSafe(name) || profiles.count >= UI_MAX_MAP_LIST_ITEMS) {
         SinglePlayer_Warn("'%s' cannot name a profile: no \\ / : * ? \" < > | or trailing dot", name);
         return;
     }
@@ -1593,14 +1368,14 @@ void SinglePlayerMenu_ConfirmDeleteProfile(void) {
     /* The string is data with one %s; splice the name rather than trusting it as a format. */
     snprintf(message, sizeof(message), "%.*s%s%s", at ? (int)(at - format) : (int)strlen(format), format,
              at ? profiles.items[profiles.selected].name : "", at ? at + 2 : "");
-    UI_DialogWar3Show(&saved_game_delete_dialog, &(uiDialogWar3Config_t){ .message = message,
+    UI_DialogWar3Show(&single_player_dialog, &(uiDialogWar3Config_t){ .message = message,
         .icon = UI_DIALOG_WAR3_ICON_QUESTION, .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
         .yes_command = "menu_single_player_profile_delete", .no_command = "menu_game" });
 }
 
 void SinglePlayerMenu_DeleteProfile(void) {
     if (UI_GetCurrentScreen() != &singlePlayerMenuScreen || current_view != SINGLE_PLAYER_VIEW_MAIN ||
-        !UI_DialogWar3Visible(&saved_game_delete_dialog) || profiles.selected >= profiles.count) return;
+        !UI_DialogWar3Visible(&single_player_dialog) || profiles.selected >= profiles.count) return;
     memmove(&profiles.items[profiles.selected], &profiles.items[profiles.selected + 1],
             (profiles.count - profiles.selected - 1) * sizeof(profiles.items[0]));
     profiles.count--;
@@ -1756,7 +1531,7 @@ static void SinglePlayerMenu_Init(void) {
 static void SinglePlayerMenu_Shutdown(void) {
     SinglePlayer_ReleaseCampaignBackdropState();
     UI_PlayAmbient(NULL);
-    UI_DialogWar3Hide(&saved_game_delete_dialog);
+    UI_DialogWar3Hide(&single_player_dialog);
 }
 
 /* The edit box has no change hook, so Create's state follows its text here, as the frame is about to be drawn. */
@@ -1770,12 +1545,7 @@ static bool SinglePlayerMenu_Scroll(float fdf_x, float fdf_y, int delta) {
     singlePlayerList_t *list = current_view == SINGLE_PLAYER_VIEW_CAMPAIGN_SELECT ? &campaign_rows
         : current_view == SINGLE_PLAYER_VIEW_MISSION_SELECT ? &mission_rows : NULL;
 
-    if (current_view == SINGLE_PLAYER_VIEW_SAVED_GAMES && saved_game_list && delta &&
-        UI_FrameContainsPoint(saved_game_list, fdf_x, fdf_y)) {
-        UI_MapListScroll(saved_game_list, delta > 0);
-        saved_games.visualScroll = (float)saved_games.scroll;
-        return true;
-    }
+    if (SavedGames_Scroll(fdf_x, fdf_y, delta)) return true;
     if (current_view == SINGLE_PLAYER_VIEW_MAIN && profile_list && delta && !profile_list->hidden &&
         UI_FrameContainsPoint(profile_list, fdf_x, fdf_y)) {
         UI_MapListScroll(profile_list, delta > 0);
@@ -1802,17 +1572,14 @@ static void SinglePlayerMenu_Draw(void) {
     if (single_player.SinglePlayerMenu) {
         UI_DrawFrame(single_player.SinglePlayerMenu);
     }
-    if (UI_DialogWar3Visible(&saved_game_delete_dialog))
-        UI_DrawFrame(saved_game_delete_dialog.modal);
+    if (UI_DialogWar3Visible(&single_player_dialog))
+        UI_DrawFrame(single_player_dialog.modal);
 }
 
 static void SinglePlayerMenu_KeyEvent(int key, bool down) {
-    if (!down || UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
+    if (!down || UI_DialogWar3Visible(&single_player_dialog)) return;
     if (current_view == SINGLE_PLAYER_VIEW_SAVED_GAMES) {
-        if (key == 13) SinglePlayerMenu_LoadSelectedSave();
-        else if (key == 27) mi.Cmd_ExecuteText("menu_game\n");
-        else if (key == 140 && saved_games.selected > 0) SinglePlayerMenu_SelectSavedGame(saved_games.selected - 1);
-        else if (key == 141) SinglePlayerMenu_SelectSavedGame(saved_games.selected + 1);
+        SavedGames_Key(key);
         return;
     }
     if (SinglePlayer_ProfileInput() && profile_open && !UI_EditHasFocus(single_player.NewProfileEditBox)) {

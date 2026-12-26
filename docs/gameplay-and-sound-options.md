@@ -51,7 +51,8 @@ Muted Players ([In-game Options](#in-game-options)).
 | Sound | Unit Responses | `s_responses` | checkbox, on by default: unticked, a unit's spoken reply to its player's selection or order is not played |
 
 Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are gone: a slider at zero is the off switch.
-Game Port has its own code in `options_menu.c`, every other row is one of `options_controls[]`.
+Game Port has its own code in `options_menu.c`, every other row is one of `options_controls[]`. How often a solo game saves
+itself (`sv_autosave`) is on no page: its pop-up stands under the list of [Load Saved Game](games/warcraft-3/automatic-saves.md).
 
 ## The mix
 

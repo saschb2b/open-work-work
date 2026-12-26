@@ -78,10 +78,11 @@ The game's state lives on the host's server, so the host writes every save, a gu
    (`FS_ClosePartFile`) and sends `saveready <crc32>`, which frees the offer. A dropped client's offer goes with it
    (`SV_StorageTransferDrop`). A replay records the offer and ignores it.
 
-A Lost Temple save at the game's start is about 42 MB here (retail's was 1.4 MB) and crosses the network as 0.8 MB, in
-under a second between two programs on one machine; the game runs on meanwhile. Before protocol 83 the 42 MB crossed as
-they were, which took 38 s there. Sizes, hitch and load times of later saves are in
-[host transfer](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
+A Lost Temple save is about 5 MB here (retail's was 1.4 MB; [sizes](automatic-saves.md#what-a-save-costs)) and crosses the
+network as 0.8 MB, in under a second between two programs on one machine; the game runs on meanwhile. Before save version
+356 it was 42 MB, which before protocol 83 crossed as they were and took 38 s there. The hitch and load times of those
+larger saves are in [host transfer](../../architecture/host-migration.md#saves), with the size and time of compressed
+ones.
 
 Tests: `wc3_mp_save.*` (`games/warcraft-3/game/tests/t_mp_save.c`, the routing in
 `the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own`), `server_save_transfer.*`

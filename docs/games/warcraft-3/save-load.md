@@ -44,6 +44,8 @@ Successful in-game quick saves and saves submitted from the save menu display a 
 - group membership, trigger enabled state, timer state, weather-effect registry state, unread gameplay events, and a semantic JASS VM snapshot;
 - a `W3OK` commit footer and a checksum over the complete preceding payload. Since version 74 the checksum folds native 64-bit words into four FNV-style lanes. The previous byte-wise FNV-1a dominated save/load time at about 6 MB per file.
 
+Every record behind the header goes through `SaveBytes` and `LoadBytes` (`session/save_bytes.h`), which leave the zeros of a long one out. A record is read with the size it was written with, so nothing else marks which of them are coded.
+
 `WriteGame()` removes the destination when any record or footer write fails. `ReadGame()` validates the commit footer, checksum, format, script identity, and quest/group/trigger/timer/event registry counts before mutating clients or entities. A truncated or rejected partial write therefore cannot become a loadable artifact or clear the live world. A header mismatch names the failing field and prints saved versus live counts; do not treat a generic `header mismatch` line as complete.
 Quest objects and items are restored in place so the running JASS VM's light handles keep their object identity. Events use `MAX_EVENTS` fixed slots, quests use `MAX_QUESTS` slots, and each quest owns `MAX_QUESTITEMS` item slots; `inuse` marks lifecycle state without moving live pointers during removal. Event references use physical slot IDs, so retired region-event slots may leave holes; the loader checks that a referenced slot is in use instead of assuming active slots form a dense prefix. Map startup recreates every registration `main()` made, also those play retired since (`G_RetireEvent`: the unit was freed, the trigger or timer destroyed, the region removed), and the saved event table restores that retirement, a later registration in the slot included. A region registration the save holds free is always accepted. For any other, the loader tells a retired slot by its handle generation, which retirement moves on (a map load starts every slot at 0): a slot `main()` filled that the save holds free at `main()`'s generation never was retired, so the save is not this `main()`'s and is refused (`dropped live slot N without retiring it`). Until #816 only region events were let through, which refused every save past a unit `main()` had registered events on, such as any Lost Temple game 25 s in. Tests: `t_save_retired_events.c`. Quest state is restored from its fixed slots even when the pre-load active quest count differs. Loading completely reloads the saved map first, then applies state.
 
@@ -253,6 +255,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 (#1652). The order stores slot indices alongside the existing slots. Dropping and reacquiring an item or receiving
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
+
+Version 356 (browser 216) writes a record of 64 bytes and more without its zeros (`session/save_bytes.c`, #2968), which
+makes a save [six to eight times smaller](automatic-saves.md#what-a-save-costs). The header stays raw at the start of the
+file, so `G_SaveIsForeign` can tell another version's save from a damaged one. The game's clock for
+[automatic saves](automatic-saves.md) is not in a save: it starts again with a load. Regressions:
+`wc3_save.a_record_comes_back_as_it_was`, `wc3_save.runs_that_do_not_fit_are_refused`.
 
 Version 355 (browser 215) has the pool of `lastSeen_t` and `visibility_t.recalled`: the
 [buildings each player remembers](last-seen-buildings.md#in-open-work-work) in the fog, each as that player last saw it
@@ -1502,6 +1510,7 @@ submission. The timestamp avoids characters rejected by the save-path validator.
 filesystem modification time, newest first. Equal modification times fall back to a case-insensitive basename sort for deterministic
 ordering. This keeps recently written or overwritten saves at the top even when the player replaces the timestamp with a custom name.
 The list is exposed to game modules through `gi.ListSaves`. The WC3 menu only publishes entries for which `G_GetSaveMap()` can read a map identity.
+Load Game shows the [automatic saves](automatic-saves.md) before the player's own and opens on the newest of all; Save Game shows only the player's own. The rows are one text of up to 8 KB (`MAX_LIST_FETCH_TEXT`). `UI_SetText` cut it after 1 KB, about 15 saves, until #2968.
 Spaces within manually entered save names are preserved in save enumeration and quoted load commands; tests cover directory enumeration and quoted command parsing. The basename `quick` is rendered as `Quick Save`, preserving the F6/console quick slot alongside named files.
 
 Menu-entered names are trimmed, optional `.sav` is removed, length is capped to `CMDARG_LEN - 1`, and path/control characters are
@@ -1775,6 +1784,10 @@ saves/
     cache/...     (immutable save-time data)
 ```
 
+`<manual-slot>` is any name a file can have (`FS_FileComponent`). Until #2968 it had to pass for a script's name too, which
+takes no brackets. A save of a map called "(4)..." under the name the panel offers had no binding then, and its load lost
+the game cache the map had saved. Regression: `script_saves.a_save_of_any_name_keeps_what_the_script_stored`.
+
 `script/bindings` and `script/checkpoints` retain their existing locations and
 `ORCSCOPE2` format, so previously bound manual saves continue to restore from
 older, **uncompressed** checkpoints. No migration of the historical live
@@ -2029,9 +2042,13 @@ inside the menu module: `menuImport_t` receives bounded engine callbacks for
 listing basenames, checking a save's map identity, deletion, and starting the
 load. Invalid names and saves with unreadable/incompatible headers are not
 listed. `quick` is displayed as `Quick Save` without changing its slot identity.
+The panel is `menu/screens/saved_games.c`. Under the list a pop-up sets how often
+a solo game [saves itself](automatic-saves.md), and a line counts the saves that
+another version of the game made (`SaveIsForeign`).
 
-Selecting a row highlights it; Load Game and Delete are disabled until a row
-is selected/available. Load revalidates the chosen slot before queuing
+The newest save is selected as the panel opens, and the selection stays while
+the list is read again. Load Game and Delete are disabled without a row.
+Load revalidates the chosen slot before queuing
 `MenuAction("load", name)` on the client, which resolves the saved map and
 restores it through `SV_LoadGame()` at the next frame boundary. No serializer,
 map transition, or console command constructed from a filename runs within the

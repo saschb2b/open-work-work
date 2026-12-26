@@ -41,17 +41,13 @@ static bool FS_EnsureScriptSession(void) {
     return fs_script_session[0] || FS_GenerateScriptScopeId(fs_script_session);
 }
 
-/* Only Warcraft's authored 'Blizzard/Zones' and 'Blizzard/<slot>'
- * locations (plus a flat slot) are available to scripts. No parent
- * traversal, drive prefixes, reserved Windows names or arbitrary nesting. */
-static bool FS_ScriptComponent(cstring_t name, size_t length) {
+/* One file or folder name that every system can hold: no separator, drive prefix, wildcard or control character, no end
+ * Windows would cut off and no device. The name a player gives a save needs no more than this. */
+static bool FS_FileComponent(cstring_t name, size_t length) {
     if (!length || length > FS_SCRIPT_COMPONENT_MAX || name[0] == '.' ||
         name[length - 1] == '.' || name[length - 1] == ' ') return false;
-    for (size_t i = 0; i < length; ++i) {
-        char ch = name[i];
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-              (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == ' ')) return false;
-    }
+    for (size_t i = 0; i < length; ++i)
+        if ((unsigned char)name[i] < 0x20 || strchr("\\/:*?\"<>|", name[i])) return false;
     /* Device names are special even with extensions on Windows. */
     char stem[FS_SCRIPT_COMPONENT_MAX + 1];
     size_t stemlen = 0;
@@ -65,6 +61,18 @@ static bool FS_ScriptComponent(cstring_t name, size_t length) {
     if (stemlen == 4 && ((!strncmp(stem, "COM", 3) && stem[3] >= '1' && stem[3] <= '9') ||
                          (!strncmp(stem, "LPT", 3) && stem[3] >= '1' && stem[3] <= '9'))) return false;
     return true;
+}
+
+/* Only Warcraft's authored 'Blizzard/Zones' and 'Blizzard/<slot>'
+ * locations (plus a flat slot) are available to scripts. No parent
+ * traversal, drive prefixes, reserved Windows names or arbitrary nesting. */
+static bool FS_ScriptComponent(cstring_t name, size_t length) {
+    for (size_t i = 0; i < length; ++i) {
+        char ch = name[i];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == ' ')) return false;
+    }
+    return FS_FileComponent(name, length);
 }
 
 /* Relative directory (depth 0..2) and leaf filename returned separately.
