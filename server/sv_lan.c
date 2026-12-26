@@ -1,5 +1,6 @@
 #include "server.h"
 #include "common/online.h"
+#include "common/update.h" /* BZ_VERSION */
 
 #include <stdlib.h>
 #include <time.h>
@@ -114,12 +115,60 @@ void SV_LanInfoText(char *out, size_t size) {
      * (hosty)"); "hostname" stays the game's own name, the map's, which the browser shows as the map pane's title.
      * "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
      * unread, and the browser's game module tags the row from it (1.29.2's "(observers)"). A browser that knows no
-     * such key skips it, as it skips any. "open" counts the lobby's Open rows (SV_LanOpenRows). "session" identifies
-     * this lobby/match instance across a multi-homed host's interfaces so the browser lists it once (#2780). */
+     * such key skips it, as it skips any. "open" counts the lobby's Open rows (SV_LanOpenRows). "version" and "protocol"
+     * let the browser mark a game it cannot join and say who has to update (issue #3457). "session" identifies this
+     * lobby/match instance across a multi-homed host's interfaces so the browser lists it once (#2780). */
     snprintf(out, size, "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s"
-             "\\options\\%u\\host\\%s\\open\\%u%s%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
-             (unsigned)SV_LanPlayerCount(), (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
-             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, (unsigned)SV_LanOpenRows(), session, rejoin);
+             "\\options\\%u\\host\\%s\\open\\%u\\version\\%s\\protocol\\%d%s%s", hostname[0] ? hostname : "OpenWarcraft3",
+             mapname, (unsigned)SV_LanPlayerCount(), (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
+             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, (unsigned)SV_LanOpenRows(), BZ_VERSION,
+             BZ_PROTOCOL_VERSION, session, rejoin);
+}
+
+/* Guests of another version that the lobby heard of lately. */
+#define LAN_VERSION_NOTES 8 // guests; more of them within LAN_VERSION_NOTE_MSEC stay in the log: nobody floods the lobby
+#define LAN_VERSION_NOTE_MSEC 15000 // ms; a guest that the refusal does not reach asks every second for ten (CL_ResendConnect)
+static struct {
+    netadr_t from;
+    uint64_t session; /* the lobby that heard it (svs.lan_session): the next one hears it again */
+    uint32_t at;      /* svs.realtime */
+} lan_version_notes[LAN_VERSION_NOTES];
+
+/* Whether the lobby has yet to hear of this guest; it counts as told from here on. */
+static bool SV_LanVersionNote(netadr_t const *from) {
+    uint32_t spot = LAN_VERSION_NOTES;
+    FOR_LOOP(i, LAN_VERSION_NOTES) {
+        bool const lately = lan_version_notes[i].at && lan_version_notes[i].session == svs.lan_session &&
+                            svs.realtime - lan_version_notes[i].at < LAN_VERSION_NOTE_MSEC;
+        if (lately && NET_CompareAdr(&lan_version_notes[i].from, from)) return false;
+        if (!lately) spot = i;
+    }
+    if (spot == LAN_VERSION_NOTES) return false;
+    lan_version_notes[spot].from = *from, lan_version_notes[spot].session = svs.lan_session;
+    lan_version_notes[spot].at = MAX(svs.realtime, 1);
+    return true;
+}
+
+/* A guest whose program speaks another network protocol cannot play here. It used to be dropped with a line in this
+ * host's log alone, so it read "You were disconnected from the game." after ten seconds and neither side knew why (issue
+ * #3457). The refusal names the guest's own protocol, the only one a guest reads (CL_ConnectionlessPacket). Its form
+ * has been the same since 0.14.0, so the older releases show the reason, too. */
+static void SV_LanRefuseVersion(netadr_t const *from, cstring_t userinfo, int protocol, uint32_t attempt) {
+    bool const older = protocol < BZ_PROTOCOL_VERSION;
+    char line[256];
+    UINAME name;
+
+    if (!from) return;
+    fprintf(stderr, "SV_LanRefuseVersion: %s speaks protocol %d, this host %d\n", NET_AdrToString(from), protocol,
+            BZ_PROTOCOL_VERSION);
+    Netchan_OutOfBandPrint(NS_SERVER, *from, "client_reject %d %u\nThe host plays Open Work Work " BZ_VERSION ", %s",
+                           protocol, (unsigned)attempt, older ? "a newer version than yours. Update your game to join." :
+                           "an older version than yours. The host has to update before you can join.");
+    if (!SV_LanVersionNote(from)) return;
+    SV_UserinfoName(userinfo, name, sizeof(name));
+    snprintf(line, sizeof(line), "%s could not join with %s version of the game. %s", name, older ? "an older" : "a newer",
+             older ? "That computer has to update to " BZ_VERSION "." : "This game runs on " BZ_VERSION " and has to update.");
+    SV_LobbyBroadcastChat(NULL, line);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -148,7 +197,7 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     sscanf(payload, "%31s %d %u", command, &protocol, &attempt);
     if (!strcmp(command, "connect")) {
         if (protocol != BZ_PROTOCOL_VERSION) {
-            fprintf(stderr, "SV_ConnectionlessPacket: client protocol %d does not match %d\n", protocol, BZ_PROTOCOL_VERSION);
+            SV_LanRefuseVersion(from, status, protocol, attempt);
             return;
         }
         fprintf(stderr,

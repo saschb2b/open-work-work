@@ -98,6 +98,7 @@ nav:
     - Server: architecture/server.md
     - Network: architecture/network.md
     - LAN Games over a Lossy Link: architecture/lossy-start.md
+    - LAN Games of Another Version: architecture/lan-versions.md
     - Start Data: architecture/start-data.md
     - Named Media: architecture/named-media.md
     - Internet Rejoin: architecture/internet-rejoin.md

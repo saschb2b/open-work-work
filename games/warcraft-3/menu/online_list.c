@@ -9,7 +9,6 @@
 #include "online_list.h"
 
 #define ONLINE_LIST_BLUE "|cff99ccff"   // the map is not installed: joining downloads it from the host
-#define ONLINE_LIST_ORANGE "|cffffa040" // another version is installed, or the map cannot be downloaded: no Join
 #define ONLINE_LIST_RED "|cffff6060"    // a room without a free slot
 #define ONLINE_LIST_WHITE "|cffffffff"  // the column the list is sorted by, in the header
 
