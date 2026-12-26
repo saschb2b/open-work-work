@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a replay file (.owr, common/replay.h) is to a Linux desktop: open-work-work.desktop opens the type, so a double
+     click plays it (docs/architecture/replays.md#opening-a-file). package.sh puts this file into the AppImage; the
+     Flatpak has its own copy with its own icon (dist-scripts/flathub/io.github.saschb2b.OpenWorkWork.xml). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-open-work-work-replay">
+    <comment>Open Work Work replay</comment>
+    <icon name="open-work-work"/>
+    <magic priority="50">
+      <match type="string" offset="0" value="OWRP"/>
+    </magic>
+    <glob pattern="*.owr"/>
+  </mime-type>
+</mime-info>

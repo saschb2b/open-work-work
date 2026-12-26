@@ -130,6 +130,7 @@ typedef struct {
     bool data;     /* -data <folder> */
     bool editor;   /* -editor: the editor, when its module is here */
     bool direct;   /* an argument that starts the game directly (CL_LauncherDirectArg) */
+    cstring_t replay; /* a replay's file, NULL without one */
 } launcherArgs_t;
 
 /* The words the launcher starts this program with again (CL_StartSelf), for Play, the editor and the direct start. */

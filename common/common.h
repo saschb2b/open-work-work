@@ -587,6 +587,7 @@ void ParserError(parser_t *p);
 // cmd.c
 void Cbuf_Init(void);
 void Cbuf_AddText(cstring_t text);
+void Cbuf_AddCommand(cstring_t name, cstring_t arg);
 void Cbuf_InsertText(cstring_t text);
 bool Cbuf_DeferCurrent(void);
 void Cbuf_Execute(void);

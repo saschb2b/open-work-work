@@ -177,6 +177,8 @@ void MapBrowser_Get(void);
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
 
 void ViewReplay_RegisterCommands(void); /* menu_view_replay's list commands and menu_replay_ended */
+void ViewReplay_ShowFailure(cstring_t text);
+void ReplayFailed_f(void); /* menu_replay_failed (replay_failed.c) */
 void LanLoad_Select(uint32_t index);
 void LanLoad_Accept(void);
 

@@ -21,6 +21,51 @@
   <string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
+  <!-- A replay (.owr) is ours: it has the game's icon, and Finder hands one that is opened to the game, which takes it
+       like a file dropped on its window (docs/architecture/replays.md#opening-a-file). -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Open Work Work replay</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>icon</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.saschb2b.openworkwork.replay</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.saschb2b.openworkwork.replay</string>
+      <key>UTTypeDescription</key>
+      <string>Open Work Work replay</string>
+      <key>UTTypeIconFile</key>
+      <string>icon</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>owr</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/x-open-work-work-replay</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key>
   <string>@MACOS_MIN@</string>
   <key>LSApplicationCategoryType</key>

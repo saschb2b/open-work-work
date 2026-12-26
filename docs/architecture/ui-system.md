@@ -225,6 +225,20 @@ Glue `MapListBox` controls (`UI_MapListSelectRow` and `UI_MapListIsDoubleClick` 
 - **Screen coverage (matching 1.29.2):** LAN game browser (`0x559815`, `menu_lan_join`), LAN create and Skirmish map lists (`0x5594df`, `0x55bfee`), Internet game browser (`0x55462d`, `menu_online_join`), LAN Load Game (`0x559b43`, `menu_lan_load_ok`), View Replay (`0x55c30b`, `menu_replay_open`), Single Player Load Saved Game (`0x558b4b`, `menu_single_player_save_load`), Single Player Profile list (`0x55bdad`, `menu_single_player_profile_choose`), Custom Campaign (`0x5582c4`, `menu_custom_campaign_play`, guarded by `CustomCampaign_Playable`), and Map Browser (`menu_mapsite_get`). Each list also supports keyboard Up/Down selection and Enter activation.
 - **Test:** `tools/oww.py test menu 'menu_list_activation.*'` (`games/warcraft-3/tests/test_menu_list_activation.c`).
 
+### Glue message box
+
+`UI_DialogWar3Show` (`games/warcraft-3/menu/menu_dialog.c`) shows the menu's one message box, `DialogWar3` of
+`UI\FrameDef\Glue\DialogWar3.fdf`: an icon, a text and OK, or Yes and No. The box is as tall as its text (issue #3428):
+
+- **Rule:** 1.29.2 sets the height for each message, to the text's height plus 0.133375 and at least 0.1613 of the
+  screen's 0.6 (`0x53bf30` in `Warcraft III.exe`, constants at `0xe8414c` and `0xe84150`). The FDF's 0.2 is never seen.
+  A line is 0.013 high, so one and two lines have the smallest box. The box stays in the middle.
+- **Checked** on four boxes of 1.29.2's LAN screens (German, 1024x768): from two lines to three each edge moves 7.05 px
+  (7.07 by the rule), from two to five 23.75 px (23.73).
+- **Before**, ours kept the FDF's height, so a long reason ran under the OK button.
+- **Measure:** `UI_TextFrameSize` (`menu_text_size.c`), the same as the layout's.
+- **Test:** `tools/oww.py test menu 'menu_dialog_height*'` (`games/warcraft-3/tests/test_menu_dialog_height.c`).
+
 ## In-Game HUD: Server-Authored Layout
 
 When `cls.state == ca_active`, the in-game HUD follows the Quake 2 `STAT_LAYOUTS` pattern. The **server** sends layout frames via `svc_layout` messages once per client connect. The client's `SCR_DrawLayout()` renders them every frame with no game-specific knowledge.
@@ -443,6 +457,7 @@ policy that is the authored 0.8 width.
 | `games/warcraft-3/menu/menu_screen.h` | `uiScreen_t` struct and screen declarations |
 | `games/warcraft-3/common/stb_fdf.h` | FDF parser, `FRAMEDEF` struct, `frames[]` registry |
 | `games/warcraft-3/menu/menu_render.c` | Layout solver, frame drawing dispatch |
+| `games/warcraft-3/menu/menu_text_size.c` | A text frame's font size, line height and laid-out size |
 | `games/warcraft-3/menu/screens/` | Per-screen controllers (`main_menu.c`, `single_player.c`, etc.) |
 
 ## See Also

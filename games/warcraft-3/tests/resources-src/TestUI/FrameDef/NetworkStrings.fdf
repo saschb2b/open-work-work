@@ -1,5 +1,7 @@
 StringList {
     NETERROR_NOGAMESPECIFIED "Fixture select a game",
+    NETERROR_CANTLOADREPLAYFILE "Fixture no replay",
+    NETERROR_CANTFINDREPLAYMAP "Fixture no map '%s'",
     NETMESSAGE_PLAYERJOINED "|CFFAAAAAA%s has joined the game.",
     NETMESSAGE_PLAYERLEFT "|CFFAAAAAA%s has left the game.",
     CHATCOLOR_TALK_USER "|CFFFED312",

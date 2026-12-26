@@ -1,9 +1,10 @@
 ; installer.nsi - Open-Work-Work-<version>-Setup.exe, the Windows download (docs/windows-build.md#installer).
 ;
 ; Installs for the current user without an administrator prompt into %LOCALAPPDATA%\Programs\Open Work Work, where the
-; game's own updater can replace its files (docs/updates.md); adds Start menu and desktop shortcuts and an entry in
-; Settings > Apps with an uninstaller. It shows the end-user license (EULA.txt), installs once that is accepted and offers
-; to start the game when done; /S installs silently and /D=<folder> (last argument) picks another folder.
+; game's own updater can replace its files (docs/updates.md); adds Start menu and desktop shortcuts, an entry in
+; Settings > Apps with an uninstaller and the replay's file type. It shows the end-user license (EULA.txt), installs once
+; that is accepted and offers to start the game when done; /S installs silently and /D=<folder> (last argument) picks
+; another folder.
 ; dist-scripts/windows/package.sh runs it: makensis -DVERSION=0.2.0 -DVERSION_NUMS=0.2.0.0 -DSOURCE=<release tree>
 ; -DOUTFILE=<setup.exe> installer.nsi
 
@@ -18,6 +19,11 @@ SetCompressor /SOLID lzma
 !define NAME "Open Work Work"
 !define EXE "openwarcraft3.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenWorkWork"
+; A replay (.owr, common/replay.h) is a file of this type: it has the game's icon, and a double click plays it
+; (docs/architecture/replays.md#opening-a-file). HKCU: for this user, as everything here.
+!define REPLAY_EXT_KEY "Software\Classes\.owr"
+!define REPLAY_TYPE "OpenWorkWork.Replay"
+!define REPLAY_TYPE_KEY "Software\Classes\${REPLAY_TYPE}"
 
 Name "${NAME}"
 OutFile "${OUTFILE}"
@@ -72,6 +78,11 @@ VIAddVersionKey "LegalCopyright" "MIT License"
     Delete "$INSTDIR\recomplauncher.json"
 !macroend
 
+; Explorer reads the file types when it is told that they changed (SHCNE_ASSOCCHANGED), or at the next sign-in.
+!macro FILE_TYPES_CHANGED
+    System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)"
+!macroend
+
 Section
     SetOutPath "$INSTDIR"
     ${If} ${FileExists} "$INSTDIR\${EXE}"
@@ -81,6 +92,12 @@ Section
     WriteUninstaller "$INSTDIR\uninstall.exe"
     CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
+    WriteRegStr HKCU "${REPLAY_TYPE_KEY}" "" "${NAME} replay"
+    WriteRegStr HKCU "${REPLAY_TYPE_KEY}\DefaultIcon" "" '"$INSTDIR\${EXE}",0'
+    WriteRegStr HKCU "${REPLAY_TYPE_KEY}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+    WriteRegStr HKCU "${REPLAY_EXT_KEY}" "" "${REPLAY_TYPE}"
+    WriteRegStr HKCU "${REPLAY_EXT_KEY}\OpenWithProgids" "${REPLAY_TYPE}" ""
+    !insertmacro FILE_TYPES_CHANGED
     ; No DisplayVersion: the game updates itself in place, and the entry would keep the installer's version.
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${NAME}"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
@@ -100,4 +117,14 @@ Section "Uninstall"
     Delete "$INSTDIR\uninstall.exe"
     RMDir "$INSTDIR"
     DeleteRegKey HKCU "${UNINST_KEY}"
+    ; The file type goes too; .owr stays with another program the player has given it to since.
+    DeleteRegKey HKCU "${REPLAY_TYPE_KEY}"
+    DeleteRegValue HKCU "${REPLAY_EXT_KEY}\OpenWithProgids" "${REPLAY_TYPE}"
+    DeleteRegKey /ifempty HKCU "${REPLAY_EXT_KEY}\OpenWithProgids"
+    ReadRegStr $0 HKCU "${REPLAY_EXT_KEY}" ""
+    ${If} $0 == "${REPLAY_TYPE}"
+        DeleteRegValue HKCU "${REPLAY_EXT_KEY}" ""
+    ${EndIf}
+    DeleteRegKey /ifempty HKCU "${REPLAY_EXT_KEY}"
+    !insertmacro FILE_TYPES_CHANGED
 SectionEnd

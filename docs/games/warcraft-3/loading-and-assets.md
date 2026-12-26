@@ -37,6 +37,9 @@ How the title, subtitle and text are laid out and measured against 1.29.2 is in
 `CL_BeginLoadingMap` publishes the resolved destination and freezes a non-interactive loading plaque.
 The client remains `ca_connected` while registering assets; the first usable server frame activates it once
 `CL_PrepRefresh` has completed. `SCR_DrawCursor` hides both the native and authored cursors during loading.
+A load that fails, or whose host leaves, never gets that frame. `CL_DisconnectInternal` ends the plaque for it, as
+Quake 2's `CL_Drop` does. Before (issue #3428) the menu was up and took every key, unseen behind the loading picture,
+until the plaque's own limit of two minutes (`client_session.a_load_that_fails_gives_the_screen_back`).
 
 `SV_Map` calls the mandatory game export `PrepareMap` before `LoadMap`. WC3's `G_PrepareMap` reads only W3I/WTS
 through `CM_ReadMapInfo`, binds native `UI/FrameDef/Glue/Loading.fdf`, and serializes `UI_WriteLoadingLayout`

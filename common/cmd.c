@@ -1,7 +1,13 @@
 #include <string.h>
 #include <ctype.h>
+#ifdef _WIN32
+#include <stdlib.h> /* _fullpath */
+#else
+#include <unistd.h> /* getcwd */
+#endif
 
 #include "common.h"
+#include "replay.h"
 
 #define MAX_CMD_TOKENS 64
 #define MAX_CMD_TOKEN_CHARS 1024
@@ -183,7 +189,8 @@ static void Cbuf_AddQuotedArg(cstring_t arg) {
         return;
     }
     for (cstring_t p = arg; *p; p++) {
-        if (isspace((unsigned char)*p) || *p == '"' || *p == ';') {
+        /* "//" starts a comment outside quotes, and a path may hold it */
+        if (isspace((unsigned char)*p) || *p == '"' || *p == ';' || (*p == '/' && p[1] == '/')) {
             quote = true;
             break;
         }
@@ -197,10 +204,18 @@ static void Cbuf_AddQuotedArg(cstring_t arg) {
         if (*p == '"' || *p == '\\') {
             Cbuf_AddText("\\");
         }
-        char ch[2] = { *p, '\0' };
+        char ch[2] = { *p == '\n' || *p == '\r' ? ' ' : *p, '\0' }; /* a line break would end the command */
         Cbuf_AddText(ch);
     }
     Cbuf_AddText("\"");
+}
+
+/* A command with one word that came from outside, a file's path, which may hold anything a command line gives a meaning. */
+void Cbuf_AddCommand(cstring_t name, cstring_t arg) {
+    Cbuf_AddText(name);
+    Cbuf_AddText(" ");
+    Cbuf_AddQuotedArg(arg);
+    Cbuf_AddText("\n");
 }
 
 /*
@@ -256,12 +271,23 @@ void Cbuf_AddEarlyCommands(bool clear) {
     }
 }
 
+/* The whole path of a file named on the command line: a relative one is in the folder the program was started from. */
+static bool Cbuf_FullPath(cstring_t path, string_t out, uint32_t size) {
+#ifdef _WIN32
+    return _fullpath(out, path, size) != NULL;
+#else
+    PATHSTR dir;
+    if (path[0] == '/') return snprintf(out, size, "%s", path) < (int)size;
+    return getcwd(dir, sizeof(dir)) && snprintf(out, size, "%s/%s", dir, path) < (int)size;
+#endif
+}
+
 /*
 =================
 Cbuf_AddLateCommands
 
 Adds remaining + command-line chunks to the command buffer, stopping each
-chunk at the next + or - switch.
+chunk at the next + or - switch, and the command that opens a replay's file.
 =================
 */
 bool Cbuf_AddLateCommands(void) {
@@ -271,6 +297,15 @@ bool Cbuf_AddLateCommands(void) {
     for (int i = 1; i < argc; i++) {
         cstring_t arg = COM_Argv(i);
 
+        /* A double click on a replay starts the program with nothing but its path (issue #3428). `replay` takes a
+         * relative name for one in <home>/replays, so the path goes on whole; one too long for that goes on as it is,
+         * and the command says so. */
+        if (!Cbuf_IsCommandLineSwitch(arg) && Replay_IsFile(arg)) {
+            PATHSTR path;
+            Cbuf_AddCommand("replay", Cbuf_FullPath(arg, path, sizeof(path)) ? path : arg);
+            added = true;
+            continue;
+        }
         if (!arg[0] || arg[0] != '+') {
             continue;
         }
@@ -385,11 +420,17 @@ void Cmd_ExecuteString(cstring_t text) {
     Cmd_ForwardToServer(text);
 }
 
-/* The end of the command line text starts with: a \n, or a ; outside quotes and before a // comment. */
+/* The end of the command line text starts with: a \n, or a ; outside quotes and before a // comment. A \" inside quotes
+ * is part of the word, as Cmd_TokenizeString reads it: it used to count as the end of the quotes, so a file named
+ * x";quit;".owr ran the rest of its name as commands. */
 static uint32_t Cbuf_LineEnd(cstring_t text, uint32_t size) {
     uint32_t i, quotes = 0;
     bool comment = false;
     for (i = 0; i < size; i++) {
+        if (!comment && (quotes & 1) && i + 1 < size && text[i] == '\\' && (text[i + 1] == '"' || text[i + 1] == '\\')) {
+            i++;
+            continue;
+        }
         if (!comment && i + 1 < size && text[i] == '/' && text[i + 1] == '/') comment = true;
         if (!comment && text[i] == '"') quotes++;
         if ((!comment && !(quotes & 1) && text[i] == ';') || text[i] == '\n') break;

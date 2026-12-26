@@ -203,7 +203,7 @@ klein"). A key missing from the string table shows as the key.
 **Description text.** `StandardSmallTextTemplate` is `0.011` in `War3.mpq`/`War3x.mpq` but `0.010` in the German
 `War3Local.mpq`/`War3xLocal.mpq`, which override `StandardTemplates.fdf`; read the locale archive before comparing a
 capture's glyph size. Retail steps wrapped glue text one font height per line (24 px at 1440 for `0.010`);
-`menu_render.c` scales the renderer's line box (FRIZQT's ascent + descent, 1.215 font heights) down to the FDF size
+`menu_text_size.c` scales the renderer's line box (FRIZQT's ascent + descent, 1.215 font heights) down to the FDF size
 (`UI_FontLineScale`). Retail's glyph advances are wider than stb_truetype's, so its lines wrap a word earlier.
 
 `UI_ShowMapPreview(image, preview)` fills `MinimapImage` on every map-info screen (Custom Game, LAN, map
@@ -220,7 +220,7 @@ panel showed through above and below the map strip. `r_blp1.c` keeps that band f
 minimap (`draw_minimap_image` in `games/warcraft-3/renderer/r_game.c`) draws the texture opaque on every preview
 screen and in game. `renderer_game.minimap_draws_war3mapmap_opaque_in_preview_and_game` covers both paths.
 
-Menu TEXT frames wrap only at an explicit `Width` (`menu_render.c`); width 0 sizes the frame to its
+Menu TEXT frames wrap only at an explicit `Width` (`UI_TextFrameSize`); width 0 sizes the frame to its
 text, so a description anchored on both sides draws one clipped line. Give it the pane's width instead.
 
 `LocalMultiplayerJoin.fdf` and the lobby allocate a compact pane height of `0.223125`: rows start at

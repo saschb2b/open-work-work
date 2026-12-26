@@ -131,6 +131,11 @@ bool UI_SetMapListRow(uiMapListState_t *list, uint32_t index, uiMapListItem_t co
 uint32_t UI_MapListStep(uiMapListState_t const *list, uint32_t index);
 void UI_MapListReveal(uiMapListState_t *list, uint32_t visible_rows);
 drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect);
+/* How large a text is (menu_text_size.c) */
+cstring_t UI_FontFile(cstring_t name);
+uint32_t UI_FontPixelSize(float size);
+float UI_FontLineScale(refExport_t *renderer, font_t const *font, float size);
+vec2_t UI_TextFrameSize(frameDef_t const *frame);
 /* TEXTAREA control (menu_textarea.c) */
 void UI_TextAreaAddText(frameDef_t *frame, cstring_t line);
 void UI_TextAreaClear(frameDef_t *frame);

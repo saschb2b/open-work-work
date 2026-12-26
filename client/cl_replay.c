@@ -112,13 +112,11 @@ static bool CL_ReplayInFolder(cstring_t name) {
 
 /* A replay's file: a name in <home>/replays (CL_ReplayInFolder), with or without its extension; anything else is a
  * path. A relative path with a folder was a path before View Replay opened folders; now it names one of them. */
-static bool CL_ReplayPath(cstring_t name, string_t out, uint32_t size) {
+bool CL_ReplayPath(cstring_t name, string_t out, uint32_t size) {
     PATHSTR dir;
-    size_t const len = strlen(name), ext = strlen(BZ_REPLAY_EXTENSION);
-    bool const has_ext = len > ext && !strcasecmp(name + len - ext, BZ_REPLAY_EXTENSION);
     if (!CL_ReplayInFolder(name)) return snprintf(out, size, "%s", name) < (int)size;
     FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
-    return snprintf(out, size, "%s/%s%s", dir, name, has_ext ? "" : BZ_REPLAY_EXTENSION) < (int)size;
+    return snprintf(out, size, "%s/%s%s", dir, name, Replay_IsFile(name) ? "" : BZ_REPLAY_EXTENSION) < (int)size;
 }
 
 /* The menu's list (mi.ListReplays): dir's folders, then its replays newest first, without their extension; dir is
@@ -143,7 +141,8 @@ bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr) {
            hdr->protocol == BZ_PROTOCOL_VERSION;
 }
 
-/* `replay [file]`: watch a replay, a name in <home>/replays (its folders too) or a path; LastReplay.owr without one. */
+/* Watch a replay, a name in <home>/replays (its folders too) or a path; LastReplay.owr without one. False (the reason in
+ * the console) when it does not play; CL_ReplayOpen tells the player why. */
 bool CL_ReplayStart(cstring_t name) {
     PATHSTR path;
     if (cls.state != ca_disconnected || SV_IsActive()) {
@@ -211,7 +210,7 @@ void CL_ReplayFrame(uint32_t msec) {
     if (cl_replay.active && cl_replay.held >= CL_REPLAY_EXIT_MSEC) CL_Disconnect("Replay ended.", false);
 }
 
-static void CL_Replay_f(void) { CL_ReplayStart(Cmd_Argv(1)); }
+static void CL_Replay_f(void) { CL_ReplayOpen(Cmd_Argv(1)); }
 static void CL_ReplayPause_f(void) {
     cl_replay.paused = cl_replay.active && !cl_replay.paused && cl_replay.time < CL_ReplayEnd();
 }

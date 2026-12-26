@@ -43,7 +43,6 @@ typedef struct {
     frameDef_t *yes_backdrop;
     frameDef_t *yes_button;
     DialogWar3_t frames;
-    float default_height;
     char labels[3][32]; /* the FDF's own OK, Yes and No labels, put back when a config names none */
 } uiDialogWar3_t;
 
