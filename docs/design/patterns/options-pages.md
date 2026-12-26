@@ -79,8 +79,8 @@ When a page is full, try this in order:
 
 1. Take away a setting nobody needs any more.
 2. Give a setting on the page one more choice instead of adding a second one beside it.
-3. Put a setting that fills a list of the main menu under that list. *Save automatically* stands in Load Saved Game, and
-   how replays are named in View Replay.
+3. Put a setting that fills a list of the main menu under that list. The box Save automatically stands in Load Saved
+   Game, and how replays are named in View Replay.
 4. Put what few people change behind a [button](../components/button.md) at the end of a row, as Calibrate and Hotkeys.
 5. Move a whole group to a page with room, if the group answers that page's question as well.
 
