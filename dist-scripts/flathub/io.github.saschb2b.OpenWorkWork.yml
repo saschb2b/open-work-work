@@ -64,6 +64,8 @@ modules:
       - install -Dm644 /app/share/open-work-work/${FLATPAK_ID}.png /app/share/icons/hicolor/512x512/apps/${FLATPAK_ID}.png
       - install -Dm644 dist-scripts/flathub/io.github.saschb2b.OpenWorkWork.desktop /app/share/applications/io.github.saschb2b.OpenWorkWork.desktop
       - install -Dm644 dist-scripts/flathub/io.github.saschb2b.OpenWorkWork.metainfo.xml /app/share/metainfo/io.github.saschb2b.OpenWorkWork.metainfo.xml
+      # A double click on a replay (.owr) plays it.
+      - install -Dm644 dist-scripts/flathub/io.github.saschb2b.OpenWorkWork.xml /app/share/mime/packages/io.github.saschb2b.OpenWorkWork.xml
       - install -Dm644 LICENSE /app/share/licenses/${FLATPAK_ID}/LICENSE
       - install -Dm644 dist-scripts/flathub/licenses/steam_shortcut_LICENSE.txt /app/share/licenses/${FLATPAK_ID}/steam-shortcut/LICENSE.txt
 

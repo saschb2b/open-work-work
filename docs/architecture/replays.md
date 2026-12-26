@@ -249,7 +249,7 @@ moves as in a game, `CL_ReplayActive()` is true) and `CL_ReplayFrame`, called in
 
 | Step | What happens |
 |---|---|
-| `replay [file]` (`CL_ReplayStart`) | a name in `<home>/replays`, its folders included (`Autosaved/Custom/Replay_2026_12_13_0901`: relative, `/` only, no `..`), or any other path (absolute, or with `\` or `..`), `LastReplay.owr` without one; refused during a game. `CL_ClearState`, then only the SIGNON records: `CS_WORLD` starts the loading screen, the recorded loading screen lets `CL_PrepRefresh` load the map, and playback sets `cl.precache_ready` (a server's signon ends with a "precache" the recording starts after) |
+| `replay [file]` (`CL_ReplayStart`; a [refusal](#opening-a-file) is told in the menu) | a name in `<home>/replays`, its folders included (`Autosaved/Custom/Replay_2026_12_13_0901`: relative, `/` only, no `..`), or any other path (absolute, or with `\` or `..`), `LastReplay.owr` without one; refused during a game. `CL_ClearState`, then only the SIGNON records: `CS_WORLD` starts the loading screen, the recorded loading screen lets `CL_PrepRefresh` load the map, and playback sets `cl.precache_ready` (a server's signon ends with a "precache" the recording starts after) |
 | map loaded (`cl.refresh_prepped`) | the first perspective is shown from its BEGIN (`CL_ReplayShow`); its first snapshot makes the client active as in a game |
 | every frame | the replay clock advances by the frame's milliseconds times the speed (0.5x carries half milliseconds), and `cl.time` is set to it, so snapshots interpolate towards it at any speed; at the end it stops, paused |
 | seek, other player, fog/full (`CL_ReplayShow`) | `CL_ReplayReset` clears what records rebuild (HUD layers but the loading one, windows, fog planes, minimap pings, temp entities, music, sounds, frame history, every configstring that is not an asset registration) and `Replay_Seek` applies the records again with `cl_replay.seeking` set, so `CL_ParseSound` plays nothing; a player who joined later is shown from their BEGIN |
@@ -281,6 +281,50 @@ build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +replay a
 ```
 
 A seek applies the latest STATE and at most one keyframe interval of events and snapshots ([Seeking](#seeking)).
+
+## Opening a file
+
+A double click on a replay plays it, wherever the file is ([#3428](https://github.com/saschb2b/open-work-work/issues/3428)).
+Windows and Linux start the game with the file's path as its only word. macOS hands the file to the program, also to one
+that runs. A dropped file comes the same way (SDL's `SDL_DROPFILE`).
+
+| Way in | What happens |
+|---|---|
+| a path among the program's words | `Cbuf_AddLateCommands` queues `replay` with the whole path for a word that ends in `.owr` (`Replay_IsFile`); `CL_LauncherDirectArg` goes past the launcher for it |
+| the same with no Warcraft III folder known | the launcher keeps the path and plays the file once a folder is chosen |
+| dropped on the launcher | it starts the game with the file |
+| dropped on the menu | `replay` (`CL_ReplayDropped`) |
+| dropped during a game or another replay | that one goes on, and a second program shows the file in its own window, as a double click does |
+
+A path is a stranger's text. `Cbuf_AddCommand` queues it as one quoted word, and `Cbuf_LineEnd` knows a `\"` inside
+quotes as `Cmd_TokenizeString` does: before, a file named `x";quit;".owr` ran the rest of its name as commands.
+
+`CL_ReplayOpen` (`client/cl_replay_open.c`) reads the header before it plays. What cannot be watched opens a box
+(`menu_replay_failed <why>`, `games/warcraft-3/menu/screens/replay_failed.c`), over the list on View Replay, otherwise
+over the main menu. Before, the console alone said so, and with a missing map the loading picture stood for two minutes.
+
+| `<why>` | The box says |
+|---|---|
+| `file` | `NETERROR_CANTLOADREPLAYFILE`: "The replay file could not be loaded." |
+| `map` | `NETERROR_CANTFINDREPLAYMAP` with the map's file, which the header names |
+| `older`, `newer` | the format version or `BZ_PROTOCOL_VERSION` differs: "Only that version can play it." or "Update the game to watch it." |
+
+What makes `.owr` the game's own type, with its icon:
+
+| System | Where |
+|---|---|
+| Windows | `HKCU\Software\Classes\.owr` and `OpenWorkWork.Replay`, written by the installer and taken back by its uninstaller, `.owr` only while it is still the game's |
+| macOS | `CFBundleDocumentTypes` and `UTExportedTypeDeclarations` in `dist-scripts/macos/Info.plist` |
+| AppImage | `open-work-work.desktop` and `usr/share/mime/packages/open-work-work-replay.xml`, for a tool that adds AppImages to the desktop (AppImageLauncher reads both) |
+| Flatpak | the same two under the application's name; Flatpak drops the rule about the first bytes |
+
+`tests/test_replay_file_type.py` reads what each package says. The installer was compiled, but no package was installed
+for this. Limits:
+
+- A copy that updates itself keeps the file types of its installer. One installed before 0.24.0 has none until the new
+  installer ran once. A copy from the zip or the tarball has none; the system's Open With works there.
+- The header does not say whether the game was Reign of Chaos or The Frozen Throne. The file plays in the edition the
+  launcher is set to.
 
 ## How a replay ends
 

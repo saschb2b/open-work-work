@@ -37,7 +37,12 @@ uint32_t CL_ReplayEnd(void);
 uint32_t CL_ReplayViewFlags(void);
 uint32_t CL_ReplayList(cstring_t dir, string_t out, uint32_t out_size);
 bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr);
+bool CL_ReplayPath(cstring_t name, string_t out, uint32_t size);
 static inline bool CL_ReplayActive(void) { return cl_replay.active; }
+
+/* client/cl_replay_open.c */
+void CL_ReplayOpen(cstring_t name);
+void CL_ReplayDropped(cstring_t path);
 
 /* client/cl_replay_record.c: a guest records the game it plays on another machine; the parser calls the hooks. */
 void CL_RecordMessage(sizeBuf_t const *msg);

@@ -53,6 +53,8 @@ python3 "$here/bundle_media.py" --with libSDL2-2.0 build/bin/openwarcraft3 "$app
 install -m 755 "$here/AppRun" "$appdir/AppRun"
 cp "$here/open-work-work.desktop" "$here/open-work-work.png" "$appdir/"
 ln -s open-work-work.png "$appdir/.DirIcon"
+# The replay's file type, where AppImageLauncher (libappimage) looks for it when it adds the menu entry.
+install -Dm 644 "$here/open-work-work-replay.xml" "$appdir/usr/share/mime/packages/open-work-work-replay.xml"
 [[ -f $runtime ]] || curl -fsSL -o "$runtime" "$runtime_url"
 echo "$runtime_sha256  $runtime" | sha256sum -c --quiet
 rm -f build/package/AppDir.squashfs

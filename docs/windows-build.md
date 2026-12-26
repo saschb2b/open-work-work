@@ -195,6 +195,8 @@ with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows fi
 - adds `Open Work Work` shortcuts to the Start menu and the desktop, and an entry in Settings > Apps (`HKCU\...\
   Uninstall\OpenWorkWork`: name, icon, publisher, location, uninstaller). There is no `DisplayVersion`: the game
   updates itself in place, so the entry would keep the installer's version;
+- makes replays (`.owr`) files of the game, with its icon, so a double click plays one
+  ([opening a file](architecture/replays.md#opening-a-file)). The uninstaller takes the type back;
 - removes the release's files of a copy already there before installing, so no DLL of an older release lingers, and
   leaves anything else in the folder alone;
 - `uninstall.exe` removes the shortcuts, the entry and the release's files (`share`, `licenses`, `.oww-update`,

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- dist-scripts/linux/open-work-work-replay.xml for the Flatpak, which hands the desktop only files and icons named
+     after the application, and no rule about a file's first bytes. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-open-work-work-replay">
+    <comment>Open Work Work replay</comment>
+    <icon name="io.github.saschb2b.OpenWorkWork"/>
+    <glob pattern="*.owr"/>
+  </mime-type>
+</mime-info>

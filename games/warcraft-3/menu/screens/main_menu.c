@@ -248,12 +248,13 @@ void MainMenu_ShowQuitConfirm(void) {
     MainMenu_ShowQuitDialog();
 }
 
-/* A host that refused a rejoin says why (client "cl_reject_reason"); the box shows that once instead. A lost
- * connection to a game this player can still rejoin (client "cl_rejoin_game") offers Rejoin beside Cancel, beyond
- * retail, so getting back in is one press instead of a trip to the game list (#1237; game-design
- * menus-and-screens.md "respect the player's time", guidance-and-feedback.md: the label says what the press does). */
+/* A host that refused a rejoin says why (client "cl_reject_reason"), and so does a replay that did not open
+ * (replay_failed.c); the box shows that once instead. A lost connection to a game this player can still rejoin (client
+ * "cl_rejoin_game") offers Rejoin beside Cancel, beyond retail, so getting back in is one press instead of a trip to
+ * the game list (#1237; game-design menus-and-screens.md "respect the player's time", guidance-and-feedback.md: the
+ * label says what the press does). */
 void MainMenu_ShowDisconnected(void) {
-    char reason[256];
+    char reason[640]; /* a replay's missing map: 230 letters in German and the map's path (RF_TEXT) */
     uiDialogWar3Config_t config = {
         .message = "You were disconnected from the game.",
         .icon = UI_DIALOG_WAR3_ICON_MESSAGE,

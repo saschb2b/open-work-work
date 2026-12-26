@@ -1,5 +1,8 @@
 #include "menu_dialog.h"
 
+#define WAR3_BOX_ROUND_TEXT 0.133375f // of the screen's 0.6: the frame, gaps and buttons over and under a box's text
+#define WAR3_BOX_LEAST 0.1613f // of the screen's 0.6: the box of a text of one or two lines
+
 static cstring_t UI_DialogWar3IconPath(uiDialogWar3Icon_t icon) {
     switch (icon) {
         case UI_DIALOG_WAR3_ICON_ERROR:
@@ -138,7 +141,6 @@ static bool UI_DialogWar3CreateLegacy(uiDialogWar3_t *dialog) {
     UI_SetPoint(dialog->frames.DialogWar3, FRAMEPOINT_CENTER, dialog->modal, FRAMEPOINT_CENTER, 0.0f, 0.0f);
     UI_DialogWar3BindCommon(dialog);
     UI_DialogWar3Labels(dialog, NULL);
-    dialog->default_height = dialog->frame->Height;
     return true;
 }
 
@@ -210,8 +212,6 @@ static bool UI_DialogWar3CreateTemplate(uiDialogWar3_t *dialog,
     if (!dialog->text || !UI_DialogWar3CreateButton(dialog, template_name, NULL)) {
         return false;
     }
-    dialog->default_height = dialog->frame->Height;
-
     return true;
 }
 
@@ -238,6 +238,15 @@ bool UI_DialogWar3Init(uiDialogWar3_t *dialog,
     return true;
 }
 
+/* 1.29.2 makes its box as tall as what it says (Warcraft III.exe 0x53bf30, constants 0xe8414c and 0xe84150; pictures in
+ * docs/architecture/ui-system.md, "Glue message box"). The FDF's one height of 0.2 let a long reason, such as the
+ * German one of a replay without its map, run under the OK button (issue #3428). The other templates have one size. */
+static void UI_DialogWar3FitText(uiDialogWar3_t *dialog) {
+    if (dialog->frame != dialog->frames.DialogWar3) return;
+    float const height = UI_TextFrameSize(dialog->text).y + WAR3_BOX_ROUND_TEXT;
+    UI_SetSize(dialog->frame, dialog->frame->Width, MAX(height, WAR3_BOX_LEAST));
+}
+
 void UI_DialogWar3Show(uiDialogWar3_t *dialog,
                        uiDialogWar3Config_t const *config)
 {
@@ -247,6 +256,7 @@ void UI_DialogWar3Show(uiDialogWar3_t *dialog,
 
     if (dialog->text) {
         UI_SetText(dialog->text, "%s", config->message ? config->message : "");
+        UI_DialogWar3FitText(dialog);
     }
     if (dialog->icon) {
         dialog->icon->Backdrop.Background = UI_LoadTexture(UI_DialogWar3IconPath(config->icon), false);

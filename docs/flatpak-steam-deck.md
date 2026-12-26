@@ -169,6 +169,13 @@ Hold the left trigger to show command shortcuts.
 The [optional Steam Controller layouts](games/warcraft-3/gamepad-controls.md#steam-controller-layouts)
 cover the 2015 and 2026 hardware. The Deck shortcut keeps Valve's template.
 
+## Replay Files
+
+`io.github.saschb2b.OpenWorkWork.xml` names replays (`.owr`) as the app's own files, and the desktop file takes one
+(`%f`), so a double click in the file manager plays it
+([opening a file](architecture/replays.md#opening-a-file)). `open-work-work-start` hands every word it does not know to
+the game, the file's path too.
+
 ## Build And Bundle
 
 The packaging files live in `dist-scripts/flathub/`.

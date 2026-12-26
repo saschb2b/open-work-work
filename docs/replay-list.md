@@ -20,6 +20,10 @@ any of it, and new replays can carry it in their name ([#2971](https://github.co
 Emptying the search opens the folder of the replay that was selected, as in the [map lists](map-browser.md). In the box
 Return leaves it, Escape empties it and then leaves it, Up and Down move the selection.
 
+A replay that does not open, for instance because its map is not on this computer, says why in a box over the list
+([opening a file](architecture/replays.md#opening-a-file)). OK, Return and Escape close it. A replay somebody sent does
+not have to be in the list: a double click on the file plays it, and so does dropping it on the window.
+
 ## How it is built
 
 The button opens retail's `ViewReplayScreen.fdf` (`games/warcraft-3/menu/screens/view_replay.c`, bound through
@@ -118,6 +122,8 @@ Not measured: the folder of a campaign mission's replay.
 |---|---|
 | `test menu 'menu_replay_search*'` | the search by each part, days in figures, typos, the note, 500 replays read a few a frame, the sort, a damaged file, the setting |
 | `test menu 'menu_view_replay*'` | the rows of the selected replay, OK and double click, a replay of another version, folders, the way back after a replay |
+| `test menu 'menu_replay_failed*'` | the box over the list and over the main menu, its words, its keys |
+| `test core 'replay_playback*'` | also why a file cannot be watched, and a file dropped at the menu and during a game |
 | `test commands 'replay_list.*'` | `FS_ListUserFiles` |
 | `test server-net 'server_replay_names*'` | the names made from map and players, forbidden characters, long lists of names, a free name |
 | `test server-net 'server_replay_autosave*'` | a game on this computer, a LAN game (the server's port open), 1.29.2's name unchanged, one game after the other, and none kept without the setting |

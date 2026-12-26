@@ -2,7 +2,8 @@
 Type=Application
 Name=Open Work Work
 Comment=Open-source Warcraft III implementation using original game data
-Exec=open-work-work-start
+Exec=open-work-work-start %f
+MimeType=application/x-open-work-work-replay;
 Icon=io.github.saschb2b.OpenWorkWork
 StartupWMClass=io.github.saschb2b.OpenWorkWork
 Categories=Game;StrategyGame;

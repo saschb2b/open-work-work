@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+#include "../menu_dialog.h"
 #include "../menu_local.h"
 #include "../menu_screen.h"
 #include "../replay_list.h"
@@ -53,6 +54,7 @@ typedef struct {
     replayHeader_t hdr;      /* the selected replay's header */
     bool readable;           /* hdr holds the selected replay: its version is this game's */
     uiMapListItem_t map;     /* the selected replay's map, as the map pane shows it */
+    uiDialogWar3_t failed;   /* the box that says why a replay did not open (replay_failed.c) */
 } viewReplay_t;
 
 /* One of the screen's pop-ups: what its frames are called (UI_ClonePopupMenu), the command a choice runs with the
@@ -302,6 +304,7 @@ static void ViewReplay_Update(void) {
 static void ViewReplay_Init(void) {
     uiMapListItem_t const *item = ViewReplay_Selected();
     PATHSTR keep;
+    memset(&vr.failed, 0, sizeof(vr.failed)); /* its frames went with the last visit's */
     if (!ViewReplay_Build()) return;
     snprintf(keep, sizeof(keep), "%s", item ? item->path : "");
     vr.view.dir[0] = vr.view.query[0] = '\0';
@@ -353,7 +356,17 @@ static void ViewReplay_Refresh(int msec) {
 }
 
 static void ViewReplay_Draw(void) {
-    if (vr.f.ViewReplayScreen) UI_DrawFrame(vr.f.ViewReplayScreen);
+    frameDef_t const *roots[] = { vr.f.ViewReplayScreen, vr.failed.modal };
+    if (vr.f.ViewReplayScreen) UI_DrawFrames(roots, UI_DialogWar3Visible(&vr.failed) ? 2 : 1);
+}
+
+/* Why the replay did not open, in a box over the list; NULL closes it. */
+void ViewReplay_ShowFailure(cstring_t text) {
+    uiDialogWar3Init_t const init = { .modal_name = "ReplayFailedModal", .template_name = "DialogWar3" };
+    uiDialogWar3Config_t const config = { .message = text, .icon = UI_DIALOG_WAR3_ICON_ERROR,
+                                          .buttons = UI_DIALOG_WAR3_BUTTONS_OK, .ok_command = "menu_replay_failed" };
+    if (!text) UI_DialogWar3Hide(&vr.failed);
+    else if (UI_DialogWar3Init(&vr.failed, vr.f.ViewReplayScreen, &init)) UI_DialogWar3Show(&vr.failed, &config);
 }
 
 static void ViewReplay_Select(uint32_t index) {
@@ -413,13 +426,18 @@ void ViewReplay_RegisterCommands(void) {
     mi.Cmd_AddCommand("menu_replay_sort", ViewReplay_Sort_f);
     mi.Cmd_AddCommand("menu_replay_autosave", ViewReplay_Saves_f);
     mi.Cmd_AddCommand("menu_replay_ended", M_ShowSinglePlayerMenu);
+    mi.Cmd_AddCommand("menu_replay_failed", ReplayFailed_f);
 }
 
 /* While the search box is typed in, Return leaves it, Escape empties it and then leaves it (as MapFilter_KeyEvent has
- * it); Up and Down move the list's selection all the same. */
+ * it); Up and Down move the list's selection all the same. A box over the list takes Return and Escape as its OK. */
 static void ViewReplay_KeyEvent(int key, bool down) {
     bool const typing = vr.search && UI_EditHasFocus(vr.search);
     if (!down || !vr.f.ViewReplayScreen) return;
+    if (UI_DialogWar3Visible(&vr.failed)) {
+        if (key == VR_KEY_ENTER || key == VR_KEY_ESCAPE) ViewReplay_ShowFailure(NULL);
+        return;
+    }
     if (typing && key == VR_KEY_ESCAPE && UI_EditValue(vr.search)[0]) UI_SetEditValue(vr.search, "");
     else if (typing && (key == VR_KEY_ESCAPE || key == VR_KEY_ENTER)) UI_ClearEditFocus();
     else if (key == VR_KEY_ENTER) ViewReplay_Open();

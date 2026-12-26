@@ -234,7 +234,7 @@ static cstring_t CL_DisconnectMenu(bool notify, bool replay) {
 /* queue_menu false: another session follows at once, or the caller brings up the menu itself. */
 void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
     bool const replay = CL_ReplayActive();
-    Sys_UpdateLoadingPresentation(false, 1.0f, true);
+    SCR_EndLoadingPlaque(); /* as Q2's CL_Drop: a failed load left it over the menu for two minutes (issue #3428) */
     CL_CancelCinematicSession();
     Cbuf_ClearDefer();
     if (cls.state == ca_disconnected) {
@@ -2920,6 +2920,7 @@ TEST(client_session, a_loading_guest_waits_for_a_host_still_loading) {
     cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
 }
 #include "cl_packet_sender_test.inc"
+#include "cl_disconnect_test.inc"
 #endif
 
 /* Set up the netchan to point at a remote server and send an initial

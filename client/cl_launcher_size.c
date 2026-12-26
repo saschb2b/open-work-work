@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "client/cl_launcher.h"
+#include "common/replay.h"
 
 #define LN_WINDOW_H 720 // screen points; the window's least height: the page's own 720-pixel grid (SETUP_PX)
 
@@ -51,7 +52,8 @@ uint32_t CL_LauncherWindow(bool minimised) {
     return MAX(cursor_h, size.height);
 }
 
-/* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. */
+/* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. So does
+ * a replay's file, which a double click on one passes alone (issue #3428). */
 static cstring_t const launcher_direct[] = {
     "-play",
     "-data",
@@ -70,7 +72,7 @@ bool CL_LauncherDirectArg(cstring_t arg) {
         size_t const n = strlen(d);
         if (d[n - 1] == '*' ? !strncmp(arg, d, n - 1) : !strcmp(arg, d)) return true;
     }
-    return false;
+    return Replay_IsFile(arg);
 }
 
 void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
@@ -82,5 +84,6 @@ void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
         out->data |= !strcmp(argv[i], "-data") || !strncmp(argv[i], "-data=", 6);
         out->editor |= !strcmp(argv[i], "-editor");
         out->direct |= CL_LauncherDirectArg(argv[i]);
+        if (Replay_IsFile(argv[i])) out->replay = argv[i];
     }
 }

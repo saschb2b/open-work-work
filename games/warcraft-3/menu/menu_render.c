@@ -64,34 +64,6 @@ static bool UI_FrameIndex(frameDef_t const *frame, uint32_t *index) {
     return true;
 }
 
-static bool UI_TextHasLineBreak(cstring_t text) {
-    for (cstring_t p = text ? text : ""; *p; p++) {
-        if (*p == '\n' || *p == '\r') {
-            return true;
-        }
-        if (*p == '|' && (p[1] == 'n' || p[1] == 'N')) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static cstring_t UI_FontFile(cstring_t name) {
-    return Theme_String(name && *name ? name : "MasterFont", "Default");
-}
-
-static uint32_t UI_FontPixelSize(float size) {
-    return size > 0 ? (uint32_t)(size * 1000.0f + 0.5f) : 13;
-}
-
-/* Retail steps a wrapped FDF text one font height (its FrameFont size) per line: the German map description's 0.010
- * font steps 0.010, 24 px at 1440. The renderer's line box is the TrueType ascent + descent, 1.215 font heights for
- * FRIZQT__, so this scales the line advance down to the authored size. */
-static float UI_FontLineScale(refExport_t *renderer, font_t const *font, float size) {
-    float const box = renderer->GetTextSize(&MAKE(drawText_t, .font = font, .text = "")).y;
-    return size > 0.0f && box > 0.0f ? size / box : 1.0f;
-}
-
 /* Forward declarations */
 static rect_t const *UI_LayoutRect(frameDef_t const *frame);
 static rect_t const *UI_LayoutBase(frameDef_t const *frame);
@@ -330,46 +302,12 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
         /* Try to derive size from content */
         switch (frame->Type) {
             case FT_TEXT:
-            case FT_STRING:
-                if (frame->Text && frame->Font.Index) {
-                    bool auto_width = intrinsic_w == 0;
-                    bool auto_height = intrinsic_h == 0;
-                    refExport_t *renderer = mi.GetRenderer();
-                    drawText_t dt = {
-                        .font = renderer ? renderer->LoadFont(UI_FontFile(frame->Font.Name),
-                                                              UI_FontPixelSize(frame->Font.Size)) : NULL,
-                        .text = frame->Text,
-                        .textWidth = intrinsic_w > 0 ? intrinsic_w : 0.0f,
-                        .lineHeight = 1.0f,
-                        .flags = (intrinsic_w > 0) ? DRAW_WORD_WRAP : 0,
-                    };
-                    if (dt.font)
-                        dt.lineHeight = UI_FontLineScale(renderer, dt.font, frame->Font.Size);
-                    vec2_t text_size = renderer ? renderer->GetTextSize((drawText_t const *)&dt) : MAKE(vec2_t, 0, 0);
-                    if (auto_width) {
-                        intrinsic_w = text_size.x;
-                    }
-                    if (auto_height) {
-                        /*
-                         * FDF single-line labels are spaced from the declared
-                         * font size, not from the TrueType line box. FRIZQT's
-                         * metrics are taller than the requested size, and using
-                         * that height here makes chained labels drift away from
-                         * sibling controls. A label with a Width is single-line
-                         * too when its text fits: retail 1.29.2 stacks
-                         * SinglePlayerMenu's "PROFILE_NEW"/"PROFILE_LIST" (Width
-                         * 0.275, no Height) one font size tall, and the line box
-                         * put the profile list 0.007 lower than retail.
-                         */
-                        bool single = frame->Font.Size > 0.0f && !UI_TextHasLineBreak(frame->Text);
-                        if (single && !auto_width && renderer) {
-                            dt.flags = 0;
-                            single = renderer->GetTextSize((drawText_t const *)&dt).x <= intrinsic_w;
-                        }
-                        intrinsic_h = single ? frame->Font.Size : text_size.y;
-                    }
-                }
+            case FT_STRING: {
+                vec2_t const text = UI_TextFrameSize(frame);
+                intrinsic_w = text.x;
+                intrinsic_h = text.y;
                 break;
+            }
             case FT_TEXTURE:
             case FT_BACKDROP:
                 if (frame->Texture.Image) {

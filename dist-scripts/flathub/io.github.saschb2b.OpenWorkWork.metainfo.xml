@@ -35,6 +35,7 @@
   <provides>
     <binary>openwarcraft3</binary>
     <binary>open-work-work-start</binary>
+    <mediatype>application/x-open-work-work-replay</mediatype>
   </provides>
 
   <categories>

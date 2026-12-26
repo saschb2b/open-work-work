@@ -20,6 +20,7 @@ the launcher stays open until its window is closed.
 | The remembered folder moved, lost its MPQs or is Reforged | The chooser, saying so ("Your Warcraft III files are no longer in …"), even on a direct start below |
 | `-play`, `+map …`, `+menu_<scene>`, `+load …`, `-connect`/`+connect`, `+test …` | Straight into the game, with the remembered edition unless `-tft`/`-roc` is given |
 | `-data <folder>` or `-data=<folder>` | Straight into the game; Reign of Chaos unless `-tft` is given, as before the launcher |
+| A replay's file (`….owr`), which a double click passes | Straight into [the replay](architecture/replays.md#opening-a-file). Without a usable folder the chooser opens first, and the replay plays once one is chosen |
 | Plain start with **Start the game directly** on (`cl_launcher 0`) | The game, with the launcher [minimized beside it](#start-the-game-directly) |
 | `-launcher` | The launcher, even with `cl_launcher 0` or a direct start; no game starts by itself |
 | `-setup` | The launcher with the chooser open, to choose another folder |
@@ -60,7 +61,7 @@ merges by line: a program writes the settings it changed itself and keeps what t
   pills at the top of the page. **Change Folder** opens the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
   file inside it such as `War3.mpq`, replaces the install at once, or is explained and refused ("There is no
   War3.mpq in …"). A folder stands only for itself: `Maps` dropped from inside an install is refused, not taken as
-  the install.
+  the install. A replay dropped there plays.
 - **Edition**: Reign of Chaos or The Frozen Throne, two rows of one choice in the art column (the chosen one lit, with
   a blue bar). The Frozen Throne is off for an install
   without `War3x.mpq`. The choice is the archived `cl_launcher_expansion` (1 = The Frozen Throne when the install has

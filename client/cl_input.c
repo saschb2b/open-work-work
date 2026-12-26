@@ -2741,7 +2741,8 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 break;
             case SDL_DROPFILE:
                 if (event.drop.file) {
-                    if (CL_MenuActive()) CL_ImportDroppedMap(event.drop.file);
+                    if (Replay_IsFile(event.drop.file)) CL_ReplayDropped(event.drop.file);
+                    else if (CL_MenuActive()) CL_ImportDroppedMap(event.drop.file);
                     SDL_free(event.drop.file);
                 }
                 break;
@@ -5465,4 +5466,5 @@ TEST(client_input, gamepad_right_stick_scrolls_menu_at_virtual_cursor) {
 #include "cl_gamepad_paddle_test.inc"
 #include "cl_gamepad_trackpads_test.inc"
 #include "cl_player_bindings_test.inc"
+#include "cl_replay_drop_test.inc"
 #endif

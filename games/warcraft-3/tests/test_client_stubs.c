@@ -230,6 +230,20 @@ uint32_t test_cbuf_adds;
 char test_cbuf_last[256]; /* the last text queued, for tests of commands the server queues (lobby countdown) */
 void Cbuf_AddText(cstring_t text) { snprintf(test_cbuf_last, sizeof(test_cbuf_last), "%s", text); test_cbuf_adds++; }
 void Cbuf_ExecuteNow(cstring_t text) { Cbuf_AddText(text); } /* a key's binding (keys.c), recorded the same way */
+void Cbuf_AddCommand(cstring_t name, cstring_t arg) { /* cmd.c quotes arg; the angle brackets show it came as one word */
+    snprintf(test_cbuf_last, sizeof(test_cbuf_last), "%s <%s>", name, arg);
+    test_cbuf_adds++;
+}
+char test_started_self[512]; /* the words of the last CL_StartSelf (cl_process.c), a space before each */
+bool test_start_self_fails;  /* a phone, a tablet or the browser: no second process */
+bool CL_StartSelf(cstring_t const *args, uint32_t count) {
+    test_started_self[0] = '\0';
+    FOR_LOOP(i, count) {
+        size_t const len = strlen(test_started_self);
+        snprintf(test_started_self + len, sizeof(test_started_self) - len, " %s", args[i]);
+    }
+    return !test_start_self_fails;
+}
 void Cbuf_ClearDefer(void) {}
 void Cbuf_InsertFromDefer(void) {}
 int Cmd_Argc(void) { return 0; }
@@ -293,6 +307,8 @@ void test_client_stubs_init(void) {
     test_sdl_ticks = 0;
     test_menu_return_requests = 0;
     test_console_message[0] = '\0';
+    test_started_self[0] = '\0';
+    test_start_self_fails = false;
     test_existing_file[0] = '\0';
     test_world_bounds = (box2_t){ 0 };
     test_window_size = MAKE(size2_t, 1024, 768);

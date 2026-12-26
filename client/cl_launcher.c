@@ -7,8 +7,8 @@
  * skips its own re.Init), and draws with the install's own menu art through cl_setup.c's look. Mouse, keyboard and
  * game controller (Steam Deck Game Mode) all work. It names no game rule: updates and news come from the updater
  * (cl_update.c), the Editor button from the module's presence. -play, a +map, +menu_*, +load, -connect or -data
- * start go past it. With the "Start the game directly" setting it starts the game and stays minimized beside it
- * (cl_launcher_minimized.c).
+ * start and one with a replay's file go past it. With the "Start the game directly" setting it starts the game and
+ * stays minimized beside it (cl_launcher_minimized.c).
  */
 
 #include "client.h"
@@ -17,6 +17,7 @@
 #include "client/cl_launcher_start.h"
 #include "client/cl_process.h"
 #include "client/cl_statistics.h"
+#include "common/replay.h"
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
@@ -82,6 +83,7 @@ static struct {
     rect_t rects[NUM_LN], srects[NUM_LS], wrects[NUM_WC], sdialog;
     int whover;             /* the window control under the mouse (windowControl_t); -1: none */
     launcherStart_t start;  /* most recent Play or Editor launch */
+    PATHSTR replay;         /* a replay's file the next game started here opens; "": none */
     bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
     bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
     bool unopened;          /* this start ran the game by itself and the player has not opened the launcher since */
@@ -253,10 +255,17 @@ static bool CL_LauncherStartWith(bool editor, int argc, cstring_t *argv) {
 }
 
 static void CL_LauncherStart(bool editor) {
+    cstring_t words[] = { "", ln.replay };
     if (CL_StartRecent(ln.start, SDL_GetTicks(), LN_START_HOLD)) return; /* a double click starts one */
     ln.notice[0] = '\0';
-    if (!CL_LauncherStartWith(editor, 0, NULL))
+    if (!CL_LauncherStartWith(editor, !editor && ln.replay[0] ? 2 : 0, words))
         snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
+    else if (!editor) ln.replay[0] = '\0';
+}
+
+/* The game starts with the replay it was given, at once or as soon as the player has said where Warcraft III is. */
+static void CL_LauncherWatch(void) {
+    if (ln.replay[0] && ln.install.roc) ln.start.valid = false, CL_LauncherStart(false);
 }
 
 /* "Start the game directly": once the game this start ran has ended, a launcher nobody opened closes, or comes up when
@@ -737,8 +746,9 @@ void CL_LauncherEvent(SDL_Event const *event) {
     case SDL_QUIT:
         CL_LauncherFinish();
         return;
-    case SDL_DROPFILE:
-        CL_LauncherUseFolder(event->drop.file);
+    case SDL_DROPFILE: /* also how macOS hands over a replay that was double-clicked */
+        if (Replay_IsFile(event->drop.file)) strlcpy(ln.replay, event->drop.file, sizeof(ln.replay)), CL_LauncherWatch();
+        else CL_LauncherUseFolder(event->drop.file);
         SDL_free(event->drop.file);
         return;
     case SDL_WINDOWEVENT:
@@ -848,6 +858,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     CL_UpdateInitDeferred(); /* register cvars/notes now; start the network thread after frame 1 and post-init */
+    if (args->replay) strlcpy(ln.replay, args->replay, sizeof(ln.replay));
     if (install)
         CL_LauncherApplyInstall(install, CL_LauncherWantsTFT(args));
     if (!install || args->setup) CL_SetupOpen(problem, install != NULL), ln.chooser = true;
@@ -892,7 +903,7 @@ static void CL_LauncherFrame(void) {
     Com_RunCommandFile();
     state = CL_SetupState(&chosen);
     ln.chooser = state == SETUP_OPEN;
-    if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
+    if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen), CL_LauncherWatch();
     if (state == SETUP_QUIT) CL_LauncherFinish();
     if (was_chooser && !ln.chooser) ln.page = !ln.settings, CL_LauncherRefreshHover();
     CL_ShareFrame(&ln.install, ln.chooser); /* drawn or not: a request or a search answer never waits on the window */

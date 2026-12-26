@@ -9,6 +9,9 @@ Frame "DIALOG" "DialogWar3" {
     }
 
     Frame "TEXT" "DialogText" {
+        Width 0.240,
+        SetPoint TOPLEFT, "DialogWar3", TOPLEFT, 0.08125, -0.0405,
+        FrameFont "MasterFont", 0.013, "",
         Text "CONFIRM_EXIT_MESSAGE",
     }
 

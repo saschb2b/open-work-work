@@ -145,6 +145,13 @@ static inline bool Replay_HasView(replayHeader_t const *hdr, uint32_t p, replayV
            !(hdr->flags & REPLAY_FLAG_GUEST) && !(hdr->perspectives[p].flags & REPLAY_PERSPECTIVE_COMPUTER)));
 }
 
+/* Whether a word of the command line, or a file dropped on the window, names a replay. Its extension says so, in either
+ * case, as file managers match it. */
+static inline bool Replay_IsFile(cstring_t path) {
+    size_t const len = strlen(path), ext = strlen(BZ_REPLAY_EXTENSION);
+    return len > ext && !strcasecmp(path + len - ext, BZ_REPLAY_EXTENSION);
+}
+
 /* The name of the map a replay was played on: the lobby's, or for a game started without one the archive's without its
  * folder and type. */
 static inline void Replay_MapName(replayHeader_t const *hdr, string_t out, size_t size) {

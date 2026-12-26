@@ -63,6 +63,9 @@ Open Work Work.app/
       licenses/                          # EULA.txt, SDL2.txt, ffmpeg/, optional EOS/
 ```
 
+`Info.plist` also names replays (`.owr`) as the app's own files, so Finder opens them with it
+([opening a file](architecture/replays.md#opening-a-file)).
+
 Inside a `.app` bundle, `SDL_GetBasePath()` returns `Contents/Resources/`:
 
 - `Sys_ResolveShareDirectory()` (`common/main.c`) finds `Contents/Resources/share/`.
