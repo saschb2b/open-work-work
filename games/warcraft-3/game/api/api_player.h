@@ -107,7 +107,7 @@ uint32_t SetPlayerName(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     if (player) {
         gameClient_t *client = PLAYER_CLIENT(player);
-        strlcpy(client->jass.name, jass_checkstring(j, 2), sizeof(client->jass.name));
+        strlcpy(client->jass.name, api_checkmaptext(j, 2), sizeof(client->jass.name));
         client->ps.name = client->jass.name;
         UI_NameHoverOwner(client->ps.number);
     }

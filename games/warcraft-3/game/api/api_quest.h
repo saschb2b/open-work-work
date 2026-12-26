@@ -9,14 +9,14 @@ uint32_t DestroyQuest(jass_t *j) {
 }
 uint32_t QuestSetTitle(jass_t *j) {
     quest_t *whichQuest = jass_checkhandle(j, 1, "quest");
-    cstring_t title = jass_checkstring(j, 2);
+    cstring_t title = api_checkmaptext(j, 2);
     if (!G_QuestValid(whichQuest)) return 0;
     whichQuest->title = strdup(title);
     return 0;
 }
 uint32_t QuestSetDescription(jass_t *j) {
     quest_t *whichQuest = jass_checkhandle(j, 1, "quest");
-    cstring_t description = jass_checkstring(j, 2);
+    cstring_t description = api_checkmaptext(j, 2);
     if (!G_QuestValid(whichQuest)) return 0;
     whichQuest->description = strdup(description);
     return 0;
@@ -97,7 +97,7 @@ uint32_t QuestCreateItem(jass_t *j) {
 }
 uint32_t QuestItemSetDescription(jass_t *j) {
     questItem_t *whichQuestItem = jass_checkhandle(j, 1, "questitem");
-    cstring_t description = jass_checkstring(j, 2);
+    cstring_t description = api_checkmaptext(j, 2);
     if (!G_QuestItemValid(whichQuestItem)) return 0;
     whichQuestItem->description = strdup(description);
     return 0;

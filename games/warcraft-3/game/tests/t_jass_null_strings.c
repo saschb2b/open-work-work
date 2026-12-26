@@ -11,7 +11,7 @@ TEST(wc3_jass_null_strings, native_results_keep_null_distinct_from_empty) {
         "SubString(\"abcdef\", 3, 3) == \"\"",
         "SubString(\"abcdef\", 1, 3) == \"bc\"",
         "StringCase(null, true) == null",
-        "StringCase(\"\", false) == \"\"",
+        "StringCase(\"\", false) == null", /* measured with map-text-codes.j; it was taken for "" before (#3472) */
         "StringCase(\"aBc\", true) == \"ABC\"",
         "GetLocalizedString(\"\") == null",
         "GetLocalizedString(\"FixtureNoSuchKey\") == \"FixtureNoSuchKey\"",

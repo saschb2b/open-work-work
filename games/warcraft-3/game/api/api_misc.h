@@ -297,14 +297,16 @@ uint32_t SubString(jass_t *j) {
 }
 /* Blizzard.j's melee texts (CRIPPLE_TIMER_HUMAN, GAMEOVER_*) are keys of the game's string table, the StringList
  * of GlobalStrings.fdf; the edition and locale archives decide which copy loads. A key the table lacks comes back
- * unchanged, as in retail, so a map may pass plain text through. */
+ * unchanged, as in retail, so a map may pass plain text through. The code of a map's text gives that text, and
+ * Blizzard.j's StringIdentity, which World Editor writes round a text it joins, is this function (issue #3472). */
 uint32_t GetLocalizedString(jass_t *j) {
     static bool warned;
     cstring_t source = jass_checkstring(j, 1);
     if (!*source) return jass_pushnullhandle(j, "string");
+    source = G_LevelString(source);
     if (!UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && !warned)
         warned = true, fprintf(stderr, "GetLocalizedString: missing UI\\FrameDef\\GlobalStrings.fdf; keys stay raw\n");
-    return jass_pushstring(j, UI_GetString(source));
+    return jass_pushstring(j, *source ? UI_GetString(source) : "");
 }
 /* Retail 1.29.2 resolves dialog button hotkeys from UI\MiscUI.txt [Hotkeys], e.g. GAMEOVER_QUIT_GAME='Q' -> 81. */
 uint32_t GetLocalizedHotkey(jass_t *j) {
@@ -321,11 +323,11 @@ uint32_t GetLocalizedHotkey(jass_t *j) {
  * per-level setup snapshot initialized from war3map.w3i; level.mapinfo is
  * authoritative input and must not remain the writable runtime store. */
 uint32_t SetMapName(jass_t *j) {
-    strlcpy(level.setup.name, jass_checkstring(j, 1), sizeof(level.setup.name));
+    strlcpy(level.setup.name, api_checkmaptext(j, 1), sizeof(level.setup.name));
     return 0;
 }
 uint32_t SetMapDescription(jass_t *j) {
-    strlcpy(level.setup.description, jass_checkstring(j, 1), sizeof(level.setup.description));
+    strlcpy(level.setup.description, api_checkmaptext(j, 1), sizeof(level.setup.description));
     return 0;
 }
 uint32_t SetTeams(jass_t *j) {
@@ -1079,15 +1081,15 @@ uint32_t GetSoldItem(jass_t *j) {
     return jass_pushlighthandle(j, G_IsSellItemEvent(context->eventType) ? context->soldUnit : NULL, "item");
 }
 uint32_t StringLength(jass_t *j) {
-    cstring_t s = jass_checkstring(j, 1);
-    return jass_pushinteger(j, s ? (int32_t)strlen(s) : 0);
+    return jass_pushinteger(j, (int32_t)strlen(api_checkmaptext(j, 1)));
 }
 uint32_t StringCase(jass_t *j) {
-    cstring_t source = jass_checknullablestring(j, 1);
+    cstring_t source = G_LevelString(jass_checknullablestring(j, 1));
     bool upper = jass_checkboolean(j, 2);
     char buf[1024];
     uint32_t i, n;
-    if (!source) return jass_pushnullhandle(j, "string");
+    /* An empty text comes back as null in 1.29.2, so does the code of a text the map lacks; it came back empty. */
+    if (!source || !*source) return jass_pushnullhandle(j, "string");
     n = (uint32_t)strlen(source);
     if (n >= sizeof(buf)) n = sizeof(buf) - 1;
     for (i = 0; i < n; i++) {
@@ -1219,24 +1221,24 @@ uint32_t SetReservedLocalHeroButtons(jass_t *j) {
     return 0;
 }
 uint32_t CopySaveGame(jass_t *j) {
-    cstring_t source = jass_checkstring(j, 1);
-    cstring_t target = jass_checkstring(j, 2);
+    cstring_t source = api_checkmaptext(j, 1);
+    cstring_t target = api_checkmaptext(j, 2);
     return jass_pushboolean(j, gi.EditStorage(GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_COPY, source, target));
 }
 uint32_t GetSaveBasicFilename(jass_t *j) {
     return jass_pushstring(j, G_GetSaveBasicFilename());
 }
 uint32_t SaveGameExists(jass_t *j) {
-    cstring_t name = jass_checkstring(j, 1);
+    cstring_t name = api_checkmaptext(j, 1);
     return jass_pushboolean(j, Game_StoragePath(&gi, GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_PROBE, name, NULL, 0));
 }
 uint32_t RenameSaveDirectory(jass_t *j) {
-    cstring_t source = jass_checkstring(j, 1);
-    cstring_t target = jass_checkstring(j, 2);
+    cstring_t source = api_checkmaptext(j, 1);
+    cstring_t target = api_checkmaptext(j, 2);
     return jass_pushboolean(j, gi.EditStorage(GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_RENAME, source, target));
 }
 uint32_t RemoveSaveDirectory(jass_t *j) {
-    cstring_t name = jass_checkstring(j, 1);
+    cstring_t name = api_checkmaptext(j, 1);
     return jass_pushboolean(j, gi.EditStorage(GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_REMOVE, name, NULL));
 }
 /* The loaded W3E supplies the palette rawcode and ground variation where these natives returned zero; where Blight was,
@@ -2400,7 +2402,7 @@ CONVERT_RAWCODE_FUNC(ItemStringField, itemstringfield)
 
 static uint32_t JassSetAbilityTip(jass_t *j, abilityTextField_t field) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    cstring_t const text = jass_checkstring(j, 2);
+    cstring_t const text = api_checkmaptext(j, 2);
     int32_t const rank = jass_checkinteger(j, 3);
     G_SetAbilityTextOverride(code, rank, field, text);
     return 0;
@@ -2451,7 +2453,7 @@ static uint32_t JassGetAbilityIcon(jass_t *j, abilityTextField_t field) {
 
 static uint32_t JassSetAbilityIcon(jass_t *j, abilityTextField_t field) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    cstring_t const art = jass_checkstring(j, 2);
+    cstring_t const art = api_checkmaptext(j, 2);
     /* Ordinary Art resolves an object record. The activated icon accepts a key without a known object. */
     if (field == ABILITY_ACTIVE_ICON || (code && (G_ProfileKnows(GetClassName(code)) || G_ItemData(code)->id == code))) {
         G_SetAbilityTextOverride(code, 0, field, art);

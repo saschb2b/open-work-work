@@ -449,7 +449,7 @@ uint32_t TriggerRegisterPlayerStateEvent(jass_t *j) {
 uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    cstring_t chatMessageToDetect = jass_checkstring(j, 3);
+    cstring_t chatMessageToDetect = api_checkmaptext(j, 3);
     bool exactMatchOnly = jass_checkboolean(j, 4);
     event_t *evt;
     if (!whichTrigger || !whichPlayer) return jass_pushnullhandle(j, "event");

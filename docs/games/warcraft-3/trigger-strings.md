@@ -4,8 +4,56 @@
 
 `TRIGSTR_<id>` is a map-local reference, not a displayable unit name. The
 authoritative text is the matching `STRING <id>` entry in the active map's
-`war3map.wts`. `G_MapString()` accepts only an exact `TRIGSTR_` token and
-`G_LevelString()` applies that lookup through `level.mapinfo`.
+`war3map.wts`. `G_LevelString()` gives the text for a code through
+`level.mapinfo`, `G_MapString()` through another map's list. Both read the code
+as 1.29.2 does:
+
+| Code | Text |
+|---|---|
+| `TRIGSTR_001`, `TRIGSTR_1` | number 1 |
+| `TRIGSTR_001 x`, `TRIGSTR_001TRIGSTR_002` | number 1; what follows the digits is dropped |
+| `TRIGSTR_bad`, `TRIGSTR_` | number 0 |
+| `TRIGSTR_99999`, which the map does not have | empty |
+| `TRIGSTR_-1`, `trigstr_001`, `x TRIGSTR_001` | no code, the text as it stands |
+
+## Script Functions That Take a Code
+
+A script gets the text for a code from 44 natives of 1.29.2. Each asks for the
+number (`0x708dc0`) and the text (`0x708d70`) itself or through `0x4afe80`:
+
+- **Text to work with:** `GetLocalizedString`, `StringLength`, `StringCase`
+- **Messages:** `DisplayTextToPlayer`, `DisplayTimedTextToPlayer`,
+  `DisplayTimedTextFromPlayer`, `SetCinematicScene`, `SetTextTagText`,
+  `TimerDialogSetTitle`, `SetIntroShotText`
+- **Boards:** `LeaderboardSetLabel`, `LeaderboardAddItem`,
+  `LeaderboardSetItemLabel`, `MultiboardSetTitleText`,
+  `MultiboardSetItem(s)Value`, `MultiboardSetItem(s)Icon`
+- **Dialogs and quests:** `DialogSetMessage`, `DialogAddButton`,
+  `DialogAddQuitButton`, `QuestSetTitle`, `QuestSetDescription`,
+  `QuestItemSetDescription`, `DefeatConditionSetDescription`
+- **Names:** `SetPlayerName`, `BlzSetUnitName`, `BlzSetHeroProperName`,
+  `SetMapName`, `SetMapDescription`, `SetAltMinimapIcon`
+- **Abilities:** the six `BlzSetAbility...Tooltip` and the two
+  `BlzSetAbility...Icon`
+- **Chat and saves:** `TriggerRegisterPlayerChatEvent`, `SaveGameExists`,
+  `CopySaveGame`, `RenameSaveDirectory`, `RemoveSaveDirectory`
+
+Here they read the argument with `api_checkmaptext` (`api/api_map_text.h`) or
+hand it to `G_LevelString`. Every other native gets the code as the script wrote
+it, so `SubString("TRIGSTR_001", 0, 7)` is `TRIGSTR`, and `StringHash`,
+`StoreString` and `SaveStr` keep the code.
+
+World Editor writes `StringIdentity("TRIGSTR_1854")` where a text is joined with
+something else, and Blizzard.j's `StringIdentity` is `GetLocalizedString`. While
+that function knew only the game's own texts, the joined text kept the code and
+nobody could translate it any more: Bomber Command's board and Blizzard TD's
+welcome text were full of codes, as were four more stock scenario maps
+([#3472](https://github.com/saschb2b/open-work-work/issues/3472)). A name given by
+`SetPlayerName` had the same fault, so a line such as `GetPlayerName(p) + " wins"`
+began with the code.
+
+Measured with `tools/parity/probes/map-text-codes.j` on Lost Temple's own eight
+texts, 2026-12-26. Tests: `wc3_map_text_codes.*`.
 
 ## Data Flow
 
