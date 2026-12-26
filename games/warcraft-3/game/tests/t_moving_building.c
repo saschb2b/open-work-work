@@ -428,7 +428,8 @@ TEST(wc3_moving_building, is_made_beside_others) {
     mvb_end();
 }
 
-/* A building once seen is drawn in the fog. One that walks on there is not: its place would give its way away. */
+/* A building once seen is drawn in the fog. One that walks on there stays where it was last seen: its place would give
+ * its way away (t_last_seen.c). */
 TEST(wc3_moving_building, walks_unseen_in_the_fog) {
     mvb_begin();
     G_FowInit();
@@ -441,10 +442,20 @@ TEST(wc3_moving_building, walks_unseen_in_the_fog) {
     G_FowUpdate();
     G_FowSetStateRect(&(fogWrite_t){ 0, WC3_FOG_STATE_FOGGED, false }, &around);
     T_ASSERT(globals.CanSeeEntity(0, unit));
+    G_FowUpdate();
     T_ASSERT(mvb_order(unit, "move", 300, 0));
     mvb_frames(3);
     T_ASSERT(unit->s.origin2.x > 30);
+    G_FowUpdate();
     T_ASSERT(!globals.CanSeeEntity(0, unit));
+    uint32_t pictures = 0;
+    FILTER_EDICTS(ent, ent->inuse && G_IsLeftPicture(ent)) {
+        entityState_t state;
+        T_ASSERT(globals.CanSeeEntity(0, ent) && globals.RecallEntity(0, ent, &state));
+        T_FEQ(state.origin.x, 0, 0.01f);
+        pictures++;
+    }
+    T_EQ(pictures, 1u);
     G_FowShutdown();
     mvb_end();
 }

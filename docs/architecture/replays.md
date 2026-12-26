@@ -25,7 +25,8 @@ every player who plays from a client, and adds a second view:
   (`server/sv_snapshot_memo.h`): the edicts it holds, each one's priority and its frame before off-screen scenery froze it;
   the customized states stay in `svs.client_entities`. `SV_BuildClientFrameFrom` builds the fog view from that list
   without asking `CanSeeEntity`, `IsSnapshotPriorityEntity` or `CustomizeEntity` again, and the full view asks
-  `CustomizeEntity` only for what the player does not see. Each view still freezes scenery against its own previous
+  `CustomizeEntity` only for what the player does not see, also where the player's snapshot has what it
+  [only remembers](../games/warcraft-3/last-seen-buildings.md) (`RecallEntity`). Each view still freezes scenery against its own previous
   snapshot, so the bytes are those of a build of its own (`test_server_replay_views.c` compares every snapshot record
   with one). A memo counts only in the send pass that built it (`svs.send_pass`), for the same entity, and while the
   ring still holds its states; a shared seat keeps none (each machine builds in its own view, the views at rest), and

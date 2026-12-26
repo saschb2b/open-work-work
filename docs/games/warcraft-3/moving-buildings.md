@@ -63,9 +63,7 @@ A right click on the ground sets the rally point of a producer, also of one that
 - An idle armed one walks to the enemy it acquires.
 - A follow of it goes on after the arrival, as one of a unit does. A follow of a standing building ends there.
 - Selection, control groups and the minimap treat it as a building.
-- An enemy's that walks off in the fog stays drawn where it was last seen. Here it is no longer drawn once it steps out
-  of sight, as a known building is drawn where it is, which would give its way away
-  ([#3249](https://github.com/saschb2b/open-work-work/issues/3249)).
+- An enemy's that walks off in the fog stays drawn [where it was last seen](last-seen-buildings.md).
 
 ## In the engine
 

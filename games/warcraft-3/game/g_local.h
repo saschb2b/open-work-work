@@ -1872,7 +1872,8 @@ typedef struct shopStockItem_s {
     X(42, WORK_CAST, work_cast, WorkCast, workCast_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(43, COUPLE, couple, Couple, couple_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(44, PHOENIX, phoenix, Phoenix, phoenix_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(45, LOOK_AT, look_at, LookAt, lookAt_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(45, LOOK_AT, look_at, LookAt, lookAt_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(46, LAST_SEEN, last_seen, LastSeen, lastSeen_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1888,6 +1889,7 @@ typedef enum {
 #include "skills/s_couple.h"
 #include "skills/s_phoenix_egg.h"
 #include "units/look_at.h"
+#include "units/last_seen.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2623,6 +2625,7 @@ typedef struct {
     uint16_t forced[MAX_PLAYERS]; /* forced references by capture/reveal owner */
     uint32_t shared; /* explicit recipients of this unit's ordinary sight */
     uint32_t seen; /* players who have seen this building, independent of terrain exploration */
+    uint32_t recalled; /* players who are shown it as they last saw it (units/last_seen.h) */
     uint32_t reveal_until; /* Apiv server-time deadline after spawn/attack/cast */
 } visibility_t;
 /* Carried-resource transaction state; an empty worker needs no record. */

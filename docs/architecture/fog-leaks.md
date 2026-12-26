@@ -17,6 +17,7 @@ little, rarely or once.
 | Channel | What leaks | Severity | Fix or decision |
 |---|---|---|---|
 | Snapshot: special effects | An effect's edict kept G_Spawn's player 0, and the ownership shortcut of `G_FowPlayerCanSeeEntity` sent Player 0, and every player Player 0 shares vision with, every effect on the map (spell art in fog, buff art on enemies in fog). Art attached to an invisible unit in a seen cell marked the unit | high | Fixed: `UNIT_FLAG_SPECIAL_EFFECT` and `G_EffectInSnapshot` (`world/g_effect_sight.c`): attached art is seen with its unit, ground art where its cell is seen; `wc3_fog_effect_leak.*` |
+| Snapshot: known buildings | A building once seen was sent as it was, wherever it was: finished, upgraded, given away, damaged or dead in fog | medium | Fixed (#3249): the player is sent [what it last saw](../games/warcraft-3/last-seen-buildings.md) (`game_export.RecallEntity`), without the art, beams and tint of now; `wc3_last_seen.*` |
 | Command `signal` + `select <entnum>` | Pings the exact position of any entity to the sender and allies; only `inuse` was checked (`world/g_minimap.c`) | high | Fixed (#2199): `select` pings only what the sender may hover; `wc3_signal_ping_fog.*` |
 | Rally on an entity | No visibility check when set; the owner-only flag is `RF_NO_FOGOFWAR` and linked to the target, so it follows the target through fog and invisibility (`skills/s_rally.c`) | high | Fixed (#2200): an entity rally's flag is sent while its owner sees the target (`G_SnapshotCanSeeEntity`), and the Rally button takes only what the player may hover; `wc3_rally_fog.*` |
 | Portrait camera / `camera selected` | The follow outlives the selection: `ps.vieworigin` tracks a deselected enemy through fog (`G_UpdateCameraTarget`) | high | Fixed (#2201): `CAMERA_TARGET_SELECTION` ends with the selection of a unit the player does not control; scripts keep theirs; `wc3_camera_follow_fog.*` |
@@ -40,7 +41,7 @@ little, rarely or once.
 
 | Channel | Why it is safe |
 |---|---|
-| Entity snapshot | `CanSeeEntity` per player: fog, invisibility, explored buildings, dark-mask scenery; `CustomizeEntity` clears hover names, health and cargo for units not hoverable |
+| Entity snapshot | `CanSeeEntity` per player: fog, invisibility, explored buildings, dark-mask scenery; `RecallEntity` gives a building in fog as it was last seen; `CustomizeEntity` clears hover names, health and cargo for units not hoverable |
 | Selection, box, double-click, control groups | `G_UnitCanBeSelected` asks `G_FowPlayerCanHoverEntity`; units leaving sight are deselected every frame |
 | Info panel, command card, inventory, queue | Only for selected units, and command card, inventory and queue only for controlled ones |
 | Player state stats, resource bar | Only the client's own player; Team Resources needs the owner's advanced-control grant |

@@ -226,6 +226,38 @@ TEST(server_replay, views_are_fresh_builds_and_reuse_the_players_own_snapshot) {
     T_EQ(customs, edicts);
 }
 
+/* Player 0 does not see entity 3 walk and is shown where it last saw it (WC3's buildings in the fog, #3249). */
+static bool srv_recall(uint32_t player, edict_t const *ent, entityState_t *state) {
+    if (player != 0 || ent->s.number != 3) return false;
+    *state = (entityState_t){ .number = 3, .model = 40, .origin = { -50, 0, 0 } };
+    return true;
+}
+static uint32_t srv_shown_model(client_t const *view, uint32_t number) {
+    clientFrame_t const *frame = &view->frames[(view->built_frames - 1) & UPDATE_MASK];
+    FOR_LOOP(i, frame->num_entities) {
+        entityState_t const *state = &svs.client_entities[(frame->first_entity + i) % svs.num_client_entities];
+        if (state->number == number) return state->model;
+    }
+    return 0;
+}
+
+/* What a player only remembers is in its own snapshots and in the replay's fog view. The full view shows the entity as
+ * it is, so it takes neither the state nor the answer from the player's snapshot and customizes it itself. */
+TEST(server_replay, the_full_view_shows_what_the_player_only_remembers) {
+    uint32_t sees, customs, edicts;
+    srv_setup(false);
+    srv_ge.RecallEntity = srv_recall;
+    srv_play(&sees, &customs, &edicts);
+    T_ASSERT(SV_ReplayRecording());
+    T_EQ(srv_shown_model(&svs.clients[0], 3), 40u);
+    T_EQ(srv_shown_model(&svs.clients[1], 3), 3u);
+    FOR_LOOP(v, REPLAY_NUM_VIEWS) T_EQ(srv_shown_model(srv_refs[0].view[v], 3), v == REPLAY_VIEW_FULL ? 3u : 40u);
+    srv_teardown();
+    srv_expect_replay_matches();
+    T_EQ(sees, edicts);
+    T_EQ(customs, edicts); /* the player's snapshot all but 3 and 4, the full view those two */
+}
+
 /* A shared seat builds each machine's snapshot in that machine's view (camera, selection); the recorder's views show
  * the player as it rests, outside every view, so they cannot reuse either machine's snapshot and build afresh. */
 TEST(server_replay, views_of_a_shared_seat_are_built_at_rest) {

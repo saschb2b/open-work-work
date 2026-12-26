@@ -36,7 +36,9 @@ every building's ground texture, also on that of a building made after it.
   `RF_UBERSPLAT_COMES` marks it for the first second of a building made during the game and while an Ancient roots.
 - The renderer times it (`games/warcraft-3/renderer/r_ubersplat.c`). It keeps a list of the ground textures in the order
   they came. One that is new to the scene comes in `BirthTime` when it is marked and is whole otherwise. One whose building
-  is gone, or has none now, goes in `Decay` from the opacity it has, or at once out of the camera's sight.
+  is gone, or has none now, goes in `Decay` from the opacity it has, or at once out of the camera's sight. When a picture
+  of the building [as it was last seen](last-seen-buildings.md) takes its place, the texture passes to that and stays. What
+  the player finds changed as the fog lifts changes at once.
 - The mark lasts a second and not one snapshot, as a client that loads the building's model in that moment draws no
   picture for several snapshots. With the mark in the first snapshot alone a Farm stood on its whole ground at once.
 - They are drawn with the ground, before the pictures of the models' events and the Classic shadows

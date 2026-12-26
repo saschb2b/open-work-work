@@ -330,6 +330,10 @@ struct game_export {
     /* Cheap predicate, called for each visible candidate to preserve it under saturation. */
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);
     void (*CustomizeEntity)(uint32_t player, edict_t const *ent, entityState_t *state);
+    /* Optional: what the player remembers of an entity it does not see now (WC3: a building in the fog as the player
+     * last saw it). True when it wrote `state`, which is then sent in place of the customized one. A replay's full
+     * view shows everything as it is and does not ask. */
+    bool (*RecallEntity)(uint32_t player, edict_t const *ent, entityState_t *state);
     /* Called once per client and frame and may advance per-player state (WC3's blight sweep); the recorder reuses
      * the bytes it returned instead of calling it again, and calls it once a frame for a computer it records. It
      * must not change what the snapshot hooks above answer: the recorder's views reuse a player's snapshot built

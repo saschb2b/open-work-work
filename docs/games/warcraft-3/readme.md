@@ -195,6 +195,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   `SetUnitLookAt` turns a part of any unit.
 - [Unit types with an empty or zero field](empty-unit-fields.md): what 1.29.2 makes of them, and Move as an ability.
 - [Moving buildings](moving-buildings.md): unit types marked as a building that have a speed, and what they leave behind.
+- [Buildings as last seen](last-seen-buildings.md): what a player sees of a building in the fog, until its place is in
+  sight again.
 - [Building ground textures](building-ground-textures.md): how the picture under a building comes, goes and lies under craters.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)

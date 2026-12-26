@@ -2698,8 +2698,8 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
-    /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */
-    if (ent->s.flags & EF_SOUND_EVERYWHERE) return true;
+    /* The map's ambience and a remembered building's dot come from off screen too: scenery must not crowd them out. */
+    if ((ent->s.flags & EF_SOUND_EVERYWHERE) || G_IsRecalled(player, ent)) return true;
     state = ent->s;
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))
@@ -3840,6 +3840,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.CanSeePoint = G_SnapshotCanSeePoint;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
+    globals.RecallEntity = G_RecallEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
     globals.RecordPlayer = G_RecordPlayer;
     globals.WritePlayerState = G_WritePlayerState;

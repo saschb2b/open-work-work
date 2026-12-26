@@ -249,7 +249,7 @@ static void SV_CollectCandidates(client_t const *client, snapshotMemo_t const *m
 #endif
         while (memo && m < memo->num_entities && memo->entries[m].number < edict->s.number)
             m++;
-        bool const hit = memo && m < memo->num_entities && memo->entries[m].number == edict->s.number;
+        bool const hit = memo && m < memo->num_entities && memo->entries[m].number == edict->s.number && !memo->entries[m].recalled;
         bool const priority = hit ? memo->entries[m].priority
             : ge->IsSnapshotPriorityEntity && ge->IsSnapshotPriorityEntity(clent->client->ps.number, edict);
         SV_AddVisibleEntityCandidate(list, SV_Candidate(clent, edict, priority, hit ? (int16_t)m : -1));
@@ -303,13 +303,15 @@ static void SV_BuildClientFrameInView(client_t *client, snapshotMemo_t const *me
         visibleEntityCandidate_t const *cand = &candidates[index];
         edict_t *edict = cand->edict;
         entityState_t *state = SV_NextClientEntity();
+        bool const recalled = cand->memo < 0 && !client->full_vision && ge->RecallEntity &&
+            ge->RecallEntity(clent->client->ps.number, edict, state);
         if (cand->memo >= 0)
             *state = *SV_MemoState(memo, (uint32_t)cand->memo), state->frame = memo->entries[cand->memo].frame;
-        else
+        else if (!recalled)
             *state = edict->s, ge->CustomizeEntity(clent->client->ps.number, edict, state);
         if (keep)
             keep->entries[index] = (snapshotMemoEntry_t){ .number = state->number, .frame = state->frame,
-                                                          .priority = cand->priority };
+                                                          .priority = cand->priority, .recalled = recalled };
         if ((edict->svflags & SVF_STATIC_SCENERY) && cand->tier < SNAPSHOT_TIER_ON_SCREEN)
             state->frame = SV_FrozenSceneryFrame(prev, &cursor, state);
         frame->num_entities++;

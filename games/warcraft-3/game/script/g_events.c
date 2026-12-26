@@ -403,7 +403,10 @@ void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
     /* Scripted reposition of a structure (including a pathing-texture morph)
      * changes static collision immediately. Ordinary moving units remain
      * dynamic obstacles and must not invalidate shared flow fields. */
-    if (G_UnitIsStructure(ent)) G_CarryFootprint(ent);
+    if (G_UnitIsStructure(ent)) {
+        G_CarryFootprint(ent);
+        G_CarryLastSeen(ent);
+    }
     if (!(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f))))

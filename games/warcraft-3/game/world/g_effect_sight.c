@@ -22,9 +22,15 @@ bool G_SnapshotCanSeePoint(uint32_t player, vec3_t const *point) {
     return (client && (client->chat_cheats & CHAT_CHEAT_SEE_ALL)) || G_FowPointIsVisible(player, &at);
 }
 
+/* A building in the fog is a picture of how the player last saw it (units/last_seen.c): what hangs on it now, as the
+ * fire of a damaged one, does not show there in 1.29.2 (input-building-last-seen.j). */
+static bool G_WearerSeen(uint32_t player, edict_t const *ent) {
+    return !G_IsRecalled(player, ent) && G_SnapshotCanSeeEntity(player, ent);
+}
+
 /* One end of a beam: its attached unit as the snapshot sees it, or its point. */
 static bool G_LightningEndSeen(uint32_t player, edict_t const *ent, vec3_t const *point) {
-    return ent ? G_SnapshotCanSeeEntity(player, ent) : G_SnapshotCanSeePoint(player, point);
+    return ent ? G_WearerSeen(player, ent) : G_SnapshotCanSeePoint(player, point);
 }
 
 /* Fix (#2204): every beam went to every client with both ends, re-aimed each frame at units in fog. A beam neither end
@@ -42,7 +48,7 @@ bool G_EffectInSnapshot(uint32_t player, edict_t const *effect) {
      * input-effect-points.j, stage s5). */
     if (effect->movetype == MOVETYPE_LINK) {
         edict_t const *wearer = G_EffectWearer(effect);
-        return !S_UnitIsHiddenFromPlayer(wearer, player) && G_SnapshotCanSeeEntity(player, wearer);
+        return !S_UnitIsHiddenFromPlayer(wearer, player) && G_WearerSeen(player, wearer);
     }
     /* A coin of a kill bounty is its recipient's, as the bounty text is (m_unit.c, hud_resource_text.c). */
     if (player >= MAX_PLAYERS || (effect->svflags & SVF_OWNER_ONLY))

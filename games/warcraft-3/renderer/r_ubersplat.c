@@ -10,6 +10,7 @@
 
 #define GROUNDS_FADING_MAX 512 // grounds that fade at a time; with more of them, the next one goes at once
 #define GROUNDS_MAX (MAX_PACKET_ENTITIES + GROUNDS_FADING_MAX) // grounds; every entity of a full snapshot could stand on one
+#define GROUND_FOUND_MS 250 // ms after a place came into sight in which its ground changes at once; the snapshot can follow the fog by a frame or two
 
 /* The ground under one building, or one that fades where a building was. */
 typedef struct {
@@ -19,7 +20,9 @@ typedef struct {
     float size; /* half its width, in world units */
     uint32_t number; /* of its building's entity, 0 once it fades */
     uint32_t pass; /* the last one whose scene had the building */
+    uint32_t whole; /* the pass in which it came into the scene, if it was whole then; 0 for one that comes in BirthTime */
     uint32_t start; /* viewDef.time at which it began to come or to fade */
+    uint32_t unseen; /* viewDef.time at which the player last did not see its place; 0 if it was always in sight */
     color32_t from; /* of a fading one: its colour as it began to */
 } ground_t;
 
@@ -73,6 +76,12 @@ static bool ground_in_view(ground_t const *ground) {
     return (tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) || Frustum_ContainsAABox(&tr.viewDef.frustum, &box);
 }
 
+/* The player has just found out what became of the building in the fog. 1.29.2 shows no change that happened there: the
+ * old ground is gone and the new one whole (input-building-last-seen.txt and -2.txt, shots scouted and truth). */
+static bool ground_just_found(ground_t const *ground) {
+    return ground->unseen && tr.viewDef.time - ground->unseen < GROUND_FOUND_MS;
+}
+
 /* The building is gone, dead, uprooted or on another ground now. One out of the camera's sight goes at once, as 1.29.2's
  * does (input-ground-fade-2.j, s2: the camera came back as an Ancient began to uproot). */
 static void ground_goes(ground_t *ground) {
@@ -81,8 +90,10 @@ static void ground_goes(ground_t *ground) {
     ground->number = 0;
     ground->start = tr.viewDef.time;
     ground->from = from;
-    if (!ground->row || grounds.fading >= GROUNDS_FADING_MAX || !ground_in_view(ground)) ground->texture = NULL;
-    else grounds.fading++;
+    if (!ground->row || grounds.fading >= GROUNDS_FADING_MAX || !ground_in_view(ground) || ground_just_found(ground))
+        ground->texture = NULL;
+    else
+        grounds.fading++;
 }
 
 /* A building of the scene that has a ground. A ground that is new to the scene comes in BirthTime when the game says so or
@@ -92,19 +103,38 @@ static void ground_meets(renderEntity_t const *entity) {
     ground_t *ground = *slot ? grounds.list + *slot - 1 : NULL;
     bool comes = entity->flags & RF_UBERSPLAT_COMES;
     if (ground && (ground->texture != entity->splat || ground->size != entity->splatsize)) {
+        comes = !ground_just_found(ground);
         ground_goes(ground);
-        ground = NULL, comes = true;
+        ground = NULL;
     }
     if (!ground) {
         if (grounds.count == GROUNDS_MAX) return;
         ground = grounds.list + grounds.count++;
         *slot = (uint16_t)grounds.count;
         *ground = MAKE(ground_t, .row = R_W3UberSplatOf(entity->splat, entity->splatsize), .texture = entity->splat,
-                       .size = entity->splatsize, .number = entity->number, .start = tr.viewDef.time);
+                       .size = entity->splatsize, .number = entity->number, .start = tr.viewDef.time,
+                       .whole = comes ? 0 : grounds.pass);
         if (!comes && ground->row) ground->start -= (uint32_t)ubersplat_ms(ground->row->birth_time);
     }
     ground->at = entity->origin;
     ground->pass = grounds.pass;
+    if (!R_PointSeen(ground->at.x, ground->at.y)) ground->unseen = MAX(1, tr.viewDef.time);
+}
+
+/* What a player remembers of a building that is gone is another entity (the game's units/last_seen.c). It comes into the
+ * scene as the building leaves it and stands on the same ground, which goes on lying there. */
+static bool ground_is_taken_over(ground_t *ground) {
+    FOR_LOOP(i, grounds.count) {
+        ground_t *heir = grounds.list + i;
+        if (!heir->number || heir->whole != grounds.pass || heir->texture != ground->texture || heir->size != ground->size ||
+            Vector3_distance(&heir->at, &ground->at) > 1.0f) continue;
+        grounds.slot[ground->number] = 0;
+        grounds.slot[heir->number] = (uint16_t)(ground - grounds.list + 1);
+        ground->number = heir->number, ground->pass = grounds.pass;
+        heir->number = 0, heir->texture = NULL;
+        return true;
+    }
+    return false;
 }
 
 static bool ground_is_over(ground_t const *ground) {
@@ -138,8 +168,10 @@ void R_W3DrawGroundTextures(void) {
         if (entity->splat && !(entity->flags & RF_HIDDEN) && entity->number && entity->number < MAX_GAME_ENTITIES)
             ground_meets(entity);
     }
-    FOR_LOOP(i, grounds.count)
-        if (grounds.list[i].number && grounds.list[i].pass != grounds.pass) ground_goes(grounds.list + i);
+    FOR_LOOP(i, grounds.count) {
+        ground_t *ground = grounds.list + i;
+        if (ground->number && ground->pass != grounds.pass && !ground_is_taken_over(ground)) ground_goes(ground);
+    }
     if (!grounds.count && !tr.viewDef.num_ground_images) return;
     defaultState_t const state = tr.shader_default.state; /* the events' pictures come next, in the ground's own light */
     R_ShadeGround(true);

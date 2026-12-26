@@ -1,0 +1,6 @@
+wait 2; move 60 300
+console s1; wait 2; shot seen
+console s2; wait 4; shot remains
+console s3; wait 1.5; shot fogged
+console s4; wait 2; shot t02; wait 8; shot t10; wait 5; shot t15; wait 5; shot t20; wait 5; shot t25; wait 5; shot t30
+wait 5; shot t35; wait 5; shot t40; wait 8; shot t48

@@ -1,7 +1,12 @@
 /* test_renderer_building_grounds.inc - the ground textures under buildings (games/warcraft-3/renderer/r_ubersplat.c,
  * #3209 and #2975). 1.29.2's times were read off tools/parity/probes/input-ground-fade.j, -2.j and -3.j. Included from
  * test_renderer_game.c. */
+static bool grt_seen = true; /* whether the player sees the buildings' places */
+static bool grt_point_seen(float x, float y) { (void)x, (void)y; return grt_seen; }
+
+#define R_PointSeen grt_point_seen
 #include "../games/warcraft-3/renderer/r_ubersplat.c"
+#undef R_PointSeen
 
 #define GRT_SCENE 2 // buildings of the small scenes
 #define GRT_SIZE 100 // world units; half the width of both pictures, which only their names tell apart
@@ -40,6 +45,7 @@ static void grt_begin(uint32_t buildings) {
                            .splat = grt_pictures, .splatsize = GRT_SIZE);
     tr.world = &grt.map, tr.render_phase = RENDER_PHASE_SOLID;
     tr.viewDef = MAKE(viewDef_t, .entities = grt.ents, .num_entities = buildings, .rdflags = RDF_NOFRUSTUMCULL);
+    grt_seen = true;
     R_W3ClearGroundTextures();
 }
 
@@ -161,6 +167,59 @@ TEST(renderer_building_grounds, another_picture_under_the_same_number) {
     T_EQ(test_ring_count, 2u);
     T_FEQ(test_rings[0].at.x, 1000, 0); T_FEQ(test_rings[1].at.x, 0, 0);
     grt_end();
+}
+
+/* A building that a player remembers goes in the fog, and a picture of it takes its place under another number (WC3's
+ * units/last_seen.c, #3249). 1.29.2 draws that place the same to the pixel. Drawn by both, the texture's soft edge was
+ * stronger for the two seconds in which the old one faded. */
+TEST(renderer_building_grounds, the_picture_a_building_leaves_takes_its_ground_over) {
+    static struct { float x; uint32_t flags, rings; } const cases[] = {
+        { 0, 0, 2 }, { 300, 0, 3 }, { 0, RF_UBERSPLAT_COMES, 3 }, /* elsewhere, and one that was just made there */
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        grt_begin(2);
+        T_EQ(grt_draw(1000), 255);
+        grt.ents[0].number = 30, grt.ents[0].origin.x = cases[i].x, grt.ents[0].flags = cases[i].flags;
+        grt_draw(1100);
+        T_EQ(test_ring_count, cases[i].rings);
+        T_FEQ(test_rings[0].at.x, 0, 0); /* it keeps its place in the order */
+        T_EQ(test_rings[0].color.a, 255);
+        grt_draw(1500);
+        T_EQ(test_ring_count, cases[i].rings);
+        T_EQ(grt_draw(3200), 255);
+        T_EQ(test_ring_count, 2u);
+        T_EQ(grounds.count, 2u);
+        T_EQ(grounds.slot[10], 0);
+        T_EQ(grounds.list[grounds.slot[30] - 1].number, 30u);
+        grt_end();
+    }
+}
+
+/* What became of a building in the fog is there at once when its place comes into sight: the ground of one that is gone,
+ * dead or uprooted does not fade any more, and an upgraded one stands on its new ground. In sight all of it takes its time. */
+TEST(renderer_building_grounds, what_the_fog_hid_does_not_fade) {
+    static struct { uint32_t found; int gone, other; } const cases[] = { { 1100, GRT_NONE, 255 }, { 5000, 248, 1 } };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        grt_begin(1);
+        grt_seen = false;
+        T_EQ(grt_draw(1000), 255);
+        grt_seen = true; /* a snapshot may come later than the fog */
+        T_EQ(grt_draw(1050), 255);
+        T_EQ(grt_draw(cases[i].found), 255);
+        tr.viewDef.num_entities = 0;
+        grt_draw(cases[i].found);
+        T_EQ(grt_draw(cases[i].found + 50), cases[i].gone);
+        grt_end();
+        grt_begin(1);
+        grt_seen = false;
+        T_EQ(grt_draw(1000), 255);
+        grt_seen = true;
+        grt.ents[0].splat = grt_pictures + 1;
+        grt_draw(cases[i].found);
+        T_EQ(grt_draw(cases[i].found + 20), cases[i].other);
+        T_EQ(test_ring_count, cases[i].gone == GRT_NONE ? 1u : 2u);
+        grt_end();
+    }
 }
 
 /* An Ancient off the screen as it began to uproot had no ground left when the camera came back in the same second. */

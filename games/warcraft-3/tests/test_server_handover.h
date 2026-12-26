@@ -22,6 +22,7 @@ extern double test_monotonic_msec; /* Com_MonotonicMilliseconds (test_client_stu
 
 #define SHV_PLAYERS 4                 // the host and up to three guests
 #define SHV_STEP 50                   // ms of a server frame here: half a game frame
+#define SHV_HEARD 200                 // ms in which every guest has read a message: it takes two or three steps, as it falls
 #define SHV_GAME 0xaaull              // the game's id
 #define SHV_TOKEN 0xa00ull            // guest n's token is this + n
 #define SHV_SAVE "the game as a save" // what the stand-in game writes

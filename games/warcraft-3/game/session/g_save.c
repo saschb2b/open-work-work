@@ -345,7 +345,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 212 has the images and ubersplats a script laid on the ground (native 352). */
 /* Browser version 213 has when a carried item was taken and when a computer may aim its next one (native 353). */
 /* Browser version 214 has what a script points a part of a unit's model at (native 354). */
-static uint32_t const save_version = 214;
+/* Browser version 215 has the buildings each player remembers in the fog (native 355). */
+static uint32_t const save_version = 215;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -641,7 +642,8 @@ static uint32_t const save_version = 214;
 /* Version 352 adds level.script_images, and an image's or ubersplat's handle holds its id in that list (#3164). */
 /* Version 353 adds item_t.taken and bot_t.aim_next, and drops bot_t's two clocks of the old look at the packs (#1651). */
 /* Version 354 adds the lookAt_t pool and entityState_t.look_part and look_offset, and moves event in it (#2935). */
-static uint32_t const save_version = 354;
+/* Version 355 adds the lastSeen_t pool and visibility_t.recalled: the buildings each player remembers (#3249). */
+static uint32_t const save_version = 355;
 
 #endif
 
@@ -1759,6 +1761,7 @@ static field_t const vision_fields[] = {
     TF(visibility_t, forced, F_INT),
     TF(visibility_t, shared, F_INT),
     TF(visibility_t, seen, F_INT),
+    TF(visibility_t, recalled, F_INT),
     TF(visibility_t, reveal_until, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -3496,6 +3499,7 @@ bool ReadGame(cstring_t filename) {
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
     G_RestoreFootprints();
+    G_RestoreLastSeen();
     CM_BakeStaticObstacles();
     /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew from the
      * units, beside the remembered camps the save kept (#1197). */
@@ -4930,6 +4934,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     unit->vision->forced[3] = 2;
     unit->vision->shared = 1u << 4;
     unit->vision->seen = 1u << 5;
+    unit->vision->recalled = 1u << 6;
     unit->vision->reveal_until = 7000;
     unit->harvest->lumber = 19;
     unit->inventory->slots[2] = target;
@@ -5008,6 +5013,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_EQ(unit->vision->forced[3], 2);
     T_EQ(unit->vision->shared, 1u << 4);
     T_EQ(unit->vision->seen, 1u << 5);
+    T_EQ(unit->vision->recalled, 1u << 6);
     T_EQ(unit->vision->reveal_until, 7000);
     T_EQ(unit->harvest->lumber, 19);
     T_ASSERT(G_InventoryItem(unit, 2) == target);

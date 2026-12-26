@@ -14,6 +14,7 @@
 typedef struct {
     uint32_t number, frame;
     bool priority;
+    bool recalled; /* the state is what the player remembers of the edict: a full view asks for its own */
 } snapshotMemoEntry_t;
 typedef struct {
     uint32_t pass;                /* svs.send_pass the snapshot was built in; 0: never built */

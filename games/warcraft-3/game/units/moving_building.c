@@ -87,8 +87,8 @@ edict_t const *G_FootprintOf(edict_t const *building) {
     return left ? left : building;
 }
 
-/* A player who does not see the building walk forgets it. TODO (#3249): 1.29.2 goes on drawing it where it was last
- * seen; ours draws a known building where it is, which would give its way away. */
+/* A player who does not see the building walk does not know where it is any more. Who has a screen goes on seeing a
+ * picture of it where it was last seen (units/last_seen.c, #3249). */
 static void building_walks_unseen(edict_t *building) {
     uint32_t known = building->vision ? building->vision->seen : 0;
     while (known) {
