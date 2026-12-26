@@ -52,7 +52,18 @@ typedef struct {
     uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
     uint32_t options;           /* the host's game options word (LAN "options" key), which the game's menu reads */
     uint32_t open;              /* the lobby's Open rows (LAN "open" key): rows nobody, no computer and no Closed holds */
+    char version[32];           /* the host's release (LAN "version" key); "" from a host before the key (#3457) */
+    uint8_t net;                /* menuGameNet_t: whether the host's program can play with this one */
 } menuLanGame_t;
+
+/* The network protocol of a listed host against this program's (LAN "protocol" key, client/cl_main.c). Only equal ones
+ * play together, whatever their releases are called; the other two say who has to update. Internet rooms of another
+ * protocol are not listed at all (common/online_eos.c). */
+typedef enum {
+    MENU_GAME_NET_SAME,
+    MENU_GAME_NET_OLDER, /* the host has to update; also a host from before the key */
+    MENU_GAME_NET_NEWER, /* this program has to update */
+} menuGameNet_t;
 
 /* What joining a listed game does about its map (onlineMap_t in common/online.h, copied by client/cl_main.c). */
 typedef enum {

@@ -641,8 +641,8 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         SV_RejoinRefuse(from, attempt, "The game has already started.");
         return;
     }
-    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
-        fprintf(stderr, "SV_DirectConnect: server full\n");
+    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) { /* unanswered, the guest waited ten seconds (issue #3457) */
+        if (from->type != NA_LOOPBACK) SV_RejoinRefuse(from, attempt, "The game is full.");
         return;
     }
     clientnum = (uint32_t)(cl - svs.clients);

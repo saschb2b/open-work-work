@@ -14,7 +14,8 @@ What's New:
 
 - **Newest.** `v0.5.0 · Up to date` in the rail footer; a subtle **Check** action (`F5`) looks again.
 - **The offer.** Banner: "Open Work Work 0.6.0 is available" (or "Open Work Work 0.6.0 is available — required for LAN
-  play" when the network protocol differs). **Update** downloads this platform's file.
+  play" when the network protocol differs). **Update** downloads this platform's file. Who does not update reads why in
+  the LAN list ([games of another version](architecture/lan-versions.md)).
 - **The download.** Banner: "Downloading Open Work Work 0.6.0 — 42%", with an integrated progress bar. Play still works;
   the download goes on in the background.
 - **Ready.** Banner: "Open Work Work 0.6.0 is ready — restart to apply." **Restart** quits and opens the launcher again

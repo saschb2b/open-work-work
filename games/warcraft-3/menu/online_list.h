@@ -10,6 +10,8 @@
 
 #define ONLINE_LIST_MAX 64     // games; the service returns at most this many per search (ONLINE_MAX_GAMES)
 #define ONLINE_LIST_QUERY 40   // characters of a search
+#define ONLINE_LIST_ORANGE "|cffffa040" // a listed game that Join cannot take: another version of its map is installed,
+                                        // the map cannot be downloaded, or (LAN list) the program is of another version
 
 /* The list's columns, in their order on screen; a header click sorts by one. */
 typedef enum {
