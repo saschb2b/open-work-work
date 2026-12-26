@@ -94,39 +94,35 @@ static bool map_string_build_cache(mapInfo_t const *info) {
     return true;
 }
 
+/* The number of a text's code as 1.29.2 reads it (0x708dc0): the digits behind "TRIGSTR_", up to the first other letter,
+ * and 0 without any. Only a code with nothing behind it was taken, so one that a script had joined with something else
+ * stood in the message (issue #3472). -1 is 1.29.2's own "no code". */
 static bool parse_trigstr_id(cstring_t name, uint32_t *out) {
     if (!name || name[0] != 'T' || strncmp(name, "TRIGSTR_", 8)) return false;
     cstring_t p = name + 8;
-    if (*p >= '0' && *p <= '9') {
-        uint64_t val = 0;
-        while (*p >= '0' && *p <= '9') {
-            val = val * 10u + (uint32_t)(*p++ - '0');
-            if (val > UINT32_MAX) break;
-        }
-        if (*p == '\0' && val <= UINT32_MAX) { *out = (uint32_t)val; return true; }
-    }
-    unsigned int string_id = 0;
-    char trailing;
-    if (sscanf(name, "TRIGSTR_%u%c", &string_id, &trailing) != 1) return false;
-    *out = (uint32_t)string_id;
-    return true;
+    bool const minus = *p == '-';
+    uint32_t val = 0;
+    for (p += minus; *p >= '0' && *p <= '9'; p++) val = val * 10u + (uint32_t)(*p - '0');
+    *out = minus ? 0u - val : val;
+    return *out != UINT32_MAX;
 }
 
-/* Loading metadata resolves WTS before the gameplay level exists; gameplay uses the same lookup. */
+/* Loading metadata resolves WTS before the gameplay level exists; gameplay uses the same lookup. A code whose text the
+ * map does not have is empty, as in 1.29.2 (0x708d70); it was shown as it stood. */
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name) {
     uint32_t string_id = 0;
-    if (!info || !info->strings || !parse_trigstr_id(name, &string_id)) return name;
+    if (!info || !parse_trigstr_id(name, &string_id)) return name;
     if (map_string_cache_matches(info) || map_string_build_cache(info)) {
         uint32_t pos = hash_u32(string_id) & map_string_cache.mask;
         while (map_string_cache.slots[pos].used) {
             if (map_string_cache.slots[pos].id == string_id) return map_string_cache.slots[pos].text;
             pos = (pos + 1u) & map_string_cache.mask;
         }
-        return name;
+        return "";
     }
     FOR_EACH_LIST(mapTrigStr_t, trigstr, info->strings)
         if (trigstr->id == string_id) return trigstr->text;
-    return name;
+    return "";
 }
 
 cstring_t G_LevelString(cstring_t name) { return G_MapString(level.mapinfo, name); }

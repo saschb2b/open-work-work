@@ -133,8 +133,8 @@ TEST(wc3_path_detour_cost, map_string_index_and_name_configstring_cache_match_an
     T_STREQ(G_MapString(&info, "TRIGSTR_0"), "Unit Name 0");
     T_STREQ(G_MapString(&info, "TRIGSTR_003"), "Unit Name 3"); /* duplicate id 3 keeps first occurrence */
     T_STREQ(G_MapString(&info, "TRIGSTR_161"), "Unit Name 23");
-    T_STREQ(G_MapString(&info, "TRIGSTR_99999"), "TRIGSTR_99999");
-    T_STREQ(G_MapString(&info, "TRIGSTR_3abc"), "TRIGSTR_3abc");
+    T_STREQ(G_MapString(&info, "TRIGSTR_99999"), ""); /* these two as 1.29.2 reads them (map-text-codes.j) */
+    T_STREQ(G_MapString(&info, "TRIGSTR_3abc"), "Unit Name 3");
     T_STREQ(G_MapString(&info, "Footman"), "Footman");
     G_ResetStringCaches();
     T_STREQ(G_MapString(&info, "TRIGSTR_14"), "Unit Name 2");

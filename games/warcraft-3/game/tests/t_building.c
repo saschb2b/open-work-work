@@ -6781,7 +6781,7 @@ TEST(wc3_building, plain_build_error_text_is_not_resolved_as_trigger_string_zero
 
     T_STREQ(G_LevelString("Unable to build there."), "Unable to build there.");
     T_STREQ(G_LevelString("TRIGSTR_0"), "Human02");
-    T_STREQ(G_LevelString("TRIGSTR_bad"), "TRIGSTR_bad");
+    T_STREQ(G_LevelString("TRIGSTR_bad"), "Human02"); /* a code without a number is text 0 in 1.29.2 */
 }
 
 TEST(wc3_building, human_repair_capability_comes_from_unit_ability_list) {

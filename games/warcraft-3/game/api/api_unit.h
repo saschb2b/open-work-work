@@ -17,6 +17,7 @@
 #include "player/script_selection.h"
 #include "script/region_walk.h"
 #include "script/unit_state_death.h"
+#include "api_map_text.h"
 #include "api_order_result.h"
 
 extern player_t *currentplayer;
@@ -624,7 +625,7 @@ uint32_t GetHeroProperName(jass_t *j) {
 /* The Hero's own name, read back by GetHeroProperName and shown as its title; a unit that is no Hero keeps none. */
 uint32_t BlzSetHeroProperName(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
-    cstring_t name = jass_checkstring(j, 2);
+    cstring_t name = api_checkmaptext(j, 2);
     if (G_UnitIsHero(whichHero)) G_RenameUnit(whichHero, &whichHero->unit_state->proper_name, name);
     return 0;
 }
@@ -1210,7 +1211,7 @@ uint32_t GetUnitName(jass_t *j) {
 /* Names this one unit (GetUnitName, info panel, hover); other units of its type keep the type's Name. */
 uint32_t BlzSetUnitName(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t name = jass_checkstring(j, 2);
+    cstring_t name = api_checkmaptext(j, 2);
     if (whichUnit && *name) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
     return 0;
 }
