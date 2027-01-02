@@ -17,7 +17,9 @@ A spell-immune unit refuses every spell except:
   on impact. The ordinary rules for hero, Resistant Skin, structure, and hidden targets still apply (#1822);
 - an ally's heals: Heal, Holy Light, Rejuvenation and Healing Wave. They are taken and land: Holy Light gave a Spell
   Breaker its 200 life, Heal and Rejuvenation put their buffs on it;
-- an area spell aimed at it (`dispel` on the unit is a point for Dispel Magic).
+- an area spell aimed at it (`dispel` on the unit is a point for Dispel Magic);
+- a hold (`Acar`, `Abun`, `Aenc` and a map's abilities of those codes): going aboard is no spell. A Dryad walked up to a
+  Transport Ship and stayed ashore (`wc3_transport_fetch.a_spell_immune_unit_goes_aboard`; not measured in 1.29.2).
 
 Friendly buffs (Inner Fire, Bloodlust, Frost Armor, Unholy Frenzy, Invisibility), Abolish Magic and Purge are
 refused, from an ally as from an enemy, and so are enemy spells.

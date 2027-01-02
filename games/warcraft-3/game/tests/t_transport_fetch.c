@@ -290,4 +290,35 @@ TEST(wc3_transport_fetch, a_save_keeps_the_wait) {
     T_EQ(S_CargoSeatsTaken(fix.zep), 2u);
     zft_end(&fix);
 }
+/* A hold's target list was read as a spell's, so a Dryad (ACmi) walked up to the ship and stayed ashore. A map's own hold
+ * keeps the base code alone. */
+TEST(wc3_transport_fetch, a_spell_immune_unit_goes_aboard) {
+    static UnitAbilities_t const immune = { .abilList = "ACmi" }, custom = { .abilList = "A00S,Aloa,Adro" };
+    static cstring_t const orders[] = { "smart", "board", "load" };
+    slkTestData_t *rows = parse_slk_string(
+        "ID;PWXL;N;E\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"Rng1\"\nC;Y1;X5;K\"DataA1\"\n"
+        "C;Y2;X1;K\"A00S\"\nC;Y2;X2;K\"Acar\"\nC;Y2;X3;K\"ground,friend,vuln,invu\"\nC;Y2;X4;K160\nC;Y2;X5;K8\n"
+        "C;Y3;X1;K\"Aloa\"\nC;Y3;X2;K\"Aloa\"\nC;Y3;X3;K\"ground,friend,invu,vuln\"\nC;Y3;X4;K80\nC;Y3;X5;K0\n"
+        "C;Y4;X1;K\"Adro\"\nC;Y4;X2;K\"Adro\"\nC;Y4;X3;K\"\"\nC;Y4;X4;K80\nC;Y4;X5;K0\nE\n");
+    FOR_LOOP(i, 6) {
+        zftFix_t fix;
+        slkTestData_t *stock = NULL;
+        zft_begin(&fix, &(float){ 300.0f }, 1);
+        fix.foot[0]->data.UnitAbilities = (UnitAbilities_t *)&immune;
+        if (i >= 3) {
+            stock = G_SetSLKRows("AbilityData", rows);
+            fix.zep->data.UnitAbilities = (UnitAbilities_t *)&custom;
+        }
+        T_ASSERT(S_UnitSpellImmune(fix.foot[0]));
+        edict_t *const sent = i % 3 == 2 ? fix.zep : fix.foot[0], *const to = i % 3 == 2 ? fix.foot[0] : fix.zep;
+        T_ASSERT(G_IssueUnitTargetOrder(sent, orders[i % 3], to, false, 0));
+        zft_until_aboard(fix.foot[0]);
+        T_EQ(S_CargoTransportForUnit(fix.foot[0]), fix.zep);
+        if (stock) G_SetSLKRows("AbilityData", stock);
+        zft_end(&fix);
+    }
+    free_slk_rows(rows);
+}
+
 #endif

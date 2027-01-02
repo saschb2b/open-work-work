@@ -709,6 +709,13 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
     return spell && spell->proc == CAbilityChannel ? (uint32_t)S_SpellData(code, level, 3) : 0;
 }
 
+/* Going aboard is no spell: a ship, a Burrow and an Entangled Gold Mine refused a Dryad, who is spell-immune. */
+static bool spell_is_hold(uint32_t code) {
+    uint32_t const base = G_AbilityCode(code);
+    return base == MAKEFOURCC('A', 'c', 'a', 'r') || base == MAKEFOURCC('A', 'b', 'u', 'n') ||
+           base == MAKEFOURCC('A', 'e', 'n', 'c');
+}
+
 /* Does a cast of `ability` reach a spell-immune `target`? Non-magical abilities (Devour, Taunt, Cleaving Attack,
  * Ensnare and Web while EnsnareIsMagic and WebIsMagic are 0) and Level 6 Hero ultimates on anyone (1.29.2's
  * MiscGame.txt), and an ally's Heal, Holy Light, Rejuvenation and Healing Wave: 1.29.2 took and landed those on a
@@ -724,6 +731,7 @@ static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edic
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave,
                                            CAbilityTranquility /* a Faerie Dragon (tranquility-area.j, #3129) */ };
+    if (spell_is_hold(code)) return true;
     if (!ability) return false;
     /* Unsummon's own Buns makes the building immune; a second Unsummon there is refused as such, not as immune (#2837). */
     if (ability->proc == CAbilityUnsummon && G_BuildingIsUnsummoning(target)) return true;
