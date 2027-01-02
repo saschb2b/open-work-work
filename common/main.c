@@ -1,4 +1,5 @@
 #include "common/common.h"
+#include "common/sys_path.h"
 #include "common/online.h"
 #include "../client/client.h"
 #include "server_api.h"
@@ -124,7 +125,7 @@ static void Com_LimitFrameRate(Uint64 frame_start, Uint64 frequency, bool dedica
 
 #ifdef _WIN32
 static bool Sys_FileExists(cstring_t filename) {
-    FILE *file = fopen(filename, "rb");
+    FILE *file = Sys_Fopen(filename, "rb");
 
     if (!file) {
         return false;
@@ -167,7 +168,8 @@ static bool Sys_DiscoverWarcraftDataDirectory(string_t result, size_t result_siz
         "%c:/Program Files (x86)/Warcraft III",
         NULL
     };
-    cstring_t environment_path = getenv("WARCRAFT_III_PATH");
+    PATHSTR env_path;
+    cstring_t environment_path = Sys_GetenvUtf8("WARCRAFT_III_PATH", env_path, sizeof(env_path)) ? env_path : NULL;
     string_t executable_path = SDL_GetBasePath();
     unsigned long drives = _getdrives();
     PATHSTR candidate;
@@ -277,18 +279,18 @@ static void Sys_ResolveHomeDirectory(void) {
 #endif
     /* RecompLauncher (docs/recomplauncher.md) passes the game's own data folder, which it moves, backs up and keeps
      * through updates: config.cfg, saves, profiles and downloaded maps all go there instead of the per-user home. */
-    cstring_t launcher = getenv("RECOMPLAUNCHER_DATA");
-    if (launcher && *launcher) {
+    PATHSTR launcher;
+    if (Sys_GetenvUtf8("RECOMPLAUNCHER_DATA", launcher, sizeof(launcher))) {
         FS_SetHomeDirectory(launcher);
         if (!FS_HomePath()[0]) fprintf(stderr, "RECOMPLAUNCHER_DATA %s cannot be written: settings stay beside the game\n", launcher);
         return;
     }
 #ifdef _WIN32
-    cstring_t home = getenv("APPDATA");
-    if (!home || !*home) {
+    PATHSTR home;
+    if (!Sys_GetenvUtf8("APPDATA", home, sizeof(home))) {
         return;
     }
-    snprintf(dir, sizeof(dir), "%s/%s", home, BZ_GAME);
+    if (snprintf(dir, sizeof(dir), "%s/%s", home, BZ_GAME) >= (int)sizeof(dir)) return;
 #else
     cstring_t data_home = getenv("XDG_DATA_HOME");
     if (data_home && data_home[0] == '/') {

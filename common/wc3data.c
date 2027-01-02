@@ -6,6 +6,7 @@
  */
 
 #include "common/common.h"
+#include "common/sys_path.h"
 #include "common/wc3data.h"
 
 #include <stdio.h>
@@ -13,9 +14,7 @@
 #include <string.h>
 #include <strings.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
+#ifndef _WIN32
 #include <dirent.h>
 #ifndef __ANDROID__
 #include <glob.h> /* Bionic added glob(3) in API 28; Android uses WARCRAFT_III_PATH and app storage */
@@ -32,16 +31,21 @@
  * Writes the full path of the match to `found` (when given). */
 static bool WC3Data_FindEntry(cstring_t dir, cstring_t name, bool want_dir, string_t found, size_t found_size) {
 #ifdef _WIN32
-    char pattern[MAX_PATHLEN + 8];
-    WIN32_FIND_DATAA find;
+    char pattern[MAX_PATHLEN + 8], utf8_name[MAX_PATHLEN];
+    wchar_t wpattern[SYS_WIDE_PATH_MAX];
+    WIN32_FIND_DATAW find;
     HANDLE handle;
     bool ok;
 
-    if (snprintf(pattern, sizeof(pattern), "%s\\%s", dir, name) >= (int)sizeof(pattern)) return false;
-    handle = FindFirstFileA(pattern, &find);
+    if (snprintf(pattern, sizeof(pattern), "%s\\%s", dir, name) >= (int)sizeof(pattern) ||
+        !Sys_Utf8ToWide(pattern, wpattern, SYS_WIDE_PATH_MAX))
+        return false;
+    handle = FindFirstFileW(wpattern, &find);
     if (handle == INVALID_HANDLE_VALUE) return false;
     ok = want_dir == ((find.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
-    if (ok && found) snprintf(found, found_size, "%s\\%s", dir, find.cFileName);
+    if (ok && found)
+        ok = Sys_WideToUtf8(find.cFileName, utf8_name, sizeof(utf8_name)) &&
+             snprintf(found, found_size, "%s\\%s", dir, utf8_name) < (int)found_size;
     FindClose(handle);
     return ok;
 #else
@@ -81,7 +85,7 @@ wc3MpqState_t WC3Data_CheckMpq(cstring_t dir, cstring_t name, uint32_t *have_mb,
     wc3MpqState_t state = WC3_MPQ_NOT_MPQ;
 
     if (!WC3Data_FindEntry(dir, name, false, path, sizeof(path))) return WC3_MPQ_MISSING;
-    if (!(file = fopen(path, "rb"))) return WC3_MPQ_NOT_MPQ;
+    if (!(file = Sys_Fopen(path, "rb"))) return WC3_MPQ_NOT_MPQ;
     fseek(file, 0, SEEK_END);
     size = ftell(file);
     for (long offset = 0; offset <= 8192 && offset + 16 <= size; offset += 512) {
@@ -105,7 +109,7 @@ static void WC3Data_ReadVersion(cstring_t dir, string_t out, size_t out_size) {
     FILE *file;
 
     out[0] = '\0';
-    if (snprintf(path, sizeof(path), "%s/.build.info", dir) >= (int)sizeof(path) || !(file = fopen(path, "r"))) return;
+    if (snprintf(path, sizeof(path), "%s/.build.info", dir) >= (int)sizeof(path) || !(file = Sys_Fopen(path, "r"))) return;
     if (fgets(header, sizeof(header), file)) {
         for (char *field = strtok(header, "|\r\n"); field; field = strtok(NULL, "|\r\n"), column++) {
             if (!strncmp(field, "Version!", 8)) version_column = column;
@@ -137,7 +141,7 @@ static void WC3Data_ReadExeVersion(cstring_t dir, string_t out, size_t out_size)
     PATHSTR path;
     FILE *file;
 
-    if (!WC3Data_FindEntry(dir, "Warcraft III.exe", false, path, sizeof(path)) || !(file = fopen(path, "rb"))) return;
+    if (!WC3Data_FindEntry(dir, "Warcraft III.exe", false, path, sizeof(path)) || !(file = Sys_Fopen(path, "rb"))) return;
     while ((got = fread(buf + have, 1, sizeof(buf) - have, file)) > 0) {
         have += got;
         for (size_t i = 0; i + 16 <= have; i++) {

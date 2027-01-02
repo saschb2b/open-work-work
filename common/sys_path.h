@@ -13,6 +13,7 @@
 
 #include "shared.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 
 #ifdef _WIN32
@@ -35,6 +36,7 @@ static inline bool Sys_Utf8ToWide(cstring_t text, wchar_t *out, int cap) {
     if (!text || !out || cap <= 0) return false;
     if (!*text) return out[0] = L'\0', true;
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, out, cap) > 0) return true;
+    if (GetLastError() != ERROR_NO_UNICODE_TRANSLATION) return false;
     return MultiByteToWideChar(CP_ACP, 0, text, -1, out, cap) > 0;
 }
 
@@ -42,6 +44,13 @@ static inline bool Sys_WideToUtf8(wchar_t const *wide, string_t out, int cap) {
     if (!wide || !out || cap <= 0) return false;
     if (!*wide) return out[0] = '\0', true;
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, cap, NULL, NULL) > 0;
+}
+
+static inline bool Sys_GetenvUtf8(cstring_t name, string_t out, int cap) {
+    wchar_t wname[128];
+    if (!name || !out || cap <= 0 || !Sys_Utf8ToWide(name, wname, 128)) return false;
+    wchar_t const *wval = _wgetenv(wname);
+    return wval && *wval && Sys_WideToUtf8(wval, out, cap);
 }
 
 static inline FILE *Sys_Fopen(cstring_t path, cstring_t mode) {
@@ -97,6 +106,12 @@ static inline FILE *Sys_OpenPartFile(cstring_t path) {
 #include <unistd.h>
 
 typedef struct stat sysStat_t;
+
+static inline bool Sys_GetenvUtf8(cstring_t name, string_t out, int cap) {
+    if (!name || !out || cap <= 0) return false;
+    cstring_t val = getenv(name);
+    return val && *val && snprintf(out, (size_t)cap, "%s", val) < cap;
+}
 
 static inline FILE *Sys_Fopen(cstring_t path, cstring_t mode) { return path && mode ? fopen(path, mode) : NULL; }
 static inline int Sys_Stat(cstring_t path, sysStat_t *st) { return path && *path && st ? stat(path, st) : -1; }

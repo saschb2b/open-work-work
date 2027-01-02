@@ -12,6 +12,7 @@
 #endif
 
 #include "common.h"
+#include "common/sys_path.h"
 #include "test.h"
 
 /* The focused command harness does not link common/main.c's server thread; joins are counted. */
@@ -243,7 +244,7 @@ TEST(commands, media_paths_preserve_utf8_and_spaces) {
     snprintf(old_home, sizeof(old_home), "%s", FS_HomePath());
     FS_SetHomeDirectory(root);
     FS_UserPath("AUDIO-PATH-TEST.WAV", path, sizeof(path));
-    FILE *file = fopen(path, "wb");
+    FILE *file = Sys_Fopen(path, "wb");
     T_NOT_NULL(file);
     if (file) { T_EQ(fwrite("test", 1, 4, file), 4); fclose(file); }
     T_ASSERT(FS_AddDataDirectory(root));
@@ -256,7 +257,7 @@ TEST(commands, media_paths_preserve_utf8_and_spaces) {
     T_EQ(size, 4);
     if (data) T_ASSERT(!memcmp(data, "test", 4));
     FS_FreeFile(data);
-    remove(path);
+    Sys_Remove(path);
     FS_SetHomeDirectory(old_home);
 }
 
