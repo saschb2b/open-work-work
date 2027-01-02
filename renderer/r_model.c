@@ -137,6 +137,9 @@ void R_ForgetModel(cstring_t name) {
     FOR_LOOP(i, mod_num_known) if (mod_known[i].model && !strcasecmp(mod_known[i].name, name)) mod_known[i].name[0] = '\0';
 }
 
+/* Every model by its name, for they may come from other files now. */
+void R_ForgetModels(void) { FOR_LOOP(i, mod_num_known) mod_known[i].name[0] = '\0'; }
+
 /* End-of-registration cleanup mirrors Mod_FreeUnused: only unreferenced, unmarked models leave residency. */
 static void R_FreeUnusedModels(bool shutdown) {
     FOR_LOOP(i, mod_num_known) {
@@ -207,6 +210,7 @@ void R_RegisterMapAssets(cstring_t mapFileName) {
     if (!mapFileName || !*mapFileName) R_SetMapAssetScope(NULL);
     mod_registration_sequence++;
     if (!mod_registration_sequence) mod_registration_sequence = 1;
+    if (R_TakeArtSetting()) R_ReloadGameArt(); /* without a map too: a session begins so, and then loads its HUD */
     if (mapFileName && *mapFileName) R_RegisterMap(mapFileName);
     R_FreeUnusedModels(false);
 }

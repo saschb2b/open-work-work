@@ -1248,6 +1248,11 @@ void G_RemoveItem(edict_t *item) {
     if (!item || !item->inuse) {
         return;
     }
+    /* An item of an unknown type has no record and lies nowhere; reading it crashed the game. */
+    if (!rec) {
+        G_FreeEdict(item);
+        return;
+    }
     carrier = rec->carrier;
     slot = rec->inventory_slot;
     if (carrier && carrier->inuse) {

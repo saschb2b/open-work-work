@@ -86,7 +86,8 @@ static inline bool WC3_IsCampaignMap(cstring_t path) {
     return !strncasecmp(path, "Maps\\Campaign\\", 14) ||
            !strncasecmp(path, "Maps/Campaign/", 14) ||
            !strncasecmp(path, "Maps\\FrozenThrone\\Campaign\\", 26) ||
-           !strncasecmp(path, "Maps/FrozenThrone/Campaign/", 26);
+           !strncasecmp(path, "Maps/FrozenThrone/Campaign/", 26) ||
+           !strncasecmp(path, "Campaign\\", 9) || !strncasecmp(path, "Campaign/", 9); /* Reforged's */
 }
 
 /* Only fresh map creation uses this preference. Restart overrides, scripted

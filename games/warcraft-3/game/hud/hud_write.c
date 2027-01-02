@@ -35,6 +35,32 @@ bool UI_SetClientModernHud(gameClient_t const *client, bool modern) {
 
 bool UI_IsModernHud(void) { return UI_ClientModernHud(ui_current_client); }
 
+/* Whether the machine the client's HUD is written for draws it with Reforged's art, which wants other places for some
+ * of it. By machine too: the host's setting is not a guest's. */
+bool UI_ClientReforgedHud(gameClient_t const *client) { return client && hud.reforged & G_ClientViewBit(client); }
+bool UI_ReforgedHud(void) { return UI_ClientReforgedHud(ui_current_client); }
+
+/* "userinfo cl_reforged_hud <0|1>", which the client sends before begin. */
+void UI_SetReforgedHud(edict_t *ent, bool on) {
+    if (UI_ClientReforgedHud(ent->client) == on) return;
+    hud.reforged ^= G_ClientViewBit(ent->client);
+    UI_RedrawHud(ent);
+}
+
+/* The layout of the client's HUD changed: every part of it is written again. */
+void UI_RedrawHud(edict_t *ent) {
+    uint32_t const bit = 1u << (uint32_t)(ent->client - game.clients);
+    ent->client->resourcebar.gold = -1;
+    ent->client->commands_dirty = true;
+    ent->client->presentation_dirty = true;
+    ent->client->infopanel.entity = UINT32_MAX;
+    ent->client->infopanel.count = -2;
+    /* The multiboard and leaderboard follow the resource bar to the 4:3 HUD's edge or the screen's. */
+    level.multiboard_dirty_clients |= bit;
+    level.leaderboard_dirty_clients |= bit;
+    if (ent->client->connected) G_RefreshInventoryLayer(ent);
+}
+
 uint32_t UI_WideRootNumber(void) { return ui_wide_root_number; }
 void UI_SetWideRootNumber(uint32_t number) { ui_wide_root_number = number; }
 
@@ -640,10 +666,11 @@ cstring_t UI_ThemeImagePath(cstring_t key) {
     else if (!strcmp(key, "ConsoleTexture06")) digit = '6';
     if (digit) {
         sibling = Theme_PlayerString(ui_current_client, digit == '5' ? "ConsoleTexture06" : "ConsoleTexture05", NULL);
+        if (!sibling && UI_ReforgedHud()) sibling = Theme_PlayerString(ui_current_client, "ConsoleTexture04", NULL);
         if (sibling) {
             snprintf(path, sizeof(path), "%s", sibling);
             dot = strrchr(path, '.'); end = dot ? dot : path + strlen(path);
-            if (end - path >= 2 && end[-2] == '0' && end[-1] == (digit == '5' ? '6' : '5')) {
+            if (end - path >= 2 && end[-2] == '0' && strchr("456", end[-1])) {
                 end[-1] = digit;
                 return path;
             }

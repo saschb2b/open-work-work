@@ -9,6 +9,7 @@
 #include "client.h"
 #include "tr_public.h"
 #include "sound/s_local.h"
+#include "common/reforged_files.h"
 
 #ifdef BZ_FFMPEG
 #include <libavcodec/avcodec.h>
@@ -17,6 +18,7 @@
 #include <errno.h>
 #include <libavutil/mathematics.h>
 #include <libavutil/mem.h>
+#include <libavutil/opt.h>
 #include <libavutil/samplefmt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -24,6 +26,8 @@
 
 #define CL_MOVIE_VIDEO_QUEUE 3
 #define CL_MOVIE_AUDIO_TARGET_FRAMES 44100
+#define CL_MOVIE_SURROUND_SUM 1.707 // largest sum of the channels mixed into one; 3 dB off 5.1, FFmpeg's own 1.0 takes 8
+#define CL_MOVIE_SOUND_PACKETS 512 // packets read at a time; over a second of Vorbis, whose shortest are 128 samples
 
 typedef struct {
     uint8_t *rgba;
@@ -36,6 +40,7 @@ typedef struct {
     bool music_suspended;
     PATHSTR source_path;
     PATHSTR disk_path;
+    PATHSTR sound_path; /* a soundtrack that is a file of its own, else empty */
     uint32_t width;
     uint32_t height;
     uint32_t start_ticks;
@@ -43,6 +48,7 @@ typedef struct {
     bool current_valid;
 #ifdef BZ_FFMPEG
     AVFormatContext *format;
+    AVFormatContext *sound; /* of sound_path; audio_stream is then a stream of this one */
     AVCodecContext *video_codec;
     AVCodecContext *audio_codec;
     AVPacket *packet;
@@ -53,6 +59,7 @@ typedef struct {
     int video_stream;
     int audio_stream;
     bool demux_eof;
+    bool sound_eof;
     bool video_flushed;
     bool audio_flushed;
     int64_t video_pts_origin;
@@ -218,8 +225,19 @@ static void CL_MovieClose(void) {
     avcodec_free_context(&cl_movie.video_codec);
     avcodec_free_context(&cl_movie.audio_codec);
     avformat_close_input(&cl_movie.format);
+    avformat_close_input(&cl_movie.sound);
     if (cl_movie.extracted && cl_movie.disk_path[0]) remove(cl_movie.disk_path);
+    if (cl_movie.sound_path[0]) remove(cl_movie.sound_path);
     memset(&cl_movie, 0, sizeof(cl_movie));
+}
+
+/* Both files are temporary ones, which CL_MovieClose removes even when only one was written. */
+static bool CL_MovieResolveReforged(cstring_t path) {
+    if (!Reforged_Active()) return false;
+    FS_UserPath("oww-movie.tmp", cl_movie.disk_path, sizeof(cl_movie.disk_path));
+    FS_UserPath("oww-movie-sound.tmp", cl_movie.sound_path, sizeof(cl_movie.sound_path));
+    cl_movie.extracted = true;
+    return Reforged_ExtractMovie(path, cl_movie.disk_path, cl_movie.sound_path);
 }
 
 static bool CL_MovieResolveDiskPath(cstring_t path) {
@@ -237,13 +255,13 @@ static bool CL_MovieResolveDiskPath(cstring_t path) {
     return true;
 }
 
-static bool CL_MovieOpenCodec(int stream_index, AVCodecContext **out) {
+static bool CL_MovieOpenCodec(AVFormatContext *format, int stream_index, AVCodecContext **out) {
     AVStream *stream;
     AVCodec const *codec;
     AVCodecContext *ctx;
 
     if (stream_index < 0 || !out) return false;
-    stream = cl_movie.format->streams[stream_index];
+    stream = format->streams[stream_index];
     codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (!codec) return false;
     ctx = avcodec_alloc_context3(codec);
@@ -372,6 +390,9 @@ static bool CL_MovieEnsureAudioConversion(AVFrame const *frame) {
                                       0,
                                       NULL);
 #endif
+    /* Reforged's soundtracks are 5.1. Mixed so that no sum of full channels can clip, they were a third as loud as the
+     * classic stereo ones; at this level under 0.003% of their samples clip. Stereo is not changed. */
+    if (cl_movie.swr) av_opt_set_double(cl_movie.swr, "rematrix_maxval", CL_MOVIE_SURROUND_SUM, 0);
 #if LIBAVUTIL_VERSION_MAJOR >= 57
     if (result < 0 || !cl_movie.swr || swr_init(cl_movie.swr) < 0) {
 #else
@@ -428,21 +449,39 @@ static bool CL_MovieFlushDecoders(void) {
         int result = avcodec_send_packet(cl_movie.video_codec, NULL);
         if (result >= 0 || result == AVERROR_EOF) cl_movie.video_flushed = true;
     }
-    if (cl_movie.audio_codec && !cl_movie.audio_flushed) {
+    if (cl_movie.audio_codec && !cl_movie.audio_flushed && !cl_movie.sound) {
         int result = avcodec_send_packet(cl_movie.audio_codec, NULL);
         if (result >= 0 || result == AVERROR_EOF) cl_movie.audio_flushed = true;
     }
     return CL_MovieDrainVideo() && CL_MovieDrainAudio();
 }
 
+/* A soundtrack of its own is read by what the mixer still holds, whatever the pictures do. Without a sound device that
+ * is always nothing, so each call stops after a while. */
+static bool CL_MoviePumpSound(void) {
+    for (int i = 0; i < CL_MOVIE_SOUND_PACKETS && !cl_movie.sound_eof; i++) {
+        if (S_StreamBufferedFrames(S_STREAM_MOVIE) >= CL_MOVIE_AUDIO_TARGET_FRAMES) break;
+        int result = av_read_frame(cl_movie.sound, cl_movie.packet);
+        cl_movie.sound_eof = result < 0;
+        if (cl_movie.sound_eof) result = avcodec_send_packet(cl_movie.audio_codec, NULL);
+        else if (cl_movie.packet->stream_index == cl_movie.audio_stream)
+            result = avcodec_send_packet(cl_movie.audio_codec, cl_movie.packet);
+        av_packet_unref(cl_movie.packet);
+        if (result < 0 && result != AVERROR(EAGAIN) && result != AVERROR_EOF) return false;
+        if (!CL_MovieDrainAudio()) return false;
+    }
+    return true;
+}
+
 static bool CL_MoviePump(void) {
     int guard = 0;
 
     if (!CL_MovieDrainVideo() || !CL_MovieDrainAudio()) return false;
+    if (cl_movie.sound && !CL_MoviePumpSound()) return false;
     while (!cl_movie.demux_eof && guard++ < 128) {
         int result;
         bool video_ready = cl_movie.frame_count >= CL_MOVIE_VIDEO_QUEUE;
-        bool audio_ready = !cl_movie.audio_codec || S_StreamBufferedFrames(S_STREAM_MOVIE) >= CL_MOVIE_AUDIO_TARGET_FRAMES;
+        bool audio_ready = !cl_movie.audio_codec || cl_movie.sound || S_StreamBufferedFrames(S_STREAM_MOVIE) >= CL_MOVIE_AUDIO_TARGET_FRAMES;
 
         if (video_ready || (cl_movie.frame_count > 0 && audio_ready)) break;
         result = av_read_frame(cl_movie.format, cl_movie.packet);
@@ -455,7 +494,7 @@ static bool CL_MoviePump(void) {
             av_packet_unref(cl_movie.packet);
             if (result < 0 && result != AVERROR(EAGAIN)) return false;
             if (!CL_MovieDrainVideo()) return false;
-        } else if (cl_movie.packet->stream_index == cl_movie.audio_stream && cl_movie.audio_codec) {
+        } else if (!cl_movie.sound && cl_movie.packet->stream_index == cl_movie.audio_stream && cl_movie.audio_codec) {
             result = avcodec_send_packet(cl_movie.audio_codec, cl_movie.packet);
             av_packet_unref(cl_movie.packet);
             if (result < 0 && result != AVERROR(EAGAIN)) return false;
@@ -503,50 +542,51 @@ void CL_MovieShutdown(void) {
     CL_MovieCancel();
 }
 
-bool CL_PlayMovie(cstring_t path) {
-#ifndef BZ_FFMPEG
-    CON_printf("Skipping movie %s: playback is disabled in this build (rebuild with FFMPEG=1).", path ? path : "");
+#ifdef BZ_FFMPEG
+static bool CL_MovieOpenFile(cstring_t path, AVFormatContext **out) {
+    return avformat_open_input(out, path, NULL, NULL) >= 0 && avformat_find_stream_info(*out, NULL) >= 0;
+}
+
+static bool CL_MovieFail(cstring_t why, cstring_t path) {
+    CON_printf("%s: %s", why, path);
+    CL_MovieClose();
     return false;
-#else
+}
+
+static bool CL_MovieStart(cstring_t path, bool reforged) {
 #if LIBAVFORMAT_VERSION_MAJOR >= 59
     AVCodec const *video_decoder;
 #else
     AVCodec *video_decoder;
 #endif
+    AVFormatContext *tracks;
     int video_stream;
     int audio_stream;
 
-    if (!path || !*path) return false;
-    if (cl_movie.active) CL_MovieClose();
     memset(&cl_movie, 0, sizeof(cl_movie));
     snprintf(cl_movie.source_path, sizeof(cl_movie.source_path), "%s", path);
     cl_movie.video_stream = -1;
     cl_movie.audio_stream = -1;
     cl_movie.video_pts_origin = AV_NOPTS_VALUE;
-    if (!CL_MovieResolveDiskPath(path)) {
-        CON_printf("Movie not found: %s", path);
+    if (reforged && !CL_MovieResolveReforged(path)) {
         CL_MovieClose();
         return false;
     }
+    if (!reforged && !CL_MovieResolveDiskPath(path)) return CL_MovieFail("Movie not found", path);
 
     av_log_set_level(AV_LOG_ERROR);
-    if (avformat_open_input(&cl_movie.format, cl_movie.disk_path, NULL, NULL) < 0 ||
-        avformat_find_stream_info(cl_movie.format, NULL) < 0) {
-        CON_printf("Unable to open movie: %s", path);
-        CL_MovieClose();
-        return false;
-    }
+    if (!CL_MovieOpenFile(cl_movie.disk_path, &cl_movie.format)) return CL_MovieFail("Unable to open movie", path);
     video_stream = av_find_best_stream(cl_movie.format, AVMEDIA_TYPE_VIDEO, -1, -1, &video_decoder, 0);
-    if (video_stream < 0 || !CL_MovieOpenCodec(video_stream, &cl_movie.video_codec)) {
-        CON_printf("Movie has no supported video stream: %s", path);
-        CL_MovieClose();
-        return false;
-    }
+    if (video_stream < 0 || !CL_MovieOpenCodec(cl_movie.format, video_stream, &cl_movie.video_codec))
+        return CL_MovieFail("Movie has no supported video stream", path);
     cl_movie.video_stream = video_stream;
-    audio_stream = av_find_best_stream(cl_movie.format, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
-    if (audio_stream >= 0 && CL_MovieOpenCodec(audio_stream, &cl_movie.audio_codec)) {
+    if (cl_movie.sound_path[0] && !CL_MovieOpenFile(cl_movie.sound_path, &cl_movie.sound))
+        return CL_MovieFail("Unable to open the movie's sound", path);
+    tracks = cl_movie.sound ? cl_movie.sound : cl_movie.format;
+    audio_stream = av_find_best_stream(tracks, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
+    if (audio_stream >= 0 && CL_MovieOpenCodec(tracks, audio_stream, &cl_movie.audio_codec))
         cl_movie.audio_stream = audio_stream;
-    }
+    if (cl_movie.sound && !cl_movie.audio_codec) return CL_MovieFail("Movie has no supported sound", path);
     cl_movie.packet = av_packet_alloc();
     cl_movie.video_frame = av_frame_alloc();
     cl_movie.audio_frame = av_frame_alloc();
@@ -561,13 +601,20 @@ bool CL_PlayMovie(cstring_t path) {
     S_StreamStart(S_STREAM_MOVIE);
     cl_movie.start_ticks = SDL_GetTicks();
     cl_movie.active = true;
-    if (!CL_MoviePump() || cl_movie.frame_count == 0) {
-        CON_printf("Unable to decode movie: %s", path);
-        CL_MovieClose();
-        return false;
-    }
+    if (!CL_MoviePump() || cl_movie.frame_count == 0) return CL_MovieFail("Unable to decode movie", path);
     CL_MoviePresentFrames();
     return true;
+}
+#endif
+
+bool CL_PlayMovie(cstring_t path) {
+#ifndef BZ_FFMPEG
+    CON_printf("Skipping movie %s: playback is disabled in this build (rebuild with FFMPEG=1).", path ? path : "");
+    return false;
+#else
+    if (!path || !*path) return false;
+    if (cl_movie.active) CL_MovieClose();
+    return CL_MovieStart(path, true) || CL_MovieStart(path, false);
 #endif
 }
 

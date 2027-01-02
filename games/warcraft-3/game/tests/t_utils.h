@@ -83,6 +83,7 @@ void CM_SetupTestWorldBounds(box2_t const *bounds);                             
 bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only);
 void CM_ReadInfo(handle_t archive);
 void CM_ReadUnits(handle_t archive);
+void CM_ReadDoodads(handle_t archive);
 void CM_ReadUnitDoodads(handle_t archive);
 void CM_FreeDoodadPlacementData(doodad_t *doodad);
 void CM_W3FreeDoodadPlacement(doodad_t *doodad);

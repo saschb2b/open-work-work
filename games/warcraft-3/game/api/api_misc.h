@@ -306,7 +306,9 @@ uint32_t GetLocalizedString(jass_t *j) {
     source = G_LevelString(source);
     if (!UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && !warned)
         warned = true, fprintf(stderr, "GetLocalizedString: missing UI\\FrameDef\\GlobalStrings.fdf; keys stay raw\n");
-    return jass_pushstring(j, *source ? UI_GetString(source) : "");
+    cstring_t const text = *source ? UI_GetString(source) : "";
+    char listed[256];
+    return jass_pushstring(j, text == source && G_ReforgedString(source, listed, sizeof(listed)) ? listed : text);
 }
 /* Retail 1.29.2 resolves dialog button hotkeys from UI\MiscUI.txt [Hotkeys], e.g. GAMEOVER_QUIT_GAME='Q' -> 81. */
 uint32_t GetLocalizedHotkey(jass_t *j) {
@@ -2230,7 +2232,9 @@ uint32_t SetCinematicScene(jass_t *j) {
     gameClient_t *gc = PLAYER_CLIENT(currentplayer);
     uint32_t now = G_Time();
     G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, G_LevelString(speakerTitle));
-    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, G_LevelString(text));
+    char line[sizeof(gc->playerTextStorage[0][0])];
+    G_StripFaceCues(G_LevelString(text), line, sizeof(line));
+    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, line);
     /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
      * belongs to the cinematic presentation and must not enter F12 history. */
     if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)

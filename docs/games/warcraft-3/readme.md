@@ -271,7 +271,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Hero Siege Maps](hero-siege.md): X Hero Siege from hero pick to the last boss, the castle's damage, 3.12's chain to victory, per-version status and a scripted run.
 - [DotA Custom-Map Playability](dota-map-playability.md): protected-MPQ load, hashtable demand, and map-imported object data for DotA 6.83d.
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
-- [Reforged Art](reforged-art.md): `fs_reforged`, which files stand in for classic ones, and how the game's animation times become Reforged's.
+- [Reforged Art and Campaign](reforged-art.md): `fs_reforged`, which files stand in for classic ones, Reforged's own missions and the natives they call, and how the game's animation times become Reforged's.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants
 - [Handle numbers](handle-numbers.md): where `GetHandleId`'s count starts, when players and placed trees get theirs, what each native takes and when a number is used again, measured in 1.29.2
 - [Hashtables](hashtables.md): what an entry holds, when it loads as null, what each player's machine keeps, the order of a flush, limits and saves, measured in 1.29.2

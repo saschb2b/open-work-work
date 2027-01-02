@@ -5,6 +5,8 @@
 #include "script/region_walk.h"
 #include "units/script_clip.h"
 
+#include "../core/dialogue_tags.h"
+#include "../core/reforged_strings.h"
 #include "api_ai.h"
 #include "api_test.h"
 #include "api_unit.h"
@@ -32,6 +34,7 @@
 #include "api_abilityfield.h"
 #include "api_reforged_helpers.h"
 #include "api_frame.h"
+#include "api_reforged_campaign.inc"
 #include "api_rawcode.h"
 #include "api_inventory_size.h"
 
@@ -1601,5 +1604,47 @@ jassModule_t jass_funcs[] = {
     { "BlzGetTriggerPlayerMouseButton", BlzGetTriggerPlayerMouseButton },
     { "BlzGetLocalClientWidth", BlzGetLocalClientWidth },
     { "BlzGetLocalClientHeight", BlzGetLocalClientHeight },
+    /* Reforged's own campaign: api_reforged_campaign.inc. */
+    { "ConvertFogStyle", ConvertFogStyle },
+    { "ConvertItemTag", ConvertItemTag },
+    { "ConvertEquipmentType", ConvertEquipmentType },
+    { "ConvertLoadoutSlot", ConvertLoadoutSlot },
+    { "SetSoundFacialAnimationLabel", SetSoundFacialAnimationLabel },
+    { "SetSoundFacialAnimationGroupLabel", SetSoundFacialAnimationGroupLabel },
+    { "SetSoundFacialAnimationSetFilepath", SetSoundFacialAnimationSetFilepath },
+    { "SetCinematicAudio", SetCinematicAudio },
+    { "BlzCameraSetupSetCameraType", BlzCameraSetupSetCameraType },
+    { "BlzSetCameraAllowsHotkeyTargetLock", BlzSetCameraAllowsHotkeyTargetLock },
+    { "CameraSetDepthOfFieldScale", CameraSetDepthOfFieldScale },
+    { "CameraSetFocalDistance", CameraSetFocalDistance },
+    { "BlzShowUnitTeamGlow", BlzShowUnitTeamGlow },
+    { "CreateCommandButtonEffect", CreateCommandButtonEffect },
+    { "CreateUpgradeCommandButtonEffect", CreateUpgradeCommandButtonEffect },
+    { "CreateLearnCommandButtonEffect", CreateLearnCommandButtonEffect },
+    { "DestroyCommandButtonEffect", DestroyCommandButtonEffect },
+    { "TriggerRegisterCommandEvent", TriggerRegisterCommandEvent },
+    { "TriggerRegisterUpgradeCommandEvent", TriggerRegisterUpgradeCommandEvent },
+    { "DestroyMinimapIcon", DestroyMinimapIcon },
+    { "SetMinimapIconVisible", SetMinimapIconVisible },
+    { "SetMinimapIconOrphanDestroy", SetMinimapIconOrphanDestroy },
+    { "MathRound", MathRound },
+    { "BlzIsSelectionEnabled", BlzIsSelectionEnabled },
+    { "SkinManagerGetLocalPath", SkinManagerGetLocalPath },
+    { "SetPlayerHandicapDamage", SetPlayerHandicapDamage },
+    { "GetPlayerHandicapDamage", GetPlayerHandicapDamage },
+    { "SaveGameCheckpoint", SaveGameCheckpoint },
+    { "SetDialogueSpeakerNameKey", SetDialogueSpeakerNameKey },
+    { "GetDialogueSpeakerNameKey", GetDialogueSpeakerNameKey },
+    { "SetDialogueTextKey", SetDialogueTextKey },
+    { "GetDialogueTextKey", GetDialogueTextKey },
+    { "BlzCameraSetupApplyForceDurationSmooth", BlzCameraSetupApplyForceDurationSmooth },
+    { "CreateMinimapIcon", CreateMinimapIcon },
+    { "CreateMinimapIconAtLoc", CreateMinimapIconAtLoc },
+    { "CreateMinimapIconOnUnit", CreateMinimapIconOnUnit },
+    { "BlzCreateDestructableWithSkinPitchRoll", BlzCreateDestructableWithSkinPitchRoll },
+    { "BlzCreateDestructableZWithSkinPitchRoll", BlzCreateDestructableZWithSkinPitchRoll },
+    { "BlzCreateDestructableZWithSkinPitchRollColor", BlzCreateDestructableZWithSkinPitchRollColor },
+    { "BlzCreateDeadDestructableWithSkinPitchRoll", BlzCreateDeadDestructableWithSkinPitchRoll },
+    { "BlzCreateDeadDestructableZWithSkinPitchRoll", BlzCreateDeadDestructableZWithSkinPitchRoll },
     { NULL },
 };

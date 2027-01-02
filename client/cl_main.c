@@ -33,6 +33,7 @@
 #include "common/server_api.h"
 #include "common/host_transfer.h"
 #include "common/online.h"
+#include "common/reforged_files.h"
 #include "cl_replay.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
@@ -3190,6 +3191,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_Input();
     CL_CanvasWindowChanged();
     CL_SendUserinfo(false);
+    if (cls.state == ca_disconnected && !SV_IsActive()) Reforged_Apply("");
     CL_MovieUpdate();
     CL_ReadPackets();
     CL_EndingFrame();

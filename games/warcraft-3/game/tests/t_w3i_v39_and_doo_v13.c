@@ -11,11 +11,12 @@ static void w3i39_put_f32(uint8_t **p, float v) { memcpy(*p, &v, 4); *p += 4; }
 static void w3i39_put_u8(uint8_t **p, uint8_t v) { *(*p)++ = v; }
 static void w3i39_put_str(uint8_t **p, cstring_t s) { size_t n = strlen(s) + 1; memcpy(*p, s, n); *p += n; }
 
-static size_t w3i39_build_valid(uint8_t *buf) {
+/* A format 39 map of World Editor build `editor`; where its players have their extra word depends on that. */
+static size_t w3i39_build_by(uint8_t *buf, uint32_t editor) {
     uint8_t *p = buf;
     w3i39_put_u32(&p, 39); /* fileFormat */
     w3i39_put_u32(&p, 1);  /* numberOfSaves */
-    w3i39_put_u32(&p, 7003); /* editorVersion */
+    w3i39_put_u32(&p, editor);
     w3i39_put_u32(&p, 3); w3i39_put_u32(&p, 0); w3i39_put_u32(&p, 1); w3i39_put_u32(&p, 24371);
     w3i39_put_str(&p, "DirectStrike");
     w3i39_put_str(&p, "Author");
@@ -50,8 +51,9 @@ static size_t w3i39_build_valid(uint8_t *buf) {
         w3i39_put_u32(&p, 1); /* user */
         w3i39_put_u32(&p, 1); /* human */
         w3i39_put_u32(&p, 0x40);
+        if (editor >= 7000 && editor < 7003) w3i39_put_u32(&p, 0xffffffffu); /* extra word, ahead of the name */
         w3i39_put_str(&p, i == 0 ? "West" : "East");
-        w3i39_put_u32(&p, 0); /* format 39 extra per-player word */
+        if (editor >= 7003) w3i39_put_u32(&p, 0); /* and after it */
         w3i39_put_f32(&p, i == 0 ? 7104.0f : -7104.0f);
         w3i39_put_f32(&p, 2176.0f);
         w3i39_put_u32(&p, 0); w3i39_put_u32(&p, 4);
@@ -66,6 +68,78 @@ static size_t w3i39_build_valid(uint8_t *buf) {
     w3i39_put_u32(&p, 0); /* randomUnits */
     w3i39_put_u32(&p, 0); /* randomItems */
     return (size_t)(p - buf);
+}
+
+static size_t w3i39_build_valid(uint8_t *buf) { return w3i39_build_by(buf, 7003); }
+
+/* Reforged's campaign has format 39 maps of builds 6127 and 7000. Read by 7003's rule their players ran into each other. */
+TEST(wc3_w3i_v39, reads_the_players_of_each_editor_build) {
+    static uint32_t const builds[] = { 6127, 7000, 7003 };
+    FOR_LOOP(i, sizeof(builds) / sizeof(*builds)) {
+        cstring_t path = Test_TempPath("w3i-v39-build.mpq");
+        handle_t archive = NULL;
+        uint8_t buf[1024];
+        size_t const len = w3i39_build_by(buf, builds[i]);
+        mapInfo_t info = { 0 };
+        T_ASSERT(SFileCreateArchive(path, 0, 16, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", buf, (uint32_t)len));
+        T_ASSERT(SFileCloseArchive(archive));
+        T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+        T_ASSERT(CM_ReadInfoInto(archive, &info, false));
+        SFileCloseArchive(archive);
+        T_STREQ(info.players[0].playerName, "West");
+        T_STREQ(info.players[1].playerName, "East");
+        T_ASSERT(fabsf(info.players[1].startingPosition.x + 7104.0f) < 0.01f);
+        T_EQ(info.num_teams, 2u);
+        CM_FreeMapInfo(&info);
+    }
+}
+
+/* Version 12 is the campaign's: three integers after the placement ID, the last one counting 36-byte blocks. */
+TEST(wc3_w3i_v39, reads_v12_doodads_with_their_extra_blocks) {
+    cstring_t path = Test_TempPath("doodads-v12.mpq");
+    handle_t archive = NULL;
+    uint8_t doo[512];
+    uint8_t *p = doo;
+    doodad_t *saved_doodads = world.doodads;
+    mapInfo_t const saved_info = world.info;
+    uint32_t count = 0;
+
+    memset(doo, 0, sizeof(doo));
+    memcpy(p, "W3do", 4); p += 4;
+    w3i39_put_u32(&p, 12); w3i39_put_u32(&p, 11); w3i39_put_u32(&p, 2);
+    FOR_LOOP(i, 2) {
+        w3i39_put_u32(&p, MAKEFOURCC('L','T','l','t')); w3i39_put_u32(&p, 0);
+        w3i39_put_f32(&p, 64.0f * i); w3i39_put_f32(&p, 0); w3i39_put_f32(&p, 0); w3i39_put_f32(&p, 0);
+        FOR_LOOP(k, 3) w3i39_put_f32(&p, 1);
+        w3i39_put_u32(&p, MAKEFOURCC('L','T','l','t')); w3i39_put_u32(&p, 0xffffffffu); /* skin, colour */
+        w3i39_put_u8(&p, 2); w3i39_put_u8(&p, 100);
+        w3i39_put_u32(&p, 0xffffffffu); w3i39_put_u32(&p, 0); /* no drops */
+        w3i39_put_u32(&p, 7 + i);
+        w3i39_put_u32(&p, 0); w3i39_put_u32(&p, 0); w3i39_put_u32(&p, i == 0);
+        if (i == 0) p += 36;
+    }
+    T_ASSERT(SFileCreateArchive(path, 0, 16, &archive));
+    T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.doo", doo, (uint32_t)(p - doo)));
+    T_ASSERT(SFileCloseArchive(archive));
+    T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+    world.doodads = NULL;
+    memset(&world.info, 0, sizeof(world.info));
+    world.info.fileFormat = 39;
+    CM_ReadDoodads(archive);
+    SFileCloseArchive(archive);
+    while (world.doodads) {
+        doodad_t *next = world.doodads->next;
+        T_EQ(world.doodads->doodID, MAKEFOURCC('L','T','l','t'));
+        T_ASSERT(world.doodads->unitID == 7 || world.doodads->unitID == 8);
+        count++;
+        CM_FreeDoodadPlacementData(world.doodads);
+        gi.MemFree(world.doodads);
+        world.doodads = next;
+    }
+    T_EQ(count, 2u);
+    world.doodads = saved_doodads;
+    world.info = saved_info;
 }
 
 TEST(wc3_w3i_v39, reads_format_39_and_rejects_oversized_counts_safely) {

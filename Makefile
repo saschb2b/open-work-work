@@ -157,7 +157,7 @@ else
 		# With Metal, librenderer defines the GL functions: whatever draws links it, and a GL function it lacks fails
 		# the link. Tests that compile renderer sources without the library link Apple's OpenGL, as GL_LIBS.
 		GL_LIBS   := -framework OpenGL
-		LIBS      := -lSDL2 -framework AppKit $(if $(filter gl,$(GL_BACKEND)),$(GL_LIBS))
+		LIBS      := -lSDL2 -framework AppKit -framework AudioToolbox $(if $(filter gl,$(GL_BACKEND)),$(GL_LIBS))
 		NET_LIBS  :=
     else ifeq ($(UNAME_S),Linux)
         LIB_EXT   := .so

@@ -47,6 +47,9 @@ NOT_RAWCODE = {
 # Keep each with its reason; empty means every bit matches a rawcode-like or order-like name.
 EXTRA_BITS = {
     ("DebugUnitID", 2): "common.ai debug print of a unit rawcode, parameter is named val",
+    ("TriggerRegisterCommandEvent", 2): "an ability, parameter is named whichAbility",
+    ("TriggerRegisterUpgradeCommandEvent", 2): "an upgrade, parameter is named whichUpgrade",
+    ("CreateUpgradeCommandButtonEffect", 1): "an upgrade, parameter is named whichUprgade",
 }
 # Natives that return rawcodes.
 RAWCODE_RESULTS = {

@@ -427,6 +427,20 @@ static void UI_WriteModernConsoleTile(frameDef_t *frame, modernConsoleTile_t con
     UI_WriteFrame(frame);
 }
 
+/* Reforged's console ends in a post on either side, at retail 1.30's places beside the 4:3 console. */
+static modernConsoleTile_t const reforged_console_ends[] = {
+    { "ConsoleTexture05", 0.256f, 0.032f, -0.256f, 0.0f, 1.0f, 0.0f,    0.125f, FPP_MIN, FPP_MIN, false },
+    { "ConsoleTexture06", 0.256f, 0.032f,  0.256f, 0.0f, 1.0f, 0.0f,    0.125f, FPP_MAX, FPP_MIN, false },
+    { "ConsoleTexture05", 0.256f, 0.192f, -0.256f, 0.0f, 1.0f, 0.25f,   1.0f,   FPP_MIN, FPP_MAX, false },
+    { "ConsoleTexture06", 0.256f, 0.176f,  0.256f, 0.0f, 1.0f, 0.3125f, 1.0f,   FPP_MAX, FPP_MAX, false },
+};
+
+static void UI_WriteReforgedConsoleEnds(void) {
+    static FRAMEDEF end_frames[sizeof(reforged_console_ends) / sizeof(*reforged_console_ends)];
+    FOR_LOOP(i, sizeof(reforged_console_ends) / sizeof(*reforged_console_ends))
+        UI_WriteModernConsoleTile(end_frames + i, reforged_console_ends + i, NULL, COLOR32_WHITE, BLEND_MODE_ALPHAKEY);
+}
+
 static void UI_WriteModernConsole(gameClient_t *client) {
     static FRAMEDEF wide_root, center_root;
     static FRAMEDEF backing_frames[sizeof(modern_console_backings) / sizeof(*modern_console_backings)];
@@ -577,6 +591,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     if (UI_ClientModernHud(client)) {
         UI_WriteModernConsole(client);
     } else {
+        if (UI_ClientReforgedHud(client)) UI_WriteReforgedConsoleEnds();
         UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
         UI_WriteTimeOfDayIndicator(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));
         UI_WriteGameTimer(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));

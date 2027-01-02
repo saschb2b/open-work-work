@@ -86,6 +86,7 @@ uint32_t R_W3ShoreWaveCount(void);
 void R_LoadWaterStyle(uint8_t tileset);
 texture_t const *R_WaterFrame(wc3WaterStyle_t const *style, uint32_t time_ms);
 void R_W3OpenTilesetArchive(uint8_t tileset);
+bool R_W3IsInterfaceArt(cstring_t asset);
 wc3WaterStyle_t const *R_WaterStyle(void);
 color32_t R_WaterDepthColor(wc3WaterStyle_t const *style, float depth);
 color32_t R_WaterCornerColor(wc3WaterStyle_t const *style, war3mapVertex_t const *vertex, float depth);
