@@ -1,5 +1,6 @@
 #include "server.h"
 #include "common/online.h"
+#include "common/reforged_files.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "client/client.h"
@@ -775,6 +776,7 @@ void SV_Map(cstring_t mapFilename) {
         if (cl->state == cs_connected || cl->state == cs_spawned) SV_SendLoadingScreen(cl);
     }
     SV_PumpMapLoad();
+    Reforged_SetMap(mapFilename);
     if (!ge->LoadMap(mapFilename, SV_PumpMapLoad)) {
         fprintf(stderr, "SV_Map: map load failed\n");
         SV_Shutdown();

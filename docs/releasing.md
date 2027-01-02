@@ -139,8 +139,8 @@ PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j BUILD=release FFMPEG=1 b
 
 - **Source:** the upstream tarball, pinned by version and SHA-256 in the script, kept in `build/ffmpeg-src/`.
   `release.yml` attaches it to the release, which is how the LGPL's offer of the source is met.
-- **Contents:** `--disable-everything --disable-autodetect` plus only the AVI, MP3 and WAV demuxers, the MPEG-4, MP3,
-  PCM/ADPCM WAV, WebP and MJPEG decoders and their parsers; no assembly (no `nasm`) and no threads. The script stops
+- **Contents:** `--disable-everything --disable-autodetect` plus only the AVI, MP3, WAV and Ogg demuxers, the MPEG-4,
+  MP3, PCM/ADPCM WAV, WebP, MJPEG, VP9 and Vorbis decoders and their parsers; no assembly (no `nasm`) and no threads. The script stops
   unless `config.h` says "LGPL version 2.1 or later". The libraries get `$ORIGIN` as their run path, so one never
   loads a distribution FFmpeg of the same soname.
 - **Licence:** `build/ffmpeg/licenses/ffmpeg/` (`COPYING.LGPLv2.1`, `SOURCE.txt` with the configure line) goes into

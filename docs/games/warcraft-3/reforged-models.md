@@ -33,7 +33,8 @@ texture units 7 to 10 (`MDLX_BindLayerMaps`), and that layer alone is drawn by a
 - With `r_lighting 1` also the normal map, roughness and metal, for the sun and for fires (`r_enhanced_surface.h`).
 - 60 of about 4,700 `ORM` maps have no occlusion at all, 0 on every texel. Read as written, no light would reach those
   models, so such a map does not darken (`R_MapOcclusion`). What Reforged draws there is not measured.
-- A layer whose colour is a tree's or a cliff's replaceable picture is lit as paint. That picture has no maps.
+- A layer whose colour is a tree's or a cliff's replaceable picture takes the maps of that picture, and is lit as paint
+  when it has none.
 
 Normal maps are two-channel BC5 files (`ATI2`), which `r_dds.c` reads for both OpenGL and Metal.
 

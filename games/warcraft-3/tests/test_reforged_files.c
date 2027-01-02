@@ -6,6 +6,43 @@
 #include "test.h"
 #include "common/mpq.h"
 #include "common/reforged_files.h"
+#include "common/reforged_tables.h"
+
+/* The reader of an INI file takes a section's last word on a key, so the variant must come after the plain one. */
+TEST(reforged_files, a_text_keeps_the_hd_variant_and_drops_the_others) {
+    string_t const text = Reforged_PlainText("\xEF\xBB\xBF[hfoo]\r\nmodelScale:hd=1.1\r\nmodelScale=1\r\nfile:sd=old\r\n"
+                                             "file=new\r\n// note=1\r\n[hpea]\r\nfile=peon\r\n");
+    T_STREQ(text, "[hfoo]\nmodelScale=1\nfile=new\nmodelScale=1.1\n[hpea]\nfile=peon\n");
+    free(text);
+}
+
+TEST(reforged_files, a_table_gets_its_looks_back_as_columns) {
+    string_t const table = Reforged_JoinTable(
+        "ID;PWXL;N;E\nC;X1;Y1;K\"unitID\"\nC;X2;K\"sort\"\nC;X1;Y2;K\"hfoo\"\nC;X2;K3\nC;X1;Y3;K\"hpea\"\nE\n",
+        "[hpea]\nfile=units\\peasant\nsort:hd=9\n[zzzz]\nfile=nobody\n[hfoo]\nvertR=10,20\n[");
+    T_NOT_NULL(strstr(table, "C;X3;Y1;K\"file\"\n"));
+    T_NOT_NULL(strstr(table, "C;X3;Y3;K\"units\\peasant\"\n"));
+    T_NOT_NULL(strstr(table, "C;X2;Y3;K\"9\"\n"));
+    T_NOT_NULL(strstr(table, "K\"vertR01\"\n"));
+    T_NOT_NULL(strstr(table, "C;X5;Y2;K\"20\"\n"));
+    T_NULL(strstr(table, "nobody"));
+    free(table);
+}
+
+/* Maiev had no reply: a reply's row names its files without their folders, which the tables of spoken lines have. */
+TEST(reforged_files, a_units_replies_get_their_paths) {
+    cstring_t const lists[] = {
+        "ID;P\nC;X1;Y1;K\"DialogueLabel\"\nC;X2;K\"Filepath\"\nC;X1;Y2;K\"OtherYes1\"\nC;X2;K\"Units/Other/OtherYes1.flac\"\nE\n",
+        "ID;P\r\nC;X1;Y1;K\"DialogueLabel\"\r\nC;X2;K\"Filepath\"\r\nC;X1;Y2;K\"_\"\r\nC;Y3;K\"MaievYes2\"\r\nC;X2;K\"Units/Maiev/MaievYes2.flac\"\r\n"
+        "C;X1;Y4;K\"maievyes1\"\r\nC;X2;K\"Units/Maiev/MaievYes1.flac\"\r\nE\r\n",
+    };
+    string_t out = Reforged_JoinPaths("ID;P\nC;X1;Y1;K\"SoundName\"\nC;X3;K\"FileNames\"\nC;X1;Y2;K\"MaievYes1\"\n"
+        "C;X3;K\"MaievYes1,MaievYes2,MaievYes\"\nC;X1;Y3;K\"Ship\"\nC;X3;K\"Units\\Ship\\What1.flac\"\nC;X4;K127\nE\n", lists, 2);
+    T_STREQ(out, "ID;P\nC;X1;Y1;K\"SoundName\"\nC;X3;K\"FileNames\"\nC;X1;Y2;K\"MaievYes1\"\n"
+        "C;X3;K\"Units\\Maiev\\MaievYes1.flac,Units\\Maiev\\MaievYes2.flac,MaievYes\"\nC;X1;Y3;K\"Ship\"\n"
+        "C;X3;K\"Units\\Ship\\What1.flac\"\nC;X4;K127\nE\n");
+    free(out);
+}
 
 TEST(reforged_files, a_prefixed_name_gives_the_classic_one) {
     PATHSTR name;
@@ -40,6 +77,17 @@ TEST(reforged_files, a_model_with_effects_names_its_one_colour_picture) {
     T_ASSERT(!Reforged_EffectPicture(model, size, name, sizeof(name))); /* two: something is drawn */
 }
 
+/* A campfire's logs were drawn without the fire. */
+TEST(reforged_files, scenery_with_an_effect_stays_classic) {
+    uint8_t model[64] = "MDLX";
+    uint32_t size = add_chunk(model, 4, "GEOS", "mesh", 4);
+    T_ASSERT(!Reforged_LosesEffect("Doodads\\Terrain\\Tree.mdx", model, size));
+    size = add_chunk(model, size, "CORN", "fx", 2);
+    T_ASSERT(Reforged_LosesEffect("Doodads\\Cityscape\\Brazier.mdx", model, size));
+    T_ASSERT(!Reforged_LosesEffect("Units\\Human\\Arthas\\Arthas.mdx", model, size));
+    T_ASSERT(!Reforged_LosesEffect("buildings/other/Fountain.mdx", model, size));
+}
+
 TEST(reforged_files, a_picture_is_clear_when_no_block_has_alpha) {
     uint8_t dds[128 + 2 * 16] = { 0 };
     memcpy(dds + 84, "DXT5", 4);
@@ -58,6 +106,23 @@ TEST(reforged_files, off_leaves_every_file_classic) {
     T_ASSERT(!Reforged_Active());
     T_NULL(Reforged_OpenFile("_hd\\Units\\Human\\Footman\\Footman.mdx"));
     T_NULL(Reforged_OpenFile("_hd\\Textures\\Footman.tif"));
+}
+
+/* Only a map of Reforged's campaign may get its tables, and not while the setting is off. */
+TEST(reforged_files, a_classic_map_reads_classic_tables) {
+    Reforged_SetMap("Maps\\Campaign\\Human02.w3m");
+    T_NULL(Reforged_OpenData("Units\\UnitBalance.slk"));
+    T_NULL(Reforged_OpenMissing("Units\\Human\\New.mdx"));
+    T_NULL(Reforged_OpenMissing("war3mapImported/Camp.flac"));
+    Reforged_SetMap("Campaign\\Reforged\\ROC\\Human02.w3x");
+    T_NULL(Reforged_OpenData("Units\\UnitBalance.slk"));
+    T_NULL(Reforged_OpenData("Campaign\\Reforged\\ROC\\Human02.w3x"));
+    Reforged_SetMap("");
+}
+
+TEST(reforged_files, off_leaves_every_movie_classic) {
+    T_ASSERT(!Reforged_ExtractMovie("Movies\\HumanOp.mpq", "build/tests/movie.tmp", "build/tests/sound.tmp"));
+    T_NULL(fopen("build/tests/movie.tmp", "rb"));
 }
 
 TEST(reforged_files, bytes_in_memory_read_as_a_file) {

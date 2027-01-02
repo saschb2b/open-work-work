@@ -938,7 +938,7 @@ static void R_SetupSplatState(rectSplatParams_t const *params) {
     g_splat_texture = texture;
     g_splat_shader = shader;
     g_splat_additive = params->additive;
-    R_BindTexture(texture, 0);
+    R_BindSurface(texture, SURFACE_PLAIN);
     R_SetTextureWrap(texture, false, false); /* splats are decals, so repeating the source texture smears the edges */
 
     shader->state.viewProjection = tr.viewDef.viewProjectionMatrix;
@@ -956,6 +956,7 @@ static void R_SetupSplatState(rectSplatParams_t const *params) {
     if (params->additive) tr.shader_default.state.fogEnable = false;
     R_ApplyShader(shader);
     tr.shader_default.state.fogEnable = fog;
+    tr.shader_default.state.surface = SURFACE_PLAIN;
 }
 
 /* The persistent cache deliberately misses moving splats. Their adjacent
@@ -1278,7 +1279,7 @@ void R_UpdateBlightLayer(void) {
 
 void R_DrawBlightLayer(void) {
     if (!blight_layer_valid || !blight_layer.buffer) return;
-    R_BindTexture(blight_layer.texture, 0);
+    R_BindSurface(blight_layer.texture, SURFACE_ATLAS);
     R_ApplyShader(&tr.shader_default);
     R_DrawBuffer(blight_layer.buffer, blight_layer.num_vertices);
 }
@@ -1377,7 +1378,7 @@ static texture_t const *R_GroundLayerTexture(war3map_t const *map, uint32_t laye
     terrain = R_TerrainArt(map->grounds[layer]);
     if (terrain && terrain->file && terrain->dir) {
         snprintf(path, sizeof(path), "%s\\%s.blp", terrain->dir, terrain->file);
-        return g_groundTextures[layer] = R_LoadTexture(path);
+        return g_groundTextures[layer] = R_LoadArt(path);
     }
     if (!g_warn_missing_terrain_art[layer]) {
         fprintf(stderr, "WC3 renderer: missing terrain art for ground layer %u (rawcode %u)\n", layer, map->grounds[layer]);

@@ -351,7 +351,8 @@ static uint32_t const save_magic = MAKEFOURCC('W', '3', 'S', 'V');
 /* Browser version 216 writes a long record without its zeros (native 356). */
 /* Browser version 218 saves stacked ambient sound regions and gsound_t.distance_cutoff (native 358). */
 /* Browser version 219 remembers which player a released attack wave pursues (native 359). */
-static uint32_t const save_version = 219;
+/* Browser version 220 saves SetPlayerHandicapDamage and the string keys of a line's speaker and text (native 360). */
+static uint32_t const save_version = 220;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -651,7 +652,8 @@ static uint32_t const save_version = 219;
 /* Version 356 writes a record of 64 bytes and more without its zeros (session/save_bytes.c, #2968). */
 /* Version 358 saves RegisterStackedSound regions and gsound_t.distance_cutoff (#3460). */
 /* Version 359 gives released guards a sent state and a target player in place of the idle order. */
-static uint32_t const save_version = 359;
+/* Version 360 adds playerScript_t.handicap_damage and gsound_t.dialogue_keys, which Reforged's campaign sets. */
+static uint32_t const save_version = 360;
 
 #endif
 

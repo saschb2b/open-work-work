@@ -62,6 +62,9 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define WC3_HUD_SHORTCUT_X        0.00375f // UI units from the screen's left edge
 #define WC3_HUD_IDLE_WORKER_Y     0.3920f // UI units from the top; ends clear of the console wall at 0.435
 #define HUD_COUNT_FONT_SIZE       9 // thousandths of the UI height; the digits of a count box, 13 pixels tall at 1600x1200
+#define HUD_HOTKEY_BOX    0.0195f  // canvas units; the side of Reforged's key box picture, two thirds of which is the box
+#define HUD_HOTKEY_BOX_X -0.0017f  // canvas units; from the button's left: the letter is centred 0.0081 in, as there
+#define HUD_HOTKEY_BOX_Y -0.0025f  // canvas units; up from the button's top: the letter is centred 0.0072 down, as there
 #define WC3_HUD_COMMAND_ERROR_X   0.2110f // UI units from the left; the refusal text's left edge
 #define WC3_HUD_COMMAND_ERROR_Y   0.3985f // UI units from top; Holy Light refusal baseline at y 527 on a 768-line screen
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer
@@ -110,6 +113,7 @@ typedef struct {
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
     uint32_t modern; /* runtime-only: the machines (G_ClientViewBit) with the Modern HUD (ui_hud command; not saved) */
+    uint32_t reforged; /* runtime-only: the machines that draw Reforged's art (cl_reforged_hud; not saved) */
     transmissionSubtitles_t subtitles;
     /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
      * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
@@ -183,6 +187,10 @@ void UI_SetCurrentClient(gameClient_t *client);
 bool UI_ClientModernHud(gameClient_t const *client);
 bool UI_SetClientModernHud(gameClient_t const *client, bool modern);
 bool UI_IsModernHud(void);
+bool UI_ClientReforgedHud(gameClient_t const *client);
+bool UI_ReforgedHud(void);
+void UI_SetReforgedHud(edict_t *ent, bool on);
+bool UI_HasTransmission(gameClient_t *client);
 uint32_t UI_WideRootNumber(void);
 void UI_SetWideRootNumber(uint32_t number);
 uint32_t UI_EnsureWideRoot(void);

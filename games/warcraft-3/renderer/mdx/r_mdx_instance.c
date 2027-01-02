@@ -36,6 +36,7 @@ typedef struct mdxInstanceDraw_s {
     uint32_t layer, base, palette, seq;
     uint32_t team; /* of a Reforged layer, whose shader takes the team's colour; 0 in any other */
     float glow; /* mdxLayerState_t's */
+    texture_t const *skin; /* mdxLayerState_t's; `texture` tells two apart */
     bool unshaded;
     float boundary; /* R_W3BoundaryObject: the record's second texel carries it to v_boundary */
     vec4_t color;
@@ -311,7 +312,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
                     .team = layer->hd ? TEAM_INDEX(entity->team) : 0,
                     .glow = layer->hd ? MDLX_EvaluateLayerGlow(model, layer, entity->frame) : 0.0f,
-                    .unshaded = unshaded, .boundary = boundary, .lights = unshaded ? 0 : lights,
+                    .skin = skin, .unshaded = unshaded, .boundary = boundary, .lights = unshaded ? 0 : lights,
                     .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
                     .color = { geoset_color.x, geoset_color.y, geoset_color.z, geoset_color.w * alpha })))
@@ -429,7 +430,8 @@ void MDLX_InstanceDraw(uint32_t first, uint32_t record, uint32_t count) {
         return;
     }
     if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = draw->model, .layer = layer,
-            .layerID = draw->layer, .unshaded = draw->unshaded, .team = draw->team, .glow = draw->glow)))
+            .layerID = draw->layer, .unshaded = draw->unshaded, .team = draw->team, .glow = draw->glow,
+            .skin = draw->skin)))
         return;
     if (draw->lights != inst.lights) MDLX_SetLightSet(shader, inst.lights = draw->lights);
     shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
