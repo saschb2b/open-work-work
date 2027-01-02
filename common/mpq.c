@@ -15,6 +15,7 @@
 #include "sys_lock.h" /* first: on Windows its windows.h defines what mpq.h falls back to */
 #include "mpq.h"
 #include "sha.h"
+#include "sys_path.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1384,7 +1385,7 @@ bool SFileOpenArchive(cstring_t filename, uint32_t priority, uint32_t flags, han
         return false;
     }
 
-    fp = fopen(filename, "rb");
+    fp = Sys_Fopen(filename, "rb");
     if (!fp) {
         return false;
     }
@@ -1443,7 +1444,7 @@ bool SFileCreateArchiveWithPrefix(cstring_t filename, void const *prefix, uint32
         return false;
     }
 
-    fp = fopen(filename, "wb+");
+    fp = Sys_Fopen(filename, "wb+");
     if (!fp) {
         return false;
     }
@@ -1485,7 +1486,7 @@ bool SFileAddFile(handle_t archive, cstring_t sourceFile, cstring_t archivedName
         return false;
     }
 
-    fp = fopen(sourceFile, "rb");
+    fp = Sys_Fopen(sourceFile, "rb");
     if (!fp) {
         return false;
     }
@@ -2368,7 +2369,7 @@ bool SFileExtractFile(handle_t archive, cstring_t toExtract, cstring_t extracted
     }
 
     file_size = SFileGetFileSize(file, NULL);
-    out = fopen(extracted, "wb");
+    out = Sys_Fopen(extracted, "wb");
     if (!out) {
         SFileCloseFile(file);
         return false;

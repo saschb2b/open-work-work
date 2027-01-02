@@ -5,6 +5,7 @@
 #include "reforged_files.h"
 #include "replay.h"
 #include "sys_lock.h"
+#include "sys_path.h"
 #include "test.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -462,55 +463,17 @@ handle_t FS_GetMapContainer(cstring_t map) {
 }
 
 static bool FS_StatPath(cstring_t filename, bool *isDirectory, bool *isFile) {
-#ifdef _WIN32
-    struct _stat st;
-
-    if (!filename || !*filename) {
-        return false;
-    }
-    if (_stat(filename, &st) != 0) {
-        return false;
-    }
-#else
-    struct stat st;
-
-    if (!filename || !*filename) {
-        return false;
-    }
-    if (stat(filename, &st) != 0) {
-        return false;
-    }
-#endif
-    if (isDirectory) {
-#ifdef _WIN32
-        *isDirectory = (st.st_mode & _S_IFDIR) != 0;
-#else
-        *isDirectory = S_ISDIR(st.st_mode);
-#endif
-    }
-    if (isFile) {
-#ifdef _WIN32
-        *isFile = (st.st_mode & _S_IFREG) != 0;
-#else
-        *isFile = S_ISREG(st.st_mode);
-#endif
-    }
+    sysStat_t st;
+    if (Sys_Stat(filename, &st) != 0) return false;
+    if (isDirectory) *isDirectory = Sys_StatIsDir(&st);
+    if (isFile) *isFile = Sys_StatIsReg(&st);
     return true;
 }
 
 /* `size`, when given, takes the file's length: with the time it tells a rewritten file from the one read before. */
 static bool FS_FileModifiedTime(cstring_t filename, time_t *modified, int64_t *size) {
-#ifdef _WIN32
-    struct _stat st;
-
-    if (!filename || !*filename || !modified || _stat(filename, &st) != 0)
-        return false;
-#else
-    struct stat st;
-
-    if (!filename || !*filename || !modified || stat(filename, &st) != 0)
-        return false;
-#endif
+    sysStat_t st;
+    if (!modified || Sys_Stat(filename, &st) != 0) return false;
     *modified = st.st_mtime;
     if (size) *size = (int64_t)st.st_size;
     return true;
@@ -555,24 +518,19 @@ bool FS_CreateDirectoryPath(cstring_t dir) {
         }
         char const sep = *p;
         *p = '\0';
-        _mkdir(path);
+        Sys_Mkdir(path);
         *p = sep;
 #else
         if (*p != '/') {
             continue;
         }
         *p = '\0';
-        mkdir(path, 0755);
+        Sys_Mkdir(path);
         *p = '/';
 #endif
     }
-#ifdef _WIN32
-    _mkdir(path);
-    return _access(path, 2) == 0;
-#else
-    mkdir(path, 0755);
-    return access(path, W_OK) == 0;
-#endif
+    Sys_Mkdir(path);
+    return Sys_AccessWrite(path);
 }
 
 void FS_SetShareDirectory(cstring_t dir) {
@@ -652,28 +610,17 @@ static bool FS_EnsureSaveDirectory(void) {
     if (fs_save_dir[0]) return true;
     if (fs_home_dir[0]) {
         snprintf(game_dir, sizeof(game_dir), "%s", fs_home_dir);
-#ifdef _WIN32
         strlcpy(fs_save_dir, game_dir, sizeof(fs_save_dir));
         strlcat(fs_save_dir, "/saves", sizeof(fs_save_dir));
-        _mkdir(fs_save_dir);
-        if (_access(fs_save_dir, 2) != 0) fs_save_dir[0] = '\0';
-#else
-        strlcpy(fs_save_dir, game_dir, sizeof(fs_save_dir));
-        strlcat(fs_save_dir, "/saves", sizeof(fs_save_dir));
-        mkdir(fs_save_dir, 0755);
-        if (access(fs_save_dir, W_OK) != 0) fs_save_dir[0] = '\0';
-#endif
+        Sys_Mkdir(fs_save_dir);
+        if (!Sys_AccessWrite(fs_save_dir)) fs_save_dir[0] = '\0';
     }
     if (!fs_save_dir[0]) {
         /* HACK: Portable builds lack a configured per-user directory; keep saves writable beside the data tree. */
         fprintf(stderr, "FS_EnsureSaveDirectory: no writable home path, using the portable game directory\n");
         if (snprintf(fs_save_dir, sizeof(fs_save_dir), "%s/%s/saves", FS_BasePath(), BZ_GAME) >= (int)sizeof(fs_save_dir))
             fprintf(stderr, "FS_EnsureSaveDirectory: portable save path is too long\n");
-#ifdef _WIN32
-        _mkdir(fs_save_dir);
-#else
-        mkdir(fs_save_dir, 0755);
-#endif
+        Sys_Mkdir(fs_save_dir);
     }
     return fs_save_dir[0] != '\0';
 }
@@ -714,7 +661,9 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
 /* Existing chooser entries must be plain files or directories. A link could redirect Save or Delete outside home. */
 static bool FS_PlainEntry(cstring_t path, bool directory) {
 #ifdef _WIN32
-    DWORD attr = GetFileAttributesA(path);
+    wchar_t wpath[SYS_WIDE_PATH_MAX];
+    if (!Sys_Utf8ToWide(path, wpath, SYS_WIDE_PATH_MAX)) return false;
+    DWORD attr = GetFileAttributesW(wpath);
     if (attr == INVALID_FILE_ATTRIBUTES) return !directory && GetLastError() == ERROR_FILE_NOT_FOUND;
     return !(attr & FILE_ATTRIBUTE_REPARSE_POINT) && !!(attr & FILE_ATTRIBUTE_DIRECTORY) == directory;
 #else
@@ -772,7 +721,7 @@ bool FS_DeleteMultiplayerSave(cstring_t rel) {
         return false;
     }
     FS_MultiplayerSavePath(rel, path, sizeof(path));
-    if (path[0] && !remove(path)) return true;
+    if (path[0] && !Sys_Remove(path)) return true;
     fprintf(stderr, "FS_DeleteMultiplayerSave: cannot remove %s: %s\n", path, strerror(errno));
     return false;
 }
@@ -787,14 +736,14 @@ bool FS_DeleteSave(cstring_t rel) {
     }
     FS_SavePath(rel, path, sizeof(path));
     if (!path[0]) return false;
-    if (remove(path) == 0) {
+    if (Sys_Remove(path) == 0) {
         PATHSTR groups;
         size_t path_length = strlen(path);
         /* A manual save owns its local-control companion. */
         if (path_length + sizeof(".groups") <= sizeof(groups)) {
             memcpy(groups, path, path_length);
             memcpy(groups + path_length, ".groups", sizeof(".groups"));
-            remove(groups);
+            Sys_Remove(groups);
         }
         FS_UnbindScriptSaveScope(rel);
         return true;
@@ -892,27 +841,29 @@ bool FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
     }
 
 #ifdef _WIN32
+    /* Narrow _findfirst/_findnext used the ANSI code page and dropped or mangled Chinese/non-ASCII map filenames
+     * (issue #3574); FindFirstFileW + UTF-8 keeps disk enumeration consistent with the engine's UTF-8 paths. */
     char pattern[MAX_PATHLEN * 2];
-    struct _finddata_t entry;
-    intptr_t handle;
+    wchar_t wpattern[SYS_WIDE_PATH_MAX];
+    WIN32_FIND_DATAW entry;
+    HANDLE handle;
 
-    snprintf(pattern, sizeof(pattern), "%s/*", dirname);
-    handle = _findfirst(pattern, &entry);
-    if (handle == -1) {
+    if (snprintf(pattern, sizeof(pattern), "%s/*", dirname) >= (int)sizeof(pattern) ||
+        !Sys_Utf8ToWide(pattern, wpattern, SYS_WIDE_PATH_MAX))
         return false;
-    }
+    handle = FindFirstFileW(wpattern, &entry);
+    if (handle == INVALID_HANDLE_VALUE) return false;
     do {
-        char path[MAX_PATHLEN * 2];
+        char name[MAX_PATHLEN], path[MAX_PATHLEN * 2];
         bool isDirectory;
 
-        if (!strcmp(entry.name, ".") || !strcmp(entry.name, "..")) {
-            continue;
-        }
-        FS_MakeDiskPath(dirname, entry.name, path, sizeof(path));
-        isDirectory = (entry.attrib & _A_SUBDIR) != 0;
-        func(entry.name, path, isDirectory, !isDirectory, userData);
-    } while (_findnext(handle, &entry) == 0);
-    _findclose(handle);
+        if (!wcscmp(entry.cFileName, L".") || !wcscmp(entry.cFileName, L"..")) continue;
+        if (!Sys_WideToUtf8(entry.cFileName, name, sizeof(name))) continue;
+        FS_MakeDiskPath(dirname, name, path, sizeof(path));
+        isDirectory = (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        func(name, path, isDirectory, !isDirectory, userData);
+    } while (FindNextFileW(handle, &entry));
+    FindClose(handle);
     return true;
 #else
     DIR *dir = opendir(dirname);
@@ -1431,7 +1382,7 @@ handle_t FS_ReadLooseFile(cstring_t filename, uint32_t *size, uint32_t extraByte
             continue;
         }
         FS_MakeDiskPath(gameDirs[i], filename, path, sizeof(path));
-        file = fopen(path, "rb");
+        file = Sys_Fopen(path, "rb");
         if (!file) {
             continue;
         }
@@ -1956,7 +1907,7 @@ bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size) {
 
 bool FS_IsMapHeader(cstring_t disk_path) {
     uint32_t magic = 0;
-    FILE *f = disk_path ? fopen(disk_path, "rb") : NULL;
+    FILE *f = disk_path ? Sys_Fopen(disk_path, "rb") : NULL;
     if (!f) return false;
     bool const ok = fread(&magic, 1, sizeof(magic), f) == sizeof(magic);
     fclose(f);
@@ -1966,9 +1917,10 @@ bool FS_IsMapHeader(cstring_t disk_path) {
 /* Streaming byte-for-byte comparison for map deduplication without loading large maps into RAM. */
 static bool FS_FilesEqual(cstring_t a, cstring_t b) {
     enum { FS_EQ_CHUNK = 16384 };
-    struct stat sa, sb;
-    if (stat(a, &sa) || stat(b, &sb) || !S_ISREG(sa.st_mode) || !S_ISREG(sb.st_mode) || sa.st_size != sb.st_size) return false;
-    FILE *fa = fopen(a, "rb"), *fb = fa ? fopen(b, "rb") : NULL;
+    sysStat_t sa, sb;
+    if (Sys_Stat(a, &sa) || Sys_Stat(b, &sb) || !Sys_StatIsReg(&sa) || !Sys_StatIsReg(&sb) || sa.st_size != sb.st_size)
+        return false;
+    FILE *fa = Sys_Fopen(a, "rb"), *fb = fa ? Sys_Fopen(b, "rb") : NULL;
     if (!fa || !fb) {
         if (fa) fclose(fa);
         if (fb) fclose(fb);
@@ -2034,11 +1986,11 @@ static bool FS_CleanMapBaseName(cstring_t base, string_t stem, uint32_t stem_siz
 
 bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_rel_path, uint32_t out_size) {
     enum { FS_IMPORT_CHUNK = 16384, FS_IMPORT_MAX_SUFFIX = 99 };
-    struct stat st;
+    sysStat_t st;
     PATHSTR clean_sub, stem, rel, disk;
     char ext[8];
     if (!src_disk_path || !src_disk_path[0] || !out_rel_path || !out_size) return false;
-    if (!FS_IsMapPath(src_disk_path) || stat(src_disk_path, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0) return false;
+    if (!FS_IsMapPath(src_disk_path) || Sys_Stat(src_disk_path, &st) || !Sys_StatIsReg(&st) || st.st_size <= 0) return false;
     if (!FS_IsMapHeader(src_disk_path)) return false;
     if (FS_MatchExistingMapPath(src_disk_path, out_rel_path, out_size)) return true;
     if (!fs_home_dir[0] || !FS_CleanMapsSubdir(subdir, clean_sub, sizeof(clean_sub))) return false;
@@ -2055,15 +2007,15 @@ bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_re
         if (n <= 0 || n >= (int)sizeof(rel) || !FS_UserMapPathValid(rel)) return false;
         PATHSTR part;
         if (!FS_UserMapFiles(rel, disk, part)) return false;
-        struct stat dst;
-        if (stat(disk, &dst) != 0) {
+        sysStat_t dst;
+        if (Sys_Stat(disk, &dst) != 0) {
             chosen = true;
             break;
         }
         if (FS_FilesEqual(src_disk_path, disk)) return snprintf(out_rel_path, out_size, "%s", rel) < (int)out_size;
     }
     if (!chosen) return false;
-    FILE *in = fopen(src_disk_path, "rb"), *out = in ? FS_CreateUserMap(rel) : NULL;
+    FILE *in = Sys_Fopen(src_disk_path, "rb"), *out = in ? FS_CreateUserMap(rel) : NULL;
     if (!in || !out) {
         if (in) fclose(in);
         if (out) FS_CloseUserMap(rel, out, false);
@@ -2096,21 +2048,11 @@ FILE *FS_CreatePartFile(cstring_t path) {
     PATHSTR part;
     if (snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part)) return NULL;
     /* Discard stale partial downloads without ever opening a link to a player's other files for writing. */
-    if (!FS_PlainEntry(part, false) || (remove(part) && errno != ENOENT)) return NULL;
+    if (!FS_PlainEntry(part, false) || (Sys_Remove(part) && errno != ENOENT)) return NULL;
     /* The Windows CRT used by MINGW64 rejects "wbx". Create exclusively on the descriptor, then
      * wrap that same descriptor so a link inserted after remove cannot redirect the transfer. */
-#ifdef _WIN32
-    int fd = _open(part, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
-    if (fd < 0) return NULL;
-    FILE *file = _fdopen(fd, "wb");
-    if (!file) _close(fd);
-#else
-    int fd = open(part, O_WRONLY | O_CREAT | O_EXCL, 0666);
-    if (fd < 0) return NULL;
-    FILE *file = fdopen(fd, "wb");
-    if (!file) close(fd);
-#endif
-    if (!file) remove(part);
+    FILE *file = Sys_OpenPartFile(part);
+    if (!file) Sys_Remove(part);
     return file;
 }
 
@@ -2118,9 +2060,9 @@ bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {
     PATHSTR part;
     bool const named = snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part);
     keep = fclose(file) == 0 && keep && named;
-    if (keep) remove(path); /* rename does not replace an existing file on Windows */
-    if (keep && !rename(part, path)) return true;
-    if (named) remove(part);
+    if (keep) Sys_Remove(path); /* rename does not replace an existing file on Windows */
+    if (keep && !Sys_Rename(part, path)) return true;
+    if (named) Sys_Remove(part);
     return false;
 }
 
@@ -2153,7 +2095,7 @@ bool FS_OpenStream(cstring_t name, fsStream_t *out) {
         long size;
         if (!gameDirs[i][0]) continue;
         FS_MakeDiskPath(gameDirs[i], name, path, sizeof(path));
-        if (!(out->disk = fopen(path, "rb"))) continue;
+        if (!(out->disk = Sys_Fopen(path, "rb"))) continue;
         size = fseek(out->disk, 0, SEEK_END) ? -1 : ftell(out->disk);
         if (size >= 0 && (unsigned long)size <= UINT32_MAX) return out->size = (uint32_t)size, true;
         fprintf(stderr, "FS_OpenStream: cannot take the size of %s (%ld)\n", path, size);

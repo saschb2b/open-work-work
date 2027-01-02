@@ -33,6 +33,7 @@
 #include "common/server_api.h"
 #include "common/host_transfer.h"
 #include "common/online.h"
+#include "common/sys_path.h"
 #include "cl_replay.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
@@ -283,7 +284,7 @@ void CL_Disconnect(cstring_t reason, bool notify) {
 static int CL_UI_ReadFile(cstring_t fileName, void **buf) {
     int size = FS_ReadFileQ3(fileName, buf);
     if (size > 0 || !buf) return size;
-    FILE *f = fopen(fileName, "rb");
+    FILE *f = Sys_Fopen(fileName, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
@@ -313,7 +314,7 @@ static bool CL_UI_WriteFile(cstring_t path, void const *data, int size) {
     if (!path || !data || size < 0) return false;
     snprintf(dir, sizeof(dir), "%s", path);
     if ((slash = strrchr(dir, '/'))) *slash = '\0', FS_CreateDirectoryPath(dir);
-    if (!(f = fopen(path, "wb"))) {
+    if (!(f = Sys_Fopen(path, "wb"))) {
         fprintf(stderr, "cannot write %s\n", path);
         return false;
     }
