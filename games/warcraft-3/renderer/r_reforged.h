@@ -5,8 +5,12 @@
 #include "renderer/r_local.h"
 #include "mdx/r_mdx.h"
 
-bool R_ReforgedArt(void); /* fs_reforged as it was when the game started */
-/* The name that asks for the stand-in of `name`; false while the setting is off or when there is none of its kind. */
+/* The names of the heroes' models, from the classic unit table. On the main thread, before the first model. */
+void R_LoadHeroNames(void);
+void R_FreeHeroNames(void);
+/* The group whose setting decides on the model of this name. Any thread. */
+reforgedGroup_t R_ReforgedGroupOf(cstring_t name);
+/* The name that asks for the stand-in of `name`; false while its group is off or when there is none of its kind. */
 bool R_ReforgedModelName(cstring_t name, string_t out, uint32_t out_size);
 /* Gives a Reforged model the times of the classic file it stands for. Any thread. */
 void R_RetimeModel(mdxModel_t *model, void const *classic, uint32_t size);

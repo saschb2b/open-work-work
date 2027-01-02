@@ -122,3 +122,22 @@ TEST(client_portrait, draw_portrait_forwards_frame_color_as_entity_tint) {
     re.SetEntityAnimFrame = old_anim;
     re.RenderFrame = old_render;
 }
+
+static struct { uint32_t which, count; rect_t rect; } clp_sample;
+static void clp_draw_sample(uint32_t which, rect_t const *rect) { clp_sample.which = which, clp_sample.rect = *rect, clp_sample.count++; }
+
+/* A page's picture has no model of the server's: the viewer's renderer draws the one of that number. */
+TEST(client_layer_portrait, a_sample_is_the_viewers_own) {
+    refExport_t const saved = re;
+    rect_t const screen = { .1f, .2f, .06f, .04f };
+    uiFrame_t const frame = { .flags.type = FT_MODEL, .text = UI_SAMPLE_PREFIX "11" };
+    clp_sample.count = 0;
+    re = (refExport_t){ .DrawSample = clp_draw_sample };
+    SCR_LayoutDrawPortrait(&frame, &screen);
+    re = (refExport_t){ 0 };
+    SCR_LayoutDrawPortrait(&frame, &screen); /* a renderer without samples draws none */
+    re = saved;
+    T_EQ(clp_sample.count, 1u);
+    T_EQ(clp_sample.which, 11u);
+    T_FEQ(clp_sample.rect.w, screen.w, 0.0001f);
+}

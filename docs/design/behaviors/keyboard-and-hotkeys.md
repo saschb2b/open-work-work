@@ -5,7 +5,7 @@ description: The white letter in a button's words presses it. Escape goes back. 
 tags: [keyboard, controller, behavior, game, menu, launcher, editor]
 applies_to: [game, menu, launcher, editor]
 symbols:
-  games/warcraft-3/common/options_pages.h: [OptionsPage_Hotkey, OptionsPage_KeyFree]
+  games/warcraft-3/common/options_keys.h: [OptionsPage_Hotkey, OptionsPage_KeyFree]
   client/cl_window.c: [CL_WindowKeyEvent, CL_WindowGamepadNavigate]
   client/keys.c: [Key_Label, Key_OwnLabel]
   games/warcraft-3/menu/menu_main.c: [M_KeyEvent, M_GamepadNavigate]

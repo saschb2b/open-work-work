@@ -849,6 +849,11 @@ static bool UI_RenderIsCheckBoxFrameType(FRAMETYPE type) {
 static void UI_DrawPortrait(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
 
+    if (frame->Text && !strncmp(frame->Text, UI_SAMPLE_PREFIX, sizeof(UI_SAMPLE_PREFIX) - 1)) {
+        if (renderer && renderer->DrawSample)
+            renderer->DrawSample((uint32_t)atoi(frame->Text + sizeof(UI_SAMPLE_PREFIX) - 1), rect);
+        return;
+    }
     if (!frame->Portrait.model) {
         return;
     }

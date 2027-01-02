@@ -11,7 +11,10 @@
 #include <stddef.h>
 
 #include "../menu_screen.h"
+#include "common/options_keys.h"
 #include "options_local.h"
+
+#define OPTIONS_PAIR { 0.245f, 0.052f } // FDF units; a pair of pictures: six of them and a note fill the page
 
 /* The frames the pages are made of or measured by, so that data without one of them says which. */
 #define OPT_ART(NAME) { #NAME, offsetof(OptionsMenu_t, NAME) }
@@ -38,6 +41,7 @@ optionsArt_t OptionsMenu_Art(OptionsMenu_t const *m) {
         .first = m->MouseScrollLabel, .beside = { m->PositionalCheckBox, m->EnviroCheckBox },
         .popup_at = { FRAMEPOINT_LEFT, m->ResolutionBackdrop, 0, m->ResolutionBackdrop->SetPoint.y },
         .slider_at = { FRAMEPOINT_LEFT, m->ResolutionBackdrop, m->ResolutionMenu->SetPoint.x, 0, m->ResolutionMenu->Width },
+        .pair = OPTIONS_PAIR,
         .gap = {
             [OPTS_WORDS] = { [OPTS_WORDS] = group, [OPTS_CHECK] = box, [OPTS_ROW] = row },
             [OPTS_CHECK] = { [OPTS_WORDS] = group, [OPTS_CHECK] = box, [OPTS_ROW] = row },
@@ -80,6 +84,23 @@ static void OptionsMenu_BuildTabs(OptionsMenu_t const *m) {
     snprintf(last->Control.TabFocusNext, sizeof(last->Control.TabFocusNext), "%s", m->OKButton->Name);
 }
 
+/* Reforged Graphics opens from the end of Image Quality's own row for it, in line with the pop-ups. */
+static void OptionsMenu_BuildReforged(OptionsMenu_t const *m, optionsArt_t const *art) {
+    cstring_t const cvar = options_controls[OPTC_REFORGED].cvar;
+    frameDef_t *quality = UI_FindFrame("QualityPanel"), *box = OptionsPage_Find(quality, cvar, "CheckBox");
+    frameDef_t *button = box ? OptionsPage_Copy(quality, m->OKButton, options_reforged.name, "Button") : NULL;
+    frameDef_t *panel = button ? UI_Spawn(FT_FRAME, (frameDef_t *)m->VideoPanel->Parent) : NULL;
+    if (!panel) return;
+    OptionsPage_Name(panel, options_reforged.name, "Panel");
+    if (!OptionsPage_Build(&(optionsBuild_t){ .panel = panel, .page = &options_reforged }, art))
+        mi.Printf("Options: could not make the %s page\n", options_reforged.name);
+    button->Control.TabFocusNext[0] = '\0', button->AnyPointsSet = false;
+    UI_SetSize(button, 0.09f, m->ResolutionMenu->Height);
+    UI_SetPoint(button, FRAMEPOINT_LEFT, box, FRAMEPOINT_RIGHT, 0.24f, 0);
+    OptionsPage_Hotkey(button, m->OptionsControlLayer, "Ch|Cffffffffo|Rose");
+    UI_SetOnClick(button, "menu_options_%s", options_reforged.command);
+}
+
 /* The pages and their buttons, made once per load of the options FDF: a page found by its name means this load has them.
  * False when the data lacks a frame they need; the screen then keeps retail's three. */
 bool OptionsMenu_BuildPages(OptionsMenu_t const *m) {
@@ -113,5 +134,6 @@ bool OptionsMenu_BuildPages(OptionsMenu_t const *m) {
         if (!build.panel || !OptionsPage_Build(&build, &art)) mi.Printf("Options: could not make the %s page\n", build.page->name);
     }
     OptionsMenu_BuildTabs(m);
+    OptionsMenu_BuildReforged(m, &art);
     return true;
 }

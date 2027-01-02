@@ -7,7 +7,7 @@
 #include <math.h>
 #include "test.h"
 #include "t_options_dialog.h"
-#include "common/options_pages.h"
+#include "common/options_keys.h"
 
 #define OPG_CHOICES 8 // values; the most a pop-up's action carries to the client (MAX_WINDOW_CVAR_STOPS, client/cl_window.c)
 #define OPG_LETTER 0.0057f // FDF units; the dialog's 0.011 letters on average, on the wide side, so words are never taken for shorter
@@ -135,10 +135,11 @@ TEST(wc3_options_pages, every_setting_is_on_one_page) {
     optDialog_t d;
 
     T_ASSERT(opt_dialog_begin(&d));
-    for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) {
-        optionsPage_t const *page = &options_pages[p];
-        frameDef_t const *panel = UI_GameMenuOptionsPanel(&hud.options, MENU_OPTIONS_GAMEPLAY + p);
-        UI_SetGameMenuOptionsPage(&hud.options, MENU_OPTIONS_GAMEPLAY + p);
+    for (uint32_t p = OPTP_GAMEPLAY + 1; p <= OPTP_COUNT; p++) {
+        menuOptionsPanel_t const shown = p < OPTP_COUNT ? MENU_OPTIONS_GAMEPLAY + p : MENU_OPTIONS_REFORGED;
+        optionsPage_t const *page = p < OPTP_COUNT ? &options_pages[p] : &options_reforged;
+        frameDef_t const *panel = UI_GameMenuOptionsPanel(&hud.options, shown);
+        UI_SetGameMenuOptionsPage(&hud.options, shown);
         T_ASSERT(panel && !panel->hidden);
         FOR_LOOP(i, page->count) {
             optionsControl_t const *setting = page->lines[i].control;
@@ -154,7 +155,7 @@ TEST(wc3_options_pages, every_setting_is_on_one_page) {
 }
 
 TEST(wc3_options_pages, every_page_follows_the_rules) {
-    static cstring_t const pages[] = { "interface", "multiplayer", "video", "quality", "sound", "video hdr" };
+    static cstring_t const pages[] = { "interface", "multiplayer", "video", "quality", "sound", "video hdr", "quality reforged" };
     EscMenuOptionsPanel_t const *o = &hud.options;
     optDialog_t d;
     char command[64];
@@ -203,7 +204,7 @@ TEST(wc3_options_pages, rows_keep_one_step) {
 /* The dialog keeps one height from the list to every page, so the title and OK stay where they are; and it fits the
  * screen (issue #1214: a page grew with each setting on it, past the top of a 1280x720 screen). */
 TEST(wc3_options_pages, the_dialog_keeps_one_height) {
-    static cstring_t const pages[] = { "_gameplay", "_interface", "_multiplayer", "_video", "_quality", "_sound", "_video hdr" };
+    static cstring_t const pages[] = { "_gameplay", "_interface", "_multiplayer", "_video", "_quality", "_sound", "_video hdr", "_quality reforged" };
     optDialog_t d;
     char command[64];
 

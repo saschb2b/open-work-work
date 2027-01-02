@@ -16,7 +16,7 @@ and [adding a setting](design/patterns/adding-a-setting.md). What each setting d
 | `menu/screens/options_menu.c` | which page is up, the commands, Game Port and Display |
 | `game/hud/hud_menu_options.c` | the in-game frames and distances, the list and the controls' actions |
 | `game/hud/hud_menu_gameplay.c`, `hud_menu_speed.c` | the in-game Gameplay page: retail's own frames, Game Speed |
-| `game/hud/hud_menu_hdr.inc` | the in-game HDR Calibration page and the button that opens it |
+| `game/hud/hud_menu_hdr.inc` | the in-game HDR Calibration page |
 
 ## The builder
 
@@ -32,6 +32,7 @@ Retail has three pages. The other three, and nearly every line on all but Gamepl
 | checkbox and its words | `TooltipsCheckBox`, `TooltipsLabel` | `<cvar>CheckBox`, `<cvar>Label` |
 | pop-up | `ModelDetailBackdrop`; `EscOptionsParticlesMenu` | `<cvar>Menu` |
 | slider | `SoundVolumeSlider`; `GammaSlider` | `<cvar>Slider` |
+| pair of pictures beside a checkbox (`OPTF_SAMPLE`) | none, an `FT_MODEL` frame | `<cvar>Classic`, `<cvar>Reforged` |
 
 Each copy has a name of its own, since `UI_FindFrame` and `UI_FindChildFrame` answer with the first frame of a name. A
 pop-up finds its list by name, so the list is renamed with it. `OptionsPage_Control(panel, control)` finds a setting's
@@ -55,6 +56,8 @@ The pages are made once per load of `OptionsMenu.fdf` (`OptionsMenu_BuildPages`,
 | `menu_options`, `menu_options_gameplay` | opens Gameplay |
 | `menu_options_interface`, `_multiplayer`, `_video`, `_quality`, `_sound` | opens that page. `menu_video` is Video too |
 | `menu_options_hotkeys` | opens [Hotkeys](games/warcraft-3/hotkey-editor.md), from its button on Gameplay |
+| `menu_options_reforged` | opens [Reforged Graphics](video-and-graphics-options.md#reforged-graphics), from its button on Image Quality |
+| `menu_options_reforged_cancel` | its Cancel: puts back what was changed on it and leads back to Image Quality |
 | `menu_options_apply` | OK: applies the port and the window, writes `config.cfg` and leaves |
 | `menu_options_cancel` | Cancel and Escape: puts every setting back and leaves |
 
@@ -106,8 +109,8 @@ table carries `CVAR_UI`. `UI_SetGameMenuOptionsControl` writes the actions:
 | pop-up | `local_cvar_popup <cvar> <value of each choice>`, together within 80 bytes |
 
 The commands are `wc3_menu_options` for the list, `wc3_menu_options_<page>` with the main menu's words for the pages, and
-`wc3_menu_options_video hdr` for HDR Calibration. OK and Cancel end the client's edit transaction and lead back to the
-list. On HDR Calibration they end only its own step of that transaction and lead back to Video, where its button is
+`wc3_menu_options_video hdr` for HDR Calibration and `wc3_menu_options_quality reforged` for Reforged Graphics. OK and Cancel end the client's edit transaction and lead back to the
+list. On those two they end only the page's own step of that transaction and lead back to the page with its button
 (`UI_SetGameMenuOptionsPage`). Escape is Cancel ([Escape](games/warcraft-3/in-game-menu.md#escape)).
 
 The list and all pages share one height, retail's and `HUD_OPTIONS_GROW` (`hud_menu.c`): Gameplay has a line more than
@@ -134,10 +137,10 @@ moved. Game Speed is turned off by the server and goes grey whole (`MakeScrollBa
 
 ## Hotkeys of the page buttons
 
-`OptionsPage_Hotkey` gives a button the letter its words mark. If another button of the list has it, the button takes the
-first free letter of its words, and none if there is none. English shows G, I, U, V, Q, S in a game, since Previous Menu
-has the M of Multiplayer. German's words mark other letters. The main menu shows its letters and does not read them yet
-([#3372](https://github.com/saschb2b/open-work-work/issues/3372)).
+`OptionsPage_Hotkey` (`common/options_keys.h`) gives a button the letter its words mark. If another button of the list
+has it, the button takes the first free letter of its words, and none if there is none. English shows G, I, U, V, Q, S
+in a game, since Previous Menu has the M of Multiplayer. German's words mark other letters. The main menu shows its
+letters and does not read them yet ([#3372](https://github.com/saschb2b/open-work-work/issues/3372)).
 
 ## Verification
 

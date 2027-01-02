@@ -723,7 +723,8 @@ typedef struct {
 } mdxGeometryPack_t;
 
 mdxModel_t *R_ParseModelMDLX_CPU(void *buffer, uint32_t size);
-mdxModel_t *R_LoadModelMDLX(void *buffer, uint32_t size);
+mdxModel_t *R_LoadModelMDLX(void *buffer, uint32_t size, cstring_t name);
+void R_NameModelTextures(mdxModel_t *model, cstring_t name);
 void MDLX_FreeParsedCPU(mdxModel_t *model);
 void MDLX_Release(mdxModel_t *model);
 void MDX_PackBuffersCPU(mdxModel_t *model, mdxGeometryPack_t *out);
@@ -788,6 +789,7 @@ typedef struct mdxLayerState_s {
     bool additive; /* RF_ADDITIVE: every layer adds onto the scene, weighted by its alpha */
     bool unshaded;
     uint32_t team; /* whose colour a Reforged layer shows */
+    texture_t const *skin; /* the entity's picture for replaceable slots, or NULL */
     float glow; /* strength of its emissive map */
     uint32_t frame; /* for the flipbooks of its maps */
 } mdxLayerState_t;

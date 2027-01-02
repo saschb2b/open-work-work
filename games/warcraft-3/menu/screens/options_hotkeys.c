@@ -16,6 +16,7 @@
  * no glue FDF defines, so its cells are made here (.claude/rules/ui.md).
  */
 #include "../menu_screen.h"
+#include "common/options_keys.h"
 #include "options_local.h"
 #include "common/hotkeys.h"
 

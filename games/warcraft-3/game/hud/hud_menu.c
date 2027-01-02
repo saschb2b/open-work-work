@@ -682,13 +682,15 @@ void UI_ShowGameMenuOptionsGameplay(edict_t *ent) {
 }
 
 /* The Options dialog's commands (player/g_commands.c): "wc3_menu_options" shows the list, "wc3_menu_options_<page>" the
- * page of options_pages[] with that command, and "wc3_menu_options_video hdr" the one the Video page's Calibrate opens. */
+ * page of options_pages[] with that command, "wc3_menu_options_video hdr" the one the Video page's Calibrate
+ * opens, and "wc3_menu_options_quality reforged" the one Image Quality's Choose does. */
 void UI_GameMenuOptionsCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     size_t const skip = sizeof(MENU_OPTIONS_COMMAND "_") - 1;
     cstring_t const page = strlen(argv[0]) > skip ? argv[0] + skip : "";
     menuOptionsPanel_t panel = MENU_OPTIONS_CATEGORIES;
     FOR_LOOP(i, OPTP_COUNT) if (!strcmp(page, options_pages[i].command)) panel = MENU_OPTIONS_GAMEPLAY + i;
     if (panel == MENU_OPTIONS_VIDEO && argc == 2 && !strcmp(argv[1], "hdr")) panel = MENU_OPTIONS_HDR;
+    if (panel == MENU_OPTIONS_QUALITY && argc == 2 && !strcmp(argv[1], options_reforged.command)) panel = MENU_OPTIONS_REFORGED;
     MenuWriteOptions(ent, panel);
 }
 

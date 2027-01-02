@@ -1,7 +1,7 @@
 # Video and Image Quality options
 
 What the settings on two of the six Options pages do. Video is how the picture gets to the screen, Image Quality is how
-good it looks and what that costs. The other four pages are in
+good it looks and what that costs. The page [Reforged Graphics](#reforged-graphics) opens from Image Quality. The other four pages are in
 [Gameplay, Interface and Sound options](gameplay-and-sound-options.md). How a page is arranged is in the
 [design system](design/patterns/options-pages.md), how the pages are made in
 [How the Options pages are built](options-pages.md).
@@ -26,7 +26,13 @@ Options) has the same rows without Display, and with a button to [HDR Calibratio
 | Image Quality | Enhanced Lighting | `r_lighting` | checkbox, off by default: Classic |
 | Image Quality | Enhanced Water | `r_water` | checkbox, off by default: Classic |
 | Image Quality | Anti-aliasing (FXAA) | `r_fxaa` | checkbox, off by default |
-| Image Quality | Reforged Graphics (after a restart) | `fs_reforged` | checkbox, off by default: Classic ([Reforged art](games/warcraft-3/reforged-art.md)) |
+| Image Quality | Reforged Graphics (next map) | `fs_reforged` | checkbox, off by default: Classic ([Reforged art](games/warcraft-3/reforged-art.md)) |
+| Reforged Graphics | Environment | `r_reforged_environment` | checkbox, on by default: ground, water, trees and doodads |
+| Reforged Graphics | Units | `r_reforged_units` | checkbox, on by default |
+| Reforged Graphics | Heroes | `r_reforged_heroes` | checkbox, on by default |
+| Reforged Graphics | Buildings | `r_reforged_buildings` | checkbox, on by default |
+| Reforged Graphics | Icons | `r_reforged_icons` | checkbox, on by default: icons and the HUD |
+| Reforged Graphics | Effects | `r_reforged_effects` | checkbox, on by default: spells, missiles and items |
 
 **FPS Display** shows local performance in the bottom left. Simple shows frames per second. Medium adds average
 frame time in milliseconds and draw calls. Full also shows the slowest frame in the sample and submitted vertices,
@@ -37,6 +43,15 @@ Simple on upgrade.
 second. Turning it off clears the sample. The renderer counts are for the current frame at the point the client
 calls `re.GetFrameStats()`, before the overlay and cursor. They include world and UI work. Indexed draws count
 submitted indices and instanced draws multiply the vertex and triangle counts by the number of instances.
+
+## Reforged Graphics
+
+**Choose** at the end of the Reforged Graphics row opens a page with one checkbox for each kind of art. Beside each stand
+two pictures, the classic one and Reforged's, drawn from the player's own files. They show without the setting on, so a
+player can look before choosing. Without a readable install the right column is empty.
+
+The checkboxes count only while Reforged Graphics is on, and from the next map. How the pictures are made is in
+[Reforged art](games/warcraft-3/reforged-art.md#the-page-of-pairs).
 
 ## Removed retail rows
 

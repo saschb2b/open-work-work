@@ -271,3 +271,43 @@ TEST(menu_options_layout, a_change_on_a_control_sets_its_cvar) {
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
+
+/* Reforged Graphics: six checkboxes, each with its two pictures in line with it and right of its words, no picture on
+ * another or on the page buttons, numbered from the first line's classic one. */
+TEST(menu_options_layout, each_kind_of_reforged_art_has_its_pair) {
+    menuImport_t saved = mi;
+    rect_t tabs = { 0 }, choose = { 0 }, line = { 0 }, above = { 0 };
+    uint32_t pairs = 0;
+    float floor_y;
+    mol_open();
+    floor_y = mol_floor();
+    frameDef_t *quality = mol_page(&options_pages[OPTP_QUALITY]), *button = OptionsPage_Find(quality, "Reforged", "Button");
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("GameplayBackdrop"), &tabs));
+    T_ASSERT(button && UI_FrameLaidOutRect(button, &choose) && choose.x + choose.w <= tabs.x);
+    T_ASSERT(UI_FrameLaidOutRect(OptionsPage_Find(quality, "fs_reforged", "Label"), &line) && line.x + line.w <= choose.x);
+    frameDef_t *panel = mol_page(&options_reforged);
+    T_ASSERT(panel && mol_shown(panel) && quality->hidden);
+    T_ASSERT(mol_ends_above(panel, floor_y));
+    FOR_LOOP(i, options_reforged.count) {
+        optionsControl_t const *control = options_reforged.lines[i].control;
+        rect_t box, words, picture[2];
+        char text[32];
+        if (!control) continue;
+        T_ASSERT(UI_FrameLaidOutRect(OptionsPage_Control(panel, control), &box));
+        T_ASSERT(UI_FrameLaidOutRect(OptionsPage_Find(panel, control->cvar, "Label"), &words));
+        FOR_LOOP(k, 2) {
+            frameDef_t *frame = OptionsPage_Find(panel, control->cvar, k ? "Reforged" : "Classic");
+            T_ASSERT(frame && mol_shown(frame) && UI_FrameLaidOutRect(frame, &picture[k]));
+            snprintf(text, sizeof(text), UI_SAMPLE_PREFIX "%u", (unsigned)(pairs * 2 + k));
+            T_STREQ(frame ? frame->Text : "", text);
+            T_FEQ(picture[k].y + picture[k].h / 2, box.y + box.h / 2, 0.0001f);
+            T_ASSERT(picture[k].y >= above.y + above.h);
+        }
+        T_ASSERT(words.x + words.w <= picture[0].x && picture[0].x + picture[0].w <= picture[1].x);
+        T_ASSERT(picture[1].x + picture[1].w <= tabs.x);
+        above = picture[0], pairs++;
+    }
+    T_EQ(pairs, OPTC_REFORGED_EFFECTS - OPTC_REFORGED_ENVIRONMENT + 1u);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}

@@ -1,6 +1,7 @@
 #include "r_cursor_mode.h"
 #include "games/warcraft-3/common/area_preview.h"
 #include "renderer/r_async.h"
+#include "common/reforged_files.h"
 #include "renderer/r_emit.h"
 #include "renderer/r_game.h"
 #include "games/warcraft-3/common/wc3_coords.h"
@@ -399,7 +400,7 @@ void R_LoadBlightTexture(uint8_t tileset) {
         return;
     }
     strlcat(path, ".blp", sizeof(path));
-    g_blight_texture = R_LoadTexture(path);
+    g_blight_texture = R_LoadArt(path);
     if (!g_blight_texture || g_blight_texture == tr.texture[TEX_PLACEHOLDER])
         fprintf(stderr, "WC3 renderer: failed to load Blight texture %s for tileset %c\n", path, tileset);
     else BLIGHT_LOG("texture tileset=%c path=%s id=%u size=%ux%u\n", tileset, path,
@@ -456,13 +457,7 @@ void R_LoadWaterStyle(uint8_t tileset) {
             fprintf(stderr, "WC3 renderer: Water.slk row %cSha has %u frames; animating the first %u\n",
                     tileset, row->numTex, WC3_MAX_WATER_FRAMES);
         g_water_style.num_frames = MIN(row->numTex, WC3_MAX_WATER_FRAMES);
-        FOR_LOOP(i, g_water_style.num_frames) {
-            PATHSTR path;
-            snprintf(path, sizeof(path), "%s%02u.blp", row->texFile, i);
-            g_water_style.frames[i] = R_LoadTexture(path);
-            if (!g_water_style.frames[i] || g_water_style.frames[i] == tr.texture[TEX_PLACEHOLDER])
-                fprintf(stderr, "WC3 renderer: failed to load water frame %s for tileset %c\n", path, tileset);
-        }
+        R_LoadWaterArt(row->texFile, g_water_style.frames, g_water_style.num_frames);
     }
     FS_SLKFreeRows(water_schema, rows, count, sizeof(w3WaterRow_t));
 }
@@ -695,7 +690,7 @@ static texture_t const *R_W3LoadSplatTexture(wc3SplatTextureParams_t const *para
                 params->family ? params->family : "splat", params->name ? params->name : "(unnamed)");
     } else {
         snprintf(path, sizeof(path), "%s\\%s.blp", params->dir, params->file);
-        *params->texture = R_LoadTexture(path);
+        *params->texture = R_LoadArt(path);
     }
     if (event_splat_batch_active) R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_default));
     return *params->texture;
@@ -881,7 +876,27 @@ static void R_W3ClearEventWarnings(void) {
     event_warning_overflow_logged = false;
 }
 
+/* The art that stays loaded from map to map. */
+static void R_W3LoadArt(void) {
+    FS_SLKFreeIndex(&g_cliff_idx);
+    FS_SLKFreeRows(cliff_schema, g_cliff_rows, g_cliff_count, sizeof(w3CliffType_t));
+    /* Reforged's rows are the classic ones, each naming pictures of its own. */
+    g_cliff_count = ri.LoadSlk(R_ReforgedGroup(REFORGED_ENVIRONMENT) ? BZ_REFORGED_PREFIX "TerrainArt\\CliffTypes.slk" : "TerrainArt\\CliffTypes.slk", cliff_schema, (void **)&g_cliff_rows, sizeof(w3CliffType_t));
+    if (!g_cliff_count) fprintf(stderr, "Renderer: failed to load TerrainArt\\CliffTypes.slk\n");
+    FS_SLKBuildIndex(&g_cliff_idx, g_cliff_rows, g_cliff_count, sizeof(w3CliffType_t));
+    FOR_LOOP(i, NUM_SELECTION_CIRCLES) tr.texture[TEX_SELECTION_CIRCLE+i] = R_LoadPlainArt(selCirclesNames[i], REFORGED_ICONS);
+}
+
+void R_ReloadGameArt(void) {
+    FOR_LOOP(i, wc3_attachment_model_count) R_ReleaseRegisteredModel(wc3_attachment_models[i].model);
+    wc3_attachment_model_count = 0;
+    if (cursor_model) R_ReleaseModel(cursor_model);
+    cursor_model = NULL, cursor_active_model = NULL, cursor_load_attempted = false, cursor_anim = NULL;
+    R_W3LoadArt();
+}
+
 void R_LoadAssets(void) {
+    R_LoadHeroNames();
     FOR_LOOP(i, MODEL_COUNT) {
         tr.model[i] = R_LoadModel(modelNames[i]);
     }
@@ -890,11 +905,6 @@ void R_LoadAssets(void) {
     g_terrain_count = ri.LoadSlk("TerrainArt\\Terrain.slk", terrain_schema, (void **)&g_terrain_rows, sizeof(w3TerrainArt_t));
     if (!g_terrain_count) fprintf(stderr, "Renderer: failed to load TerrainArt\\Terrain.slk\n");
     FS_SLKBuildIndex(&g_terrain_idx, g_terrain_rows, g_terrain_count, sizeof(w3TerrainArt_t));
-    FS_SLKFreeIndex(&g_cliff_idx);
-    FS_SLKFreeRows(cliff_schema, g_cliff_rows, g_cliff_count, sizeof(w3CliffType_t));
-    g_cliff_count = ri.LoadSlk("TerrainArt\\CliffTypes.slk", cliff_schema, (void **)&g_cliff_rows, sizeof(w3CliffType_t));
-    if (!g_cliff_count) fprintf(stderr, "Renderer: failed to load TerrainArt\\CliffTypes.slk\n");
-    FS_SLKBuildIndex(&g_cliff_idx, g_cliff_rows, g_cliff_count, sizeof(w3CliffType_t));
     FS_SLKFreeRows(anim_lookup_schema, anim_lookup_rows, anim_lookup_count, sizeof(wc3AnimLookup_t));
     FS_SLKFreeRows(anim_sound_schema, anim_sound_rows, anim_sound_count, sizeof(wc3AnimSound_t));
     anim_lookup_rows = NULL; anim_lookup_count = 0;
@@ -913,9 +923,7 @@ void R_LoadAssets(void) {
     R_W3LoadUnitSlopeData();
     memset(event_state, 0, sizeof(event_state));
 
-    FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
-        tr.texture[TEX_SELECTION_CIRCLE+i] = R_LoadTexture(selCirclesNames[i]);
-    }
+    R_W3LoadArt();
     R_W3LoadMiscColors();
     FOR_LOOP(team, MAX_TEAMS) {
         PATHSTR glowFilename, colorFilename;
@@ -937,6 +945,7 @@ void R_Init(void) {
 }
 
 void R_Shutdown(void) {
+    R_FreeHeroNames();
     _W3M_ClearMap();
     if (preview.mmp) ri.FS_FreeFile(preview.mmp);
     memset(&preview, 0, sizeof(preview));
@@ -2211,7 +2220,7 @@ model_t *R_LoadModel(cstring_t modelFilename) {
 
     if (fileSize < 0 || !buffer) return NULL;
     if (R_W3IsMdx(buffer, fileSize)) {
-        mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize);
+        mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize, modelFilename);
         if (mdx) {
             R_W3RetimeStandIn(modelFilename, mdx);
             model = ri.MemAlloc(sizeof(model_t));

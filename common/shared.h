@@ -635,6 +635,9 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_HDR_PEAK "$local_hdr_peak"
 #define UI_WINDOW_HDR_SIGNAL "$local_hdr_signal"
 #define UI_WINDOW_HDR_INACTIVE "$local_hdr_inactive "
+/* The text of an FT_MODEL frame without a model: "<prefix><number>" is a picture the viewer's renderer chooses and draws
+ * from the viewer's own files (refExport_t.DrawSample), so the server that writes the window names none. */
+#define UI_SAMPLE_PREFIX "$local_sample "
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "

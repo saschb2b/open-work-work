@@ -1512,6 +1512,10 @@ void SCR_LayoutDrawMultiSelect(uiFrame_t const *frame, rect_t const *scrn) {
 }
 
 void SCR_LayoutDrawPortrait(uiFrame_t const *frame, rect_t const *screen) {
+    if (frame->text && !strncmp(frame->text, UI_SAMPLE_PREFIX, sizeof(UI_SAMPLE_PREFIX) - 1)) {
+        if (re.DrawSample) re.DrawSample((uint32_t)atoi(frame->text + sizeof(UI_SAMPLE_PREFIX) - 1), screen);
+        return;
+    }
     float const canvas_w = SCR_UICanvasWidth();
     rect_t const viewport = {
         screen->x / canvas_w,

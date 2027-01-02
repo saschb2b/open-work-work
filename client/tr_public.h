@@ -283,6 +283,9 @@ typedef struct {
     frameStats_t (*GetFrameStats)(void);
     int (*HDRPeak)(void); /* active output in nits, zero for SDR */
     void (*CalibrateHDR)(hdrCalibration_t const *preview);
+    /* A picture of the game renderer's own choice by its number, for a page that shows what a setting does
+     * (UI_SAMPLE_PREFIX). The viewer's own files decide what it looks like. */
+    void (*DrawSample)(uint32_t which, rect_t const *screen);
     void (*SetWindowSize)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
      * size and state, so scripted shots stay the size they ask for. */

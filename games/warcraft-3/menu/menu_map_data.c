@@ -156,7 +156,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 40)) goto invalid;
 
     uint32_t num_players = 0;
-    uint32_t const min_player = info->fileFormat >= 39 ? 45 : (info->fileFormat >= 31 ? 41 : 33);
+    uint32_t const min_player = info->fileFormat >= 31 ? 41 : 33;
     if (!UI_ReadBoundedCount(file, min_player, &num_players)) goto invalid;
     FOR_LOOP(i, num_players) {
         uint32_t playerNumber = 0;
@@ -169,8 +169,11 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         SFileReadFile(file, &player->playerType, sizeof(playerType_t), NULL, NULL);
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);
         SFileReadFile(file, &player->flags, sizeof(uint32_t), NULL, NULL);
+        bool const word = info->fileFormat >= 39 && info->editorVersion >= MAP_PLAYER_WORD_EDITOR;
+        bool const word_first = word && info->editorVersion < MAP_PLAYER_WORD_LAST_EDITOR;
+        if (word_first && !UI_SFileSkipBytes(file, 4)) goto invalid;
         UI_SFileReadString(file, &player->playerName);
-        if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 4)) {
+        if (word && !word_first && !UI_SFileSkipBytes(file, 4)) {
             if (scratch.playerName) mi.MemFree(scratch.playerName);
             goto invalid;
         }

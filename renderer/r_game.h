@@ -29,6 +29,10 @@ typedef struct {
 } w3CliffType_t;
 
 void R_LoadAssets(void);
+/* The game's own picture `which` in a rectangle of the UI canvas (refExport_t.DrawSample), and the end of what it holds. */
+void R_DrawSample(uint32_t which, rect_t const *screen);
+void R_ReleaseSamples(void);
+void R_ReloadGameArt(void); /* what R_LoadAssets and later maps keep, when the art setting changed */
 void R_Init(void);
 void R_Shutdown(void);
 void R_SetupTextureMatrix(void);

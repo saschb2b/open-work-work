@@ -3,6 +3,7 @@
 #include "test.h"
 #include "games/warcraft-3/renderer/r_reforged.h"
 #include "renderer/r_game.h"
+#include "common/stb_slk.h"
 #include <stdlib.h>
 
 static handle_t trr_alloc(long size) { return calloc(1, (size_t)size); }
@@ -136,4 +137,58 @@ TEST(reforged_times, off_asks_for_no_stand_in) {
     PATHSTR name;
     T_ASSERT(!R_ReforgedModelName("Units\\Human\\Footman\\Footman.mdx", name, sizeof(name)));
     TRR_END();
+}
+
+extern uint32_t test_reforged_groups; /* test_renderer_model.c */
+
+static uint32_t trr_units(cstring_t filename, slkField_t const *schema, void **dest, uint32_t stride) {
+    T_STREQ(filename, "Units\\UnitUI.slk");
+    return Stb_SlkLoadBuffer("ID;PWXL;N;E\nB;X3;Y5;D0\nC;X1;Y1;K\"unitUIID\"\nC;X2;K\"sortUI\"\nC;X3;K\"file\"\n"
+        "C;X1;Y2;K\"Othr\"\nC;X3;K\"units\\orc\\Thrall\\Thrall\"\nC;X1;Y3;K\"hfoo\"\nC;X3;K\"units\\human\\Footman\\Footman\"\n"
+        "C;X1;Y4;K\"Ntin\"\nC;X2;K\"_\"\nC;X1;Y5;K\"ngir\"\nC;X3;K\"units\\creeps\\HeroTinkerRobot\\HeroTinkerRobot\"\nE\n",
+        schema, dest, stride);
+}
+
+/* Each model follows the setting of its group. A hero is one by the unit table, not by its path. */
+TEST(reforged_groups, a_model_follows_its_own_setting) {
+    static struct { cstring_t name; reforgedGroup_t group; } const models[] = {
+        { "Units\\Orc\\Thrall\\Thrall.mdx", REFORGED_HEROES }, { "units/orc/thrall/Thrall_Portrait.mdx", REFORGED_HEROES },
+        { "Units\\Orc\\Thrall\\Thrall_V1.mdx", REFORGED_HEROES }, { "Units\\Orc\\Thrall\\ThrallWolf.mdx", REFORGED_UNITS },
+        { "Units\\Human\\Footman\\Footman.mdx", REFORGED_UNITS },
+        { "units\\creeps\\HeroTinkerRobot\\HeroTinkerRobot.mdx", REFORGED_UNITS },
+        { "Buildings\\Orc\\GreatHall\\GreatHall.mdx", REFORGED_BUILDINGS },
+        { "Abilities\\Spells\\Human\\Heal\\HealTarget.mdx", REFORGED_EFFECTS },
+        { "Objects\\InventoryItems\\Shield\\Shield.mdx", REFORGED_EFFECTS },
+        { "Doodads\\Terrain\\Tree\\Tree0.mdx", REFORGED_ENVIRONMENT }, { "Unitsmith\\Anvil.mdx", REFORGED_ENVIRONMENT },
+    };
+    PATHSTR name;
+    TRR_BEGIN();
+    ri.LoadSlk = trr_units;
+    R_LoadHeroNames();
+    FOR_LOOP(i, sizeof(models) / sizeof(*models)) {
+        T_EQ(R_ReforgedGroupOf(models[i].name), models[i].group);
+        test_reforged_groups = REFORGED_ANY | 1u << models[i].group;
+        T_ASSERT(R_ReforgedModelName(models[i].name, name, sizeof(name)));
+        T_STREQ(name + strlen(BZ_REFORGED_PREFIX), models[i].name);
+        test_reforged_groups ^= 1u << models[i].group;
+        T_ASSERT(!R_ReforgedModelName(models[i].name, name, sizeof(name)));
+    }
+    test_reforged_groups = 0;
+    R_FreeHeroNames();
+    TRR_END();
+}
+
+/* A prefix says which of the two files is meant, whatever the settings are: the page of pairs shows both at once. */
+TEST(reforged_groups, a_prefix_outranks_the_settings) {
+    uint32_t const groups = test_reforged_groups;
+    PATHSTR name;
+    FOR_LOOP(on, 2) {
+        test_reforged_groups = on ? UINT32_MAX : 0;
+        T_ASSERT(R_ReforgedModelName(BZ_CLASSIC_PREFIX "Units\\Human\\Footman\\Footman.mdx", name, sizeof(name)));
+        T_STREQ(name, "Units\\Human\\Footman\\Footman.mdx");
+        T_ASSERT(!R_ReforgedModelName(BZ_REFORGED_PREFIX "Units\\Human\\Footman\\Footman.mdx", name, sizeof(name)));
+        T_ASSERT(R_GameAssetCandidate(BZ_CLASSIC_PREFIX "ReplaceableTextures\\CommandButtons\\BTNFootman.blp", name, sizeof(name)));
+        T_STREQ(name, "ReplaceableTextures\\CommandButtons\\BTNFootman.blp");
+    }
+    test_reforged_groups = groups;
 }

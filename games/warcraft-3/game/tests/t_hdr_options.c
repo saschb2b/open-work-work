@@ -3,6 +3,7 @@
  * and its remarks from the client (client/cl_hdr_window.inc). */
 #include "test.h"
 #include "t_options_dialog.h"
+#include "common/options_pages.h"
 
 /* The shown text under root that reads `text`; NULL when there is none. */
 static frameDef_t const *thd_text(frameDef_t const *root, cstring_t text) {
@@ -87,6 +88,27 @@ TEST(wc3_options_video, hdr_calibration_edits_client_cvars_and_reads_the_display
         T_ASSERT(note && note->Tip);
         if (note && note->Tip) T_STREQ(note->Tip, UI_WINDOW_HDR_INACTIVE "2. Tick HDR on the Video page.");
     }
+    opt_dialog_end(&d);
+}
+
+/* Image Quality's Choose opens the page about what Reforged draws, as Video's Calibrate does its own, and every way off
+ * it leads back. */
+TEST(wc3_options_video, choose_opens_the_kinds_of_reforged_art) {
+    EscMenuOptionsPanel_t const *o = &hud.options;
+    optDialog_t d;
+    T_ASSERT(opt_dialog_begin(&d));
+    opt_dialog_command(&d, "wc3_menu_options_quality");
+    frameDef_t const *quality = UI_GameMenuOptionsPanel(o, MENU_OPTIONS_QUALITY);
+    T_NOT_NULL(opt_action(quality, UI_WINDOW_CVAR_TX_STEP_COMMAND_PREFIX "wc3_menu_options_quality reforged"));
+    opt_dialog_command(&d, "wc3_menu_options_quality reforged");
+    frameDef_t *page = UI_GameMenuOptionsPanel(o, MENU_OPTIONS_REFORGED);
+    T_ASSERT(page && !page->hidden && quality->hidden);
+    T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX "wc3_menu_options_quality");
+    T_STREQ(o->OptionsCancelButton->OnClick, UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX "wc3_menu_options_quality");
+    T_STREQ(opt_control(page, "r_reforged_units")->OnClick, UI_WINDOW_CVAR_CHECKBOX_PREFIX "r_reforged_units");
+    T_STREQ(OptionsPage_Find(page, "r_reforged_units", "Reforged")->Text, UI_SAMPLE_PREFIX "3");
+    opt_dialog_command(&d, "wc3_menu_options_quality");
+    T_ASSERT(page->hidden && !quality->hidden);
     opt_dialog_end(&d);
 }
 #endif

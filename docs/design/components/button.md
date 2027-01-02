@@ -5,8 +5,8 @@ description: Starts something or opens a page. Its hotkey is the white letter in
 tags: [navigation, game, menu, launcher]
 applies_to: [game, menu, launcher]
 symbols:
-  games/warcraft-3/common/options_pages.h: [OptionsPage_Hotkey, OptionsPage_KeyFree]
-  games/warcraft-3/game/hud/hud_menu_hdr.inc: [EscHDRButton]
+  games/warcraft-3/common/options_keys.h: [OptionsPage_Hotkey, OptionsPage_KeyFree]
+  games/warcraft-3/game/hud/hud_menu_options.c: [EscRowButton]
   games/warcraft-3/menu/screens/options_hotkeys.c: [HK_BuildButton]
 examples: [button.example.html]
 generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22" }

@@ -22,7 +22,7 @@ CONTROL = re.compile(rf"^ *\[(OPTC_\w+)\] = (?:OPT_POPUP\(|\{{ ){STRING}, (?:(OP
                      rf"(?:NULL|{STRING})(?:, (\w+))?", re.M)
 ITEMS = re.compile(r"optionsMenuItem_t const (\w+)\[\] = \{(.*?)\n\};", re.S)
 ITEM = re.compile(rf"\{{ {STRING}, (-?\d+) \}}")
-PAGE = re.compile(rf"^ *\[OPTP_\w+\] = (?:OPT_PAGE\(|\{{ ){STRING}, {STRING}"
+PAGE = re.compile(rf"^(?: *\[OPTP_\w+\]|static optionsPage_t const \w+) = (?:OPT_PAGE\(|\{{ ){STRING}, {STRING}"
                   rf"(?:, (?:NULL|{STRING}), (?:NULL|{STRING}), (\w+))?", re.M)
 LINES = re.compile(r"optionsLine_t const (\w+)\[\] = \{(.*?)\n\};", re.S)
 LINE = re.compile(rf"\{{ OPTL_HEADING, {STRING} \}}|OPT_LINE\((OPTC_\w+)")

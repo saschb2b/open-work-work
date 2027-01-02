@@ -256,6 +256,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 360 (browser 220) saves `playerScript_t.handicap_damage` (`SetPlayerHandicapDamage`) and
+`gsound_t.dialogue_keys` (`SetDialogueSpeakerNameKey`, `SetDialogueTextKey`), which
+[Reforged's campaign](reforged-art.md#the-campaign) sets.
+
 Version 359 (browser 219) remembers the target of an [attack wave](player-ai-campaign-natives.md#suicideunit-and-suicideunitex).
 Only a released unit may have state `BOT_HOMING_SENT`. Its idle order field now holds a player number or −1 for any
 enemy. Loading and saving require a unit and a valid target. Older readers cannot interpret this state even though

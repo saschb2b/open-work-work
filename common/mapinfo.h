@@ -14,6 +14,10 @@
 #define MAP_WIDE_PLAYER_SLOTS 24 // playable slots of a map saved by 1.29+; its neutrals follow at 24-27, not 12-15
 #define MAP_WIDE_INFO_FORMAT 28 // first w3i format (1.31) whose maps always use the 24-slot layout
 #define MAP_WIDE_EDITOR 6060 // war3map.w3i editor version of 1.29's World Editor: 1.29.2 gave the maps it saved (format
+/* w3i format 39 got one more word per player in World Editor build 7000, first ahead of the name and by 7003 after it.
+ * Reforged's campaign has it in two maps of 7000; its maps of build 6127 are of format 39 without it. */
+#define MAP_PLAYER_WORD_EDITOR 7000      // World Editor build of the first maps seen with the word
+#define MAP_PLAYER_WORD_LAST_EDITOR 7003 // and of the first seen with it after the name
                              // 25) the 24-slot layout, and maps of editor 6052 and before neutrals 12-15 (#899)
 
 typedef struct {

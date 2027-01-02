@@ -115,7 +115,7 @@ static uint8_t MessageAlpha(messageLine_t const *line) {
     return (uint8_t)((WC3_MESSAGE_FADE_MS - past) * 255 / WC3_MESSAGE_FADE_MS);
 }
 
-static bool HasTransmission(gameClient_t *client) {
+bool UI_HasTransmission(gameClient_t *client) {
     player_t *ps;
 
     if (!client) return false;
@@ -266,7 +266,9 @@ void UI_WriteDialoguePresentation(edict_t *ent) {
     }
     if (client->ps.client_ui_state != CLIENT_UI_GAME) return;
 
-    if (HasTransmission(client)) {
+    /* A speaker takes the portrait's numbers away and gives them back: the next frame writes the info panel again. */
+    if (UI_ClientReforgedHud(client)) client->infopanel = (infoPanelCache_t){ .entity = UINT32_MAX, .count = -2 };
+    if (UI_HasTransmission(client)) {
         WriteGameplayTransmissionPortrait(ent);
     } else {
         UI_WriteSelectedPortraitLayer(ent);

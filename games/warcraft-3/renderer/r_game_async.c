@@ -68,6 +68,7 @@ decodedModel_t *R_DecodeModel(cstring_t modelFilename, assetScopeSnapshot_t cons
     mdxModel_t *mdx = R_ParseModelMDLX_CPU(buffer, fileSize);
     ri.FS_FreeFile(buffer);
     if (!mdx) return NULL;
+    R_NameModelTextures(mdx, winner);
     R_W3RetimeStandIn(winner, mdx);
 
     decodedModel_t *dec = calloc(1, sizeof(*dec));

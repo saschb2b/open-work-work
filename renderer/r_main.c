@@ -1052,6 +1052,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
 //    R_LoadModel("Assets\\Units\\Terran\\MarineTychus\\MarineTychus.m3");
 //    R_LoadModel("Assets\\Units\\Zerg\\Queen\\Queen.m3");
     
+    R_TakeArtSetting();
     R_LoadAssets();
 
     R_LoadBuiltinShaders();
@@ -1543,6 +1544,7 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetFrameStats = R_GetFrameStats,
         .HDRPeak = R_HDRPeak,
         .CalibrateHDR = R_CalibrateHDR,
+        .DrawSample = R_DrawSample,
         .SetWindowSize = R_SetWindowSize,
         .SetWindowState = R_SetWindowState,
         .GetWindowState = R_GetWindowState,

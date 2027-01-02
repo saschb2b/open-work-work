@@ -11,8 +11,12 @@
 #include "../generated/options_menu.h"
 #include "common/options_pages.h"
 
+/* The pages without a button in the column, after options_pages[]: each opens from a button on another page and leads
+ * back to it. */
+enum { OPTIONS_HOTKEYS = OPTP_COUNT, OPTIONS_REFORGED, OPTIONS_PAGES };
+
 /* options_menu.c */
-void OptionsMenu_ShowPage(uint32_t page); /* an optionsPageId_t, or OPTP_COUNT for Hotkeys */
+void OptionsMenu_ShowPage(uint32_t page); /* an optionsPageId_t, or OPTIONS_HOTKEYS and on */
 void OptionsMenu_SetPopupItems(frameDef_t *popup, frameDef_t *menu, optionsMenuItem_t const *items, uint32_t count,
                                uint32_t selected);
 void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text); /* where it is not the selected item's words */
@@ -26,6 +30,8 @@ void OptionsMenu_InitControls(OptionsMenu_t const *menu);
 void OptionsMenu_RefreshControls(void);
 void OptionsMenu_KeepSettings(void);
 void OptionsMenu_PutBackSettings(void);
+void OptionsMenu_KeepReforged(void); /* as Reforged Graphics opens, for its own Cancel */
+void OptionsMenu_PutBackReforged(void);
 void OptionsMenu_SetKept(optionsControlId_t id, cstring_t value);
 
 /* options_hotkeys.c (docs/games/warcraft-3/hotkey-editor.md) */

@@ -23,9 +23,8 @@
 
 #define OPTIONS_GAME_PORT_MIN 1024
 #define OPTIONS_GAME_PORT_MAX 49151
-#define OPTIONS_HOTKEYS OPTP_COUNT // page; Hotkeys, which opens from Gameplay and has no button in the column
 
-/* Every page's panel, in the order of options_pages[], then Hotkeys: what slides in and out on the left. */
+/* Every page's panel, in the order of options_pages[], then those without a button in the column: what slides in and out on the left. */
 static cstring_t const opts_lft[] = {
     "GameplayPanel",
     "InterfacePanel",
@@ -34,13 +33,14 @@ static cstring_t const opts_lft[] = {
     "QualityPanel",
     "SoundPanel",
     "HotkeysPanel",
+    "ReforgedPanel",
     NULL,
 };
 
-_Static_assert(sizeof(opts_lft) / sizeof(*opts_lft) == OPTIONS_HOTKEYS + 2, "opts_lft lists a panel for each page");
+_Static_assert(sizeof(opts_lft) / sizeof(*opts_lft) == OPTIONS_PAGES + 1, "opts_lft lists a panel for each page");
 
 static OptionsMenu_t options_menu;
-static uint32_t current_page = OPTP_GAMEPLAY; /* the page that is up, an optionsPageId_t or OPTIONS_HOTKEYS */
+static uint32_t current_page = OPTP_GAMEPLAY; /* the page that is up, an optionsPageId_t or OPTIONS_HOTKEYS and on */
 static uint32_t next_page = OPTP_GAMEPLAY;    /* the page a command asked for, shown when the panels change over */
 
 static bool OptionsMenu_LoadScreen(void) {
@@ -205,14 +205,16 @@ static void OptionsMenu_InitDisplay(void) {
 }
 
 /* Shows one page. Hotkeys opens from Gameplay and has no button in the column, so its OK and Cancel lead back there (it
- * writes every change at once); every other page's keep the changes of all the pages or put them back. */
+ * writes every change at once); Reforged Graphics is a step of Image Quality's changes, whose own Cancel ends it alone. Every other page's
+ * keep the changes of all the pages or put them back. */
 void OptionsMenu_ShowPage(uint32_t page) {
-    bool const hotkeys = page == OPTIONS_HOTKEYS;
+    bool const hotkeys = page == OPTIONS_HOTKEYS, reforged = page == OPTIONS_REFORGED;
     current_page = page;
-    UI_SetOnClick(options_menu.OKButton, hotkeys ? "menu_options_gameplay" : "menu_options_apply");
-    UI_SetOnClick(options_menu.CancelButton, hotkeys ? "menu_options_gameplay" : "menu_options_cancel");
-    FOR_LOOP(i, OPTIONS_HOTKEYS + 1) OptionsMenu_SetHidden(UI_FindFrame(opts_lft[i]), i != page);
+    UI_SetOnClick(options_menu.OKButton, hotkeys ? "menu_options_gameplay" : reforged ? "menu_options_quality" : "menu_options_apply");
+    UI_SetOnClick(options_menu.CancelButton, hotkeys ? "menu_options_gameplay" : reforged ? "menu_options_reforged_cancel" : "menu_options_cancel");
+    FOR_LOOP(i, OPTIONS_PAGES) OptionsMenu_SetHidden(UI_FindFrame(opts_lft[i]), i != page);
     if (hotkeys) OptionsMenu_OpenHotkeys();
+    if (reforged) OptionsMenu_KeepReforged();
 }
 
 static void OptionsMenu_ShowNext(void) { OptionsMenu_ShowPage(next_page); }
@@ -277,6 +279,7 @@ void M_ShowOptionsMenu(void) {
     cstring_t const word = strrchr(mi.Cmd_Argv(0), '_');
     uint32_t const asked = next_page;
     next_page = word && !strcmp(word, "_hotkeys") ? OPTIONS_HOTKEYS : OPTP_GAMEPLAY;
+    if (word && !strcmp(word + 1, options_reforged.command)) next_page = OPTIONS_REFORGED;
     FOR_LOOP(i, OPTP_COUNT) if (word && !strcmp(word + 1, options_pages[i].command)) next_page = i;
     glueDest_t const glue = { .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (int)next_page, .right = UI_GLUE_OPTIONS_TALL };
     if (!UI_RequestScreen(&optionsMenuScreen, glue, OptionsMenu_ShowNext)) next_page = asked;
@@ -298,6 +301,13 @@ void OptionsMenu_Apply(void) {
 void OptionsMenu_Cancel(void) {
     OptionsMenu_PutBackSettings();
     OptionsMenu_ShowSettings();
+}
+
+/* Cancel and Escape on Reforged Graphics: what the player changed there goes back, and Image Quality's own changes stay. */
+void OptionsMenu_CancelReforged(void) {
+    OptionsMenu_PutBackReforged();
+    OptionsMenu_InitControls(&options_menu);
+    mi.Cmd_ExecuteText("menu_options_quality\n");
 }
 
 uiScreen_t optionsMenuScreen = {

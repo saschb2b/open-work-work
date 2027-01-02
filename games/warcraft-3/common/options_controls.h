@@ -165,6 +165,13 @@ typedef enum {
     OPTC_WATER,
     OPTC_REFORGED,
     OPTC_ANTI_ALIASING,
+    /* Reforged Graphics: reforgedGroup_t, in its order */
+    OPTC_REFORGED_ENVIRONMENT,
+    OPTC_REFORGED_UNITS,
+    OPTC_REFORGED_HEROES,
+    OPTC_REFORGED_BUILDINGS,
+    OPTC_REFORGED_ICONS,
+    OPTC_REFORGED_EFFECTS,
     /* Sound */
     OPTC_MASTER_VOLUME,
     OPTC_MUSIC_VOLUME,
@@ -228,8 +235,15 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
     [OPTC_LIGHTING] = { "r_lighting", OPT_CHECK, 0, "Enhanced Lighting" }, /* the renderer's lightingMode_t */
     [OPTC_WATER] = { "r_water", OPT_CHECK, 0, "Enhanced Water" }, /* the renderer's waterMode_t */
     /* common/reforged_files.c: units and buildings of the player's own Reforged install */
-    [OPTC_REFORGED] = { "fs_reforged", OPT_CHECK, 0, "Reforged Graphics (after a restart)" },
+    [OPTC_REFORGED] = { "fs_reforged", OPT_CHECK, 0, "Reforged Graphics (next map)" },
     [OPTC_ANTI_ALIASING] = { "r_fxaa", OPT_CHECK, 0, "Anti-aliasing (FXAA)" },
+
+    [OPTC_REFORGED_ENVIRONMENT] = { "r_reforged_environment", OPT_CHECK, 1, "Environment" },
+    [OPTC_REFORGED_UNITS] = { "r_reforged_units", OPT_CHECK, 1, "Units" },
+    [OPTC_REFORGED_HEROES] = { "r_reforged_heroes", OPT_CHECK, 1, "Heroes" },
+    [OPTC_REFORGED_BUILDINGS] = { "r_reforged_buildings", OPT_CHECK, 1, "Buildings" },
+    [OPTC_REFORGED_ICONS] = { "r_reforged_icons", OPT_CHECK, 1, "Icons" }, /* and the HUD around them */
+    [OPTC_REFORGED_EFFECTS] = { "r_reforged_effects", OPT_CHECK, 1, "Effects" },
 
     [OPTC_MASTER_VOLUME] = { "s_mastervolume", OPT_VOLUME, 1, "Master:" },
     [OPTC_MUSIC_VOLUME] = { "s_musicvolume", OPT_VOLUME, 0.18f, "Music:" }, /* client/cl_music.c registers this one */

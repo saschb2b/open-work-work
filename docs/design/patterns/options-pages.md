@@ -32,6 +32,9 @@ Take the page whose question the setting answers. The buttons stand in this orde
 A setting stands on one page only. If two pages fit, take the one a player opens who does not know our names. What
 concerns other players goes to Multiplayer, even if it only draws something on the battlefield.
 
+A checkbox whose effect words do not show may have a pair of pictures beside it, without the tick and with it, in the
+column of the controls. Reforged Graphics has six.
+
 Gameplay is full and stays as retail made it. A new setting about how to play goes to Interface, under a heading that
 says what it is about. "Selecting and casting:" is there for that reason.
 
@@ -59,7 +62,7 @@ nobody else's business, so it isn't told those either, and in a game `/unmute` d
 `OPTF_MENU`. Speed and difficulty belong to the game that is running.
 
 A page behind a [button](../components/button.md) at the end of a row leads back to the page with the row: HDR
-Calibration to Video, Hotkeys to Gameplay ([what a visit is](../behaviors/changes-and-undo.md#what-a-visit-is)).
+Calibration to Video, Reforged Graphics to Image Quality, Hotkeys to Gameplay ([what a visit is](../behaviors/changes-and-undo.md#what-a-visit-is)).
 
 ## Limits
 
@@ -81,7 +84,7 @@ When a page is full, try this in order:
 2. Give a setting on the page one more choice instead of adding a second one beside it.
 3. Put a setting that fills a list of the main menu under that list. The box Save automatically stands in Load Saved
    Game, and how replays are named in View Replay.
-4. Put what few people change behind a [button](../components/button.md) at the end of a row, as Calibrate and Hotkeys.
+4. Put what few people change behind a [button](../components/button.md) at the end of a row, as Calibrate, Choose and Hotkeys.
 5. Move a whole group to a page with room, if the group answers that page's question as well.
 
 Smaller text and closer rows are no way out. The tests fail when a page runs over the frame, over OK or over another
@@ -134,8 +137,14 @@ their own and no cvar row: Game Port and Display in the main menu, Game Speed an
 | Image Quality | FSR 1 Upscaling (below 100%) | checkbox | off | `r_upscale` |
 | Image Quality | Enhanced Lighting | checkbox | off | `r_lighting` |
 | Image Quality | Enhanced Water | checkbox | off | `r_water` |
-| Image Quality | Reforged Graphics (after a restart) | checkbox | off | `fs_reforged` |
+| Image Quality | Reforged Graphics (next map) | checkbox | off | `fs_reforged` |
 | Image Quality | Anti-aliasing (FXAA) | checkbox | off | `r_fxaa` |
+| Reforged Graphics | Use Reforged for: Environment | checkbox | on | `r_reforged_environment` |
+| Reforged Graphics | Use Reforged for: Units | checkbox | on | `r_reforged_units` |
+| Reforged Graphics | Use Reforged for: Heroes | checkbox | on | `r_reforged_heroes` |
+| Reforged Graphics | Use Reforged for: Buildings | checkbox | on | `r_reforged_buildings` |
+| Reforged Graphics | Use Reforged for: Icons | checkbox | on | `r_reforged_icons` |
+| Reforged Graphics | Use Reforged for: Effects | checkbox | on | `r_reforged_effects` |
 | Sound | Master | slider | 100% | `s_mastervolume` |
 | Sound | Music | slider | 18% | `s_musicvolume` |
 | Sound | Sound Effects | slider | 100% | `s_volume` |

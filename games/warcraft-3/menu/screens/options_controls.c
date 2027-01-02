@@ -206,8 +206,8 @@ void OptionsMenu_InitControls(OptionsMenu_t const *m) {
     options_lives = 0, options_muted.popup = NULL;
     FOR_LOOP(i, sizeof(options_retail) / sizeof(*options_retail))
         OptionsLive_Add(OptionsLive_Retail(m, options_retail[i].frame), &options_controls[options_retail[i].id]);
-    for (uint32_t p = OPTP_GAMEPLAY + 1; p < OPTP_COUNT; p++) {
-        optionsPage_t const *page = &options_pages[p];
+    for (uint32_t p = OPTP_GAMEPLAY + 1; p <= OPTP_COUNT; p++) {
+        optionsPage_t const *page = p < OPTP_COUNT ? &options_pages[p] : &options_reforged;
         frameDef_t *panel = OptionsPage_Find(m->OptionsControlLayer, page->name, "Panel");
         if (!panel) continue;
         FOR_LOOP(i, page->count)
@@ -245,6 +245,18 @@ void OptionsMenu_PutBackSettings(void) {
         cstring_t const cvar = OptionsKept_Cvar(i);
         if (strcmp(mi.Cvar_String(cvar, ""), options_kept[i])) mi.Cvar_Set(cvar, options_kept[i]);
     }
+}
+
+/* Reforged Graphics has six of them, and a Cancel of its own. */
+static PATHSTR options_step[OPTC_REFORGED_EFFECTS - OPTC_REFORGED_ENVIRONMENT + 1];
+
+void OptionsMenu_KeepReforged(void) {
+    FOR_LOOP(i, sizeof(options_step) / sizeof(*options_step))
+        snprintf(options_step[i], sizeof(options_step[i]), "%s", mi.Cvar_String(options_controls[OPTC_REFORGED_ENVIRONMENT + i].cvar, ""));
+}
+
+void OptionsMenu_PutBackReforged(void) {
+    FOR_LOOP(i, sizeof(options_step) / sizeof(*options_step)) mi.Cvar_Set(options_controls[OPTC_REFORGED_ENVIRONMENT + i].cvar, options_step[i]);
 }
 
 /* A setting that a page writes at once and Cancel leaves alone: Hotkeys turns Custom Keyboard Shortcuts on with the file

@@ -37,7 +37,7 @@ works the same way (measured on its Gameplay page).
 | Game | when a page opens. Each page is its own visit | the list of pages |
 | Game, a page behind a [row button](../components/button.md#kinds) | when the button is pressed, inside the visit of the page with the row | that page |
 
-HDR Calibration is the one page of the last kind. Its Cancel takes back only what was changed on it, so the HDR a player
+HDR Calibration and Reforged Graphics are the pages of the last kind, the second in the main menu too. HDR's Cancel takes back only what was changed on it, so the HDR a player
 has just ticked on Video stays ticked. Its OK hands the changes to Video, whose Cancel can still take them back.
 
 What only a restart or a new window can change says so: HDR has it in its words, and Display opens the window anew when

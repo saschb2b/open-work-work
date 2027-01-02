@@ -238,6 +238,9 @@ window again for a change it accepts and leaves a refused one where the player p
 nothing and is dropped like a refused cvar binding. The in-game Game Speed slider is one
 ([Game speed](../gameplay-and-sound-options.md#game-speed)); `tests/test_net_window_command_slider.c` covers it.
 
+An `FT_MODEL` frame with the text `$local_sample <number>` (`UI_SAMPLE_PREFIX`) has no model of the server's. The client's
+renderer draws its own picture of that number there (`re.DrawSample`), from the viewer's files.
+
 The [HDR calibration page](../video-and-graphics-options.md#hdr-calibration) sends ordinary text and control frames.
 `client/cl_hdr_window.inc` resolves `UI_WINDOW_HDR_PEAK` and `UI_WINDOW_HDR_SIGNAL` on a window with the bound peak slider.
 A `UI_WINDOW_HDR_INACTIVE` tooltip supplies alternate setup instructions on SDR. The renderer receives a preview

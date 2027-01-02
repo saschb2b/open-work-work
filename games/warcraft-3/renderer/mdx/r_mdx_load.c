@@ -739,7 +739,6 @@ blockReadCode_t MDLX_ReadTEXS(sizeBuf_t *sb, mdxModel_t *model) {
             return BLOCKREAD_ERROR;
         }
         texture->path[MDX_TEXTURE_PATH_LENGTH - 1] = '\0';
-        if (MDLX_IsReforged(model) && texture->path[0] && R_ReforgedArt()) MDLX_NameReforgedTexture(texture);
         texture->texid = -1;
     }
     return BLOCKREAD_OK;
@@ -1025,9 +1024,17 @@ mdxModel_t *R_ParseModelMDLX_CPU(void *data, uint32_t size) {
     return model;
 }
 
-mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
+/* Before its pictures load: `name` is what the model was asked for by. */
+void R_NameModelTextures(mdxModel_t *model, cstring_t name) {
+    bool const own = !strncasecmp(name, BZ_REFORGED_PREFIX, sizeof(BZ_REFORGED_PREFIX) - 1);
+    if (!MDLX_IsReforged(model) || (!own && !R_ReforgedArt())) return;
+    FOR_LOOP(i, model->num_textures) if (model->textures[i].path[0]) MDLX_NameReforgedTexture(&model->textures[i]);
+}
+
+mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size, cstring_t name) {
     mdxModel_t *model = R_ParseModelMDLX_CPU(data, size);
     if (!model) return NULL;
+    R_NameModelTextures(model, name);
     FOR_LOOP(i, model->num_textures) {
         mdxTexture_t *tex = model->textures + i;
         if (!tex->path[0]) {

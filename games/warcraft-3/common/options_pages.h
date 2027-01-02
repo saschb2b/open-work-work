@@ -37,6 +37,8 @@ typedef struct {
     uint32_t count;
 } optionsPage_t;
 
+#define OPTF_SAMPLE (1u << 2) // a checkbox with a pair of pictures in the column of controls: without the tick, and with it
+
 #define OPT_LINE(ID, FLAGS) { OPTL_CONTROL, NULL, &options_controls[ID], FLAGS }
 
 /* Interface: what this client shows, and what the player's own box, selection and spell hotkeys do. */
@@ -107,6 +109,19 @@ static optionsLine_t const sound_lines[] = {
     OPT_LINE(OPTC_RESPONSES, OPTF_BESIDE),
 };
 
+/* Reforged Graphics, behind the button at the end of Image Quality's row: which art it is for, one kind a line, in the
+ * order of reforgedGroup_t, whose number names the pictures (games/warcraft-3/renderer/r_samples.c). */
+static optionsLine_t const reforged_lines[] = {
+    { OPTL_HEADING, "Use Reforged for:" },
+    OPT_LINE(OPTC_REFORGED_ENVIRONMENT, OPTF_SAMPLE),
+    OPT_LINE(OPTC_REFORGED_UNITS, OPTF_SAMPLE),
+    OPT_LINE(OPTC_REFORGED_HEROES, OPTF_SAMPLE),
+    OPT_LINE(OPTC_REFORGED_BUILDINGS, OPTF_SAMPLE),
+    OPT_LINE(OPTC_REFORGED_ICONS, OPTF_SAMPLE),
+    OPT_LINE(OPTC_REFORGED_EFFECTS, OPTF_SAMPLE),
+    { OPTL_NOTE, "From the next map on. Needs Reforged installed." },
+};
+
 /* The pages in the order of their buttons: how the game plays, then how it looks and sounds. */
 typedef enum {
     OPTP_GAMEPLAY,
@@ -129,6 +144,9 @@ static optionsPage_t const options_pages[OPTP_COUNT] = {
     [OPTP_SOUND] = OPT_PAGE("Sound", "sound", NULL, NULL, sound_lines),
 };
 
+/* A page that opens from a button on a row, in both screens. */
+static optionsPage_t const options_reforged = OPT_PAGE("Reforged", "reforged", "Reforged Graphics", NULL, reforged_lines);
+
 /* ---- The art a screen builds its pages from ---- */
 
 /* What a line needs room for, which sets the gap to the next one. */
@@ -136,6 +154,7 @@ typedef enum {
     OPTS_WORDS, /* a heading or a note */
     OPTS_CHECK, /* a checkbox with its words */
     OPTS_ROW,   /* a label with a slider or pop-up beside it */
+    OPTS_PAIR,  /* a checkbox with its words and two pictures */
     OPTS_COUNT
 } optionsShape_t;
 
@@ -158,6 +177,7 @@ typedef struct {
     frameDef_t const *first;                  /* its place is a page's first line's; hangs from `title` or the screen */
     optionsSlot_t beside;                     /* an OPTF_BESIDE line's place, `to` left out; no slot: below, as any other */
     optionsPlace_t popup_at, slider_at;
+    struct { float width, height; } pair;     /* FDF units: two pictures together, from where a slider starts or to where it ends */
     float line, label;                        /* FDF units: where words wrap on a whole line and beside a control; 0: never */
     float gap[OPTS_COUNT][OPTS_COUNT];        /* FDF units: [the line above][this line], negative downwards */
     uint32_t skip;                            /* OPTF_* of the lines this screen leaves out */
@@ -173,6 +193,7 @@ typedef struct {
 
 static inline optionsShape_t OptionsPage_Shape(optionsLine_t const *line) {
     if (line->kind != OPTL_CONTROL) return OPTS_WORDS;
+    if (line->flags & OPTF_SAMPLE) return OPTS_PAIR;
     return line->control->kind <= OPT_UNCHECK ? OPTS_CHECK : OPTS_ROW;
 }
 
@@ -252,6 +273,36 @@ static inline void OptionsPage_Place(frameDef_t *control, optionsPlace_t const *
     if (at->width > 0) UI_SetSize(control, at->width, control->Height);
 }
 
+#define OPTIONS_PAIR_GAP 0.004f // FDF units; between the two pictures of a pair, and from one pair to the next
+
+/* The two pictures of a checkbox, where a slider stands, and over the page's first pair what they show. */
+static inline bool OptionsPage_Pair(optionsBuild_t const *build, optionsArt_t const *art, uint32_t i, frameDef_t const *box) {
+    static cstring_t const words[2] = { "Classic", "Reforged" };
+    optionsLine_t const *line = &build->page->lines[i];
+    bool const first = !i || OptionsPage_Shape(line - 1) != OPTS_PAIR;
+    uint32_t number = 0;
+    FOR_LOOP(k, i) number += OptionsPage_Shape(&build->page->lines[k]) == OPTS_PAIR;
+    FOR_LOOP(k, 2) {
+        float const width = (art->pair.width - OPTIONS_PAIR_GAP) / 2, along = (float)k * (width + OPTIONS_PAIR_GAP);
+        bool const right = art->slider_at.point == FRAMEPOINT_RIGHT;
+        frameDef_t *picture = UI_Spawn(FT_MODEL, build->panel), *caption;
+        if (!picture) return false;
+        OptionsPage_Name(picture, line->control->cvar, words[k]);
+        UI_SetText(picture, UI_SAMPLE_PREFIX "%u", (unsigned)(number * 2 + k));
+        picture->ui_flags |= UIFLAG_PASSTHROUGH;
+        OptionsPage_Place(picture, &art->slider_at, box);
+        UI_SetSize(picture, width, art->pair.height);
+        picture->Points.x[art->slider_at.point & 3].offset += right ? along - width - OPTIONS_PAIR_GAP : along;
+        if (!first) continue;
+        if (!(caption = OptionsPage_Copy(build->panel, art->note, line->control->cvar, k ? "Right" : "Left"))) return false;
+        OptionsPage_Say(caption, words[k], width);
+        caption->Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
+        caption->AnyPointsSet = false;
+        UI_SetPoint(caption, FRAMEPOINT_BOTTOM, picture, FRAMEPOINT_TOP, 0, OPTIONS_PAIR_GAP);
+    }
+    return true;
+}
+
 /* Line `i` of the page, unplaced: a heading or note is <page>Line<i>, a setting's words <cvar>Label. Returns what the
  * next line hangs from: the words, or a checkbox. Each frame is made after the one it hangs from, since an in-game
  * window resolves an anchor only to a frame it wrote before. */
@@ -261,10 +312,15 @@ static inline frameDef_t *OptionsPage_Line(optionsBuild_t const *build, optionsA
     frameDef_t *panel = build->panel, *words, *frame;
     char name[sizeof(UINAME)];
     switch (OptionsPage_Shape(line)) {
+        case OPTS_PAIR:
         case OPTS_CHECK:
             if (!(frame = OptionsPage_Copy(panel, art->check, control->cvar, "CheckBox")) ||
                 !(words = OptionsPage_Copy(panel, art->words, control->cvar, "Label"))) return NULL;
             UI_TakePlace(words, art->words, art->check, frame);
+            if (OptionsPage_Shape(line) == OPTS_PAIR) {
+                OptionsPage_Say(words, control->label, art->label > 0 ? art->label - frame->Width - art->words->SetPoint.x : 0);
+                return OptionsPage_Pair(build, art, i, frame) ? frame : NULL;
+            }
             OptionsPage_Say(words, control->label, art->line > 0 ? art->line - frame->Width - art->words->SetPoint.x : 0);
             return frame;
         case OPTS_ROW:
@@ -289,6 +345,12 @@ static inline void OptionsPage_Hang(frameDef_t *line, frameDef_t const *above, o
     float const half = art->heading->Font.Size * 0.5f;
     bool const from = shape[0] == OPTS_ROW, to = shape[1] == OPTS_ROW;
     line->AnyPointsSet = false;
+    if (shape[0] == OPTS_PAIR || shape[1] == OPTS_PAIR) { /* from picture to picture, whose middles are the checkboxes' */
+        float const over = (art->pair.height - art->check->Height) / 2;
+        UI_SetPoint(line, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0,
+                    -OPTIONS_PAIR_GAP - over * (float)((shape[0] == OPTS_PAIR) + (shape[1] == OPTS_PAIR)));
+        return;
+    }
     UI_SetPoint(line, to ? FRAMEPOINT_LEFT : FRAMEPOINT_TOPLEFT, above, from ? FRAMEPOINT_LEFT : FRAMEPOINT_BOTTOMLEFT, 0,
                 art->gap[shape[0]][shape[1]] - half * (float)(from + to));
 }
@@ -328,47 +390,5 @@ static inline void OptionsPage_Clear(frameDef_t const *panel, frameDef_t *const 
 }
 
 /* ---- A page's button ---- */
-
-/* True when no other button under `list` answers to the letter. */
-static inline bool OptionsPage_KeyFree(frameDef_t const *list, frameDef_t const *button, char letter) {
-    FOR_LOOP(i, MAX_UI_CLASSES) {
-        frameDef_t const *up = frames[i].Parent;
-        cstring_t const key = frames[i].Control.ShortcutKey;
-        if (!frames[i].inuse || &frames[i] == button || !key[0] || key[1] || (key[0] | 32) != (letter | 32)) continue;
-        while (up && up != list) up = up->Parent;
-        if (up) return false;
-    }
-    return true;
-}
-
-/* A button's words with its hotkey in white, as retail writes one ("|CffffffffV|Rideo"). It keeps the letter the words
- * mark unless another button under `list` has it (English Previous Menu has Multiplayer's M), and takes the first free
- * letter of its words then; none free, or none on a keyboard, and it has no hotkey and no white letter. */
-static inline void OptionsPage_Hotkey(frameDef_t *button, frameDef_t const *list, cstring_t words) {
-    frameDef_t *text = button->TextStorage[0] ? UI_FindChildFrame(button, button->TextStorage) : NULL;
-    char plain[sizeof(UINAME)] = { 0 };
-    uint32_t len = 0, at = 0;
-    bool marked = false;
-    button->Control.ShortcutKey[0] = '\0';
-    for (cstring_t c = UI_GetString(words); *c && len + 1 < sizeof(plain);) {
-        if (c[0] == '|' && (c[1] | 32) == 'c' && strlen(c) > 10) {
-            if (!marked) at = len;
-            marked = true, c += 10; /* |Caarrggbb */
-        } else if (c[0] == '|' && (c[1] | 32) == 'r') {
-            c += 2;
-        } else {
-            plain[len++] = *c++;
-        }
-    }
-    for (uint32_t i = 0; i <= len; i++) { /* the marked letter, then each letter from the first */
-        uint32_t const n = i ? i - 1 : at;
-        char const letter = plain[n];
-        if ((letter | 32) < 'a' || (letter | 32) > 'z' || !OptionsPage_KeyFree(list, button, letter)) continue;
-        if (text) UI_SetText(text, "%.*s|Cffffffff%c|R%s", (int)n, plain, letter, plain + n + 1);
-        snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "%c", letter & ~32);
-        return;
-    }
-    if (text) UI_SetText(text, "%s", plain);
-}
 
 #endif

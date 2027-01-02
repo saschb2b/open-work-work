@@ -46,7 +46,7 @@ static mdxModel_t *prem_load_model(void) {
     prem_u32(&p, PREM_TEST_KPEV); prem_u32(&p, 2); prem_u32(&p, 0); prem_u32(&p, 0xFFFFFFFF);
     prem_u32(&p, 0); prem_f32(&p, 0.0f); prem_u32(&p, 500); prem_f32(&p, 1.0f);
     ri.MemAlloc = prem_alloc; ri.MemFree = prem_free;
-    return R_LoadModelMDLX(blob, (uint32_t)(p - blob));
+    return R_LoadModelMDLX(blob, (uint32_t)(p - blob), "test.mdx");
 }
 
 /* The entity stands at (100, 200, 0) turned 90 degrees about X, so the emitter's local +Z points along world -Y:

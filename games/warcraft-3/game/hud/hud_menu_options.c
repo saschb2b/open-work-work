@@ -10,11 +10,13 @@
  * docs/architecture/client-windows.md).
  */
 #include "hud_menu_options.h"
-#include "common/options_pages.h"
+#include "common/options_keys.h"
 
 /* menuOptionsPanel_t counts the pages as options_pages[] does, from Gameplay. */
 _Static_assert(MENU_OPTIONS_SOUND - MENU_OPTIONS_GAMEPLAY == OPTP_SOUND && MENU_OPTIONS_HDR - MENU_OPTIONS_GAMEPLAY == OPTP_COUNT,
                "menuOptionsPanel_t lists the pages of options_pages[]");
+
+#define ESC_PAIR_HEIGHT 0.040f // FDF units; a pair of pictures: six of them and a note fill the page
 
 /* What the pages are made of and measured by. Their controls stand in one column: it ends where retail's read-only values
  * end (ResolutionValue) and is as wide as Gamma's slider, the one control retail gives a width of its own. A label has
@@ -29,7 +31,7 @@ static optionsArt_t EscArt(EscMenuOptionsPanel_t const *o) {
         .check = o->TooltipsCheckBox, .words = o->TooltipsLabel,
         .popup = o->EscOptionsParticlesMenu, .slider = o->GammaSlider,
         .first = o->GameSpeedLabel, .popup_at = column, .slider_at = column,
-        .line = line, .label = line - width + o->GammaDarkLabel->SetPoint.x,
+        .pair = { width, ESC_PAIR_HEIGHT }, .line = line, .label = line - width + o->GammaDarkLabel->SetPoint.x,
         .gap = {
             [OPTS_WORDS] = { [OPTS_WORDS] = o->DifficultyLabel->SetPoint.y, [OPTS_CHECK] = box, [OPTS_ROW] = row },
             [OPTS_CHECK] = { [OPTS_WORDS] = o->CustomKeysLabel->SetPoint.y, [OPTS_CHECK] = box, [OPTS_ROW] = row },
@@ -104,6 +106,26 @@ static bool EscPage(optionsArt_t const *art, optionsBuild_t const *build) {
     return true;
 }
 
+/* A button at the end of a checkbox's row that opens a page about that setting, as tall as a pop-up and in line with them.
+ * Its letters are the page's own, which retail centres too: those of a full button sat on the lower edge of this one. The
+ * row's words wrap before it. Such a page was one more button of the list, beside the pages it is a part of. */
+static void EscRowButton(EscMenuOptionsPanel_t const *o, optionsArt_t const *art, frameDef_t *panel, optionsControlId_t row,
+                         optionsPage_t const *page, cstring_t says, cstring_t command) {
+    cstring_t const cvar = options_controls[row].cvar;
+    frameDef_t *box = OptionsPage_Find(panel, cvar, "CheckBox"), *words = OptionsPage_Find(panel, cvar, "Label");
+    frameDef_t *button = box && words ? OptionsPage_Copy(panel, o->OptionsOKButton, page->name, "Button") : NULL;
+    frameDef_t *text = button ? UI_FindChildFrame(button, button->TextStorage) : NULL;
+    if (!text) return;
+    text->Font = art->heading->Font;
+    UI_SetSize(button, 0.07f, art->popup->Height);
+    button->AnyPointsSet = false;
+    UI_SetPoint(button, FRAMEPOINT_RIGHT, box, FRAMEPOINT_LEFT, art->line, 0);
+    UI_SetSize(words, words->Width - button->Width, 0);
+    OptionsPage_Hotkey(button, o->EscMenuOptionsPanel, says);
+    UI_SetEnabled(button, true);
+    UI_SetOnClick(button, MENU_OPTIONS_STEP_COMMAND "%s", command);
+}
+
 #include "hud_menu_hdr.inc"
 
 /* The page of a menuOptionsPanel_t; the list for MENU_OPTIONS_CATEGORIES. NULL when this load of the FDF has none. */
@@ -113,6 +135,7 @@ frameDef_t *UI_GameMenuOptionsPanel(EscMenuOptionsPanel_t const *o, menuOptionsP
         case MENU_OPTIONS_GAMEPLAY: return o->GameplayPanel;
         case MENU_OPTIONS_VIDEO: return o->VideoPanel;
         case MENU_OPTIONS_SOUND: return o->SoundPanel;
+        case MENU_OPTIONS_REFORGED: return OptionsPage_Find(o->EscMenuOptionsPanel, options_reforged.name, "Panel");
         case MENU_OPTIONS_HDR: return OptionsPage_Find(o->EscMenuOptionsPanel, esc_hdr_page.name, "Panel");
         default: return OptionsPage_Find(o->EscMenuOptionsPanel, options_pages[page - MENU_OPTIONS_GAMEPLAY].name, "Panel");
     }
@@ -120,18 +143,21 @@ frameDef_t *UI_GameMenuOptionsPanel(EscMenuOptionsPanel_t const *o, menuOptionsP
 
 /* Shows one page, or the list. OK and Cancel belong to the pages: they end the client's edit of the page and lead back to
  * what opened it. That is the list, as in 1.29.2 (#2957, input-menu-options.txt; both left for the Game Menu's main
- * panel), and Video for the page its Calibrate opens, where Video's own edit goes on. */
+ * panel), and Video or Image Quality for the page a button there opens, where that page's own edit goes on. */
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *o, menuOptionsPanel_t page) {
     if (!o) return;
-    for (menuOptionsPanel_t i = MENU_OPTIONS_CATEGORIES; i <= MENU_OPTIONS_HDR; i++) UI_SetHidden(UI_GameMenuOptionsPanel(o, i), i != page);
+    cstring_t const back = page == MENU_OPTIONS_REFORGED ? "quality" : "video";
+    bool const step = page == MENU_OPTIONS_HDR || page == MENU_OPTIONS_REFORGED;
+    for (menuOptionsPanel_t i = MENU_OPTIONS_CATEGORIES; i <= MENU_OPTIONS_REFORGED; i++) UI_SetHidden(UI_GameMenuOptionsPanel(o, i), i != page);
     UI_SetHidden(o->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(o->NetworkPanel, true);
-    UI_SetOnClick(o->OptionsOKButton, page == MENU_OPTIONS_HDR
-        ? UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_video"
-        : UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
-    UI_SetOnClick(o->OptionsCancelButton, page == MENU_OPTIONS_HDR
-        ? UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_video"
-        : UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
+    if (step) {
+        UI_SetOnClick(o->OptionsOKButton, UI_WINDOW_CVAR_TX_STEP_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_%s", back);
+        UI_SetOnClick(o->OptionsCancelButton, UI_WINDOW_CVAR_TX_STEP_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND "_%s", back);
+        return;
+    }
+    UI_SetOnClick(o->OptionsOKButton, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
+    UI_SetOnClick(o->OptionsCancelButton, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX MENU_OPTIONS_COMMAND);
 }
 
 /* Where retail's other buttons lead. The edit that OK and Cancel end belongs to one page now, so each page's button begins
@@ -193,6 +219,10 @@ void UI_ConfigureGameMenuOptions(EscMenuOptionsPanel_t *o) {
         EscPage(&art, &build);
     }
     UI_SetGameMenuOptionsControl(o->GammaSlider, &options_controls[OPTC_GAMMA]);
-    EscHDRButton(o, &art);
+    EscRowButton(o, &art, o->VideoPanel, OPTC_HDR, &esc_hdr_page, "Cali|Cffffffffb|Rrate", esc_hdr_page.command);
+    build = (optionsBuild_t){ .panel = UI_Spawn(FT_FRAME, root), .page = &options_reforged };
+    EscPage(&art, &build);
+    EscRowButton(o, &art, UI_GameMenuOptionsPanel(o, MENU_OPTIONS_QUALITY), OPTC_REFORGED, &options_reforged,
+                 "Ch|Cffffffffo|Rose", "quality reforged");
     EscList(o);
 }

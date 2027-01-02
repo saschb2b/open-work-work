@@ -250,3 +250,40 @@ TEST(menu_options_cancel, escape_closes_a_list_first_and_leaves_the_port_box) {
     T_ASSERT(moc_holds(moc_before));
     moc_end(&saved);
 }
+
+static frameDef_t *moc_reforged(void) {
+    frameDef_t *button = OptionsPage_Find(moc_page(OPTP_QUALITY), options_reforged.name, "Button");
+    T_NOT_NULL(button);
+    if (button) UI_QueueCommand(button->OnClick);
+    moc_settle();
+    return OptionsPage_Find(UI_FindFrame("OptionsControlLayer"), options_reforged.name, "Panel");
+}
+
+/* Reforged Graphics is a step of Image Quality's visit: its OK and Cancel lead back there, its Cancel takes back what was
+ * changed on it alone, and the screen's own Cancel takes back both. */
+TEST(menu_options_cancel, reforged_graphics_leads_back_to_image_quality) {
+    menuImport_t saved = mi;
+    frameDef_t *quality, *panel;
+    moc_start();
+    moc_open();
+    moc_tick(moc_control(moc_page(OPTP_QUALITY), OPTC_REFORGED));
+    panel = moc_reforged();
+    T_ASSERT(panel && !panel->hidden);
+    moc_tick(moc_control(panel, OPTC_REFORGED_HEROES));
+    T_STREQ(Cvar_String("r_reforged_heroes", ""), "0");
+    moc_leave(NULL);
+    quality = OptionsPage_Find(UI_FindFrame("OptionsControlLayer"), "Quality", "Panel");
+    T_ASSERT(UI_GetCurrentScreen() == &optionsMenuScreen && panel->hidden && quality && !quality->hidden);
+    T_STREQ(Cvar_String("r_reforged_heroes", ""), "1");
+    T_STREQ(Cvar_String("fs_reforged", ""), "1");
+    panel = moc_reforged();
+    T_ASSERT(moc_control(panel, OPTC_REFORGED_HEROES)->ui_flags & UIFLAG_CHECKED);
+    moc_tick(moc_control(panel, OPTC_REFORGED_ICONS));
+    moc_leave("OKButton");
+    T_ASSERT(panel->hidden && !quality->hidden);
+    T_STREQ(Cvar_String("r_reforged_icons", ""), "0");
+    moc_leave("CancelButton");
+    T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
+    T_ASSERT(moc_holds(moc_before));
+    moc_end(&saved);
+}
