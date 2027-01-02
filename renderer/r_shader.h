@@ -106,6 +106,7 @@ extern const shader_desc_t sd_shadow_splat; /* black silhouette with texture alp
 extern const shader_desc_t sd_commandbutton;/* generic clockwise radial shade */
 extern const shader_desc_t sd_minimap_fog;  /* fog-of-war overlay with y-flip */
 extern const shader_desc_t sd_default;      /* ground/world per-vertex lighting */
+extern const shader_desc_t sd_default_maps; /* ground, cliffs and water with maps of their own (R_BindSurface) */
 extern const shader_desc_t sd_model;        /* shared skinned model (MDX/M2/M3) */
 extern const shader_desc_t sd_model_maps;   /* its layers with maps of their own (modelState_t.materialMaps) */
 cstring_t R_ShaderDefines(bool instancing);
@@ -156,7 +157,9 @@ shaderBindStats_t R_GetShaderBindStats(void);
 #define BZ_LOCAL_SHADOW_NEAR 6.0 // world units under the light
 #define BZ_LOCAL_SHADOW_FAR 1000.0 // world units under the light
 
-/* The maps of a model layer that has them (modelState_t.materialMaps). */
+#define BZ_WAVE_PERIOD 64 // seconds after which the waves of a normal-mapped water start over (r_enhanced_surface.h)
+
+/* The maps of a model layer that has them (modelState_t.materialMaps), and of a mapped ground (SURFACE_MAPPED). */
 #define BZ_ORM_UNIT 7 // texture unit of its occlusion, roughness, metal and team colour map
 #define BZ_NORMAL_UNIT 8 // texture unit of its normal map
 #define BZ_EMISSIVE_UNIT 9 // texture unit of its emissive map

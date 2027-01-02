@@ -4441,6 +4441,7 @@ void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 void UI_WriteTooltipFrame(void);
 void UI_SetCurrentClient(gameClient_t *client);
 bool UI_SetClientModernHud(gameClient_t const *client, bool modern);
+void UI_RedrawHud(edict_t *ent);
 void UI_ShowInterface(edict_t *, bool, float);
 void UI_ShowText(edict_t *, vec2_t const *, cstring_t, float);
 void UI_ShowTransientText(edict_t *, vec2_t const *, cstring_t, float);

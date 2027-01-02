@@ -124,6 +124,8 @@ struct texture {
     uint32_t height;
     texture_t *next;
     bool redless; /* a compressed picture whose last mip level has no red (R_MapOcclusion) */
+    texture_t const *normals, *orm, *emissive; /* maps that came with it (R_LoadArt), or NULL */
+    texture_t const *art; /* what R_ArtOf gives for it, NULL before the first question */
 };
 
 struct render_buffer {
@@ -187,6 +189,8 @@ typedef enum {
     SURFACE_RELIEF,
     SURFACE_WATER,
     SURFACE_ATLAS,
+    SURFACE_MAPPED, /* the texture's own normal and ORM maps (R_BindSurface) */
+    SURFACE_WAVES,  /* water whose picture is a flat colour and whose waves are a normal map */
 } surfaceKind_t;
 
 /* How fog and never-explored ground draw, as u_fogMask in the world, model, particle and minimap fog programs. The
@@ -271,6 +275,9 @@ typedef struct defaultState_s {
     vec4_t shadeColor; /* BZ_SHADOW_BAKED's colour and opacity */
     vec3_t shadeGrid;  /* BZ_SHADOW_BAKED's width and height in texels, and the side of its pieces */
     int surface;    /* surfaceKind_t; plain unless the layer being drawn says otherwise */
+    int orm, normals; /* sampler units of a mapped surface's maps */
+    float occlusion; /* R_MapOcclusion of its ORM map */
+    float waveTime; /* SURFACE_WAVES; seconds into the waves' common period (R_BindSurface) */
     sceneLight_t scene;
 } defaultState_t;
 
@@ -451,10 +458,17 @@ void R_DrawSky(void);
 void R_DrawDecals(void);
 void R_DrawAlphaSurfaces(void);
 void R_RenderFrame(viewDef_t const *viewDef);
+/* r_art.c: the art of a Reforged install for a classic picture's name (fs_reforged), with its maps. */
+bool R_ReforgedArt(void); /* the setting as it was when the game started */
+texture_t *R_LoadArt(cstring_t name); /* the classic picture where there is none */
+texture_t *R_LoadPlainArt(cstring_t name); /* one that Reforged keeps under the same name, without maps */
+void R_LoadWaterArt(cstring_t stem, texture_t const **frames, uint32_t count); /* stem00.blp and on, and their waves */
+texture_t const *R_ArtOf(texture_t const *texture); /* the same for a loaded picture */
 #define BZ_MAP_OCCLUSION 0.75f // share of the light that a fully occluded texel of an ORM map loses
 /* 60 of Reforged's 4700 ORM maps have no occlusion in them, 0 all over, which would say that no light reaches any of it:
  * the rocks of a Fountain of Health, a Cannon Tower and Kael's hair were drawn at a quarter of their light. */
 static inline float R_MapOcclusion(texture_t const *orm) { return orm && !orm->redless ? BZ_MAP_OCCLUSION : 0.0f; }
+void R_BindSurface(texture_t const *texture, surfaceKind_t kind); /* for shader_default; `kind` is for one without maps */
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height);
 void R_DrawCinematicFrame(drawCinematicFrame_t const *frame);
 texture_t *R_MakeSysFontTexture(void);

@@ -1,7 +1,7 @@
 /*
  * reforged_files.c - picks the files of a Reforged install that stand in for classic ones (fs_reforged).
  *
- * Only art is taken: the model of a unit or a building by its classic name, and the pictures that model names. Tables,
+ * Only art is taken: a model by its classic name, the pictures that model names, and the ground's. The tables of the rules,
  * scripts and maps stay the classic ones, so a game plays by the same rules with either art.
  */
 #include "reforged_files.h"
@@ -15,7 +15,7 @@
 
 #define REFORGED_ART "war3.w3mod:_hd.w3mod:"
 #define REFORGED_BASE "war3.w3mod:"
-#define REFORGED_BARE_MAX 1024 // models; Reforged 3.0.1 has about 600 without a mesh
+#define REFORGED_BARE_MAX 1024 // models; Reforged 3.0.1 has about 800 that stay classic
 #define MDX_TEXTURE_BYTES 268 // bytes; an entry of TEXS: replaceable id, name, flags
 #define MDX_TEXTURE_NAME 260 // bytes; the name in it, closed by a 0
 #define DDS_HEADER_BYTES 128 // bytes; magic and header, the blocks follow
@@ -27,7 +27,7 @@ static struct {
     sysMutex_t lock;
     casc_t *casc;
     bool tried;
-    uint64_t bare[REFORGED_BARE_MAX]; /* models known to draw no mesh */
+    uint64_t bare[REFORGED_BARE_MAX]; /* models known to stay classic */
     uint32_t num_bare;
 } reforged;
 
@@ -112,6 +112,18 @@ bool Reforged_EffectPicture(uint8_t const *model, uint32_t size, string_t out, u
     return found == 1;
 }
 
+/* Scenery, missiles and items whose effect this renderer does not play stay classic: a campfire was its logs alone. A
+ * unit or a building is more than its effect. */
+bool Reforged_LosesEffect(cstring_t name, uint8_t const *model, uint32_t size) {
+    static cstring_t const folders[] = { "Units", "Buildings" };
+    uint32_t bytes;
+    FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) {
+        size_t const len = strlen(folders[i]);
+        if (!strncasecmp(name, folders[i], len) && (name[len] == '\\' || name[len] == '/')) return false;
+    }
+    return Reforged_Chunk(model, size, "CORN", &bytes) != NULL;
+}
+
 /* A model drawn by particles alone has only PopcornFX emitters, which this renderer does not play, so its classic
  * model keeps the effect. A Wisp is one too: its only mesh is a ball with a fully clear picture. */
 static bool Reforged_IsDrawn(casc_t *casc, uint8_t const *model, uint32_t size) {
@@ -158,24 +170,44 @@ static handle_t Reforged_OpenModel(cstring_t name) {
     snprintf(path, sizeof(path), REFORGED_ART "%s", name);
     if (!Casc_Has(casc, path)) return NULL;
     uint8_t *data = Casc_Read(casc, path, &size);
-    if (data && Reforged_IsDrawn(casc, data, size) && SFileOpenMemory(data, size, &file)) return file;
+    if (data && !Reforged_LosesEffect(name, data, size) && Reforged_IsDrawn(casc, data, size) && SFileOpenMemory(data, size, &file)) return file;
     if (!data) fprintf(stderr, "Reforged art: cannot read %s\n", path);
     free(data);
     Reforged_AddBare(hash);
     return NULL;
 }
 
+/* The models of caves and other things in a cliff name the cliff's picture "...Cliff1_Diffuse.tif" in one of two
+ * folders, and its file is the tileset's "ReplaceableTextures/Cliff/Cliff1Legacy_Diffuse.dds". `name` may start with the
+ * tileset's folder, which stays. */
+static cstring_t Reforged_CliffName(cstring_t name, string_t out, uint32_t out_size) {
+    static cstring_t const folders[] = { "ReplaceableTextures/Cliff/", "Doodads/Terrain/#ignore_Cliffs/" };
+    cstring_t const colon = strchr(name, ':'), path = colon ? colon + 1 : name;
+    FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) {
+        size_t const len = strlen(folders[i]);
+        size_t k = 0;
+        while (k < len && (path[k] == '\\' ? '/' : tolower((unsigned char)path[k])) == tolower((unsigned char)folders[i][k])) k++;
+        if (k < len || strncasecmp(path + len, "Cliff", 5) || !isdigit((unsigned char)path[len + 5]) || path[len + 6] != '_')
+            continue;
+        snprintf(out, out_size, "%.*s%sCliff%cLegacy%s", (int)(path - name), name, folders[0], path[len + 5], path + len + 6);
+        return out;
+    }
+    return name;
+}
+
 handle_t Reforged_OpenFile(cstring_t name) {
-    static cstring_t const places[] = { REFORGED_ART "%.*s.dds", REFORGED_BASE "%.*s.dds" };
+    PATHSTR cliff;
+    static cstring_t const places[] = { REFORGED_ART "%.*s%s", REFORGED_BASE "%.*s%s" };
     handle_t file = NULL;
     if (!Reforged_HasPrefix(name) || !Reforged_Active()) return NULL;
     name += sizeof(BZ_REFORGED_PREFIX) - 1;
     if (!strcasecmp(name + Reforged_Stem(name), ".mdx")) return Reforged_OpenModel(name);
-    if (!Reforged_IsPicture(name)) return NULL;
+    name = Reforged_CliffName(name, cliff, sizeof(cliff));
+    cstring_t const ext = Reforged_IsPicture(name) ? ".dds" : name + Reforged_Stem(name);
     FOR_LOOP(i, sizeof(places) / sizeof(*places)) {
         char path[MAX_PATHLEN * 2];
         uint32_t size;
-        snprintf(path, sizeof(path), places[i], (int)Reforged_Stem(name), name);
+        snprintf(path, sizeof(path), places[i], (int)Reforged_Stem(name), name, ext);
         if (!Casc_Has(Reforged_Storage(), path)) continue;
         void *data = Casc_Read(Reforged_Storage(), path, &size);
         if (data && SFileOpenMemory(data, size, &file)) return file;

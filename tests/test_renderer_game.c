@@ -1503,6 +1503,19 @@ TEST(renderer_terrain, water_style_reads_tileset_row_from_water_slk) {
     ri = saved_imports;
 }
 
+/* The pictures Reforged keeps under the classic names and the classic layout; its menus are laid out anew. */
+TEST(renderer_terrain, interface_art_reforged_drew_again) {
+    T_ASSERT(R_W3IsInterfaceArt("UI\\Console\\Human\\HumanUITile01.blp"));
+    T_ASSERT(R_W3IsInterfaceArt("UI\\Console\\Human\\HumanUITile01")); /* a skin's path has no end */
+    T_ASSERT(R_W3IsInterfaceArt("replaceabletextures\\commandbuttons\\BTNFootman.blp"));
+    T_ASSERT(!R_W3IsInterfaceArt("UI\\Console\\Human\\Human.mdx"));
+    T_ASSERT(R_W3IsInterfaceArt("UI\\Widgets\\EscMenu\\Orc\\orc-options-menu-border.blp"));
+    T_ASSERT(!R_W3IsInterfaceArt("UI\\Widgets\\EscMenu\\Orc\\orc-cinematic-border.blp")); /* laid out otherwise */
+    T_ASSERT(!R_W3IsInterfaceArt("UI\\Widgets\\EscMenu\\Orc\\orc-cinematic-border"));
+    T_ASSERT(!R_W3IsInterfaceArt("UI\\Glues\\MainMenu\\Logo.blp"));
+    T_ASSERT(!R_W3IsInterfaceArt("Textures\\Footman.blp"));
+}
+
 TEST(renderer_terrain, water_frames_advance_at_texrate_and_wrap) {
     texture_t frames[3] = {0};
     wc3WaterStyle_t style = { .frames = { &frames[0], &frames[1], &frames[2] }, .num_frames = 3, .frame_rate = 15.0f };
