@@ -55,6 +55,7 @@ static void frame_depth(GLboolean value) { (void)value; }
 static void frame_mask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
     (void)r; (void)g; (void)b; (void)a;
 }
+static void frame_bind(GLenum target, GLuint framebuffer) { (void)target; (void)framebuffer; }
 static uint32_t frame_profile_reports;
 static char frame_profile_output[512];
 static Uint64 frame_frequency(void) { return 1000000; }
@@ -72,6 +73,7 @@ static int frame_profile_printf(FILE *stream, cstring_t format, ...) {
 #define SDL_GetTicks frame_ticks
 #define SDL_GetPerformanceCounter frame_counter
 #define R_ResetShaderBinding frame_reset_shader
+#define glBindFramebuffer frame_bind /* macOS crashes in a GL call without a context */
 #define glEnable frame_cap
 #define glDisable frame_cap
 #define glDepthMask frame_depth
@@ -87,6 +89,7 @@ static int frame_profile_printf(FILE *stream, cstring_t format, ...) {
 #undef glDepthMask
 #undef glDisable
 #undef glEnable
+#undef glBindFramebuffer
 #undef R_ResetShaderBinding
 #define Cvar_Integer frame_integer
 #define Cvar_String frame_cvar

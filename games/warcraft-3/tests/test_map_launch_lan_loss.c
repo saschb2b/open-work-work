@@ -33,6 +33,7 @@ static struct {
     uint32_t seed;
     uint32_t count;
     bool open;         /* counting: closed once the guest is in */
+    bool sent;         /* a datagram is on its way */
     uint8_t from[LAL_MAX_PACKETS]; /* NETSOURCE of datagram i + 1 */
     char lost[80];     /* what the dropped datagram was, for the failure's message */
 } lal;
@@ -49,6 +50,7 @@ static void lal_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to
                      oob ? "out of band" : "sequenced", length);
         if (number == lal.drop || (lal.percent && lal_random() % 100 < lal.percent)) return;
     }
+    lal.sent |= to.type == NA_IP;
     NET_SetPacketHook(NULL);
     NET_SendPacket(netsrc, length, data, to);
     NET_SetPacketHook(lal_hook);
@@ -93,9 +95,19 @@ static void lal_renderer(void) {
     re.SetTextStepReference = lal_steps;
 }
 
+/* Linux has a datagram to 127.0.0.1 ready for its reader when sendto returns, macOS some 10 to 120 microseconds later. */
+static void lal_arrive(void) {
+#ifdef __APPLE__
+    if (lal.sent) SDL_Delay(1);
+#endif
+    lal.sent = false;
+}
+
 static void lal_step(void) {
     SV_Frame(LAL_STEP);
+    lal_arrive();
     CL_FramePrepare(LAL_STEP);
+    lal_arrive();
 }
 
 static client_t *lal_guest(void) {
