@@ -633,7 +633,8 @@ void G_FlushPausedScoreTransition(void) {
 }
 
 static cstring_t wc3_campaign_paths[] = {
-    "Maps\\Campaign\\", "Maps/Campaign/", "Maps\\FrozenThrone\\Campaign\\", "Maps/FrozenThrone/Campaign/"
+    "Maps\\Campaign\\", "Maps/Campaign/", "Maps\\FrozenThrone\\Campaign\\", "Maps/FrozenThrone/Campaign/",
+    "Campaign\\", "Campaign/" /* Reforged's */
 };
 
 /* Sheet/object data follows the map's W3I gameDataSet overlay while ordinary

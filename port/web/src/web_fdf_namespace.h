@@ -50,6 +50,7 @@
 #define CM_ReadDestructables BZ_WEB_FDF_NAME(CM_ReadDestructables)
 #define CM_ReadBuffs BZ_WEB_FDF_NAME(CM_ReadBuffs)
 #define CM_ReadDoodadOverrides BZ_WEB_FDF_NAME(CM_ReadDoodadOverrides)
+#define CM_ReadDoodads BZ_WEB_FDF_NAME(CM_ReadDoodads)
 #define CM_ReadItems BZ_WEB_FDF_NAME(CM_ReadItems)
 #define CM_ReadMapInfo BZ_WEB_FDF_NAME(CM_ReadMapInfo)
 #define CM_ReadMapScript BZ_WEB_FDF_NAME(CM_ReadMapScript)

@@ -639,8 +639,13 @@ TEST(menu_fdf, saved_game_map_selects_tft_archives_from_campaign_path) {
     T_ASSERT(test_fs_expansion);
 
     test_fs_expansion = false;
+    T_ASSERT(SinglePlayerMenu_PrepareSavedGameMap("Campaign\\Reforged\\TFT\\HumanX01.w3x"));
+    T_ASSERT(test_fs_expansion);
+
+    test_fs_expansion = false;
     captured_cvar_name[0] = captured_cvar_value[0] = '\0';
     T_ASSERT(!SinglePlayerMenu_PrepareSavedGameMap("Maps\\Campaign\\Human02.w3m"));
+    T_ASSERT(!SinglePlayerMenu_PrepareSavedGameMap("Campaign\\Reforged\\ROC\\Human02.w3x"));
     T_ASSERT(!test_fs_expansion);
     T_STREQ(captured_cvar_name, "");
 

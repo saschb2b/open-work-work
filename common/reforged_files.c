@@ -1,10 +1,12 @@
 /*
  * reforged_files.c - picks the files of a Reforged install that stand in for classic ones (fs_reforged).
  *
- * Only art is taken: the model of a unit or a building by its classic name, and the pictures that model names. Tables,
- * scripts and maps stay the classic ones, so a game plays by the same rules with either art.
+ * On a classic map only art is taken: a model by its classic name, the pictures that model names, and the ground's. The
+ * tables of the rules, scripts and maps stay the classic ones, so a game plays by the same rules with either art. A map
+ * of Reforged's own campaign was written for its tables and scripts, and gets those (Reforged_SetMap).
  */
 #include "reforged_files.h"
+#include "reforged_tables.h"
 #include "casc.h"
 #include "common.h"
 #include "mpq.h"
@@ -15,7 +17,9 @@
 
 #define REFORGED_ART "war3.w3mod:_hd.w3mod:"
 #define REFORGED_BASE "war3.w3mod:"
-#define REFORGED_BARE_MAX 1024 // models; Reforged 3.0.1 has about 600 without a mesh
+#define REFORGED_SPEECH "war3.w3mod:_locales/enus.w3mod:" /* TODO: the language of the classic install */
+#define REFORGED_MAPS "Campaign\\"
+#define REFORGED_BARE_MAX 1024 // models; Reforged 3.0.1 has about 800 that stay classic
 #define MDX_TEXTURE_BYTES 268 // bytes; an entry of TEXS: replaceable id, name, flags
 #define MDX_TEXTURE_NAME 260 // bytes; the name in it, closed by a 0
 #define DDS_HEADER_BYTES 128 // bytes; magic and header, the blocks follow
@@ -27,8 +31,12 @@ static struct {
     sysMutex_t lock;
     casc_t *casc;
     bool tried;
-    uint64_t bare[REFORGED_BARE_MAX]; /* models known to draw no mesh */
+    uint64_t bare[REFORGED_BARE_MAX]; /* models known to stay classic */
     uint32_t num_bare;
+    bool data; /* a map of Reforged's runs and reads its tables */
+    PATHSTR map; /* its name, and the archive it is, held in memory; both under the lock */
+    handle_t archive;
+    void *bytes;
 } reforged;
 
 static casc_t *Reforged_Storage(void) {
@@ -112,6 +120,18 @@ bool Reforged_EffectPicture(uint8_t const *model, uint32_t size, string_t out, u
     return found == 1;
 }
 
+/* Scenery, missiles and items whose effect this renderer does not play stay classic: a campfire was its logs alone. A
+ * unit or a building is more than its effect. */
+bool Reforged_LosesEffect(cstring_t name, uint8_t const *model, uint32_t size) {
+    static cstring_t const folders[] = { "Units", "Buildings" };
+    uint32_t bytes;
+    FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) {
+        size_t const len = strlen(folders[i]);
+        if (!strncasecmp(name, folders[i], len) && (name[len] == '\\' || name[len] == '/')) return false;
+    }
+    return Reforged_Chunk(model, size, "CORN", &bytes) != NULL;
+}
+
 /* A model drawn by particles alone has only PopcornFX emitters, which this renderer does not play, so its classic
  * model keeps the effect. A Wisp is one too: its only mesh is a ball with a fully clear picture. */
 static bool Reforged_IsDrawn(casc_t *casc, uint8_t const *model, uint32_t size) {
@@ -158,24 +178,181 @@ static handle_t Reforged_OpenModel(cstring_t name) {
     snprintf(path, sizeof(path), REFORGED_ART "%s", name);
     if (!Casc_Has(casc, path)) return NULL;
     uint8_t *data = Casc_Read(casc, path, &size);
-    if (data && Reforged_IsDrawn(casc, data, size) && SFileOpenMemory(data, size, &file)) return file;
+    if (data && !Reforged_LosesEffect(name, data, size) && Reforged_IsDrawn(casc, data, size) && SFileOpenMemory(data, size, &file)) return file;
     if (!data) fprintf(stderr, "Reforged art: cannot read %s\n", path);
     free(data);
     Reforged_AddBare(hash);
     return NULL;
 }
 
+static bool Reforged_IsMap(cstring_t name) {
+    cstring_t const ext = strrchr(name, '.');
+    return !strncasecmp(name, REFORGED_MAPS, 8) || !strncasecmp(name, "Campaign/", 9) ?
+        ext && !strncasecmp(ext, ".w3", 3) : false;
+}
+
+void Reforged_SetMap(cstring_t name) {
+    uint32_t size = 0;
+    bool const data = Reforged_IsMap(name) && Reforged_Active();
+    void *bytes = data ? FS_ReadFile(name, &size) : NULL;
+    Sys_MutexLock(&reforged.lock);
+    if (reforged.archive) SFileCloseArchive(reforged.archive);
+    if (reforged.bytes) FS_FreeFile(reforged.bytes);
+    reforged.archive = NULL, reforged.bytes = bytes, reforged.data = data;
+    snprintf(reforged.map, sizeof(reforged.map), "%s", data ? name : "");
+    if (bytes && !SFileOpenArchiveFromMemory(bytes, size, 0, &reforged.archive))
+        fprintf(stderr, "Reforged files: cannot open %s for its own files\n", name);
+    Sys_MutexUnlock(&reforged.lock);
+}
+
+/* A file inside the running map, copied out so that it outlives the map. */
+static handle_t Reforged_OpenMember(cstring_t name) {
+    size_t const len = strlen(reforged.map);
+    handle_t inner = NULL, file = NULL;
+    Sys_MutexLock(&reforged.lock);
+    if (reforged.archive && !strncasecmp(name, reforged.map, len) && (name[len] == '\\' || name[len] == '/') &&
+        SFileOpenFileEx(reforged.archive, name + len + 1, SFILE_OPEN_FROM_MPQ, &inner)) {
+        uint32_t const size = SFileGetFileSize(inner, NULL);
+        uint32_t got = 0;
+        void *bytes = malloc(size + 1);
+        if (!bytes || !SFileReadFile(inner, bytes, size, &got, NULL) || got != size ||
+            !SFileOpenMemory(bytes, size, &file)) {
+            fprintf(stderr, "Reforged files: cannot read %s\n", name);
+            free(bytes);
+        }
+        SFileCloseFile(inner);
+    }
+    Sys_MutexUnlock(&reforged.lock);
+    return file;
+}
+
+static handle_t Reforged_OpenAt(cstring_t place, cstring_t name, cstring_t ext) {
+    char path[MAX_PATHLEN * 2];
+    handle_t file = NULL;
+    uint32_t size;
+    snprintf(path, sizeof(path), "%s%.*s%s", place, (int)Reforged_Stem(name), name, ext);
+    if (!Casc_Has(reforged.casc, path)) return NULL;
+    void *data = Casc_Read(reforged.casc, path, &size);
+    if (data && SFileOpenMemory(data, size, &file)) return file;
+    fprintf(stderr, "Reforged files: cannot read %s\n", path);
+    free(data);
+    return NULL;
+}
+
+static string_t Reforged_ReadText(cstring_t place, cstring_t name) {
+    char path[MAX_PATHLEN * 2];
+    uint32_t size;
+    snprintf(path, sizeof(path), "%s%s", place, name);
+    return Casc_Has(reforged.casc, path) ? Casc_Read(reforged.casc, path, &size) : NULL;
+}
+
+/* The looks Reforged took out of its tables: in the table again, or for a text behind the text that is read anyway. */
+static struct { cstring_t name, looks; } const reforged_looks[] = {
+    { "Units\\UnitUI.slk", "Units\\UnitSkin.txt" },
+    { "Units\\UnitWeapons.slk", "Units\\UnitWeaponsSkin.txt" },
+    { "Units\\ItemData.slk", "Units\\ItemSkin.txt" },
+    { "Units\\DestructableData.slk", "Units\\DestructableSkin.txt" },
+    { "Doodads\\Doodads.slk", "Doodads\\DoodadSkins.txt" },
+    { "Units\\CampaignAbilityFunc.txt", "Units\\AbilitySkin.txt" },
+    { "Units\\CampaignUnitStrings.txt", "Units\\UnitSkinStrings.txt" },
+};
+
+static handle_t Reforged_OpenTable(cstring_t place, cstring_t name, cstring_t ext) {
+    handle_t file = NULL;
+    string_t text = Reforged_ReadText(place, name), looks = NULL, made = NULL;
+    bool const table = !strcasecmp(ext, ".slk");
+    if (!text) return NULL;
+    FOR_LOOP(i, sizeof(reforged_looks) / sizeof(*reforged_looks)) {
+        if (strcasecmp(name, reforged_looks[i].name)) continue;
+        looks = Reforged_ReadText(REFORGED_BASE, reforged_looks[i].looks);
+        if (!looks) looks = Reforged_ReadText(REFORGED_SPEECH, reforged_looks[i].looks);
+        if (!looks) fprintf(stderr, "Reforged files: no %s for %s\n", reforged_looks[i].looks, name);
+    }
+    if (table && looks) made = Reforged_JoinTable(text, looks);
+    else if (!strcasecmp(ext, ".txt")) {
+        if (looks) {
+            size_t const len = strlen(text), more = strlen(looks);
+            cstring_t const start = strncmp(looks, "\xEF\xBB\xBF", 3) ? looks : looks + 3;
+            text = realloc(text, len + more + 2);
+            if (!text) abort();
+            snprintf(text + len, more + 2, "\n%s", start);
+        }
+        made = Reforged_PlainText(text);
+    }
+    free(looks);
+    if (made) free(text);
+    else made = text;
+    if (!SFileOpenMemory(made, (uint32_t)strlen(made), &file)) free(made);
+    return file;
+}
+
+/* A map of Reforged's, or a table or script while one runs. The menu's and the interface's files stay the classic ones,
+ * which the interface is built on, and so do the tables of sounds: Reforged's name Ogg and FLAC files.
+ * TODO: its own sounds, once those are read. */
+handle_t Reforged_OpenData(cstring_t name) {
+    static struct { cstring_t folder, place; } const sets[] = {
+        { "Custom_V0\\", "war3.w3mod:_balance/custom_v0.w3mod:" },
+        { "Custom_V1\\", "war3.w3mod:_balance/custom_v1.w3mod:" },
+        { "Melee_V0\\", "war3.w3mod:_balance/melee_v0.w3mod:" },
+    };
+    static cstring_t const ends[] = { ".slk", ".txt", ".j", ".ai" };
+    cstring_t const ext = name + Reforged_Stem(name);
+    bool table = false;
+    if (Reforged_IsMap(name)) return Reforged_Active() ? Reforged_OpenAt(REFORGED_BASE, name, ext) : NULL;
+    if (!reforged.data || (!strncasecmp(name, "UI", 2) && strncasecmp(name + 3, "WorldEdit", 9))) return NULL;
+    FOR_LOOP(i, sizeof(ends) / sizeof(*ends)) table |= !strcasecmp(ext, ends[i]);
+    if (!table) return NULL;
+    FOR_LOOP(i, sizeof(sets) / sizeof(*sets))
+        if (!strncasecmp(name, sets[i].folder, strlen(sets[i].folder)))
+            return Reforged_OpenTable(sets[i].place, name + strlen(sets[i].folder), ext);
+    handle_t const file = Reforged_OpenTable(REFORGED_SPEECH, name, ext);
+    return file ? file : Reforged_OpenTable(REFORGED_BASE, name, ext);
+}
+
+/* Sounds are left out: the sound system then looks for the classic recording of the name. */
+handle_t Reforged_OpenMissing(cstring_t name) {
+    cstring_t const ext = name + Reforged_Stem(name);
+    handle_t file;
+    if (!reforged.data || Reforged_HasPrefix(name)) return NULL;
+    if ((file = Reforged_OpenMember(name))) return file;
+    bool const model = !strcasecmp(ext, ".mdx");
+    if (!model && !Reforged_IsPicture(name)) return NULL;
+    /* The game reads a model's times, so the one in the classic format first. */
+    file = Reforged_OpenAt(model ? REFORGED_BASE : REFORGED_ART, name, model ? ext : ".dds");
+    return file ? file : Reforged_OpenAt(model ? REFORGED_ART : REFORGED_BASE, name, model ? ext : ".dds");
+}
+
+/* The models of caves and other things in a cliff name the cliff's picture "...Cliff1_Diffuse.tif" in one of two
+ * folders, and its file is the tileset's "ReplaceableTextures/Cliff/Cliff1Legacy_Diffuse.dds". `name` may start with the
+ * tileset's folder, which stays. */
+static cstring_t Reforged_CliffName(cstring_t name, string_t out, uint32_t out_size) {
+    static cstring_t const folders[] = { "ReplaceableTextures/Cliff/", "Doodads/Terrain/#ignore_Cliffs/" };
+    cstring_t const colon = strchr(name, ':'), path = colon ? colon + 1 : name;
+    FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) {
+        size_t const len = strlen(folders[i]);
+        size_t k = 0;
+        while (k < len && (path[k] == '\\' ? '/' : tolower((unsigned char)path[k])) == tolower((unsigned char)folders[i][k])) k++;
+        if (k < len || strncasecmp(path + len, "Cliff", 5) || !isdigit((unsigned char)path[len + 5]) || path[len + 6] != '_')
+            continue;
+        snprintf(out, out_size, "%.*s%sCliff%cLegacy%s", (int)(path - name), name, folders[0], path[len + 5], path + len + 6);
+        return out;
+    }
+    return name;
+}
+
 handle_t Reforged_OpenFile(cstring_t name) {
-    static cstring_t const places[] = { REFORGED_ART "%.*s.dds", REFORGED_BASE "%.*s.dds" };
+    PATHSTR cliff;
+    static cstring_t const places[] = { REFORGED_ART "%.*s%s", REFORGED_BASE "%.*s%s", REFORGED_SPEECH "%.*s%s" };
     handle_t file = NULL;
     if (!Reforged_HasPrefix(name) || !Reforged_Active()) return NULL;
     name += sizeof(BZ_REFORGED_PREFIX) - 1;
     if (!strcasecmp(name + Reforged_Stem(name), ".mdx")) return Reforged_OpenModel(name);
-    if (!Reforged_IsPicture(name)) return NULL;
+    name = Reforged_CliffName(name, cliff, sizeof(cliff));
+    cstring_t const ext = Reforged_IsPicture(name) ? ".dds" : name + Reforged_Stem(name);
     FOR_LOOP(i, sizeof(places) / sizeof(*places)) {
         char path[MAX_PATHLEN * 2];
         uint32_t size;
-        snprintf(path, sizeof(path), places[i], (int)Reforged_Stem(name), name);
+        snprintf(path, sizeof(path), places[i], (int)Reforged_Stem(name), name, ext);
         if (!Casc_Has(Reforged_Storage(), path)) continue;
         void *data = Casc_Read(Reforged_Storage(), path, &size);
         if (data && SFileOpenMemory(data, size, &file)) return file;

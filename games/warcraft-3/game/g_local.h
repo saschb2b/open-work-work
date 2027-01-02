@@ -762,6 +762,7 @@ typedef struct {
     char name[MAX_PATHLEN];
     uint32_t *disabled_abilities; /* SetPlayerAbilityAvailable(false) rawcodes */
     uint32_t disabled_ability_count;
+    float handicap_damage; /* SetPlayerHandicapDamage less 1: so that 0 is as authored */
     size_t disabled_ability_capacity;
 } playerScript_t;
 
@@ -4441,6 +4442,7 @@ void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 void UI_WriteTooltipFrame(void);
 void UI_SetCurrentClient(gameClient_t *client);
 bool UI_SetClientModernHud(gameClient_t const *client, bool modern);
+void UI_RedrawHud(edict_t *ent);
 void UI_ShowInterface(edict_t *, bool, float);
 void UI_ShowText(edict_t *, vec2_t const *, cstring_t, float);
 void UI_ShowTransientText(edict_t *, vec2_t const *, cstring_t, float);

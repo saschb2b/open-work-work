@@ -1,10 +1,13 @@
 /* War3map.doo, war3mapUnits.doo and their terrain. Included by world_w3.c after world_info.inc. */
 #define CM_PLACEMENT_ROC_VERSION 7
 #define CM_PLACEMENT_TFT_VERSION 8
+#define CM_PLACEMENT_CAMPAIGN_VERSION 12 // the maps of Reforged's own campaign: version 13 with a shorter doodad tail
+#define CM_PLACEMENT_REFORGED_VERSION 13 // the 3.0 World Editor
 #define CM_DOO_MAGIC MAKEFOURCC('W', '3', 'd', 'o')
 #define CM_DROPPABLE_ITEM_DISK_SIZE 8
 #define CM_INVENTORY_ITEM_DISK_SIZE 8
 #define CM_MODIFIED_ABILITY_DISK_SIZE 12
+#define CM_DOODAD_EXTRA_DISK_SIZE 36 // bytes; nine fields of Reforged doodads, meaning unknown, skipped
 
 /* Header of war3map.doo / war3mapUnits.doo; `skins` says whether each placement stores a skin rawcode. */
 typedef struct {
@@ -36,7 +39,8 @@ static bool CM_ReadPlacementHeader(handle_t file, cstring_t filename, cmPlacemen
         return false;
     }
     if (header->version != CM_PLACEMENT_ROC_VERSION &&
-        header->version != CM_PLACEMENT_TFT_VERSION && header->version != 13) {
+        header->version != CM_PLACEMENT_TFT_VERSION && header->version != CM_PLACEMENT_CAMPAIGN_VERSION &&
+        header->version != CM_PLACEMENT_REFORGED_VERSION) {
         fprintf(stderr,
                 "CM_ReadPlacementHeader: unsupported %s version %u subversion %u\n",
                 filename,
@@ -44,12 +48,12 @@ static bool CM_ReadPlacementHeader(handle_t file, cstring_t filename, cmPlacemen
                 (unsigned)header->subversion);
         return false;
     }
-    /* Version 13 is the Reforged placement format; sub-version controls several records. */
+    /* Versions 12 and 13 are Reforged placement formats; the subversion controls several records. */
     header->tft = header->version >= CM_PLACEMENT_TFT_VERSION;
     /* Reforged 1.32 added a skin rawcode after each placement's scale but kept version 8 / subversion 11, so only
      * the w3i game version (format 28+, read before placements) tells the layouts apart. Reading 1.32+ files as
      * TFT shifted every field by four bytes: the first drop-table count read as 0xffffffff and nothing spawned. */
-    header->skins = header->version >= 13 || (header->subversion >= 11 && world.info.fileFormat >= 28 &&
+    header->skins = header->version >= CM_PLACEMENT_CAMPAIGN_VERSION || (header->subversion >= 11 && world.info.fileFormat >= 28 &&
                     world.info.gameVersionMajor * 100 + world.info.gameVersionMinor >= CM_SKIN_GAME_VERSION);
     return true;
 }
@@ -207,7 +211,7 @@ static void CM_ReadSpecialDoodads(handle_t file) {
     }
 }
 
-static void CM_ReadDoodads(handle_t archive) {
+void CM_ReadDoodads(handle_t archive) {
     handle_t file;
     cmPlacementHeader_t header;
     uint32_t skippedEmptyV13Placements = 0;
@@ -238,7 +242,7 @@ static void CM_ReadDoodads(handle_t archive) {
             MemFree(doodad);
             break;
         }
-        if (header.version >= 13 && doodad->doodID == 0) {
+        if (header.version >= CM_PLACEMENT_REFORGED_VERSION && doodad->doodID == 0) {
             /* Reforged 3.0 maps may interleave a 36-byte empty placement slot.
              * It has no rawcode and is not included in the header's doodad count. */
             uint8_t emptyPlacementTail[32];
@@ -260,7 +264,8 @@ static void CM_ReadDoodads(handle_t archive) {
             uint32_t skin_id;
             SFileReadFile(file, &skin_id, sizeof(skin_id), NULL, NULL);
         }
-        if (header.version >= 13) SFileReadFile(file, &doodad->color, sizeof(doodad->color), NULL, NULL);
+        if (header.version >= CM_PLACEMENT_CAMPAIGN_VERSION)
+            SFileReadFile(file, &doodad->color, sizeof(doodad->color), NULL, NULL);
         SFileReadFile(file, &doodad->flags, sizeof(uint8_t), NULL, NULL);
         SFileReadFile(file, &doodad->treeLife, sizeof(uint8_t), NULL, NULL);
         if (header.tft) {
@@ -273,13 +278,16 @@ static void CM_ReadDoodads(handle_t archive) {
             doodad->num_droppedItemSets = count;
         }
         SFileReadFile(file, &doodad->unitID, sizeof(uint32_t), NULL, NULL);
-        if (header.version >= 13) {
-            uint32_t extension[4];
-            if (!CM_ReadExact(file, extension, sizeof(extension))) {
-                CM_FreeDoodadPlacementData(doodad);
-                MemFree(doodad);
-                break;
-            }
+        /* The last of these integers counts blocks of 36 bytes that follow; one doodad in 190 of the campaign has one. */
+        uint32_t extension[4] = { 0 };
+        uint32_t const words = header.version >= CM_PLACEMENT_REFORGED_VERSION ? 4 : 3;
+        if (header.version >= CM_PLACEMENT_CAMPAIGN_VERSION &&
+            (!CM_ReadExact(file, extension, words * sizeof(*extension)) ||
+             extension[words - 1] > SFileBytesRemaining(file) / CM_DOODAD_EXTRA_DISK_SIZE ||
+             !CM_SkipBytes(file, extension[words - 1] * CM_DOODAD_EXTRA_DISK_SIZE))) {
+            CM_FreeDoodadPlacementData(doodad);
+            MemFree(doodad);
+            break;
         }
 
         ADD_TO_LIST(doodad, world.doodads);
@@ -354,7 +362,7 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
         uint32_t skin_id;
         SFileReadFile(file, &skin_id, sizeof(skin_id), NULL, NULL);
     }
-    if (header->version >= 13 && world.info.fileFormat >= 39) {
+    if (header->version >= CM_PLACEMENT_CAMPAIGN_VERSION && world.info.fileFormat >= 39) {
         uint32_t tint;
         if (!CM_ReadExact(file, &tint, sizeof(tint))) return false;
     }
@@ -420,7 +428,7 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
     SFileReadFile(file, &unit->color, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &unit->waygate, sizeof(uint32_t), NULL, NULL);
     if (!CM_ReadExact(file, &unit->unitID, sizeof(unit->unitID))) return false;
-    if (header->version >= 13 && world.info.fileFormat >= 39 && !CM_SkipBytes(file, 12)) return false;
+    if (header->version >= CM_PLACEMENT_CAMPAIGN_VERSION && world.info.fileFormat >= 39 && !CM_SkipBytes(file, 12)) return false;
     return true;
 }
 
