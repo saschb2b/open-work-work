@@ -1,7 +1,7 @@
 # Reforged Art
 
-An option beyond 1.29.2. With `fs_reforged 1` the game draws units and buildings with the models and textures of the
-player's own Warcraft III: Reforged install. It is off by default, and off changes nothing: no Reforged file is looked
+An option beyond 1.29.2. With `fs_reforged 1` the game draws the world with the models and textures of the
+player's own Warcraft III: Reforged install: units, buildings, trees, doodads, ground, cliffs and water. It is off by default, and off changes nothing: no Reforged file is looked
 up. The classic data is still needed for everything else.
 
 The install is only read. No file of it is cached or downloaded, and none may be committed.
@@ -20,14 +20,23 @@ The art is made for `r_lighting 1`. Classic lighting draws it without its surfac
 
 | Asked for | With `fs_reforged 1` |
 |---|---|
-| A model under `Units\` or `Buildings\` | Reforged's file of that name, unless it draws nothing but particles of its own effect system (PopcornFX); then the classic one. A Wisp is such a model: its one mesh has a fully clear picture |
+| A model, except under `UI\` | Reforged's file of that name, unless it draws nothing but particles of its own effect system (PopcornFX); then the classic one. A Wisp is such a model: its one mesh has a fully clear picture |
+| A model outside `Units\` and `Buildings\` with a PopcornFX effect | The classic one, which keeps its fire: a campfire, a brazier, most missiles. These are 95 of the 1,518 doodads that have a mesh in Reforged 3.0.1 (`Reforged_LosesEffect`) |
 | A texture that a Reforged model names | Reforged's, else the classic one |
+| Ground, blight, cliffs, trees, ground under buildings | `X_Diffuse` with `X_Normal`, `X_ORM` and `X_Emissive` for the classic `X.blp` (`R_LoadArt`, `R_ArtOf`) |
+| Water | The frames under the classic names, with `X_Normal` for the waves (`R_LoadWaterArt`) |
+| Selection rings | The file of the classic name, without maps (`R_LoadPlainArt`) |
+| `TerrainArt\CliffTypes.slk` | Reforged's, whose rows name pictures of their own |
 | Everything else | The classic file |
+
+Reforged keeps the pictures of a tileset in a folder of its own, which `R_GameAssetCandidate` asks first. The models of
+caves and other things in a cliff name the cliff's picture in one of two folders, and its file has another name
+(`Reforged_CliffName`).
 
 A map's own model or picture comes before Reforged's, as its author meant it.
 
 Only the renderer asks for Reforged's files. It writes the prefix `_hd\` before the name (`R_ReforgedModelName`,
-`MDLX_NameReforgedTexture`), and `FS_OpenReforgedFile` answers such a name. The server reads models too, for the length
+`MDLX_NameReforgedTexture`, `renderer/r_art.c`), and `FS_OpenReforgedFile` answers such a name. The server reads models too, for the length
 of an animation and the time of a blow, and it gets the classic file. The rules, a save and a network game are therefore
 the same with the option on or off, and two players may differ in it.
 
@@ -50,9 +59,24 @@ the model loads and finds each one's counterpart. `R_RetimeEntities` translates 
 What the renderer plays by name, such as a portrait, is in the drawn file's own times already
 (`renderEntity_t.own_frames`).
 
+## Ground and water
+
+`R_BindSurface` binds a picture with its maps and says how to shade it. Such a surface is drawn by a
+[program of its own](../../architecture/model-shader.md#layers-with-maps-of-their-own). `SURFACE_MAPPED` is ground or a
+cliff with a normal map and an ORM map, and needs `r_lighting 1`.
+
+Many of Reforged's water frames are one flat colour, 62/100/93 in the Barrens. What moves is the wave map beside them,
+which the shader samples twice in opposite directions (`BZ_ENHANCED_WAVES_GLSL`, `SURFACE_WAVES`). Half of the sky's
+mirror is mixed in (`ENH_WAVE_MIRROR`), since all of it made a lake white. A surface without a wave map is drawn as
+before.
+
+Reforged's bridges have many more triangles, and finding the ground under a unit on one took 73 ms a frame. A triangle
+whose box lies apart from the line is now passed over (`MDLX_TriangleApart`).
+
 ## What differs from Reforged
 
-- Trees, doodads, ground, water, the HUD and the campaign are the classic ones.
+- The HUD and the campaign are the classic ones.
+- Water does not mirror the scene.
 - PopcornFX effects are the classic effects or missing.
 - Attack animations keep the classic pace.
 

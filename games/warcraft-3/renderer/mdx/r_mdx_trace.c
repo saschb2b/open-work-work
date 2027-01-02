@@ -6,6 +6,7 @@
 #include <float.h>
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MDLX_PICK_MAX_GROUPS 256 // matrix groups; vertexGroups[] is uint8_t so at most 256 distinct groups per geoset
 
@@ -128,6 +129,32 @@ static renderEntity_t const *MDLX_RemapTraceEntity(renderEntity_t const *ent, md
     return ent;
 }
 
+#define MDLX_TRACE_SLACK 0.1f // model units; rounding allowance of MDLX_TriangleApart, far below a triangle's size
+
+/* The line's box and the triangle's box lie apart, so they cannot meet. Under a unit on a bridge the line is upright and
+ * this passes over nearly all triangles. The exact test on each cost 73 ms a frame with Reforged's finer bridges. */
+static bool MDLX_TriangleApart(box3_t const *line, triangle3_t const *t) {
+    return MAX(MAX(t->a.x, t->b.x), t->c.x) < line->min.x || MIN(MIN(t->a.x, t->b.x), t->c.x) > line->max.x ||
+           MAX(MAX(t->a.y, t->b.y), t->c.y) < line->min.y || MIN(MIN(t->a.y, t->b.y), t->c.y) > line->max.y ||
+           MAX(MAX(t->a.z, t->b.z), t->c.z) < line->min.z || MIN(MIN(t->a.z, t->b.z), t->c.z) > line->max.z;
+}
+
+/* A geoset's corners in the pose of `mats`, each worked out once although several triangles share it. Valid until the next
+ * call; only the render thread traces. */
+static vec3_t const *MDLX_PoseCorners(mdxGeoset_t const *geoset, uint32_t count, mat4_t const *mats, uint32_t n_mats) {
+    static vec3_t *posed;
+    static uint32_t room;
+    if (!n_mats) return geoset->vertices;
+    if (count > room) {
+        vec3_t *grown = realloc(posed, count * sizeof(*posed));
+        if (!grown) return geoset->vertices;
+        posed = grown, room = count;
+    }
+    FOR_LOOP(i, count)
+        posed[i] = Matrix4_multiply_vector3(&mats[MIN((uint8_t)geoset->vertexGroups[i], n_mats - 1)], &geoset->vertices[i]);
+    return posed;
+}
+
 /* Trace visible selectable GEOS triangles in their current bone-skinned pose (1.29.2 0x918850).
  * Old code tested un-animated bind pose and culled by geoset->default_bounds, which dropped
  * animated/hovering custom models and models with zero/stale per-geoset extents. */
@@ -138,6 +165,11 @@ static bool MDLX_TraceModelMeshEx(renderEntity_t const *ent, mdxModel_t const *m
     line3_t const linelocal = {
         Matrix4_multiply_vector3(&invmodel, &line->a),
         Matrix4_multiply_vector3(&invmodel, &line->b),
+    };
+    vec3_t const *a = &linelocal.a, *b = &linelocal.b;
+    box3_t const reach = {
+        { MIN(a->x, b->x) - MDLX_TRACE_SLACK, MIN(a->y, b->y) - MDLX_TRACE_SLACK, MIN(a->z, b->z) - MDLX_TRACE_SLACK },
+        { MAX(a->x, b->x) + MDLX_TRACE_SLACK, MAX(a->y, b->y) + MDLX_TRACE_SLACK, MAX(a->z, b->z) + MDLX_TRACE_SLACK },
     };
     box3_t broad;
     if (MDLX_PickBroadphaseBox(model, ent->frame, &broad) && !Line3_intersect_box3(&linelocal, &broad, NULL))
@@ -170,22 +202,15 @@ static bool MDLX_TraceModelMeshEx(renderEntity_t const *ent, mdxModel_t const *m
         mat4_t group_mats[MDLX_PICK_MAX_GROUPS];
         uint32_t const n_groups = MDLX_BuildGeosetGroupMatrices(model, geoset, group_mats, MDLX_PICK_MAX_GROUPS);
         uint32_t const n_verts = (uint32_t)MAX(0, geoset->num_vertices);
+        vec3_t const *corners = MDLX_PoseCorners(geoset, n_verts, group_mats, n_groups);
         FOR_LOOP(i, (uint32_t)geoset->num_triangles / 3u) {
             uint32_t const i0 = (uint16_t)geoset->triangles[i * 3 + 0];
             uint32_t const i1 = (uint16_t)geoset->triangles[i * 3 + 1];
             uint32_t const i2 = (uint16_t)geoset->triangles[i * 3 + 2];
             if (i0 >= n_verts || i1 >= n_verts || i2 >= n_verts) continue;
-            triangle3_t tri = { geoset->vertices[i0], geoset->vertices[i1], geoset->vertices[i2] };
-            if (n_groups > 0) {
-                uint32_t const g0 = MIN((uint8_t)geoset->vertexGroups[i0], n_groups - 1);
-                uint32_t const g1 = MIN((uint8_t)geoset->vertexGroups[i1], n_groups - 1);
-                uint32_t const g2 = MIN((uint8_t)geoset->vertexGroups[i2], n_groups - 1);
-                tri.a = Matrix4_multiply_vector3(&group_mats[g0], &tri.a);
-                tri.b = Matrix4_multiply_vector3(&group_mats[g1], &tri.b);
-                tri.c = Matrix4_multiply_vector3(&group_mats[g2], &tri.c);
-            }
+            triangle3_t const tri = { corners[i0], corners[i1], corners[i2] };
             vec3_t local_point;
-            if (Line3_intersect_triangle(&linelocal, &tri, &local_point)) {
+            if (!MDLX_TriangleApart(&reach, &tri) && Line3_intersect_triangle(&linelocal, &tri, &local_point)) {
                 vec3_t const point = Matrix4_multiply_vector3(matmodel, &local_point);
                 /* Fix (#2769): a Gold Mine's rocks go on 100 units below the ground, so the bare ground in front of
                  * it counted as the mine. 1.29.2 hits a mesh only where it stands out of the terrain. */

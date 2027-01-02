@@ -5,6 +5,7 @@
 #include "games/warcraft-3/common/minimap_render.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_shader.h"
+#include "common/reforged_files.h"
 #include <float.h>
 #include <math.h>
 #ifndef M_PI
@@ -553,6 +554,8 @@ static struct {
     char name[8];
 } w3_tileset_archive;
 
+static uint8_t w3_tileset;
+
 static void R_W3CloseTilesetArchive(void) {
     if (w3_tileset_archive.archive) SFileCloseArchive(w3_tileset_archive.archive);
     if (w3_tileset_archive.data) ri.FS_FreeFile(w3_tileset_archive.data);
@@ -563,6 +566,7 @@ void R_W3OpenTilesetArchive(uint8_t tileset) {
     int size;
 
     R_W3CloseTilesetArchive();
+    w3_tileset = tileset;
     snprintf(w3_tileset_archive.name, sizeof(w3_tileset_archive.name), "%c.mpq", tileset);
     size = ri.FS_ReadFile(w3_tileset_archive.name, &w3_tileset_archive.data);
     if (size <= 0 || !w3_tileset_archive.data) {
@@ -583,6 +587,12 @@ bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidat
     cstring_t ext;
     int written;
 
+    /* Reforged keeps a tileset's pictures in a folder of its own. The reader skips a name that has no file. */
+    if (w3_tileset && asset && !strncasecmp(asset, BZ_REFORGED_PREFIX, sizeof(BZ_REFORGED_PREFIX) - 1)) {
+        written = snprintf(candidate, candidate_size, BZ_REFORGED_PREFIX "_tilesets\\%c.w3mod:%s", w3_tileset,
+                           asset + sizeof(BZ_REFORGED_PREFIX) - 1);
+        return written > 0 && (uint32_t)written < candidate_size;
+    }
     if (!w3_tileset_archive.archive || !asset || !*asset || !candidate || !candidate_size) return false;
     if (SFileOpenFileEx(w3_tileset_archive.archive, asset, SFILE_OPEN_FROM_MPQ, &file)) {
         SFileCloseFile(file);
@@ -1168,7 +1178,7 @@ void _W3M_DrawWorld(void) {
             R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             R_Call(glDepthMask, GL_FALSE);
         }
-        R_BindTexture(layer->texture, 0);
+        R_BindSurface(layer->texture, SURFACE_ATLAS);
         if (cull_ground_segments || (env && MDLX_SceneLightsCount() > 0)) {
             R_DrawGroundLayerLit(layer, env ? &base_env : NULL);
         } else {
