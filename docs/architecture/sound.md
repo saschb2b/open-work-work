@@ -16,6 +16,7 @@ importers keep whatever their encoder wrote, so MP3 frames arrive named `.wav` a
 | `RIFF....WAVE`, fmt tag 1 (PCM 8/16/24/32-bit), 3 (32-bit float) or 0xFFFE (extensible, the tag in its SubFormat GUID) | `S_ResampleWav`: every frame's channels are averaged, any channel count |
 | `RIFF....WAVE`, fmt tag 0x11 (IMA ADPCM) | `S_DecodeImaAdpcm` to mono PCM16, then `S_ResampleWav`; the `fact` chunk trims the last block |
 | `RIFF....WAVE`, fmt tag 0x55 (MPEG Layer III, what Windows' ACM MP3 encoder writes) | the `data` chunk goes to minimp3 |
+| `OggS` or `fLaC` (Reforged's sounds, whatever their name says) | `S_SystemDecode` (`sound/s_system.c`): AudioToolbox on macOS. Where it cannot, the classic `.wav` or `.mp3` of a `.flac` name plays, and a sound without one is logged |
 | anything else | minimp3 (`sound/s_mp3.c`), which finds the MPEG frame sync past ID3 tags and zero padding |
 
 Any other fmt tag (MS ADPCM 0x02, for one) logs `[sound] <file>: unsupported WAV format (format 0x0002, 1 channels, 4
@@ -24,7 +25,7 @@ failed decode is remembered for the current sound registration sequence, so each
 once per map, not every frame. The RIFF walk is bounded by the file: a `data` chunk that claims more than the file
 holds plays the bytes that are there. The first `cue ` point's sample offset is the loop start, as in Quake 2.
 When a Reforged-era map asks for a `.flac` path that is absent from 1.29.2 archives, `S_ReadAudioFile` and
-`CL_MusicResolveDiskPath` fall back to the same stem with `.wav` or `.mp3` (`sound.flac_path_falls_back_to_wav_or_mp3`).
+`CL_MusicOpenTrack` fall back to the same stem with `.wav` or `.mp3` (`sound.flac_path_falls_back_to_wav_or_mp3`).
 
 What the 2026-12 sweep found in practice: retail War3.mpq/War3x.mpq WAVs are all 16-bit PCM, mono or stereo; custom
 maps add 8-bit PCM and MP3-in-RIFF files (Castle Fight's `alarm4.wav`, Run Kitty Run's `intheend.mp3`). See

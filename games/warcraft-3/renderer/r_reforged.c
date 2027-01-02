@@ -8,6 +8,7 @@
  */
 #include "r_reforged.h"
 #include "common/reforged_files.h"
+#include "common/stb_slk.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <strings.h>
@@ -19,14 +20,56 @@
 #define RETIME_VARIANT 1 // points; another number
 #define RETIME_LIVES 4096 // entities whose loops are counted at a time, by number
 
-bool R_ReforgedArt(void) {
-    static int on = -1;
-    if (on < 0) on = ri.CvarString && atoi(ri.CvarString("fs_reforged", "0")) != 0;
-    return on;
+typedef struct { cstring_t id, file; } heroName_t; /* a row of UnitUI.slk; a hero's id starts with a capital letter */
+static slkField_t const hero_schema[] = {
+    { "", offsetof(heroName_t, id), STB_SLK_STR }, /* the first column, the row's key */
+    { "file", offsetof(heroName_t, file), STB_SLK_STR },
+    { NULL }
+};
+static heroName_t *hero_rows;
+static uint32_t hero_count;
+
+void R_FreeHeroNames(void) {
+    FS_SLKFreeRows(hero_schema, hero_rows, hero_count, sizeof(heroName_t));
+    hero_rows = NULL, hero_count = 0;
+}
+
+void R_LoadHeroNames(void) {
+    R_FreeHeroNames();
+    hero_count = ri.LoadSlk("Units\\UnitUI.slk", hero_schema, (void **)&hero_rows, sizeof(heroName_t));
+}
+
+static bool Hero_SameChar(char a, char b) {
+    return (a == '/' ? '\\' : tolower((unsigned char)a)) == (b == '/' ? '\\' : tolower((unsigned char)b));
+}
+
+/* Half of the heroes do not say so in their path: Thrall, Jaina, Maiev. A name goes on with "_Portrait", "_V1" or its
+ * ending. */
+static bool Hero_Is(cstring_t name) {
+    FOR_LOOP(i, hero_count) {
+        cstring_t const file = hero_rows[i].file;
+        size_t k = 0;
+        if (!file || !*file || !hero_rows[i].id || !isupper((unsigned char)*hero_rows[i].id)) continue;
+        while (file[k] && Hero_SameChar(file[k], name[k])) k++;
+        if (!file[k] && (!name[k] || name[k] == '_' || name[k] == '.')) return true;
+    }
+    return false;
+}
+
+static bool Model_IsIn(cstring_t name, cstring_t folder) {
+    size_t const len = strlen(folder);
+    return !strncasecmp(name, folder, len) && (name[len] == '\\' || name[len] == '/');
+}
+
+reforgedGroup_t R_ReforgedGroupOf(cstring_t name) {
+    if (Model_IsIn(name, "Units")) return Hero_Is(name) ? REFORGED_HEROES : REFORGED_UNITS;
+    if (Model_IsIn(name, "Buildings")) return REFORGED_BUILDINGS;
+    if (Model_IsIn(name, "Abilities") || Model_IsIn(name, "Objects")) return REFORGED_EFFECTS;
+    return REFORGED_ENVIRONMENT;
 }
 
 bool R_ReforgedModelName(cstring_t name, string_t out, uint32_t out_size) {
-    if (!R_ReforgedArt() || !Reforged_HasStandIn(name)) return false;
+    if (!Reforged_HasStandIn(name) || !R_ReforgedGroup(R_ReforgedGroupOf(name))) return false;
     return snprintf(out, out_size, BZ_REFORGED_PREFIX "%s", name) < (int)out_size;
 }
 

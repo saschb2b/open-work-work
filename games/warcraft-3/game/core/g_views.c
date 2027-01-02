@@ -272,6 +272,7 @@ void G_ForgetMachine(uint32_t machine) {
     G_ForgetCreepCamps(machine);
     G_ForgetAutocastPref(machine);
     hud.modern &= ~(1u << machine);
+    hud.reforged &= ~(1u << machine);
 }
 
 /* Visit every machine on player's seat even while one machine acts (for player-wide script dialogs, #3484). */

@@ -249,18 +249,6 @@ static bool CL_MusicResolveDiskCandidate(cstring_t path) {
     return true;
 }
 
-static bool CL_MusicResolveDiskPath(cstring_t path) {
-    static cstring_t const fallbacks[] = { ".mp3", ".wav" };
-    if (CL_MusicResolveDiskCandidate(path)) return true;
-    FOR_LOOP(i, sizeof(fallbacks) / sizeof(fallbacks[0])) {
-        char alt[512];
-        if (S_AudioFallbackPath(path, fallbacks[i], alt, sizeof(alt)) &&
-            CL_MusicResolveDiskCandidate(alt))
-            return true;
-    }
-    return false;
-}
-
 static bool CL_MusicOpenCodec(void) {
     AVStream *stream;
 #if LIBAVFORMAT_VERSION_MAJOR >= 59
@@ -425,20 +413,30 @@ static bool CL_MusicSeekDecoder(int32_t millisecs) {
     return true;
 }
 
-static bool CL_MusicOpenTrack(cstring_t path, int32_t start_ms) {
-    if (!path || !*path) return false;
-    CL_MusicCloseDecoder();
+static bool CL_MusicOpenSource(cstring_t path, cstring_t file) {
     snprintf(cl_music.source_path, sizeof(cl_music.source_path), "%s", path);
     cl_music.audio_stream = -1;
-    if (!CL_MusicResolveDiskPath(path)) { CL_MusicCloseDecoder(); return false; }
+    if (CL_MusicResolveDiskCandidate(file) &&
+        avformat_open_input(&cl_music.format, cl_music.disk_path, NULL, NULL) >= 0 &&
+        avformat_find_stream_info(cl_music.format, NULL) >= 0 && CL_MusicOpenCodec()) return true;
+    CL_MusicCloseDecoder();
+    return false;
+}
 
+/* A .flac name is a Reforged map's or Reforged's own. An FFmpeg without a decoder for the file found there used to end
+ * in silence; the classic track of the same name plays instead. */
+static bool CL_MusicOpenTrack(cstring_t path, int32_t start_ms) {
+    static cstring_t const fallbacks[] = { ".mp3", ".wav" };
+    bool open;
+    if (!path || !*path) return false;
+    CL_MusicCloseDecoder();
     av_log_set_level(AV_LOG_ERROR);
-    if (avformat_open_input(&cl_music.format, cl_music.disk_path, NULL, NULL) < 0 ||
-        avformat_find_stream_info(cl_music.format, NULL) < 0 ||
-        !CL_MusicOpenCodec()) {
-        CL_MusicCloseDecoder();
-        return false;
+    open = CL_MusicOpenSource(path, path);
+    for (uint32_t i = 0; !open && i < sizeof(fallbacks) / sizeof(*fallbacks); i++) {
+        char alt[512];
+        open = S_AudioFallbackPath(path, fallbacks[i], alt, sizeof(alt)) && CL_MusicOpenSource(path, alt);
     }
+    if (!open) return false;
     cl_music.packet = av_packet_alloc();
     cl_music.frame = av_frame_alloc();
     if (!cl_music.packet || !cl_music.frame) { CL_MusicCloseDecoder(); return false; }

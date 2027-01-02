@@ -1122,6 +1122,8 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
      * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
     if (attacker && !instant_kill)
         damage *= MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT));
+    if (attacker && attacker->s.player < MAX_PLAYERS)
+        damage *= 1.0f + G_GetPlayerClientByNumber(attacker->s.player)->jass.handicap_damage;
     if (damage <= 0.0f) {
         /* #1788: the zero factor suppressed the image's hit notification too.
          * Report the landed attack without running any positive-damage effects. */

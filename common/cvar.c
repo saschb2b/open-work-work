@@ -824,7 +824,14 @@ void Cvar_Init(void) {
     Cvar_GetD("r_water",          "0",                 CVAR_ARCHIVE | CVAR_UI,
               "water: 0=classic (textured, depth-tinted), 1=enhanced (sky reflection, sparkle, depth shading, shore foam)");
     Cvar_GetD("fs_reforged",      "0",                 CVAR_ARCHIVE | CVAR_UI,
-              "units and buildings of the Warcraft III: Reforged install in fs_reforged_dir, from the next start: 0=classic, 1=Reforged");
+              "the world's art from the Warcraft III: Reforged install in fs_reforged_dir, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_environment", "1", CVAR_ARCHIVE, "with fs_reforged 1, the ground, cliffs, water, trees and doodads, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_units",  "1", CVAR_ARCHIVE, "with fs_reforged 1, units that are no heroes, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_heroes", "1", CVAR_ARCHIVE, "with fs_reforged 1, heroes, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_buildings", "1", CVAR_ARCHIVE, "with fs_reforged 1, buildings, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_icons",  "1", CVAR_ARCHIVE, "with fs_reforged 1, the icons and the HUD, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_effects", "1", CVAR_ARCHIVE, "with fs_reforged 1, spells, missiles and items, from the next map: 0=classic, 1=Reforged");
+    Cvar_GetD("r_reforged_groups", "0", 0, "which of Reforged's art is drawn, a bit for each group and one more while any may be; set by the game");
     Cvar_GetD("fs_reforged_dir",  BZ_REFORGED_DIR,     CVAR_ARCHIVE, "folder of the Warcraft III: Reforged install that fs_reforged reads");
     Cvar_GetD("r_anisotropy",     "1",                 CVAR_ARCHIVE | CVAR_UI,
               "anisotropic texture filtering: 1=off, 2, 4, 8 or 16 (up to the driver's maximum)");
@@ -908,6 +915,8 @@ static void Cvar_InitOptions(void) {
               "what the bars over units are coloured by: 0=life (1.29.2), 1=whose unit it is, 2=the same, colour-blind safe");
     Cvar_GetD("cl_game_timer",    "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
+    Cvar_GetD("cl_reforged_hud",  "0",                 CVAR_USERINFO,
+              "1=this game draws Reforged's HUD (fs_reforged, r_reforged_icons and a readable install); set by the game, tells the server how to lay out the HUD");
     Cvar_GetD("cl_mine_workers",  "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the number of your workers on each mine they harvest, over the mine (Reforged 2.0's counter)");
     Cvar_GetD("cl_ally_cursors",  "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,

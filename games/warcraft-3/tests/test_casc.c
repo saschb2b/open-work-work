@@ -159,6 +159,11 @@ static void casc_install(cstring_t test, bool far_table) {
     casc_write_index("Data/data/00ffffffff.idx.tmp", 18); /* no index: an update that did not end */
 }
 
+cstring_t test_casc_install(void) { /* test_reforged_files.c */
+    casc_install("reforged", false);
+    return casc_dir;
+}
+
 static void casc_expect(casc_t const *casc, cstring_t name, cstring_t want) {
     uint32_t size = 99;
     char *data = Casc_Read(casc, name, &size);

@@ -40,6 +40,7 @@ static void TestRCall(cstring_t name, cstring_t args) {
 
 texture_t const *R_FindTextureByID(uint32_t id) { (void)id; return NULL; }
 void R_BindTexture(texture_t const *tex, uint32_t unit) { (void)tex; (void)unit; }
+texture_t const *R_ArtOf(texture_t const *texture) { return texture; }
 void R_SetAlphaKeyState(bool enabled) { (void)enabled; }
 texture_t const *R_W3CliffReplacementAt(float x, float y) { (void)x; (void)y; return NULL; }
 /* Where the model and its first bone of the last single draw stood, by its place in `drawn`. */

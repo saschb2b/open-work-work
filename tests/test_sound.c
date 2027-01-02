@@ -695,6 +695,40 @@ TEST(sound, uisounds_slk_rows_become_named_kits_without_soundentries_dbc) {
 }
 
 /* Reforged maps save stock audio paths with .flac while 1.29.2 archives hold .wav or .mp3. */
+/* A Reforged file is Ogg or FLAC under its .flac name: the system's decoder reads it, and what it cannot read plays the
+ * classic recording of the same name instead of nothing. */
+TEST(sound, reforged_file_decodes_or_plays_the_classic_one) {
+    static uint8_t const torn[] = "OggS, and no more of it";
+    sfxcache_t *cache;
+#ifdef __APPLE__
+    FILE *file = fopen("tests/resources/sound-test.flac", "rb");
+    T_ASSERT(file);
+    sound_test_reset();
+    sound_test_file.name = "tone.flac";
+    sound_test_file.size = file ? (uint32_t)fread(sound_test_file.data, 1, sizeof(sound_test_file.data), file) : 0;
+    if (file) fclose(file);
+    S_RegisterSound("tone.flac");
+    cache = s.known_sfx[0].cache;
+    T_NOT_NULL(cache);
+    if (cache) {
+        int peak = 0;
+        FOR_LOOP(i, cache->length) peak = MAX(peak, abs(cache->data[i]));
+        T_ASSERT(cache->length > 16000 && peak > 1000);
+    }
+#endif
+    sound_test_reset();
+    sound_test_file.name = "stereo.flac", sound_test_file.size = sizeof(torn);
+    memcpy(sound_test_file.data, torn, sizeof(torn));
+    S_RegisterSound("stereo.flac");
+    cache = s.known_sfx[0].cache;
+    T_NOT_NULL(cache);
+    if (cache) T_EQ(cache->data[0], 16256);
+    sound_test_file.name = "gone.flac";
+    S_RegisterSound("gone.flac");
+    T_NULL(s.known_sfx[1].cache);
+    sound_test_reset();
+}
+
 TEST(sound, flac_path_falls_back_to_wav_or_mp3) {
     sfxcache_t *cache;
     uint32_t before;

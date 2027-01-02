@@ -26,7 +26,7 @@ Options) has the same rows without Display, and with a button to [HDR Calibratio
 | Image Quality | Enhanced Lighting | `r_lighting` | checkbox, off by default: Classic |
 | Image Quality | Enhanced Water | `r_water` | checkbox, off by default: Classic |
 | Image Quality | Anti-aliasing (FXAA) | `r_fxaa` | checkbox, off by default |
-| Image Quality | Reforged Graphics (after a restart) | `fs_reforged` | checkbox, off by default: Classic ([Reforged art](games/warcraft-3/reforged-art.md)) |
+| Image Quality | Reforged Graphics (from the next map) | `fs_reforged` | checkbox, off by default: Classic ([Reforged art](games/warcraft-3/reforged-art.md)) |
 
 **FPS Display** shows local performance in the bottom left. Simple shows frames per second. Medium adds average
 frame time in milliseconds and draw calls. Full also shows the slowest frame in the sample and submitted vertices,

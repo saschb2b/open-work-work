@@ -1624,6 +1624,10 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
     }
 }
 
+static void WritePortraitStats(edict_t *ent);
+
+/* Reforged's console paints the two boxes under the portrait black where 1.29.2's leaves them open, so there the
+ * portrait's hit points and mana go with the info panel, over the console, and not with the portrait below it. */
 void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
     gameClient_t *previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent ? ent->client : NULL);
@@ -1646,6 +1650,8 @@ void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
         edict_t const *widget = G_SelectedWidget(ent->client);
         if (widget) HUD_WriteWidgetInfo(widget);
     }
+    /* Last: the panel's own frames hang on the layer's first. */
+    if (UI_ReforgedHud() && !UI_HasTransmission(ent->client)) WritePortraitStats(HUD_PortraitUnit(ent->client));
     UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_ui_client);
     UI_SeedInfoPanelCache(ent, selected, count);
@@ -1862,13 +1868,15 @@ void UI_WriteSelectedPortraitLayer(edict_t *ent) {
     UI_WriteModernPortraitBacking(ent->client);
     if (focused) {
         WritePortraitFrame(ent, focused);
-        WritePortraitStats(focused);
+        if (!UI_ClientReforgedHud(ent->client)) WritePortraitStats(focused);
     } else {
         edict_t const *widget = G_SelectedWidget(ent->client);
         if (widget) HUD_WriteWidgetPortrait(widget);
     }
     UI_WriteEnd(ent);
 }
+
+#define REFORGED_COVER_LEFT 0.25f // of the cover's width; the black part ends by 64 of 256 texels, the same ones by 80
 
 /* WC3's classic inventory cover has no usable ROC FDF definition, so construct
  * the native frame directly. Its art is the recipient's race skin (the caller makes it ui_current_client), as the
@@ -1885,7 +1893,10 @@ static void WriteInventoryCover(edict_t *player) {
      * which stretched them 10% and lifted the cover's wall 0.0145 above the console wall beside it (lion
      * 0.013, emblem 0.010); a 1.29.2 capture measures the cover at 1.20 px per texel across and down. */
     frame.Texture.TexCoord.min.y = 0.380859375f;
-    UI_SetSize(&frame, 0.128f, 0.256f * (1.0f - frame.Texture.TexCoord.min.y));
+    /* Fix: Reforged's cover is black where 1.29.2's is clear, left of its post, and this layer lies over the info panel:
+     * the training bar and the queue's last place were cut off. The console below has the same picture there. */
+    if (UI_ReforgedHud()) frame.Texture.TexCoord.min.x = REFORGED_COVER_LEFT;
+    UI_SetSize(&frame, 0.128f * (1.0f - frame.Texture.TexCoord.min.x), 0.256f * (1.0f - frame.Texture.TexCoord.min.y));
     /* Native WC3 anchor is BOTTOMRIGHT at (0.600, 0.000) in bottom-left coordinates.
      * Relative to Open Work Work's top-left scene origin that is x=0.600, y=0.600. */
     UI_SetPoint(&frame, FRAMEPOINT_BOTTOMRIGHT, NULL, FRAMEPOINT_TOPLEFT, 0.600f, -0.600f);

@@ -29,6 +29,7 @@ typedef struct {
 } w3CliffType_t;
 
 void R_LoadAssets(void);
+void R_ReloadGameArt(void); /* what R_LoadAssets and later maps keep, when the art setting changed */
 void R_Init(void);
 void R_Shutdown(void);
 void R_SetupTextureMatrix(void);

@@ -185,7 +185,8 @@ void R_W3DrawGroundTextures(void) {
         else grounds.fading++;
         if (!ground_in_view(ground)) continue;
         R_SetSplatLighting(&ground->at, ground->size);
-        R_RenderSplat((vec2_t const *)&ground->at, ground->size, ground->texture, R_SPLAT_SHADER(&tr.shader_default), ground_color(ground));
+        texture_t const *picture = R_ReforgedGroup(REFORGED_ENVIRONMENT) ? R_ArtOf(ground->texture) : ground->texture;
+        R_RenderSplat((vec2_t const *)&ground->at, ground->size, picture, R_SPLAT_SHADER(&tr.shader_default), ground_color(ground));
     }
     grounds.count = kept;
     ground_images();

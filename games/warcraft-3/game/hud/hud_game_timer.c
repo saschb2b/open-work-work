@@ -41,6 +41,7 @@ void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     if (!ent || !ent->client || argc < 3) return;
     if (!strcmp(argv[1], GAME_TIMER_CVAR)) UI_SetGameTimer(ent, atoi(argv[2]) != 0);
     else if (!strcmp(argv[1], "cl_subtitles")) UI_HideSubtitles(ent->client, !atoi(argv[2])); /* hud_cinematic.c */
+    else if (!strcmp(argv[1], "cl_reforged_hud")) UI_SetReforgedHud(ent, atoi(argv[2]) != 0); /* hud_write.c */
     else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
     else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
     else if (!strcmp(argv[1], "cl_selection_limit")) G_SetSelectionLimit(ent, atoi(argv[2])); /* player/selection_prefs.c */

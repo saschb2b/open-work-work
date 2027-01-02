@@ -57,6 +57,7 @@ typedef struct {
 
 /* JASSHOST and JASSMODE moved to jass_api.h — included above */
 
+#define DIALOGUE_KEY_MAX 32 // bytes of one key with its end; the longest in Reforged's campaign is "TRIGSTR_" and 5 digits
 typedef struct {
     PATHSTR fileName;
     bool looping;
@@ -76,6 +77,7 @@ typedef struct {
     bool ambient; /* CreateMIDISound: StartSound and StopSound drive the map's ambient loop entity (g_sound.c) */
     float distance_cutoff; /* SetSoundDistanceCutoff or the label row's DistanceCutoff; 0 uses default cutoff */
     PATHSTR creationLabel; /* CreateSoundFromLabel catalog key, stable across sound-index registry rebuilds. */
+    char dialogue_keys[2][DIALOGUE_KEY_MAX]; /* SetDialogueSpeakerNameKey's and SetDialogueTextKey's */
 } gsound_t;
 
 struct vm_program {

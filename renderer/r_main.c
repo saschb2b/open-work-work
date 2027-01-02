@@ -1052,6 +1052,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
 //    R_LoadModel("Assets\\Units\\Terran\\MarineTychus\\MarineTychus.m3");
 //    R_LoadModel("Assets\\Units\\Zerg\\Queen\\Queen.m3");
     
+    R_TakeArtSetting();
     R_LoadAssets();
 
     R_LoadBuiltinShaders();

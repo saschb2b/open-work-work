@@ -1,5 +1,6 @@
 #include "server.h"
 #include "common/online.h"
+#include "common/reforged_files.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "client/client.h"
@@ -721,6 +722,7 @@ void SV_Map(cstring_t mapFilename) {
         return;
     }
     fprintf(stderr, "Server initialization (loopback/local map).\n");
+    Reforged_Apply(mapFilename);
 #ifndef TOOL_COMMON_NO_MPQ
     FS_SetMapContainer(mapFilename); /* a campaign's map sees the campaign's files under its own */
 #endif
@@ -775,6 +777,7 @@ void SV_Map(cstring_t mapFilename) {
         if (cl->state == cs_connected || cl->state == cs_spawned) SV_SendLoadingScreen(cl);
     }
     SV_PumpMapLoad();
+    Reforged_SetMap(mapFilename);
     if (!ge->LoadMap(mapFilename, SV_PumpMapLoad)) {
         fprintf(stderr, "SV_Map: map load failed\n");
         SV_Shutdown();

@@ -15,7 +15,8 @@
 #
 # The game needs only these decoders: the campaign movies are AVI with MPEG-4 Part 2 (DivX/BLZ0) video and MP3
 # audio (client/cl_movie.c), the music is MP3 or WAV (client/cl_music.c), and the map browser's previews are WebP
-# or JPEG (client/cl_mapsite.c). None of them needs --enable-gpl or --enable-nonfree; the distributions' FFmpeg
+# or JPEG (client/cl_mapsite.c). The movies of a Reforged install are AVI with VP9 video and a soundtrack in Ogg
+# Vorbis beside it. None of them needs --enable-gpl or --enable-nonfree; the distributions' FFmpeg
 # packages are GPL builds, which may not ship with the EOS SDK (docs/architecture/epic-online-services.md).
 set -euo pipefail
 
@@ -27,9 +28,9 @@ url=https://ffmpeg.org/releases/$tarball
 features=(
     --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-debug --disable-x86asm
     --disable-avdevice --disable-avfilter --enable-avformat --enable-avcodec --enable-avutil --enable-swscale --enable-swresample --enable-protocol=file
-    --enable-demuxer=avi,mp3,wav
-    --enable-decoder=mpeg4,mp3,mp3float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,webp,mjpeg
-    --enable-parser=mpeg4video,mpegaudio,mjpeg,webp
+    --enable-demuxer=avi,mp3,wav,ogg
+    --enable-decoder=mpeg4,mp3,mp3float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,webp,mjpeg,vp9,vorbis
+    --enable-parser=mpeg4video,mpegaudio,mjpeg,webp,vp9,vorbis
 )
 
 src=build/ffmpeg-src

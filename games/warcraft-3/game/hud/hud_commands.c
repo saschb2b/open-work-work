@@ -233,6 +233,31 @@ void UI_WriteCountBox(uint32_t parent, uint32_t count) {
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
+/* Reforged writes a button's key on its picture, in a dark box at the top-left corner; 1.29.2 names it in the tooltip
+ * only. The key is the one that answers: the player's own, the map's or the stock one. Esc gets no box. */
+static void UI_WriteHotkeyBox(gameCommandButton_t const *button, uint32_t parent) {
+    uint8_t const key = (uint8_t)button->hotkey;
+    char const text[2] = { (char)toupper(key) };
+    uiFrame_t frame = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .parent = parent,
+                        .color = COLOR32_WHITE, .size = { HUD_HOTKEY_BOX, HUD_HOTKEY_BOX } };
+    uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
+
+    if (!UI_ReforgedHud() || !isgraph(key)) return;
+    UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, HUD_HOTKEY_BOX_X, false);
+    UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, HUD_HOTKEY_BOX_Y, true);
+    frame.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
+    frame.tex.index = GI_ImageIndex(&gi, "UI\\Widgets\\Console\\Human\\CommandButton\\human-button-hotkeys-overlay.blp");
+    UI_WriteProxyFrame(&frame, NULL, 0);
+
+    frame.flags.type = FT_TEXT;
+    frame.flagsvalue = (frame.flagsvalue & ~UIFLAG_TEXTURE_OVERLAY) | UIFLAG_TEXT_OVERLAY;
+    frame.tex.index = 0;
+    frame.text = text;
+    if (button->disabled) frame.color = MAKE(color32_t, 128, 128, 128, 255);
+    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_COUNT_FONT_SIZE);
+    UI_WriteProxyFrame(&frame, &label, sizeof(label));
+}
+
 /* Autocast sparkle has no FDF frame; anchor the authored model to the command button. */
 static void UI_WriteAutocastIndicator(gameCommandButton_t const *button, uint32_t parent) {
     cstring_t model;
@@ -384,6 +409,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     UI_SetCommandButtonPosition(&frame, pos.x, pos.y, UI_COMMAND_SIZE, UI_COMMAND_SIZE);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
+    UI_WriteHotkeyBox(button, frame.number);
     if (button->number || button->stock_count) UI_WriteCountBox(frame.number, button->number);
 }
 

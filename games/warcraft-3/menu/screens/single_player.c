@@ -11,6 +11,7 @@
 #include "common/stb_slk.h"
 #include "common/difficulty.h"
 #include "common/w3_campaign.h"
+#include "../reforged_mission.h"
 #include <math.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -868,6 +869,7 @@ static void SinglePlayer_LaunchMission(singlePlayerCampaign_t const *campaign, u
     static char const launch[] = "set " WC3_CAMPAIGN_LAUNCH_CVAR " 1\nmap \"%s\"\nset " WC3_CAMPAIGN_LAUNCH_CVAR " 0";
     char command[MAX_PATHLEN + sizeof(launch)];
     cstring_t map_path;
+    PATHSTR played;
 
     if (!campaign || mission_index >= campaign->num_missions) return;
     map_path = campaign->missions[mission_index].map_path;
@@ -876,7 +878,9 @@ static void SinglePlayer_LaunchMission(singlePlayerCampaign_t const *campaign, u
         LAN_HostCampaignMission(map_path);
         return;
     }
-    snprintf(command, sizeof(command), campaign == &custom_campaign ? "map \"%s\"" : launch, map_path);
+    if (campaign == &custom_campaign) snprintf(played, sizeof(played), "%s", map_path);
+    else UI_MissionMap(map_path, played, sizeof(played));
+    snprintf(command, sizeof(command), campaign == &custom_campaign ? "map \"%s\"" : launch, played);
     UI_QueueCommand(command);
 }
 

@@ -134,7 +134,7 @@ their own and no cvar row: Game Port and Display in the main menu, Game Speed an
 | Image Quality | FSR 1 Upscaling (below 100%) | checkbox | off | `r_upscale` |
 | Image Quality | Enhanced Lighting | checkbox | off | `r_lighting` |
 | Image Quality | Enhanced Water | checkbox | off | `r_water` |
-| Image Quality | Reforged Graphics (after a restart) | checkbox | off | `fs_reforged` |
+| Image Quality | Reforged Graphics (from the next map) | checkbox | off | `fs_reforged` |
 | Image Quality | Anti-aliasing (FXAA) | checkbox | off | `r_fxaa` |
 | Sound | Master | slider | 100% | `s_mastervolume` |
 | Sound | Music | slider | 18% | `s_musicvolume` |

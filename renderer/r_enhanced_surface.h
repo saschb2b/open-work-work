@@ -62,11 +62,32 @@
     "  vec3 ambient = irradiance * (f0 * metal * sky + edge * 0.5 * sky);\n" \
     "  return enh_tone((base * irradiance * (1.0 - metal) + ambient + spec) * ENH_EXPOSURE);\n" \
     "}\n" \
-    "vec3 enh_mapped_color(vec3 albedo, vec3 n, vec3 worldPos, vec3 viewDir, vec2 uv, float shadow) {\n" \
+    "vec3 enh_mapped_color(vec3 albedo, vec3 n, vec3 worldPos, vec3 viewDir, vec2 uv, float shadow,\n" \
+    "                      out vec3 light) {\n" \
     "  vec2 rough = texture(u_orm, uv).gb, slope = texture(u_normals, uv).rg * 2.0 - 1.0;\n" \
     "  vec3 bump = enh_mapped_normal(n, worldPos, uv, vec2(slope.x, -slope.y));\n" \
-    "  vec3 light = enh_lighting(bump, worldPos, shadow);\n" \
+    "  light = enh_lighting(bump, worldPos, shadow);\n" \
     "  return enh_surface(albedo, bump, worldPos, viewDir, light, shadow, rough.x, rough.y);\n" \
+    "}\n"
+
+/* Water of a flat colour whose waves are a normal map (SURFACE_WAVES), shaded by enh_water. Two copies of the map of
+ * different size drift across each other, laid on the world so that no tile shows. enh_wave_crest stands in for the
+ * painted highlights enh_water reads: 1 is a mean texel, more a slope toward the sun or one that mirrors it. */
+#define BZ_ENHANCED_WAVES_GLSL \
+    "const float ENH_WAVE_PERIOD = " R_GLSL_INT(BZ_WAVE_PERIOD) ".0;\n" \
+    "const float ENH_WAVE_FINE = 420.0;\n" /* world units of the small copy: about three tiles */ \
+    "const float ENH_WAVE_WIDE = 1130.0;\n" /* of the large one, not a multiple of it, so the sum never repeats */ \
+    "const float ENH_WAVE_SLOPE = 2.2;\n" /* the map is shallow, +-0.2; this makes ripples of +-0.4 */ \
+    "const float ENH_WAVE_MIRROR = 0.5;\n" /* share of enh_water's sky, which is tuned on darker, painted frames */ \
+    "vec3 enh_waves(vec2 at) {\n" \
+    "  float t = u_waveTime / ENH_WAVE_PERIOD;\n" /* whole tiles in a period, so that the wrap does not show */ \
+    "  vec2 a = texture(u_normals, at / ENH_WAVE_FINE + vec2(4.0, 3.0) * t).rg * 2.0 - 1.0;\n" \
+    "  vec2 b = texture(u_normals, at.yx / ENH_WAVE_WIDE + vec2(-2.0, 1.0) * t).gr * 2.0 - 1.0;\n" \
+    "  return normalize(vec3((a + b) * ENH_WAVE_SLOPE, 1.0));\n" \
+    "}\n" \
+    "float enh_wave_crest(vec3 wave, vec3 viewDir, vec3 toSun) {\n" \
+    "  float glint = pow(max(dot(wave, normalize(toSun - viewDir)), 0.0), 60.0);\n" \
+    "  return 1.0 + 0.5 * dot(wave.xy, toSun.xy) + 0.2 * glint;\n" \
     "}\n"
 
 #endif
