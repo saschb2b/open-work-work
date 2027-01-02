@@ -40,6 +40,17 @@ TEST(reforged_files, a_model_with_effects_names_its_one_colour_picture) {
     T_ASSERT(!Reforged_EffectPicture(model, size, name, sizeof(name))); /* two: something is drawn */
 }
 
+/* A campfire's logs were drawn without the fire. */
+TEST(reforged_files, scenery_with_an_effect_stays_classic) {
+    uint8_t model[64] = "MDLX";
+    uint32_t size = add_chunk(model, 4, "GEOS", "mesh", 4);
+    T_ASSERT(!Reforged_LosesEffect("Doodads\\Terrain\\Tree.mdx", model, size));
+    size = add_chunk(model, size, "CORN", "fx", 2);
+    T_ASSERT(Reforged_LosesEffect("Doodads\\Cityscape\\Brazier.mdx", model, size));
+    T_ASSERT(!Reforged_LosesEffect("Units\\Human\\Arthas\\Arthas.mdx", model, size));
+    T_ASSERT(!Reforged_LosesEffect("buildings/other/Fountain.mdx", model, size));
+}
+
 TEST(reforged_files, a_picture_is_clear_when_no_block_has_alpha) {
     uint8_t dds[128 + 2 * 16] = { 0 };
     memcpy(dds + 84, "DXT5", 4);

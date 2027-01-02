@@ -788,6 +788,7 @@ typedef struct mdxLayerState_s {
     bool additive; /* RF_ADDITIVE: every layer adds onto the scene, weighted by its alpha */
     bool unshaded;
     uint32_t team; /* whose colour a Reforged layer shows */
+    texture_t const *skin; /* the entity's picture for replaceable slots, or NULL */
     float glow; /* strength of its emissive map */
     uint32_t frame; /* for the flipbooks of its maps */
 } mdxLayerState_t;

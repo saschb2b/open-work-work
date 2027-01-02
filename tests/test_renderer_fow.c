@@ -19,6 +19,36 @@ TEST(renderer_fow, fade_step_interpolates_and_converges) {
     T_ASSERT(!R_FogFadeStep(cur, dst, 4, 32));
 }
 
+/* The first cell to change after a pause fades like any other: it used to take the pause as its time and appear at once. */
+TEST(renderer_fow, a_fade_after_a_pause_starts_at_its_beginning) {
+    T_EQ(R_FogFadeAmount(0, true), 12);
+    T_EQ(R_FogFadeAmount(16, true), 12);
+    T_EQ(R_FogFadeAmount(5000, true), 12);
+    T_EQ(R_FogFadeAmount(0, false), 0);
+    T_EQ(R_FogFadeAmount(15, false), 0);
+    T_EQ(R_FogFadeAmount(16, false), 12);
+    T_EQ(R_FogFadeAmount(100, false), 77);
+    T_EQ(R_FogFadeAmount(5000, false), 255);
+}
+
+/* With Reforged's art a cell goes fast at first and slow at the end, and takes the same time at any frame rate. */
+TEST(renderer_fow, ease_step_slows_down_and_arrives) {
+    uint8_t cur[3] = { 0, 255, 128 }, slow[1] = { 0 };
+    uint8_t const dst[3] = { 255, 128, 128 };
+    uint32_t steps = 1;
+    T_ASSERT(!R_FogEaseStep(cur, dst, 3, 0));
+    T_ASSERT(R_FogEaseStep(cur, dst, 3, 16));
+    T_ASSERT(cur[0] > 8 && cur[0] < 24);
+    T_ASSERT(cur[1] < 255 && cur[1] > 240);
+    T_EQ(cur[2], 128);
+    for (; steps < 15; steps++) R_FogEaseStep(cur, dst, 3, 16);
+    FOR_LOOP(i, 5) R_FogEaseStep(slow, dst, 1, 48);
+    T_ASSERT(abs(cur[0] - slow[0]) < 12);
+    while (R_FogEaseStep(cur, dst, 3, 16)) steps++;
+    T_EQ(memcmp(cur, dst, sizeof(dst)), 0);
+    T_ASSERT(steps > 30 && steps < 90); /* half a second to a second and a half */
+}
+
 TEST(renderer_fow, tent_blur_preserves_uniform_states_and_softens_edges) {
     uint8_t src[16], tmp[16], dst[16];
     uint8_t const levels[3] = { 0, 128, 255 };

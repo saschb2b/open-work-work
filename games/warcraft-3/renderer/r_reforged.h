@@ -5,7 +5,6 @@
 #include "renderer/r_local.h"
 #include "mdx/r_mdx.h"
 
-bool R_ReforgedArt(void); /* fs_reforged as it was when the game started */
 /* The name that asks for the stand-in of `name`; false while the setting is off or when there is none of its kind. */
 bool R_ReforgedModelName(cstring_t name, string_t out, uint32_t out_size);
 /* Gives a Reforged model the times of the classic file it stands for. Any thread. */

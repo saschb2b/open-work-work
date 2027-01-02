@@ -22,7 +22,7 @@ texture_t const *MDLX_GetTexture(mdxModel_t const *model,
         default:
             if (replaceableID != TEXREPL_NONE && overrideTexture &&
                 (!overrideSlot || replaceableID == overrideSlot)) {
-                return overrideTexture;
+                return model->version == MDX_VERSION_REFORGED ? R_ArtOf(overrideTexture) : overrideTexture;
             }
             return modeltex->resolved ? modeltex->resolved : R_FindTextureByID(modeltex->texid);
     }
@@ -310,8 +310,11 @@ static void MDLX_BindLayerMaps(mdxLayerState_t const *state) {
         mdxTexture_t const *tex = id < (uint32_t)state->model->num_textures ? &state->model->textures[id] : NULL;
         texture_t const *bound = NULL;
         if (tex && tex->replaceableID != TEXREPL_NONE && tex->replaceableID != TEXREPL_TEAMCOLOR) {
-            /* A tree's or a cliff's: its colour comes from a classic picture without maps, so it is lit as paint. */
-            if (i == MDX_MAP_ORM) shader->materialMaps = false;
+            /* A tree's or a cliff's: the maps that came with the picture its colour slot shows. */
+            texture_t const *art = state->skin ? R_ArtOf(state->skin) : NULL;
+            texture_t const *const of[MDX_MAP_COUNT] = { art ? art->normals : NULL, art ? art->orm : NULL, art ? art->emissive : NULL };
+            bound = of[i];
+            if (i == MDX_MAP_ORM && !bound) shader->materialMaps = false; /* a classic skin has none: lit as paint */
         } else if (tex) {
             bound = MDLX_GetTexture(state->model, state->team, id, tex->replaceableID, NULL, 0);
         }
@@ -434,7 +437,7 @@ static void MDLX_RenderGeoset(mdxGeosetDraw_t const *geo) {
             .state = { .shader = shader, .model = model, .layer = layer, .layerID = layerID,
                        .translucent = geo->tint.w < 1.0f - EPSILON, .additive = geo->additive,
                        .unshaded = geo->unshaded || (layer->flags & MODEL_GEO_UNSHADED), .team = geo->team,
-                       .frame = geo->frame,
+                       .skin = geo->skin, .frame = geo->frame,
                        .glow = layer->hd ? MDLX_EvaluateLayerGlow(model, layer, geo->frame) : 0.0f },
             .geoset = geo->geoset, .color = color, .vao = MDX_GeosetArray(geo->geoset, layer->coordId),
             .texture = MDLX_GetTexture(model, geo->team, textureId, model->textures[textureId].replaceableID, geo->skin,

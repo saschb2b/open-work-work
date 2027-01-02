@@ -75,6 +75,8 @@ enum {
 };
 
 #define FOW_FADE_RATE_PER_SEC 768 // units/s; ~0.16s explored<->visible, ~0.33s unexplored->visible
+#define FOW_SOFT_FADE_MS 250 // ms; Reforged art: the time in which a cell covers 63% of the way to its new value
+#define FOW_SOFT_BLURS 3 // passes; Reforged art: spreads an edge over about four cells where one pass covers two
 #define FOW_FADE_MIN_INTERVAL_MS 16u // ms; cap CPU fade/blur/upload to ~60 Hz instead of 1000 Hz while fading
 
 static struct {
@@ -442,6 +444,13 @@ bool R_PointSeen(float x, float y) {
     return tr.viewDef.fow_data[MIN(row, height - 1) * width + MIN(col, width - 1)] == 255;
 }
 
+/* How far this frame takes a fade, 0 while it is too early for the next step. A fade that starts now (still) has no
+ * time behind it: counting the time the fog stood still would show its first cells at once. */
+uint8_t R_FogFadeAmount(uint32_t elapsed_ms, bool still) {
+    uint32_t const dt_ms = still ? FOW_FADE_MIN_INTERVAL_MS : MIN(elapsed_ms, 500u);
+    return dt_ms < FOW_FADE_MIN_INTERVAL_MS ? 0 : (uint8_t)MIN(255u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u);
+}
+
 /* Step displayed fog values toward target by at most max_step; returns true if any cell changed. */
 bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step) {
     bool changed = false;
@@ -453,6 +462,21 @@ bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_
         if (diff > (int)max_step) current[i] = (uint8_t)(cur + max_step);
         else if (diff < -(int)max_step) current[i] = (uint8_t)(cur - max_step);
         else current[i] = (uint8_t)dst;
+        changed = true;
+    }
+    return changed;
+}
+
+/* Ease displayed fog values toward target: fast while far from it, slow at the end, so that a moving unit's sight glides
+ * from cell to cell. Returns true if any cell changed. */
+bool R_FogEaseStep(uint8_t *current, uint8_t const *target, size_t count, uint32_t dt_ms) {
+    int const part = (int)(256.0f * (1.0f - expf(-(float)dt_ms / FOW_SOFT_FADE_MS)));
+    bool changed = false;
+    if (!current || !target || !dt_ms) return false;
+    for (size_t i = 0; i < count; i++) {
+        int const diff = target[i] - current[i], step = diff * part / 256;
+        if (!diff) continue;
+        current[i] = (uint8_t)(current[i] + (step ? step : diff > 0 ? 1 : -1));
         changed = true;
     }
     return changed;
@@ -535,6 +559,7 @@ void R_UpdateFogOfWarData(void) {
     size_t const count = (size_t)width * height;
     bool allocate, gen_changed, snap;
     uint8_t const *upload = data;
+    bool const soft = R_ReforgedArt();
 
     if (!width || !height || !data) {
         R_ReleaseTexture(fow_resources.network);
@@ -557,13 +582,13 @@ void R_UpdateFogOfWarData(void) {
             memcpy(fow_resources.network_display, data, count);
             fow_resources.network_converged = true;
         } else {
-            uint32_t const dt_ms = MIN(tr.viewDef.time - fow_resources.network_fade_time, 500u);
-            if (!dt_ms && !gen_changed) return;
-            if (dt_ms > 0 && dt_ms < FOW_FADE_MIN_INTERVAL_MS) return;
-            uint8_t const step = dt_ms
-                ? (uint8_t)MIN(255u, MAX(1u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u))
-                : 255u;
-            bool const changed = R_FogFadeStep(fow_resources.network_display, data, count, step);
+            uint32_t const elapsed_ms = tr.viewDef.time - fow_resources.network_fade_time;
+            uint8_t const step = R_FogFadeAmount(elapsed_ms, fow_resources.network_converged);
+            if (!step) return;
+            bool const changed = soft
+                ? R_FogEaseStep(fow_resources.network_display, data, count,
+                                fow_resources.network_converged ? FOW_FADE_MIN_INTERVAL_MS : MIN(elapsed_ms, 500u))
+                : R_FogFadeStep(fow_resources.network_display, data, count, step);
             fow_resources.network_converged = !changed || memcmp(fow_resources.network_display, data, count) == 0;
             if (!changed) {
                 fow_resources.network_data = data;
@@ -574,6 +599,8 @@ void R_UpdateFogOfWarData(void) {
         }
         R_FogBlurTent(fow_resources.network_display, fow_resources.network_tmp,
                       fow_resources.network_blur, width, height);
+        if (soft) FOR_LOOP(i, FOW_SOFT_BLURS - 1)
+            R_FogBlurTent(fow_resources.network_blur, fow_resources.network_tmp, fow_resources.network_blur, width, height);
         upload = fow_resources.network_blur;
     } else {
         fow_resources.network_converged = true;

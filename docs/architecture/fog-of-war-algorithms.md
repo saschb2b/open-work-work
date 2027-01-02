@@ -285,6 +285,10 @@ The authoritative grid in `games/warcraft-3/game/world/g_fow.c` and presentation
   - `R_UpdateFogOfWarData` smoothly fades displayed fog toward authoritative updates (`R_FogFadeStep`) and runs a
     separable `[1,2,1]/4` tent filter (`R_FogBlurTent`) that preserves uniform `0`/`128`/`255` regions while
     eliminating blocky 64-unit stair-step edges, skipping GL uploads completely once converged.
+    A fade that starts after the fog stood still takes one step at first (`R_FogFadeAmount`), not the pause as its time.
+    With Reforged's art (`R_ReforgedArt`) a cell eases to its new value instead (`R_FogEaseStep`, 63% of the way in
+    `FOW_SOFT_FADE_MS`), and the filter runs `FOW_SOFT_BLURS` times, so that an edge covers about four cells, not two.
+    Both numbers are chosen by eye against Reforged; nothing of its fog has been measured.
   - Legacy GPU raycast FBOs (`FOW_RT_IMMEDIATE/HISTORY/RESULT`), shader, and caster VBO are now lazily allocated only
     if the non-network fallback runs, saving 12–48 MB of unused VRAM on every normal map load.
 

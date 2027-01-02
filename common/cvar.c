@@ -824,7 +824,7 @@ void Cvar_Init(void) {
     Cvar_GetD("r_water",          "0",                 CVAR_ARCHIVE | CVAR_UI,
               "water: 0=classic (textured, depth-tinted), 1=enhanced (sky reflection, sparkle, depth shading, shore foam)");
     Cvar_GetD("fs_reforged",      "0",                 CVAR_ARCHIVE | CVAR_UI,
-              "units and buildings of the Warcraft III: Reforged install in fs_reforged_dir, from the next start: 0=classic, 1=Reforged");
+              "the world's art from the Warcraft III: Reforged install in fs_reforged_dir, from the next start: 0=classic, 1=Reforged");
     Cvar_GetD("fs_reforged_dir",  BZ_REFORGED_DIR,     CVAR_ARCHIVE, "folder of the Warcraft III: Reforged install that fs_reforged reads");
     Cvar_GetD("r_anisotropy",     "1",                 CVAR_ARCHIVE | CVAR_UI,
               "anisotropic texture filtering: 1=off, 2, 4, 8 or 16 (up to the driver's maximum)");

@@ -11,6 +11,17 @@
 #include <stdlib.h>
 #include <setjmp.h>
 
+/* Without fs_reforged a texture has no art of its own, and binding a surface binds its texture. */
+texture_t const *R_ArtOf(texture_t const *texture) { return texture; }
+texture_t *R_LoadArt(cstring_t name) { return R_LoadTexture(name); }
+texture_t *R_LoadPlainArt(cstring_t name) { return R_LoadTexture(name); }
+bool R_ReforgedArt(void) { return false; }
+void R_LoadWaterArt(cstring_t stem, texture_t const **frames, uint32_t count) {
+    PATHSTR name;
+    FOR_LOOP(i, count) snprintf(name, sizeof(name), "%s%02u.blp", stem, (unsigned)i), frames[i] = R_LoadTexture(name);
+}
+void R_BindSurface(texture_t const *texture, surfaceKind_t kind) { (void)kind; R_BindTexture(texture, 0); }
+
 /* The WC3 minimap batching tests compile r_game.c in a separate headless
  * renderer translation unit. Capture the production submission geometry. */
 uint32_t test_marker_batch_calls;
@@ -4018,6 +4029,42 @@ TEST(renderer_shader, only_layers_with_maps_draw_with_the_maps_program) {
     R_ShutdownModelShader();
 }
 
+/* The same for the ground: with them in one program the world was 5 to 11 % slower to draw without any such map. */
+TEST(renderer_shader, only_ground_with_maps_draws_with_the_maps_program) {
+    static cstring_t const maps[] = { "u_orm", "u_normals", "u_occlusion", "u_waveTime", "enh_surface", "enh_waves" };
+    FOR_LOOP(i, sizeof(maps) / sizeof(maps[0])) {
+        test_shader_source(1, &sd_default, false, NULL);
+        T_NULL(strstr(shader_src, maps[i]));
+        test_shader_source(1, &sd_default_maps, false, NULL);
+        T_NOT_NULL(strstr(shader_src, maps[i]));
+    }
+    static struct { surfaceKind_t surface; lightingMode_t mode; int lights, links; } const draws[] = {
+        { SURFACE_ATLAS, LIGHTING_ENHANCED, 1, 1 },
+        { SURFACE_MAPPED, LIGHTING_ENHANCED, 1, 2 },
+        { SURFACE_MAPPED, LIGHTING_ENHANCED, 1, 2 }, /* compiled once */
+        { SURFACE_WAVES, LIGHTING_ENHANCED, 1, 3 },
+        { SURFACE_WAVES, LIGHTING_CLASSIC, 1, 3 }, /* waves move in every lighting */
+        { SURFACE_WAVES, LIGHTING_ENHANCED, 0, 3 }, /* without a light nothing to shade by */
+        { SURFACE_RELIEF, LIGHTING_ENHANCED, 1, 3 },
+        { SURFACE_MAPPED, LIGHTING_CLASSIC, 1, 4 }, /* paint: the classic program */
+    };
+    reset_shader();
+    defaultProg_t const saved = tr.shader_default;
+    R_ShutdownBuiltinShaders();
+    memset(&tr.shader_default, 0, sizeof(tr.shader_default));
+    FOR_LOOP(i, sizeof(draws) / sizeof(draws[0])) {
+        tr.shader_default.state.surface = draws[i].surface;
+        tr.shader_default.state.scene.mode = draws[i].mode;
+        tr.shader_default.state.lightCount = draws[i].lights;
+        R_ApplyShader(&tr.shader_default);
+        T_EQ(shader_test.links, draws[i].links);
+    }
+    T_EQ(tr.shader_default.state.orm, BZ_ORM_UNIT);
+    T_EQ(tr.shader_default.state.normals, BZ_NORMAL_UNIT);
+    R_ShutdownBuiltinShaders();
+    tr.shader_default = saved;
+}
+
 /* A rejected stage must terminate before binding or caching an invalid/unskinned program. */
 TEST(renderer_shader, failed_compile_or_link_never_returns_a_model_fallback) {
     static const GLenum stages[] = { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LINK_STATUS };
@@ -4521,6 +4568,7 @@ static void test_splat_draw_arrays(GLenum mode, GLint first, GLsizei count) {
 #define glDepthMask test_splat_depth_mask
 #define glBlendFunc test_splat_blend_func
 #define R_BindTexture test_splat_bind_texture
+#define R_BindSurface(TEXTURE, KIND) test_splat_bind_texture(TEXTURE, 0)
 #define R_SetTextureWrap test_splat_wrap_texture
 #undef R_ApplyShader
 #define R_ApplyShader test_splat_apply_shader
@@ -4586,6 +4634,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #undef glDepthMask
 #undef glBlendFunc
 #undef R_BindTexture
+#undef R_BindSurface
 #undef R_SetTextureWrap
 #undef R_ApplyShader
 #define R_ApplyShader(P) R_UploadShader(&(P)->prog, &(P)->state)
@@ -7210,6 +7259,11 @@ TEST(renderer_shader, shadow_receiver_contract) {
     /* r_water switches the water response by itself, under either lighting mode. */
     T_NOT_NULL(strstr(shader_src, "bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;"));
     T_NOT_NULL(strstr(shader_src, "if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {"));
+    /* Water with a wave map of its own, as Reforged's has, moves and shines by that map. */
+    test_shader_source(1, &sd_default_maps, false, NULL);
+    T_NOT_NULL(strstr(shader_src, "wave = enh_waves(v_worldPos.xy);"));
+    T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
+    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb = mix(col.rgb, u_shadeColor.rgb * light, u_shadeColor.a * ground_shade());"));
 }
 
 /* -----------------------------------------------------------------------

@@ -233,7 +233,8 @@ const shader_desc_t sd_model = {
         "    if (u_lightMode == LIGHTING_ENHANCED) {\n"
         "      vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
 #if MODEL_MAPS
-        "      col.rgb = enh_mapped_color(col.rgb, n, v_worldPos, view, uv, visible);\n"
+        "      vec3 light;\n"
+        "      col.rgb = enh_mapped_color(col.rgb, n, v_worldPos, view, uv, visible, light);\n"
 #else
         "      vec3 bump = enh_relief(n, v_worldPos, enh_height(texture(u_texture, uv, ENH_RELIEF_BIAS)), 1.0);\n"
         "      enh_key(toSun, sunColor);\n"
