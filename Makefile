@@ -4,6 +4,9 @@ BIN_DIR := build/bin
 LIB_DIR := build/lib
 SHARE_INSTALL := build/share
 CFLAGS  := -Wall -Wmisleading-indentation -fno-common -I. -Ishared -Ishared/types
+# The same arithmetic on every processor: on ARM a multiplication and an addition would else become one step that rounds
+# once, and units walked to other places and a splat's edge lay outside its picture.
+CFLAGS  += -ffp-contract=off
 # CI builds with WERROR=1: a new warning fails the build.
 WERROR  ?= 0
 BUILD   ?= debug
