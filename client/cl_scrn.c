@@ -267,7 +267,9 @@ void SCR_DrawScreenField(uint32_t msec) {
             if (CL_ChatActive() && !cl.layout[LAYER_CLIENT_MESSAGE]) {
                 char line[256];
                 size2_t const size = re.GetWindowSize();
-                snprintf(line, sizeof(line), "> %s_", CL_ChatText());
+                cstring_t comp = CL_ImeComposition();
+                if (*comp) snprintf(line, sizeof(line), "> %s[%s]_", CL_ChatText(), comp);
+                else snprintf(line, sizeof(line), "> %s_", CL_ChatText());
                 re.DrawString(10, (int)(size.height * 0.68f), line);
             }
 #endif

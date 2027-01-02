@@ -315,7 +315,9 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
     if (frame && frame->stat == UI_STAT_CLIENT_MESSAGE_TEXT) {
         /* Each line editor has its own prompt frame; value names it (0 messagemode, 1 messagemode2). */
         if ((uint32_t)frame->value != CL_ChatMode()) return "";
-        snprintf(text, sizeof(text), "%s%s_", frame->text ? frame->text : "", CL_ChatText());
+        cstring_t comp = CL_ImeComposition();
+        if (*comp) snprintf(text, sizeof(text), "%s%s[%s]_", frame->text ? frame->text : "", CL_ChatText(), comp);
+        else snprintf(text, sizeof(text), "%s%s_", frame->text ? frame->text : "", CL_ChatText());
         return text;
     }
     if (frame->stat == UI_STAT_LOADING_STATUS_TEXT)

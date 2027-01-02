@@ -2326,6 +2326,28 @@ TEST(net, text_input_backspace_repeats_and_delete_selection) {
     T_EQ(ti.anchor, 2);
 }
 
+TEST(net, text_input_utf8_cjk_editing_and_truncation) {
+    char text[16] = "";
+    menuTextInput_t ti = { .text = text, .size = sizeof(text), .max_chars = 10, .cursor = 0, .anchor = 0 };
+    /* 4 CJK chars = 12 bytes; max_chars = 10 must truncate cleanly to 3 chars (9 bytes), never splitting a codepoint. */
+    T_ASSERT(M_TextInput_Insert(&ti, "\xe9\xad\x94\xe5\x85\xbd\xe4\xba\x89\xe9\x9c\xb8"));
+    T_STREQ(text, "\xe9\xad\x94\xe5\x85\xbd\xe4\xba\x89");
+    T_EQ(ti.cursor, 9);
+    /* Arrow left steps one 3-byte codepoint, Delete erases the last char whole. */
+    M_TextInput_MoveCursor(&ti, -1);
+    T_EQ(ti.cursor, 6);
+    T_ASSERT(M_TextInput_Delete(&ti));
+    T_STREQ(text, "\xe9\xad\x94\xe5\x85\xbd");
+    /* Backspace erases the previous 3-byte codepoint whole. */
+    T_ASSERT(M_TextInput_Backspace(&ti));
+    T_STREQ(text, "\xe9\xad\x94");
+    T_EQ(ti.cursor, 3);
+    M_TextInput_MoveCursor(&ti, -1);
+    T_EQ(ti.cursor, 0);
+    M_TextInput_MoveCursor(&ti, 1);
+    T_EQ(ti.cursor, 3);
+}
+
 TEST(net, transient_save_edit_initial_selection_typing_and_repeat) {
     uint32_t start = 99, end = 99;
     test_client_stubs_init(); CL_WindowClear();

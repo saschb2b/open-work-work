@@ -2581,6 +2581,10 @@ static void CL_ChatOpen(uint32_t mode);
 static void CL_ChatClose(bool send);
 static void CL_ChatTextInput(cstring_t text);
 static void CL_ChatKey(SDL_Keycode sym);
+static char ime_comp[128]; /* active SDL_TEXTEDITING pre-edit UTF-8 string; cleared on commit or blur */
+static void CL_ImeClear(void);
+static bool CL_ImeEditKey(SDL_Keycode sym);
+static bool CL_ImeTextInputFocused(void);
 
 /* SDL owns the authoritative window/display transition state.  Notify the
  * renderer only on events that can change the OpenGL drawable so it can
@@ -2817,13 +2821,19 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
         }
         
         switch(event.type) {
+            case SDL_TEXTEDITING:
+                strlcpy(ime_comp, event.edit.text, sizeof(ime_comp));
+                break;
             case SDL_TEXTINPUT:
+                CL_ImeClear();
                 if (cls.key_dest == key_message) CL_ChatTextInput(event.text.text);
                 else if (cls.key_dest == key_console) CON_TextInput(event.text.text);
                 else if (CL_MenuActive() && cls.key_dest == key_menu) menu.TextInput(event.text.text);
                 else if (cls.state == ca_active && cls.key_dest == key_game) CL_WindowTextInput(event.text.text);
                 break;
             case SDL_KEYDOWN:
+                /* While an IME composition is active, let the OS IME own commit/cancel/navigation keys. */
+                if (CL_ImeComposing() && CL_ImeEditKey(event.key.keysym.sym) && CL_ImeTextInputFocused()) break;
                 if (cls.key_dest == key_message) {
                     if (cls.state != ca_active) CL_ChatClose(false);
                     else CL_ChatKey(event.key.keysym.sym);
@@ -2969,15 +2979,32 @@ static uint32_t chat_mode;
 bool CL_ChatActive(void) { return cls.key_dest == key_message; }
 cstring_t CL_ChatText(void) { return chat_text; }
 uint32_t CL_ChatMode(void) { return chat_mode; }
+cstring_t CL_ImeComposition(void) { return ime_comp; }
+bool CL_ImeComposing(void) { return ime_comp[0] != '\0'; }
+static void CL_ImeClear(void) { ime_comp[0] = '\0'; }
 
 static void CL_SetSDLTextInput(bool enabled);
 static void CL_SetSDLTextInputRect(rect_t const *rect);
 static bool cl_menu_text_input;
 
+static bool CL_ImeEditKey(SDL_Keycode sym) {
+    return sym == SDLK_RETURN || sym == SDLK_KP_ENTER || sym == SDLK_ESCAPE ||
+           sym == SDLK_BACKSPACE || sym == SDLK_DELETE ||
+           sym == SDLK_LEFT || sym == SDLK_RIGHT || sym == SDLK_UP || sym == SDLK_DOWN ||
+           sym == SDLK_HOME || sym == SDLK_END;
+}
+
+static bool CL_ImeTextInputFocused(void) {
+    return cls.key_dest == key_message || cls.key_dest == key_console ||
+           (CL_MenuActive() && cls.key_dest == key_menu && cl_menu_text_input) ||
+           (cls.state == ca_active && cls.key_dest == key_game && CL_WindowTextInputActive());
+}
+
 static void CL_ChatOpen(uint32_t mode) {
     size2_t const win = CL_Canvas()->window;
     rect_t const bar = { 0.0f, (float)win.height * 0.85f, (float)win.width, (float)win.height * 0.15f };
     chat_text[0] = '\0';
+    CL_ImeClear();
     chat_mode = mode;
     cls.key_dest = key_message;
     CL_SetSDLTextInputRect(&bar);
@@ -2999,6 +3026,7 @@ static void CL_ChatClose(bool send) {
         SZ_Printf(&cls.netchan.message, "%s %s", chat_mode ? "say_all" : "say", chat_text);
     }
     chat_text[0] = '\0';
+    CL_ImeClear();
     cls.key_dest = key_game;
     CL_SetSDLTextInput(CL_WindowTextInputActive());
 }
@@ -3007,6 +3035,7 @@ static void CL_ChatClose(bool send) {
  * chat_text and key_message active into a fresh match). */
 void CL_ChatReset(void) {
     chat_text[0] = '\0';
+    CL_ImeClear();
     chat_mode = 0;
     if (cls.key_dest == key_message) {
         cls.key_dest = key_game;
@@ -3051,8 +3080,9 @@ static void CL_SetSDLTextInput(bool enabled) {
      * composition on platforms that use it. */
     if (enabled) {
         if (!SDL_IsTextInputActive()) SDL_StartTextInput();
-    } else if (SDL_IsTextInputActive()) {
-        SDL_StopTextInput();
+    } else {
+        CL_ImeClear();
+        if (SDL_IsTextInputActive()) SDL_StopTextInput();
     }
 }
 
@@ -4103,6 +4133,27 @@ TEST(client_input, clear_state_resets_open_chat_buffer) {
     re.RegisterMap = old_reg;
     cls.state = old_state;
     cls.key_dest = old_dest;
+}
+
+TEST(client_input, ime_composition_displays_guards_keys_and_clears_on_commit) {
+    struct client_static old_cls = cls;
+    uiFrame_t const prompt = { .stat = UI_STAT_CLIENT_MESSAGE_TEXT, .text = "Message: " };
+    cls.state = ca_active; cls.key_dest = key_game;
+    CL_ChatOpen(0);
+    CL_ChatTextInput("\xe5\xbf\xab\xe6\x8e\xa8");
+    strlcpy(ime_comp, "zhong'lu", sizeof(ime_comp));
+    T_ASSERT(CL_ImeComposing());
+    T_STREQ(SCR_GetStringValue(&prompt), "Message: \xe5\xbf\xab\xe6\x8e\xa8[zhong'lu]_");
+    T_ASSERT(CL_ImeEditKey(SDLK_RETURN));
+    T_ASSERT(CL_ImeEditKey(SDLK_ESCAPE));
+    T_ASSERT(CL_ImeEditKey(SDLK_BACKSPACE));
+    T_ASSERT(CL_ImeTextInputFocused());
+    CL_ImeClear();
+    CL_ChatTextInput("\xe4\xb8\xad\xe8\xb7\xaf");
+    T_ASSERT(!CL_ImeComposing());
+    T_STREQ(SCR_GetStringValue(&prompt), "Message: \xe5\xbf\xab\xe6\x8e\xa8\xe4\xb8\xad\xe8\xb7\xaf_");
+    CL_ChatClose(false);
+    cls = old_cls;
 }
 
 TEST(client_input, zoom_reset_returns_to_default_after_zooming_in) {

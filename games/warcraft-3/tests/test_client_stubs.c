@@ -350,6 +350,8 @@ void FS_SavePath(cstring_t name, string_t out, uint32_t size) {
 
 bool CL_ChatActive(void) { return false; }
 cstring_t CL_ChatText(void) { return ""; }
+cstring_t CL_ImeComposition(void) { return ""; }
+bool CL_ImeComposing(void) { return false; }
 uint32_t CL_ChatMode(void) { return 0; } /* Enter's line editor: the prompt frame of value 0 draws */
 void CL_ChatReset(void) {}
 bool CL_MutedLobbyLine(cstring_t text) { (void)text; return false; } /* client/cl_mute.c, tested in the engine suite */

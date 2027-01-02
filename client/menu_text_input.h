@@ -64,16 +64,33 @@ static inline bool M_TextInput_RemoveSelection(menuTextInput_t *ti) {
     return true;
 }
 
+static inline size_t M_TextInput_Utf8Prev(cstring_t text, size_t pos) {
+    if (!pos) return 0;
+    pos--;
+    while (pos && ((unsigned char)text[pos] & 0xC0) == 0x80) pos--;
+    return pos;
+}
+
+static inline size_t M_TextInput_Utf8Next(cstring_t text, size_t len, size_t pos) {
+    if (pos >= len) return len;
+    pos++;
+    while (pos < len && ((unsigned char)text[pos] & 0xC0) == 0x80) pos++;
+    return pos;
+}
+
 /* Insert replaces the selection, even when the original buffer is full. */
 static inline bool M_TextInput_Insert(menuTextInput_t *ti, cstring_t text) {
-    size_t len, add, cursor, max;
+    size_t len, text_len, add, cursor, max;
     if (!ti || !ti->text || !ti->size || !text || !*text) return false;
     M_TextInput_RemoveSelection(ti);
     len = strlen(ti->text);
     cursor = MIN(ti->cursor, len);
     max = ti->max_chars ? MIN(ti->max_chars, ti->size - 1) : ti->size - 1;
     if (len >= max) return false;
-    add = MIN(strlen(text), max - len);
+    text_len = strlen(text);
+    add = MIN(text_len, max - len);
+    /* Never split a multi-byte UTF-8 sequence when truncating at buffer capacity. */
+    if (add < text_len) while (add && ((unsigned char)text[add] & 0xC0) == 0x80) add--;
     if (!add) return false;
     memmove(ti->text + cursor + add, ti->text + cursor, len - cursor + 1);
     memcpy(ti->text + cursor, text, add);
@@ -82,25 +99,27 @@ static inline bool M_TextInput_Insert(menuTextInput_t *ti, cstring_t text) {
 }
 
 static inline bool M_TextInput_Backspace(menuTextInput_t *ti) {
-    size_t len, cursor;
+    size_t len, cursor, prev;
     if (!ti || !ti->text) return false;
     if (M_TextInput_RemoveSelection(ti)) return true;
     len = strlen(ti->text);
     cursor = MIN(ti->cursor, len);
     if (!cursor) return false;
-    memmove(ti->text + cursor - 1, ti->text + cursor, len - cursor + 1);
-    ti->cursor = ti->anchor = (uint32_t)(cursor - 1);
+    prev = M_TextInput_Utf8Prev(ti->text, cursor);
+    memmove(ti->text + prev, ti->text + cursor, len - cursor + 1);
+    ti->cursor = ti->anchor = (uint32_t)prev;
     return true;
 }
 
 static inline bool M_TextInput_Delete(menuTextInput_t *ti) {
-    size_t len, cursor;
+    size_t len, cursor, next;
     if (!ti || !ti->text) return false;
     if (M_TextInput_RemoveSelection(ti)) return true;
     len = strlen(ti->text);
     cursor = MIN(ti->cursor, len);
     if (cursor >= len) return false;
-    memmove(ti->text + cursor, ti->text + cursor + 1, len - cursor);
+    next = M_TextInput_Utf8Next(ti->text, len, cursor);
+    memmove(ti->text + cursor, ti->text + next, len - next + 1);
     return true;
 }
 
@@ -115,8 +134,8 @@ static inline void M_TextInput_MoveCursorSelected(menuTextInput_t *ti, int dir, 
         ti->cursor = dir < 0 ? MIN(ti->anchor, ti->cursor) : MAX(ti->anchor, ti->cursor);
     } else {
         switch (dir) {
-            case -1: if (ti->cursor) --ti->cursor; break;
-            case 1: if (ti->cursor < len) ++ti->cursor; break;
+            case -1: ti->cursor = (uint32_t)M_TextInput_Utf8Prev(ti->text, ti->cursor); break;
+            case 1: ti->cursor = (uint32_t)M_TextInput_Utf8Next(ti->text, len, ti->cursor); break;
             case 0: ti->cursor = 0; break;
             case 2: ti->cursor = (uint32_t)len; break;
         }
