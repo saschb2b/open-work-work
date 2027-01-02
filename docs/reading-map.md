@@ -127,7 +127,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 hero siege maps (X Hero Siege): steps from hero pick to victory, castle damage, the end-game chain, driving a run | [docs/games/warcraft-3/hero-siege.md](games/warcraft-3/hero-siege.md) |
 | WC3 DotA custom-map playability, protected-MPQ load, hashtable demand | [docs/games/warcraft-3/dota-map-playability.md](games/warcraft-3/dota-map-playability.md) |
 | WC3 Reforged-era maps on 1.29.2 data: w3i 33, doo skins, object data v3, 24-slot players, Reforged natives | [docs/games/warcraft-3/reforged-maps.md](games/warcraft-3/reforged-maps.md) |
-| WC3 Reforged art from the player's own install (`fs_reforged`), its animation times | [docs/games/warcraft-3/reforged-art.md](games/warcraft-3/reforged-art.md) |
+| WC3 Reforged art from the player's own install (`fs_reforged`), its animation times, its own campaign missions | [docs/games/warcraft-3/reforged-art.md](games/warcraft-3/reforged-art.md) |
 | WC3 JASS group handle lifecycle, DestroyGroup slot reuse, save/load identity | [docs/games/warcraft-3/jass-groups.md](games/warcraft-3/jass-groups.md) |
 | WC3 order of units in a JASS group, `FirstOfGroup`, the order `GroupEnumUnits*` calls its filter in, measured | [docs/games/warcraft-3/group-member-order.md](games/warcraft-3/group-member-order.md) |
 | WC3 campaign game cache, persisted Hero progression, `StoreUnit`/`RestoreUnit` | [docs/games/warcraft-3/campaign-game-cache.md](games/warcraft-3/campaign-game-cache.md) |

@@ -1,8 +1,9 @@
-# Reforged Art
+# Reforged Art and Campaign
 
-An option beyond 1.29.2. With `fs_reforged 1` the game draws units and buildings with the models and textures of the
-player's own Warcraft III: Reforged install. It is off by default, and off changes nothing: no Reforged file is looked
-up. The classic data is still needed for everything else.
+An option beyond 1.29.2. With `fs_reforged 1` the game draws the world with the models and textures of the player's
+own Warcraft III: Reforged install: units, buildings, trees, doodads, ground, cliffs and water, and the panels of
+the HUD. The campaign screen then starts Reforged's own missions. It is off by default, and off changes nothing: no
+Reforged file is looked up. The classic data is still needed for everything else.
 
 The install is only read. No file of it is cached or downloaded, and none may be committed.
 
@@ -20,16 +21,27 @@ The art is made for `r_lighting 1`. Classic lighting draws it without its surfac
 
 | Asked for | With `fs_reforged 1` |
 |---|---|
-| A model under `Units\` or `Buildings\` | Reforged's file of that name, unless it draws nothing but particles of its own effect system (PopcornFX); then the classic one. A Wisp is such a model: its one mesh has a fully clear picture |
+| A model, except under `UI\` | Reforged's file of that name, unless it draws nothing but particles of its own effect system (PopcornFX); then the classic one. A Wisp is such a model: its one mesh has a fully clear picture |
+| A model outside `Units\` and `Buildings\` with a PopcornFX effect | The classic one, which keeps its fire: a campfire, a brazier, most missiles. These are 95 of the 1,518 doodads that have a mesh in Reforged 3.0.1 (`Reforged_LosesEffect`) |
 | A texture that a Reforged model names | Reforged's, else the classic one |
+| Ground, blight, cliffs, trees, ground under buildings | `X_Diffuse` with `X_Normal`, `X_ORM` and `X_Emissive` for the classic `X.blp` (`R_LoadArt`, `R_ArtOf`) |
+| Water | The frames under the classic names, with `X_Normal` for the waves (`R_LoadWaterArt`) |
+| Selection rings | The file of the classic name, without maps (`R_LoadPlainArt`) |
+| The console, command buttons, cursor, tooltips, game menu borders | The file of the classic name (`R_W3IsInterfaceArt`) |
+| `TerrainArt\CliffTypes.slk` | Reforged's, whose rows name pictures of their own |
 | Everything else | The classic file |
+
+Reforged keeps the pictures of a tileset in a folder of its own, which `R_GameAssetCandidate` asks first. The models of
+caves and other things in a cliff name the cliff's picture in one of two folders, and its file has another name
+(`Reforged_CliffName`).
 
 A map's own model or picture comes before Reforged's, as its author meant it.
 
 Only the renderer asks for Reforged's files. It writes the prefix `_hd\` before the name (`R_ReforgedModelName`,
-`MDLX_NameReforgedTexture`), and `FS_OpenReforgedFile` answers such a name. The server reads models too, for the length
-of an animation and the time of a blow, and it gets the classic file. The rules, a save and a network game are therefore
-the same with the option on or off, and two players may differ in it.
+`MDLX_NameReforgedTexture`, `renderer/r_art.c`), and `FS_OpenReforgedFile` answers such a name. The server reads
+models too, for the length of an animation and the time of a blow, and it gets the classic file. On a classic map
+the rules, a save and a network game are therefore the same with the option on or off, and two players may differ
+in it.
 
 ## Animation times
 
@@ -50,15 +62,98 @@ the model loads and finds each one's counterpart. `R_RetimeEntities` translates 
 What the renderer plays by name, such as a portrait, is in the drawn file's own times already
 (`renderEntity_t.own_frames`).
 
+## Ground and water
+
+`R_BindSurface` binds a picture with its maps and says how to shade it. Such a surface is drawn by a
+[program of its own](../../architecture/model-shader.md#layers-with-maps-of-their-own). `SURFACE_MAPPED` is ground or a
+cliff with a normal map and an ORM map, and needs `r_lighting 1`.
+
+Many of Reforged's water frames are one flat colour, 62/100/93 in the Barrens. What moves is the wave map beside them,
+which the shader samples twice in opposite directions (`BZ_ENHANCED_WAVES_GLSL`, `SURFACE_WAVES`). Half of the sky's
+mirror is mixed in (`ENH_WAVE_MIRROR`), since all of it made a lake white. A surface without a wave map is drawn as
+before.
+
+Reforged's bridges have many more triangles, and finding the ground under a unit on one took 73 ms a frame. A triangle
+whose box lies apart from the line is now passed over (`MDLX_TriangleApart`).
+
+## The HUD
+
+Reforged redrew the console for the layout of 1.29.2, so the classic HUD and the modern one both wear it. Each command
+button also shows its key in a box at the top-left corner (`UI_WriteHotkeyBox`), the player's own key where
+`CustomKeys.txt` names one. Three things follow from its pictures:
+
+- Tiles 05 and 06 are no wall to the screen's edge but one post on either side of the 4:3 console. They are written at
+  the places of Reforged's `consoleui.fdf` (`UI_WriteReforgedConsoleEnds`).
+- The boxes for hit points and mana are painted black for three of the races, where 1.29.2 leaves them open. The numbers
+  are therefore written with the info panel, over the console.
+- The inventory's cover is black left of its post, where 1.29.2's is clear, and would hide the end of the training
+  panel. It is drawn from a quarter of its width on (`WriteInventoryCover`).
+
+The game writes the HUD for every player, so it has to know who draws which art. At its start a client whose
+`fs_reforged` is on and whose install opens sets `cl_reforged_hud`, a `CVAR_USERINFO` preference that no one types, and
+the game keeps it by machine (`UI_ClientReforgedHud`). A classic guest of a Reforged host sees the classic HUD. So does a
+player whose install is missing.
+
+1.29.2 cuts a leaderboard below a timer dialog to the dialog's width. Reforged's missions count what is left in its
+title, so with this HUD it keeps its own (`AnchorLeaderboard`).
+
+The bars around a cutscene stay classic: Reforged's `*-cinematic-border` is one square picture of a whole frame, where
+the classic file is a strip of a border's eight pieces.
+
+## The campaign
+
+`UI_MissionMap` turns `Maps\Campaign\Human01.w3m` into `Campaign\Reforged\ROC\Human01.w3x`, and
+`Maps\FrozenThrone\Campaign\` into `Campaign\Reforged\TFT\`. Where the install has no such map, the classic mission
+is played and the log says so. The maps name their own successors.
+
+While a map under `Campaign\` runs, and only then, the classic names of tables and scripts give Reforged's files
+(`Reforged_SetMap`, `Reforged_OpenData`), because these maps were written for them. A model or picture that the
+classic data lacks comes from Reforged too (`Reforged_OpenMissing`). On every other map the rules stay classic. The
+tables of sounds are Reforged's too, and so is a recording that the classic data lacks.
+Its ending may differ: the missions ask for `.flac` names of Ogg files inside their maps.
+
+Reforged took the looks out of its tables. `UnitUI.slk` has no model, scale or shadow; `UnitSkin.txt` has them, a
+section for each unit, with variants such as `modelScale:hd`. `common/reforged_tables.c` makes them columns again,
+so that every reader of a table finds the classic shape. The `hd` variant wins.
+
+Texts that only Reforged's `GlobalStrings.fdf` has, such as Human 2's goals, come from there (`G_ReforgedString`).
+The classic list stays in use for everything else. Cues for a speaker's face, `[Angry type=tt v1=1.0]`, are cut out
+of the subtitles (`G_StripFaceCues`).
+
+A mission's game data set picks the balance tables below `_balance`.
+
+## Natives the campaign calls
+
+A native the engine lacks ends the script thread that called it. These are in
+`games/warcraft-3/game/api/api_reforged_campaign.inc`.
+
+| Native | Here |
+|---|---|
+| `SetDialogueSpeakerNameKey`, `SetDialogueTextKey` and their getters | Kept with the sound |
+| `SetPlayerHandicapDamage` | Scales all damage of the player's units. Which damage Reforged scales is not measured |
+| `SaveGameCheckpoint` | Saves the game |
+| `BlzCameraSetupApplyForceDurationSmooth` | Moves the camera in the given time with the usual easing |
+| `CreateMinimapIcon`, `-OnUnit`, `-AtLoc` | A ping of 5 seconds, no lasting icon |
+| Sounds and music | Ogg Vorbis or FLAC: read on macOS (`S_SystemDecode`); elsewhere, and for all music, the classic recording plays |
+| `BlzCreateDestructable…WithSkinPitchRoll…` | Without tilt, colour and skin |
+| `SetSoundFacialAnimation…`, `CameraSetDepthOfFieldScale`, `CameraSetFocalDistance`, `BlzShowUnitTeamGlow`, command button effects and events | Nothing, said once in the log |
+
 ## What differs from Reforged
 
-- Trees, doodads, ground, water, the HUD and the campaign are the classic ones.
+- The menus, the loading screen and the quest log are the classic ones. The HUD is laid out as in 1.29.2.
+- Water does not mirror the scene.
 - PopcornFX effects are the classic effects or missing.
+- Faces do not move with the voice, there is no depth of field, and buttons are not highlighted where a mission explains
+  them.
+- Ambient light is the classic day and night light, not Reforged's light maps.
+- The texts of Reforged's missions are English, whatever the language of the game.
 - Attack animations keep the classic pace.
 
 ## Checks
 
-`reforged_files.*` (commands) and `reforged_times.*` (renderer-model) run without an install. Pictures need one:
+`reforged_files.*` (commands), `menu_reforged_mission.*` (menu), `wc3_reforged_campaign.*`, `wc3_w3i_v39.*`,
+`reforged_times.*` (renderer-model) and `wc3_reforged_hud.*` (wc3-engine) run without an install. Pictures need
+one:
 
 ```sh
 python3 tools/oww.py shot 'Maps\Campaign\Human02.w3m' --size 1280x720 -- +set fs_reforged 1 +set r_lighting 1

@@ -19,12 +19,6 @@
 #define RETIME_VARIANT 1 // points; another number
 #define RETIME_LIVES 4096 // entities whose loops are counted at a time, by number
 
-bool R_ReforgedArt(void) {
-    static int on = -1;
-    if (on < 0) on = ri.CvarString && atoi(ri.CvarString("fs_reforged", "0")) != 0;
-    return on;
-}
-
 bool R_ReforgedModelName(cstring_t name, string_t out, uint32_t out_size) {
     if (!R_ReforgedArt() || !Reforged_HasStandIn(name)) return false;
     return snprintf(out, out_size, BZ_REFORGED_PREFIX "%s", name) < (int)out_size;

@@ -282,6 +282,8 @@ bool S_AudioFallbackPath(cstring_t path, cstring_t ext, char *out, size_t out_si
     return true;
 }
 
+static bool S_IsPacked(uint8_t const *data) { return !memcmp(data, "OggS", 4) || !memcmp(data, "fLaC", 4); }
+
 uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size) {
     static cstring_t const fallbacks[] = { ".wav", ".mp3" };
     uint8_t *data = FS_ReadFile(path, size);
@@ -295,15 +297,33 @@ uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size) {
     return NULL;
 }
 
+/* The classic recording of a .flac name whose Reforged file no decoder here reads. */
+static sfxcache_t *S_LoadClassic(cstring_t path) {
+    static cstring_t const exts[] = { ".wav", ".mp3" };
+    sfxcache_t *sc = NULL;
+    FOR_LOOP(i, sizeof(exts) / sizeof(*exts)) {
+        char alt[512];
+        uint32_t size = 0;
+        uint8_t *data = S_AudioFallbackPath(path, exts[i], alt, sizeof(alt)) ? FS_ReadFile(alt, &size) : NULL;
+        if (data && size >= 12)
+            sc = S_LE32(data) == wav_tag_riff ? S_LoadWav(alt, data, size)
+                                              : S_IsPacked(data) ? NULL : s_mp3_decode(data, size);
+        if (data) FS_FreeFile(data);
+        if (sc) break;
+    }
+    return sc;
+}
+
 /* Decode one audio file into the one-shot cache. The codec comes from the content, never the name: map importers
  * keep whatever their encoder wrote, so MP3 frames arrive named .wav and RIFF/WAVE files named .mp3, and the
- * original audio backends read the header the same way. A RIFF/WAVE header selects S_LoadWav; anything else goes to
- * minimp3, which finds the MPEG frame sync past ID3 tags and padding. S_LoadSfx remembers a failure for the
- * registration, so each failing file is reported once with its reason. */
+ * original audio backends read the header the same way. A RIFF/WAVE header selects S_LoadWav; Ogg and FLAC, which
+ * minimp3 took for a broken MP3, go to the system's decoder; anything else goes to minimp3, which finds the MPEG
+ * frame sync past ID3 tags and padding. S_LoadSfx remembers a failure for the registration, so each failing file is
+ * reported once with its reason. */
 static sfxcache_t *S_ResampleLoad(char const *path) {
     uint32_t file_size = 0;
     sfxcache_t *sc;
-    bool wav;
+    bool wav, packed;
 #ifdef DEBUG_MAP_LOAD
     double phase_start = MAP_LOAD_NOW();
 #endif
@@ -324,8 +344,12 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
         return NULL;
     }
     wav = file_size >= 12 && S_LE32(file_data) == wav_tag_riff && S_LE32(file_data + 8) == wav_tag_wave;
-    sc = wav ? S_LoadWav(path, file_data, file_size) : s_mp3_decode(file_data, file_size);
-    if (!wav && !sc) fprintf(stderr, "[sound] %s: neither a RIFF/WAVE file nor MPEG audio frames\n", path);
+    packed = file_size >= 4 && S_IsPacked(file_data);
+    sc = wav ? S_LoadWav(path, file_data, file_size) : packed ? S_SystemDecode(file_data, file_size)
+                                                              : s_mp3_decode(file_data, file_size);
+    if (packed && !sc && !(sc = S_LoadClassic(path)))
+        fprintf(stderr, "[sound] %s: no decoder for its Ogg or FLAC data and no classic recording\n", path);
+    else if (!wav && !sc) fprintf(stderr, "[sound] %s: neither a RIFF/WAVE file nor MPEG audio frames\n", path);
 #ifdef DEBUG_MAP_LOAD
     SDL_AtomicLock(&s_map_load_sound_lock);
     if (s_map_load_sound_stats.active) {

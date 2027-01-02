@@ -192,11 +192,11 @@ static texture_t const *R_LoadCliffTexture(uint32_t cliffID, char tileset, cliff
     if (!entry) {
         if (!cliff_warn_texture_cache_alloc) fprintf(stderr, "WC3 renderer: unable to allocate texture cache entry for %s; using uncached texture\n", buffer);
         cliff_warn_texture_cache_alloc = true;
-        return R_LoadTexture(buffer);
+        return R_LoadArt(buffer);
     }
     entry->cliffid = cliffID;
     entry->tileset = tileset;
-    entry->texture = R_LoadTexture(buffer);
+    entry->texture = R_LoadArt(buffer);
 
     ADD_TO_LIST(entry, g_cliff_textures);
     return entry->texture;

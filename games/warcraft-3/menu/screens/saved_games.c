@@ -134,9 +134,10 @@ static uiMapListItem_t const *SavedGames_Selected(void) {
     return item && item->kind == UI_MAP_ITEM_FILE ? item : NULL;
 }
 
-/* Both spellings of the folder of the Frozen Throne's campaigns, whose maps Reign of Chaos does not mount. */
+/* Both spellings of the folders of the Frozen Throne's campaigns, classic and Reforged. Reign of Chaos mounts neither. */
 static bool SavedGames_FrozenThroneMap(cstring_t map) {
-    static cstring_t const folders[] = { "Maps\\FrozenThrone\\Campaign\\", "Maps/FrozenThrone/Campaign/" };
+    static cstring_t const folders[] = { "Maps\\FrozenThrone\\Campaign\\", "Maps/FrozenThrone/Campaign/",
+                                         "Campaign\\Reforged\\TFT\\", "Campaign/Reforged/TFT/" };
     FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) if (!strncasecmp(map, folders[i], strlen(folders[i]))) return true;
     return false;
 }

@@ -158,6 +158,19 @@ void UI_LoadHudLeaderboards(void) {
     }
 }
 
+/* Hangs the board's root below the timer dialogs' row, the multiboard or the screen's top, as WriteLeaderboard says. */
+static void AnchorLeaderboard(gameClient_t const *client, FRAMEDEF *root, float row, float mb_bottom, float top_y) {
+    /* 1.29.2 cuts the board to the dialogs' width. Reforged's missions count what is left in its title, which the cut
+     * left as "Ene" (UndeadX05), so here it keeps its width. */
+    if (row > 0.0f && UI_ClientReforgedHud(client)) {
+        UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT, -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
+        return;
+    }
+    if (row > 0.0f) UI_SetPoint(root, FRAMEPOINT_TOPLEFT, &hud.corner, FRAMEPOINT_TOPRIGHT, -row, -top_y);
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
+                row > 0.0f || mb_bottom > 0.0f ? 0.0f : -LEADERBOARD_EDGE_X, -top_y);
+}
+
 static void WriteLeaderboard(edict_t *ent) {
     leaderboard_t *board;
     frameDef_t *root, *backdrop, *title, *container;
@@ -199,9 +212,7 @@ static void WriteLeaderboard(edict_t *ent) {
                              : HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
     ResetFramePoints(root);
     root->Width = hud.leaderboard_width; /* both anchors below make it anchor-sized (UI_ApplyFramePoints) */
-    if (row > 0.0f) UI_SetPoint(root, FRAMEPOINT_TOPLEFT, &hud.corner, FRAMEPOINT_TOPRIGHT, -row, -top_y);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
-                row > 0.0f || mb_bottom > 0.0f ? 0.0f : -LEADERBOARD_EDGE_X, -top_y);
+    AnchorLeaderboard(ent->client, root, row, mb_bottom, top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
         fprintf(stderr, "Human06Diag leaderboard draw client=%u board=%p items=%u label=\"%s\" displayed=0x%08x\n",

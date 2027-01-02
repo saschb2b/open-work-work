@@ -236,6 +236,14 @@ texture_t *R_FindLoadedTexture(cstring_t name) {
     return NULL;
 }
 
+/* A name the texture was loaded by, the first of its aliases; NULL for one that no file made. */
+cstring_t R_TextureName(texture_t const *texture) {
+    cstring_t name = NULL;
+    for (rImageCacheEntry_t const *entry = r_image_cache; entry; entry = entry->next)
+        if (entry->texture == texture && entry->name[0]) name = entry->name;
+    return name;
+}
+
 /* Main-thread cache-only lookup across active asset scope candidates; no archive I/O or decode. */
 texture_t *R_FindCachedTexture(cstring_t textureFilename) {
     assetCandidates_t candidates;

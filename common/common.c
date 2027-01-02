@@ -1292,8 +1292,9 @@ static handle_t FS_OpenReforgedFile(cstring_t fileName, cstring_t classic, bool 
     return strcasecmp(plain, classic) ? FS_OpenFileLayered(classic, overlay) : NULL;
 }
 
-/* Search order: the map overlay (unless `overlay` is false), the mounted archives newest first, the map sources, then
- * an archive nested in a loose file. Caller holds fs_lock. */
+/* Search order: the map overlay (unless `overlay` is false), Reforged's data while a map of its campaign runs, the
+ * mounted archives newest first, the map sources, an archive nested in a loose file, then what only Reforged has. Caller
+ * holds fs_lock. */
 static handle_t FS_OpenFileLayered(cstring_t fileName, bool overlay) {
     PATHSTR classic;
     if (!fileName || !*fileName) {
@@ -1310,6 +1311,8 @@ static handle_t FS_OpenFileLayered(cstring_t fileName, bool overlay) {
         if (SFileOpenFileEx(container_archive, fileName, SFILE_OPEN_FROM_MPQ, &file))
             return file;
     }
+    handle_t const data = Reforged_OpenData(fileName);
+    if (data) return data;
     for (int i = MAX_ARCHIVES - 1; i >= 0; i--) {
         handle_t file;
         if (!archives[i]) {
@@ -1345,7 +1348,8 @@ static handle_t FS_OpenFileLayered(cstring_t fileName, bool overlay) {
         handle_t file;
         if (FS_OpenMapSourceMember(map_archive_sources + i, fileName, &file)) return file;
     }
-    return FS_OpenNestedLooseFile(fileName);
+    handle_t const nested = FS_OpenNestedLooseFile(fileName);
+    return nested ? nested : Reforged_OpenMissing(fileName);
 }
 
 /* The handle is the caller's alone; FS_CloseFile releases it on any thread. */
@@ -2648,6 +2652,7 @@ void Com_Init(int argc, cstring_t *argv) {
     /* As in Quake 2: "quit" is the client's (CL_Quit_f), and a dedicated server starts no client. It knew no such command,
      * so nothing but a signal or its frame limit ended it, whatever a script wrote into com_cmdfile. */
     if (Cvar_Integer("dedicated", 0)) Cmd_AddCommand("quit", Com_Quit);
+    if (Reforged_Active()) Cvar_Set("cl_reforged_hud", "1"); /* for this run, as the art is */
     Cvar_EndConfig();
     /* Leave generic +commands queued until client/UI modules register commands. */
 }
