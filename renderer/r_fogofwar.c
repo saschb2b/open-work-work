@@ -442,6 +442,13 @@ bool R_PointSeen(float x, float y) {
     return tr.viewDef.fow_data[MIN(row, height - 1) * width + MIN(col, width - 1)] == 255;
 }
 
+/* How far this frame takes a fade, 0 while it is too early for the next step. A fade that starts now (still) has no
+ * time behind it: counting the time the fog stood still would show its first cells at once. */
+uint8_t R_FogFadeAmount(uint32_t elapsed_ms, bool still) {
+    uint32_t const dt_ms = still ? FOW_FADE_MIN_INTERVAL_MS : MIN(elapsed_ms, 500u);
+    return dt_ms < FOW_FADE_MIN_INTERVAL_MS ? 0 : (uint8_t)MIN(255u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u);
+}
+
 /* Step displayed fog values toward target by at most max_step; returns true if any cell changed. */
 bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step) {
     bool changed = false;
@@ -557,12 +564,9 @@ void R_UpdateFogOfWarData(void) {
             memcpy(fow_resources.network_display, data, count);
             fow_resources.network_converged = true;
         } else {
-            uint32_t const dt_ms = MIN(tr.viewDef.time - fow_resources.network_fade_time, 500u);
-            if (!dt_ms && !gen_changed) return;
-            if (dt_ms > 0 && dt_ms < FOW_FADE_MIN_INTERVAL_MS) return;
-            uint8_t const step = dt_ms
-                ? (uint8_t)MIN(255u, MAX(1u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u))
-                : 255u;
+            uint8_t const step = R_FogFadeAmount(tr.viewDef.time - fow_resources.network_fade_time,
+                                                 fow_resources.network_converged);
+            if (!step) return;
             bool const changed = R_FogFadeStep(fow_resources.network_display, data, count, step);
             fow_resources.network_converged = !changed || memcmp(fow_resources.network_display, data, count) == 0;
             if (!changed) {

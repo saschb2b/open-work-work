@@ -19,6 +19,18 @@ TEST(renderer_fow, fade_step_interpolates_and_converges) {
     T_ASSERT(!R_FogFadeStep(cur, dst, 4, 32));
 }
 
+/* The first cell to change after a pause fades like any other: it used to take the pause as its time and appear at once. */
+TEST(renderer_fow, a_fade_after_a_pause_starts_at_its_beginning) {
+    T_EQ(R_FogFadeAmount(0, true), 12);
+    T_EQ(R_FogFadeAmount(16, true), 12);
+    T_EQ(R_FogFadeAmount(5000, true), 12);
+    T_EQ(R_FogFadeAmount(0, false), 0);
+    T_EQ(R_FogFadeAmount(15, false), 0);
+    T_EQ(R_FogFadeAmount(16, false), 12);
+    T_EQ(R_FogFadeAmount(100, false), 77);
+    T_EQ(R_FogFadeAmount(5000, false), 255);
+}
+
 TEST(renderer_fow, tent_blur_preserves_uniform_states_and_softens_edges) {
     uint8_t src[16], tmp[16], dst[16];
     uint8_t const levels[3] = { 0, 128, 255 };
